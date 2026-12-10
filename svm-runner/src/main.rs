@@ -2193,6 +2193,98 @@ fn s19_equiv(
     (cu4, cu27)
 }
 
+// ---------------------------------------------------------------------------
+// Suite 20 helpers: OracleAdapter Op 5 `CrankMany` (k <= 8 adapter groups -> ONE CPI to core Op 27)
+// ---------------------------------------------------------------------------
+#[derive(Clone)]
+struct S20Adp { adp: Address, mkt: Address, feed: Address, qfeed: Option<Address>, pda: Address, writable: bool }
+
+fn s20_group(a: &S20Adp) -> Vec<AccountMeta> {
+    let mut v = vec![
+        if a.writable { AccountMeta::new(a.adp, false) } else { AccountMeta::new_readonly(a.adp, false) },
+        AccountMeta::new(a.mkt, false),
+        AccountMeta::new_readonly(a.feed, false),
+        AccountMeta::new_readonly(a.pda, false),
+    ];
+    if let Some(q) = a.qfeed { v.push(AccountMeta::new_readonly(q, false)); }
+    v
+}
+
+/// Op 1: `[adp(W if EWMA), mkt(W), feed, pda, percProg(, qFeed)]`, data `[1]`.
+fn s20_op1(adapter_prog: Address, prog_id: Address, a: &S20Adp) -> Instruction {
+    let g = s20_group(a);
+    let mut accounts: Vec<AccountMeta> = g[..4].to_vec();
+    accounts.push(AccountMeta::new_readonly(prog_id, false));
+    accounts.extend_from_slice(&g[4..]);
+    Instruction { program_id: adapter_prog, accounts, data: vec![1] }
+}
+
+/// Op 5: `[percProg, group_1 .. group_k]`, data `[5, k]`.
+fn s20_op5_raw(adapter_prog: Address, perc: Address, groups: &[Vec<AccountMeta>], data: Vec<u8>) -> Instruction {
+    let mut accounts = vec![AccountMeta::new_readonly(perc, false)];
+    for g in groups { accounts.extend_from_slice(g); }
+    Instruction { program_id: adapter_prog, accounts, data }
+}
+fn s20_op5(adapter_prog: Address, prog_id: Address, sel: &[&S20Adp]) -> Instruction {
+    let groups: Vec<Vec<AccountMeta>> = sel.iter().map(|a| s20_group(a)).collect();
+    s20_op5_raw(adapter_prog, prog_id, &groups, vec![5, sel.len() as u8])
+}
+
+fn s20_clock(svm: &mut LiteSVM, slot: u64) {
+    let mut c: Clock = svm.get_sysvar();
+    c.slot = slot;
+    c.unix_timestamp = (1_800_000_000 + slot) as i64;
+    svm.set_sysvar(&c);
+    svm.expire_blockhash();
+}
+
+/// Expect exactly `InstructionError(0, <code>)` and zero change on every watched account.
+fn s20_rj(svm: &mut LiteSVM, ix: Instruction, payer: &Keypair, code: &str, watch: &[Address], label: &str) {
+    let before = s18_snap(svm, watch);
+    let res = send_ixs_try(svm, &[ix], payer, &[payer]);
+    let dbg = match res {
+        Ok(_) => panic!("Suite 20 [{}]: expected {} but tx SUCCEEDED!", label, code),
+        Err(e) => e,
+    };
+    let needle = format!("InstructionError(0, {})", code);
+    assert!(dbg.contains(&needle), "Suite 20 [{}]: expected {}, got: {}", label, needle, dbg);
+    let after = s18_snap(svm, watch);
+    for (i, w) in watch.iter().enumerate() {
+        assert!(before[i] == after[i], "Suite 20 [{}]: account #{} ({}) changed on a rejected tx!", label, i, w);
+    }
+}
+
+/// Path A: k x Op 1 in ONE tx. Path B: one Op 5. Both on clones of `svm`. Every watched account must be identical
+/// (data, lamports, owner, flags); every selected market must have moved price and K; untouched accounts unchanged.
+/// Returns (CU of k x Op 1, wire B, CU of Op 5, wire B).
+fn s20_equiv(
+    svm: &LiteSVM, adapter_prog: Address, prog_id: Address, sel: &[&S20Adp], payer: &Keypair, watch: &[Address], label: &str,
+) -> (u64, usize, u64, usize) {
+    let pre = s18_snap(svm, watch);
+    let op1: Vec<Instruction> = sel.iter().map(|a| s20_op1(adapter_prog, prog_id, a)).collect();
+    let op5 = s20_op5(adapter_prog, prog_id, sel);
+    let mut sa = svm.clone();
+    let (cu1, w1) = send_ixs_ok_measured(&mut sa, &op1, payer, &[payer]);
+    let mut sb = svm.clone();
+    let (cu5, w5) = send_ixs_ok_measured(&mut sb, std::slice::from_ref(&op5), payer, &[payer]);
+    let (a, b) = (s18_snap(&sa, watch), s18_snap(&sb, watch));
+    s18_assert_same_data(watch, &a, &b, &format!("20 {} (k x Op1 vs Op5)", label));
+    for (i, w) in watch.iter().enumerate() {
+        assert!(a[i] == b[i], "Suite 20 [{}]: account {} (lamports/owner/flags) differ between paths!", label, w);
+        if sel.iter().any(|s| s.mkt == *w) {
+            assert!(a[i].data != pre[i].data, "Suite 20 [{}]: touched market {} did not change!", label, w);
+            assert!(read_u64(&sb, w, MKT_MARK_PRICE) != read_u64(svm, w, MKT_MARK_PRICE), "Suite 20 [{}]: market {} price did not move", label, w);
+            let (k0, s0) = (read_u64(svm, w, MKT_K_LONG), read_u64(svm, w, MKT_K_SHORT));
+            let (k1, s1) = (read_u64(&sb, w, MKT_K_LONG), read_u64(&sb, w, MKT_K_SHORT));
+            assert!(k0 != k1 || s0 != s1, "Suite 20 [{}]: K did not move on market {}", label, w);
+            assert_eq!(read_u64(&sb, w, MKT_LAST_ORACLE_SLOT), get_slot(svm), "Suite 20 [{}]: lastOracleSlot", label);
+        } else if !sel.iter().any(|s| s.adp == *w) {
+            assert!(a[i].data == pre[i].data, "Suite 20 [{}]: untouched account {} changed!", label, w);
+        }
+    }
+    (cu1, w1, cu5, w5)
+}
+
 /// Enforce strict shipping sBPF v3 ELF64 header invariants (SIMD-0178 + SIMD-0189 + SIMD-0377 + SIMD-0500):
 /// `e_machine == EM_BPF (247)`, `e_entry == 0x100000000`, `e_flags == 3 (SBPFVersion::V3)`,
 /// `e_phnum ∈ 1..=2`, and every PHDR is `PT_LOAD (1)` (zero `PT_DYNAMIC`, zero relocations).
@@ -6814,7 +6906,306 @@ fn main() {
         );
     }
 
+    // =========================================================================
+    // SUITE 20: OracleAdapter Op 5 `CrankMany` (k <= 8 adapter groups -> one CPI to core Op 27 UpdateOracles).
+    //   20A byte-for-byte equivalence vs k x Op 1 in one tx (k = 1,2,4,8, reordered, after-hours hybrid carry;
+    //       mixed Custom / Pyth+EWMA / Pyth-Chainlink quote / hybrid-EWMA quote adapters)
+    //   20B exact-error rejections, each with zero state change (incl. atomic rollback of groups 1-2)
+    //   20C CU table (k x Op 1 in one tx vs one Op 5, with wire bytes)
+    // =========================================================================
+    {
+        let y_lp = Keypair::new();
+        svm.airdrop(&y_lp.pubkey(), 10_000_000_000).unwrap();
+        let y_lp_tok = create_tok_acc(&mut svm, &mint, &y_lp.pubkey(), 50_000 * POS_SCALE);
+        let y_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
+        let (y_vault, y_bump) = derive_dex_vault(&prog_id, &y_dex);
+        send_ok(
+            &mut svm,
+            ix_init_dex(prog_id, y_dex, dex_admin.pubkey(), mint, y_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, y_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+            &payer, &[&payer, &dex_admin],
+        );
+        let mut y_slot = get_slot(&svm) + 10;
+        s20_clock(&mut svm, y_slot);
+        let funding_cfg: u64 = 500u64 << 32;
+        // kinds: 0,4,5,6,7 Custom | 1 Pyth + EWMA | 2 Pyth/Chainlink 2-leg quote | 3 Pyth/Chainlink quote + hybrid EWMA
+        let mut fx: Vec<S20Adp> = Vec::new();
+        let mut fx_kps: Vec<Keypair> = Vec::new();
+        let mut fx_bump: Vec<u8> = Vec::new();
+        for i in 0..8usize {
+            let size = if i == 3 { ADP_HYBRID_SIZE } else { ADP_SIZE };
+            let kp = create_prog_acc_kp(&mut svm, &adapter_prog, size);
+            let (pda, bump) = Address::find_program_address(&[b"orac", kp.pubkey().as_ref()], &adapter_prog);
+            let mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
+            send_ok(
+                &mut svm,
+                ix_create_market_full(prog_id, y_dex, mkt, mint, pda, dex_admin.pubkey(),
+                    100 * POS_SCALE, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 10, 200, 1, None, funding_cfg),
+                &payer, &[&payer, &dex_admin],
+            );
+            send_ok(
+                &mut svm,
+                ix_deposit_insurance(prog_id, y_dex, mkt, y_lp.pubkey(), y_lp_tok, mint, y_vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE),
+                &payer, &[&payer, &y_lp],
+            );
+            fx.push(S20Adp {
+                adp: kp.pubkey(), mkt, feed: Keypair::new().pubkey(),
+                qfeed: if i == 2 || i == 3 { Some(Keypair::new().pubkey()) } else { None },
+                pda, writable: i == 1 || i == 3,
+            });
+            fx_kps.push(kp);
+            fx_bump.push(bump);
+        }
+        // feed writer: step s moves each feed by 0.3%..1.05% (alternating direction); `ah` = hybrid base feed is stale (after-hours)
+        let y_feeds = |svm: &mut LiteSVM, slot: u64, step: u64, ah: bool| {
+            let ts = (1_800_000_000 + slot) as i64;
+            for (i, a) in fx.iter().enumerate() {
+                let d: u64 = 30 + 10 * i as u64 + 5 * step;
+                let up = (i as u64 + step) % 2 == 0;
+                let mv = |p: u64| if up { p * (10_000 + d) / 10_000 } else { p * (10_000 - d) / 10_000 };
+                let (data, owner) = match i {
+                    1 | 2 | 3 => {
+                        let anchor: u64 = if i == 1 { 100 * 100_000_000 } else { 5_000 * 100_000_000 };
+                        let (pts, pslot) = if i == 3 && ah { (ts - 3_600, slot - 100) } else { (ts - 1, slot) };
+                        (make_pyth_v2([0x10 + i as u8; 32], mv(anchor) as i64, 10_000_000, -8, pts, pslot, 1), pyth_prog_id)
+                    }
+                    _ => {
+                        let cur = read_u64(svm, &a.mkt, MKT_MARK_PRICE);
+                        let mut fd = vec![0u8; 32];
+                        fd[0..4].copy_from_slice(&0x44454546u32.to_le_bytes());
+                        fd[8..16].copy_from_slice(&mv(cur).to_le_bytes());
+                        fd[16..24].copy_from_slice(&50_000u64.to_le_bytes());
+                        fd[24..32].copy_from_slice(&slot.to_le_bytes());
+                        (fd, SYSTEM_PROGRAM_ID)
+                    }
+                };
+                svm.set_account(a.feed, Account { lamports: 10_000_000, data, owner, executable: false, rent_epoch: 0 }).unwrap();
+                if let Some(q) = a.qfeed {
+                    let ans: i128 = 50 * 100_000_000 + (step as i128) * (i as i128) * 10_000_000;
+                    svm.set_account(q, Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 2, slot, ans), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
+                }
+            }
+        };
+        y_feeds(&mut svm, y_slot, 0, false);
+        for i in 0..8usize {
+            let a = &fx[i];
+            let mut init = vec![0u8; if i == 1 || i == 3 { 117 } else if i == 2 { 60 } else { 28 }];
+            init[1] = fx_bump[i];
+            init[2] = if (1..=3).contains(&i) { 1 } else { 0 };
+            init[3] = if a.qfeed.is_some() { 2 } else { 0 };
+            init[4..12].copy_from_slice(&(if (1..=3).contains(&i) { 30u64 } else { 50u64 }).to_le_bytes());
+            init[12..20].copy_from_slice(&100u64.to_le_bytes());
+            init[20..28].copy_from_slice(&(40u64 + 10 * i as u64).to_le_bytes());
+            if init.len() >= 60 { init[28..60].copy_from_slice(&[0x10 + i as u8; 32]); }
+            if i == 1 || i == 3 {
+                init[92] = if i == 3 { 1 } else { 0 };
+                init[93..101].copy_from_slice(&2000u64.to_le_bytes());
+                init[101..109].copy_from_slice(&500u64.to_le_bytes());
+                init[109..117].copy_from_slice(&(if i == 1 { 100 } else { 5_000 } * POS_SCALE).to_le_bytes());
+            }
+            let mut accounts = vec![
+                AccountMeta::new(a.adp, true), AccountMeta::new_readonly(dex_admin.pubkey(), false),
+                AccountMeta::new_readonly(prog_id, false), AccountMeta::new_readonly(a.mkt, false),
+                AccountMeta::new_readonly(a.feed, false),
+            ];
+            if let Some(q) = a.qfeed { accounts.push(AccountMeta::new_readonly(q, false)); }
+            send_ok(&mut svm, Instruction { program_id: adapter_prog, accounts, data: init }, &payer, &[&payer, &fx_kps[i]]);
+        }
+        // open interest on all 8 markets
+        let y_user = Keypair::new();
+        let y_cp = Keypair::new();
+        for kp in [&y_user, &y_cp] { svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap(); }
+        let y_utok = create_tok_acc(&mut svm, &mint, &y_user.pubkey(), 50_000 * POS_SCALE);
+        let y_ctok = create_tok_acc(&mut svm, &mint, &y_cp.pubkey(), 50_000 * POS_SCALE);
+        let y_upfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        let y_cpfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        for (pfl, kp, tok) in [(y_upfl, &y_user, y_utok), (y_cpfl, &y_cp, y_ctok)] {
+            send_ok(&mut svm, ix_init_portfolio(prog_id, y_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+            send_ok(&mut svm, ix_deposit_collateral(prog_id, y_dex, pfl, kp.pubkey(), tok, mint, y_vault, TOKEN_PROGRAM_ID, 3_000 * POS_SCALE), &payer, &[&payer, kp]);
+        }
+        let y_mkts: Vec<Address> = fx.iter().map(|a| a.mkt).collect();
+        for i in 0..8 {
+            let q = (1 + (i as u64 % 4)) * POS_SCALE;
+            send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, y_dex, y_mkts[i], y_upfl, y_user.pubkey(), y_cpfl, y_cp.pubkey(), 0, q), &y_mkts[..i]),
+                &payer, &[&payer, &y_user, &y_cp]);
+        }
+        for m in &y_mkts {
+            assert!(read_u64(&svm, m, MKT_OI_LONG) > 0 && read_u64(&svm, m, MKT_OI_SHORT) > 0, "Suite 20: market must have open interest");
+        }
+        // sanity: adapter flags (quote / hybrid) are what the suite needs
+        assert_eq!(read_u8(&svm, &fx[2].adp, ADP_FLAGS) & 1, 1, "Suite 20: adapter 2 must have FLAG_HAS_QUOTE");
+        assert_eq!(read_u8(&svm, &fx[3].adp, ADP_FLAGS) & 9, 9, "Suite 20: adapter 3 must be quote + hybrid");
+
+        let mut y_watch: Vec<Address> = vec![y_dex, y_upfl, y_cpfl];
+        for a in &fx { y_watch.push(a.mkt); y_watch.push(a.adp); y_watch.push(a.feed); if let Some(q) = a.qfeed { y_watch.push(q); } }
+
+        y_slot += 5_000;
+        let slot_a = y_slot;
+        s20_clock(&mut svm, slot_a);
+        y_feeds(&mut svm, slot_a, 1, false);
+
+        // ---------------- 20A: equivalence ----------------
+        let mut eq_checked = 0usize;
+        let mut cu_rows: Vec<(usize, u64, usize, u64, usize)> = Vec::new();
+        for &k in &[1usize, 2, 4, 8] {
+            let sel: Vec<&S20Adp> = fx[..k].iter().collect();
+            let (c1, w1, c5, w5) = s20_equiv(&svm, adapter_prog, prog_id, &sel, &payer, &y_watch, &format!("20A k={} live", k));
+            cu_rows.push((k, c1, w1, c5, w5));
+            eq_checked += 1;
+        }
+        for (name, order) in [("reordered k=8", vec![7usize, 3, 5, 2, 0, 6, 1, 4]), ("quote+hybrid+ewma k=3", vec![3, 2, 1]), ("hybrid first k=2", vec![3, 0])] {
+            let sel: Vec<&S20Adp> = order.iter().map(|&i| &fx[i]).collect();
+            s20_equiv(&svm, adapter_prog, prog_id, &sel, &payer, &y_watch, &format!("20A {}", name));
+            eq_checked += 1;
+        }
+        // commit one live k=8 Op 5 (hybrid adapter now has a publication history), then an after-hours slot:
+        // the hybrid base feed is stale, so both paths must carry the EWMA base identically.
+        {
+            let sel: Vec<&S20Adp> = fx.iter().collect();
+            send_ok(&mut svm, s20_op5(adapter_prog, prog_id, &sel), &payer, &[&payer]);
+        }
+        let ewma_live = read_u64(&svm, &fx[3].adp, ADP_EWMA_PRICE);
+        assert!(ewma_live != 5_000 * POS_SCALE, "Suite 20: hybrid EWMA must have blended on the live crank");
+        let slot_b = slot_a + 20;
+        s20_clock(&mut svm, slot_b);
+        y_feeds(&mut svm, slot_b, 2, true);
+        for &k in &[4usize, 8] {
+            let sel: Vec<&S20Adp> = fx[..k].iter().collect();
+            let mut probe = svm.clone();
+            send_ok(&mut probe, s20_op5(adapter_prog, prog_id, &sel), &payer, &[&payer]);
+            assert_eq!(read_u64(&probe, &fx[3].adp, ADP_EWMA_PRICE), ewma_live, "Suite 20: after-hours must carry the EWMA base");
+            s20_equiv(&svm, adapter_prog, prog_id, &sel, &payer, &y_watch, &format!("20A k={} after-hours carry", k));
+            eq_checked += 1;
+        }
+
+        // ---------------- 20B: rejections (live feeds at slot_b, hybrid live again) ----------------
+        y_feeds(&mut svm, slot_b, 3, false);
+        let mut rj_count = 0usize;
+        let g: Vec<Vec<AccountMeta>> = fx.iter().map(|a| s20_group(a)).collect();
+        macro_rules! rj {
+            ($ix:expr, $code:expr, $label:expr) => {{
+                let mut c = svm.clone();
+                s20_rj(&mut c, $ix, &payer, $code, &y_watch, $label);
+                rj_count += 1;
+            }};
+        }
+        // sanity: the unmodified batches are accepted (so each rejection below is meaningful)
+        {
+            let mut c = svm.clone();
+            send_ok(&mut c, s20_op5(adapter_prog, prog_id, &[&fx[0], &fx[1], &fx[2], &fx[3]]), &payer, &[&payer]);
+            let mut c = svm.clone();
+            send_ok(&mut c, s20_op5(adapter_prog, prog_id, &[&fx[1], &fx[3], &fx[0], &fx[4]]), &payer, &[&payer]);
+        }
+        // k bounds and data length
+        rj!(s20_op5_raw(adapter_prog, prog_id, &g[..1], vec![5, 0]), "Custom(103)", "k = 0");
+        rj!(s20_op5_raw(adapter_prog, prog_id, &g[..8], vec![5, 9]), "Custom(103)", "k = 9 (8 groups supplied)");
+        rj!(s20_op5_raw(adapter_prog, prog_id, &g[..1], vec![5, 255]), "Custom(103)", "k = 255");
+        rj!(s20_op5_raw(adapter_prog, prog_id, &g[..1], vec![5]), "InvalidInstructionData", "data shorter than 2 bytes");
+        rj!(s20_op5_raw(adapter_prog, prog_id, &g[..1], vec![]), "InvalidInstructionData", "empty data");
+        // too few accounts
+        rj!(s20_op5_raw(adapter_prog, prog_id, &g[..2], vec![5, 3]), "NotEnoughAccountKeys", "k=3 with 2 groups");
+        rj!(s20_op5_raw(adapter_prog, prog_id, &[], vec![5, 1]), "NotEnoughAccountKeys", "k=1 with percProg only");
+        {
+            // passes the n >= 1+4k gate (9 accounts) but group 2 has only 3 left because group 1 consumed a qFeed
+            let mut groups = vec![g[2].clone()];
+            groups.push(g[0][..3].to_vec());
+            rj!(s20_op5_raw(adapter_prog, prog_id, &groups, vec![5, 2]), "NotEnoughAccountKeys", "k=2, quote group leaves only 3 accounts");
+            // quote adapter last, qFeed missing
+            let groups = vec![g[0].clone(), g[2][..4].to_vec()];
+            rj!(s20_op5_raw(adapter_prog, prog_id, &groups, vec![5, 2]), "NotEnoughAccountKeys", "quote adapter without its qFeed");
+        }
+        // duplicate accounts (v1 limit: all accounts must be distinct within one Op 5)
+        {
+            let mut g2 = g[1].clone(); g2[0] = g[0][0].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[0].clone(), g2], vec![5, 2]), "Custom(109)", "duplicate adapter");
+            let mut g2 = g[1].clone(); g2[1] = g[0][1].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[0].clone(), g2], vec![5, 2]), "Custom(109)", "duplicate market");
+            let mut g2 = g[1].clone(); g2[2] = g[0][2].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[0].clone(), g2], vec![5, 2]), "Custom(109)", "duplicate feed (known v1 limit)");
+            let mut g2 = g[1].clone(); g2[3] = g[0][3].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[0].clone(), g2], vec![5, 2]), "Custom(109)", "duplicate oracle PDA");
+            let mut g3 = g[3].clone(); g3[4] = g[2][4].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[2].clone(), g3], vec![5, 2]), "Custom(109)", "duplicate qFeed");
+        }
+        // wrong percProg (progMismatch 303)
+        {
+            let other = Keypair::new().pubkey();
+            svm.airdrop(&other, 1_000_000).unwrap();
+            rj!(s20_op5_raw(adapter_prog, other, &g[..2], vec![5, 2]), "Custom(303)", "wrong percProg");
+        }
+        // adapter bound to a different market (marketMismatch 110)
+        {
+            let mut g1 = g[0].clone(); g1[1] = g[1][1].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g1], vec![5, 1]), "Custom(110)", "adapter bound to a different market");
+            let mut g2 = g[1].clone(); g2[1] = g[5][1].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[0].clone(), g2], vec![5, 2]), "Custom(110)", "group 2 bound to a different market");
+        }
+        // feed not the adapter's pinned feed (feedMismatch 302)
+        {
+            let mut g1 = g[0].clone(); g1[2] = g[4][2].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g1], vec![5, 1]), "Custom(302)", "feed is not the pinned feed");
+            let mut g3 = g[3].clone(); g3[4] = g[7][2].clone();
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g3], vec![5, 1]), "Custom(302)", "qFeed is not the pinned quote feed");
+        }
+        // wrong PDA: the CPI cannot sign for it. Op 1 gives the same error for the same bad PDA.
+        {
+            let mut g1 = g[0].clone(); g1[3] = g[4][3].clone();
+            let mut c = svm.clone();
+            let mut bad = fx[0].clone(); bad.pda = fx[4].pda;
+            let e1 = send_ixs_try(&mut c, &[s20_op1(adapter_prog, prog_id, &bad)], &payer, &[&payer]).expect_err("Suite 20: Op 1 with wrong PDA must fail");
+            let code = e1.split("InstructionError(0, ").nth(1).unwrap_or_else(|| panic!("Suite 20: unexpected Op 1 wrong-PDA error {}", e1)).split(')').next().unwrap().to_string();
+            let code = if e1.contains("Custom(") { format!("Custom({})", e1.split("Custom(").nth(1).unwrap().split(')').next().unwrap()) } else { code };
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g1.clone()], vec![5, 1]), &code, "wrong PDA, k=1 (same error as Op 1)");
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[1].clone(), g1], vec![5, 2]), &code, "wrong PDA in group 2");
+            println!("       Suite 20 wrong-PDA error (identical for Op 1 and Op 5): {}", code);
+        }
+        // stale / wide-confidence feed in group 3; groups 1-2 (EWMA + hybrid adapters) must roll back
+        {
+            let mut cs = svm.clone();
+            let mut fd = vec![0u8; 32];
+            fd[0..4].copy_from_slice(&0x44454546u32.to_le_bytes());
+            fd[8..16].copy_from_slice(&(100 * POS_SCALE).to_le_bytes());
+            fd[16..24].copy_from_slice(&50_000u64.to_le_bytes());
+            fd[24..32].copy_from_slice(&(slot_b - 100).to_le_bytes());
+            cs.set_account(fx[0].feed, Account { lamports: 10_000_000, data: fd.clone(), owner: SYSTEM_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+            let ix = s20_op5(adapter_prog, prog_id, &[&fx[1], &fx[3], &fx[0], &fx[4]]);
+            s20_rj(&mut cs, ix, &payer, "Custom(300)", &y_watch, "stale feed in group 3 (groups 1-2 roll back)");
+            rj_count += 1;
+            fd[24..32].copy_from_slice(&slot_b.to_le_bytes());
+            fd[16..24].copy_from_slice(&5_000_000u64.to_le_bytes()); // 5% conf > 1% max
+            cs.set_account(fx[0].feed, Account { lamports: 10_000_000, data: fd, owner: SYSTEM_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+            let ix = s20_op5(adapter_prog, prog_id, &[&fx[1], &fx[3], &fx[0], &fx[4]]);
+            s20_rj(&mut cs, ix, &payer, "Custom(301)", &y_watch, "wide-confidence feed in group 3 (groups 1-2 roll back)");
+            rj_count += 1;
+            // sanity: with the feed fixed the same batch succeeds
+            let mut ok = svm.clone();
+            send_ok(&mut ok, s20_op5(adapter_prog, prog_id, &[&fx[1], &fx[3], &fx[0], &fx[4]]), &payer, &[&payer]);
+        }
+        // market already updated this slot -> CPI'd Op 27 rejects with oracleSameSlot (126)
+        {
+            let mut c = svm.clone();
+            send_ok(&mut c, s20_op1(adapter_prog, prog_id, &fx[1]), &payer, &[&payer]);
+            s20_rj(&mut c, s20_op5(adapter_prog, prog_id, &[&fx[0], &fx[1]]), &payer, "Custom(126)", &y_watch, "market 2 already updated this slot (group 1 rolls back)");
+            rj_count += 1;
+            send_ok(&mut c, s20_op5(adapter_prog, prog_id, &[&fx[0]]), &payer, &[&payer]);
+            s20_rj(&mut c, s20_op5(adapter_prog, prog_id, &[&fx[0], &fx[2]]), &payer, "Custom(126)", &y_watch, "replay of an accepted Op 5 member in the same slot");
+            rj_count += 1;
+        }
+
+        // ---------------- 20C: CU table ----------------
+        println!("       Suite 20 CU table (one tx each; legacy limit 1232 B):");
+        println!("         k | k x Op1 CU | k x Op1 B | Op5 CU | Op5 B | CU saved");
+        for &(k, c1, w1, c5, w5) in &cu_rows {
+            println!("         {} | {:>10} | {:>9} | {:>6} | {:>5} | {:>5}{}", k, c1, w1, c5, w5, c1 as i64 - c5 as i64,
+                if w1 > 1232 || w5 > 1232 { "   (exceeds legacy 1232 B: needs v0/ALT)" } else { "" });
+        }
+        let cu_str: Vec<String> = cu_rows.iter().map(|&(k, a, wa, b, wb)| format!("k={}: {}x Op1={} CU/{} B vs Op5={} CU/{} B", k, k, a, wa, b, wb)).collect();
+        println!(
+            "[PASS] Suite 20: CrankMany (Op 5) — {} byte-for-byte equivalence runs vs k x Op 1 in one tx (k=1,2,4,8, reordered, mixed Custom/Pyth+EWMA/2-leg quote/hybrid-EWMA quote, after-hours hybrid carry), {} rejections with exact errors + zero state change (103/InvalidInstructionData/NotEnoughAccountKeys/109/303/110/302/wrong-PDA/300/301/126; atomic rollback), CU [{}]",
+            eq_checked, rj_count, cu_str.join("; ")
+        );
+    }
+
     println!("==================================================================================");
-    println!("  ALL 19 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
+    println!("  ALL 20 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
     println!("==================================================================================");
 }
