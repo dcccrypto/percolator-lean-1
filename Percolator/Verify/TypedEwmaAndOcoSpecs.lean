@@ -82,6 +82,7 @@ private def livePrice (d mData curMark lastSlot rawMaxMove curSlot maxAllowed ma
       let maxC ← md rawP maxConfBps BPS_DEN
       pure (rawC <= maxC)
     else pure false
+  SolanaM.require ((rawP > 0 && liveConfOk) || !isEmpty) OErr.feedStale
   let nextMark ← if rawP > 0 && liveConfOk then
       pure (computeSettleStepU64 curMark (if rawP < BPS_DEN then BPS_DEN else rawP) maxAllowed isEmpty)
     else if isEmpty then
@@ -186,7 +187,6 @@ theorem ewmaOracle_crank_price_clamp_and_horizon (input : Ptr) (s s' : SvmState)
     exact ⟨sC, _, _, _, _, sClk, sMd, sMd, hClk, hMd, quot, settleStep .., hC, storesT hD h,
       Or.inl ⟨by simpa using hc, rfl, rfl⟩⟩
   · obtain ⟨⟨rawP, rawC⟩, sF, hF, h⟩ := step_bind h
-    svm_symexec h 1
     obtain ⟨nm, sB, hL, h⟩ := step_bind
       (m := livePrice _ _ _ _ _ _ _ _ _ _ _) (f := fun nextMark => do
         cpiUpdateOracle _ _ _ _ nextMark _

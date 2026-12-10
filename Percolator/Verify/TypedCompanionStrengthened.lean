@@ -355,11 +355,11 @@ theorem ewmaOracle_crank_binds_horizon_and_cpi_price
             ((boundState.readU8 (d + EwoOff.flags) &&& FLAG_PIN_LIVE_FID) != 0)
             true (boundState.readU64 (d + EwoOff.maxFeedAge)) now ts boundState =
               .ok (rawP, rawC) feedState ∧
-          (rawP > 0 || !empty) = true ∧
           (if rawP > 0 then do
             let maxC ← mulDiv64 rawP (boundState.readU64 (d + EwoOff.maxConfBps)) BPS_DEN
             return decide (rawC ≤ maxC)
           else pure false : SolanaM Bool) feedState = .ok confOk ready ∧
+          ((rawP > 0 && confOk) || !empty) = true ∧
           LiveCrankPrice d m mark last now move maxStep rawP empty confOk ready next) := by
   unfold EwmaOracle.handleCrank at h
   obtain ⟨⟨n, cfg, ix, progId⟩, hparse, h⟩ := step_parseIxOnly h
@@ -392,38 +392,61 @@ theorem ewmaOracle_crank_binds_horizon_and_cpi_price
     svm_symexec h
     obtain ⟨⟨rawP, rawC⟩, feedState, hf, h⟩ := step_bind h
     dsimp only at h
+    by_cases hp : rawP > 0
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hp)] at h
+    obtain ⟨maxC, ready, hm, h⟩ := step_bind h
+    have hConf : (if rawP > 0 then do
+          let maxC ← mulDiv64 rawP (boundState.readU64 (cfg.dataPtr + EwoOff.maxConfBps)) BPS_DEN
+          return decide (rawC ≤ maxC)
+        else pure false : SolanaM Bool) feedState = .ok (decide (rawC ≤ maxC)) ready := by
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
+      exact (bind_ok_iff ..).mpr ⟨maxC, ready, hm, rfl⟩
+    have h := step_pure h
+    generalize decide (rawC ≤ maxC) = confOk at hConf h
     obtain ⟨hDead, h⟩ := step_require h
-    rw [← bind_assoc, ← TypedEwmaAndOcoSpecs.ite_bind_solana] at h
-    obtain ⟨confOk, ready, hConf, h⟩ := step_bind h
-    suffices ∃ next, CrankReturn cfg mkt ewoPda percProg next now
-        (boundState.readU8 (cfg.dataPtr + EwoOff.pdaBump)) t ∧ LiveCrankPrice cfg.dataPtr (AccountView.dataPtr mkt)
-        _ _ now _ maxStep rawP _ confOk ready next by
-      obtain ⟨next, ret, price⟩ := this
-      exact ⟨next, hparse, hcursor, hcursor_1, hcursor_2, hcursor_3, hc, hb, ret, by
-        rw [ite_eq_right hs]
-        exact ⟨rawP, rawC, feedState, ready, confOk, hf, hDead, hConf, price⟩⟩
-    unfold LiveCrankPrice
-    split at h <;> rename_i live
-    · simp only [live, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true] at h ⊢
-      exact ⟨_, finish (step_pure h), rfl⟩
-    rw [Bool.not_eq_true] at live
-    split at h <;> rename_i he
-    · simp only [live, he, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_eq_true] at h ⊢
-      exact ⟨_, finish (step_pure h), rfl⟩
-    rw [Bool.not_eq_true] at he
-    simp only [live, he, ↓reduceIte, Bool.not_false, Bool.and_self, Bool.false_eq_true] at h ⊢
-    have h := step_loadU64 h
-    split at h <;> rename_i hz
-    · simpa using (step_require (step_pure h)).1
-    simp only [hz, Bool.false_eq_true, ↓reduceIte]
-    svm_symexec h 2
-    obtain ⟨first, intermediate, hFirst, h⟩ := step_bind h
-    obtain ⟨raw, after, hRaw, h⟩ := step_bind h
-    rw [← TypedEwmaAndOcoSpecs.ite_bind_solana] at h
-    obtain ⟨next, nextState, hNext, h⟩ := step_bind h
-    refine ⟨next, finish (step_require h).2, nextState, ?_⟩
-    unfold ewmaAfterHoursPrice
-    exact (bind_ok_iff ..).mpr ⟨first, intermediate, hFirst, (bind_ok_iff ..).mpr ⟨raw, after, hRaw, hNext⟩⟩
+    rotate_left
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hp)] at h
+    obtain ⟨ready, hr⟩ : ∃ r, feedState = r := ⟨_, rfl⟩
+    have hConf : (if rawP > 0 then do
+          let maxC ← mulDiv64 rawP (boundState.readU64 (cfg.dataPtr + EwoOff.maxConfBps)) BPS_DEN
+          return decide (rawC ≤ maxC)
+        else pure false : SolanaM Bool) feedState = .ok false ready := by
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hp), hr]
+      rfl
+    rw [hr] at h
+    have h := step_pure h
+    generalize false = confOk at hConf h
+    obtain ⟨hDead, h⟩ := step_require h
+    all_goals
+      suffices ∃ next, CrankReturn cfg mkt ewoPda percProg next now
+          (boundState.readU8 (cfg.dataPtr + EwoOff.pdaBump)) t ∧ LiveCrankPrice cfg.dataPtr (AccountView.dataPtr mkt)
+          _ _ now _ maxStep rawP _ confOk ready next by
+        obtain ⟨next, ret, price⟩ := this
+        exact ⟨next, hparse, hcursor, hcursor_1, hcursor_2, hcursor_3, hc, hb, ret, by
+          rw [ite_eq_right hs]
+          exact ⟨rawP, rawC, feedState, ready, confOk, hf, hConf, hDead, price⟩⟩
+      unfold LiveCrankPrice
+      split at h <;> rename_i live
+      · simp only [live, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true] at h ⊢
+        exact ⟨_, finish (step_pure h), rfl⟩
+      rw [Bool.not_eq_true] at live
+      split at h <;> rename_i he
+      · simp only [live, he, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_eq_true] at h ⊢
+        exact ⟨_, finish (step_pure h), rfl⟩
+      rw [Bool.not_eq_true] at he
+      simp only [live, he, ↓reduceIte, Bool.not_false, Bool.and_self, Bool.false_eq_true] at h ⊢
+      have h := step_loadU64 h
+      split at h <;> rename_i hz
+      · simpa using (step_require (step_pure h)).1
+      simp only [hz, Bool.false_eq_true, ↓reduceIte]
+      svm_symexec h 2
+      obtain ⟨first, intermediate, hFirst, h⟩ := step_bind h
+      obtain ⟨raw, after, hRaw, h⟩ := step_bind h
+      rw [← TypedEwmaAndOcoSpecs.ite_bind_solana] at h
+      obtain ⟨next, nextState, hNext, h⟩ := step_bind h
+      refine ⟨next, finish (step_require h).2, nextState, ?_⟩
+      unfold ewmaAfterHoursPrice
+      exact (bind_ok_iff ..).mpr ⟨first, intermediate, hFirst, (bind_ok_iff ..).mpr ⟨raw, after, hRaw, hNext⟩⟩
 
 def copyKeys (d : Ptr) : List (UInt64 × Ptr) → SolanaM Unit
   | [] => pure ()
