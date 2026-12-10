@@ -173,7 +173,7 @@ Every internal helper of the typed core maps to compiled-execution specification
 
 ---
 
-## 4. All 21 Live Opcodes + Dead Opcodes 1-to-1 Audit Matrix
+## 4. All 22 Live Opcodes + Dead Opcodes 1-to-1 Audit Matrix
 
 [`Core.dispatch`](Percolator/Core/Dispatch.lean#L12) routes byte `ix[0]` to the 22 live handlers and rejects dead opcodes (`1, 3, 15, 18, 20, ≥27`) with `PErr.invalidInstruction` (`123`); [`Core.entrypoint`](Percolator/Core/Dispatch.lean#L63) wraps it with `SolanaM.runEntry`.
 
@@ -210,7 +210,7 @@ Every internal helper of the typed core maps to compiled-execution specification
 | **23** | `handleTradeWithMatcher` | [`TradeAndLiqOps.lean#L706`](Percolator/Core/TradeAndLiqOps.lean#L706) | [`TypedTradeWire3.lean#L7289`](Percolator/Verify/TypedTradeWire3.lean#L7289) | [`TypedTradeAndLiqSpecs.lean#L1201`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L1201) |
 | **24** | `handleDepositBuffer` | [`VaultOps.lean#L175`](Percolator/Core/VaultOps.lean#L175) | [`TypedVaultWire.lean#L787`](Percolator/Verify/TypedVaultWire.lean#L787) | [`TypedVaultSpecs.lean#L2130`](Percolator/Verify/TypedVaultSpecs.lean#L2130) |
 | **25** | `handleWithdrawBuffer` | [`VaultOps.lean#L208`](Percolator/Core/VaultOps.lean#L208) | [`TypedVaultWire.lean#L798`](Percolator/Verify/TypedVaultWire.lean#L798) | [`TypedVaultSpecs.lean#L2184`](Percolator/Verify/TypedVaultSpecs.lean#L2184) |
-| **26** | `handleRefreshLegs` | [`TradeAndLiqOps.lean#L155`](Percolator/Core/TradeAndLiqOps.lean#L155) | [`TypedRefreshLegsWire.lean#L448`](Percolator/Verify/TypedRefreshLegsWire.lean#L448) | — |
+| **26** | `handleRefreshLegs` | [`TradeAndLiqOps.lean#L155`](Percolator/Core/TradeAndLiqOps.lean#L155) | [`TypedRefreshLegsWire.lean#L448`](Percolator/Verify/TypedRefreshLegsWire.lean#L448) | [`TypedRefreshLegsWire.refreshLegsLoop_spec`](Percolator/Verify/TypedRefreshLegsWire.lean#L192) |
 | **Dead** (`1,3,15,18,20,≥27`) | `SolanaM.fail PErr.invalidInstruction` (`123`) | [`Dispatch.lean#L60`](Percolator/Core/Dispatch.lean#L60) | [`TypedChainComposition.lean#L130`](Percolator/Verify/TypedChainComposition.lean#L130) (`dispatch_invalid_opcodes_err`) | [`TypedChainComposition.lean#L179`](Percolator/Verify/TypedChainComposition.lean#L179) (`dispatch_cases`) |
 
 Wind-down and liveness theorems for Ops 13/14/16/17/7 are in [`TypedWindDownAndLiveness`](Percolator/Verify/TypedWindDownAndLiveness.lean), [`TypedWindDownTrace`](Percolator/Verify/TypedWindDownTrace.lean), [`TypedOutageExit`](Percolator/Verify/TypedOutageExit.lean), [`TypedMultiMarketOutageExit`](Percolator/Verify/TypedMultiMarketOutageExit.lean), and [`TypedGeneralLiveness`](Percolator/Verify/TypedGeneralLiveness.lean); liquidation in `TypedLiq*`; census/ADL bounds in [`TypedCensorshipBounds`](Percolator/Verify/TypedCensorshipBounds.lean) and [`TypedAdlSafety`](Percolator/Verify/TypedAdlSafety.lean).
