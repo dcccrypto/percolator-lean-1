@@ -199,7 +199,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 | `23` | `tradeWithMatcher` | `takerOwner` signer | Single- or multi-market batch (`k ∈ [1..8]`) fill via CPI-Out (`MRET`) to maker's bound `matcherCtx` program, passing `openCapBps = imBps - mmBps`. |
 | `24` | `depositBuffer` | `depositor` token authority | Permissionless transfer into `Mkt.buffer` (`B_m`, increments `Dex.totalBuffer` & `Dex.vaultBalance`). |
 | `25` | `withdrawBuffer` | `Mkt.bufferAuth` signer | Withdraws up to `Mkt.buffer` (`B_m`) to `destTok` (fails if `bufferAuth == 0`; does not trigger wind-down). |
-| `26` | `refreshLegs` | Permissionless | Accounts `[dex(W), pfl(W), mkt_1..mkt_k(W)]`, `1 ≤ k ≤ 8`; data `[26]`. Refreshes `k` legs of one portfolio in one instruction; equivalent to `k` × `Op 10` with `optFlag = 0`. |
+| `26` | `refreshLegs` | Permissionless | Accounts `[dex(W), pfl(W), mkt_1..mkt_k(W)]`, `1 ≤ k ≤ 8`; data `[26]`. Refreshes `k` legs of one portfolio in one instruction; equivalent to `k` × `Op 10` with `optFlag = 0`. dex/pfl checks (dex+pfl writable and magic, `pfl.dex` binding) run once; per market only the market checks (non-dup, writable, magic, `Market.require_dex`, status, leg lookup) repeat. |
 
 ### Dead / Removed Opcodes
 
