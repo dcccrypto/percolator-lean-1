@@ -2230,6 +2230,12 @@ fn s20_op5(adapter_prog: Address, prog_id: Address, sel: &[&S20Adp]) -> Instruct
     s20_op5_raw(adapter_prog, prog_id, &groups, vec![5, sel.len() as u8])
 }
 
+/// "InstructionError(0, X)" -> "X" (with the closing paren for `Custom(n)`).
+fn s20_err_code(e: &str) -> String {
+    let r = e.split("InstructionError(0, ").nth(1).unwrap_or_else(|| panic!("Suite 20: unexpected error {}", e));
+    if r.starts_with("Custom(") { format!("{})", r.split(')').next().unwrap()) } else { r.chars().take_while(|c| c.is_alphanumeric()).collect() }
+}
+
 fn s20_clock(svm: &mut LiteSVM, slot: u64) {
     let mut c: Clock = svm.get_sysvar();
     c.slot = slot;
@@ -7146,17 +7152,101 @@ fn main() {
             let mut g3 = g[3].clone(); g3[4] = g[7][2].clone();
             rj!(s20_op5_raw(adapter_prog, prog_id, &[g3], vec![5, 1]), "Custom(302)", "qFeed is not the pinned quote feed");
         }
-        // wrong PDA: the CPI cannot sign for it. Op 1 gives the same error for the same bad PDA.
+        // wrong PDA: Op 1 still fails with the runtime's signer error; Op 5 now rejects any PDA that is not
+        // derived from its own group's adapter with pdaMismatch (306) BEFORE the CPI.
         {
             let mut g1 = g[0].clone(); g1[3] = g[4][3].clone();
             let mut c = svm.clone();
             let mut bad = fx[0].clone(); bad.pda = fx[4].pda;
             let e1 = send_ixs_try(&mut c, &[s20_op1(adapter_prog, prog_id, &bad)], &payer, &[&payer]).expect_err("Suite 20: Op 1 with wrong PDA must fail");
-            let code = e1.split("InstructionError(0, ").nth(1).unwrap_or_else(|| panic!("Suite 20: unexpected Op 1 wrong-PDA error {}", e1)).split(')').next().unwrap().to_string();
-            let code = if e1.contains("Custom(") { format!("Custom({})", e1.split("Custom(").nth(1).unwrap().split(')').next().unwrap()) } else { code };
-            rj!(s20_op5_raw(adapter_prog, prog_id, &[g1.clone()], vec![5, 1]), &code, "wrong PDA, k=1 (same error as Op 1)");
-            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[1].clone(), g1], vec![5, 2]), &code, "wrong PDA in group 2");
-            println!("       Suite 20 wrong-PDA error (identical for Op 1 and Op 5): {}", code);
+            let op1_code = s20_err_code(&e1);
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g1.clone()], vec![5, 1]), "Custom(306)", "wrong PDA, k=1 (pdaMismatch)");
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g[1].clone(), g1], vec![5, 2]), "Custom(306)", "wrong PDA in group 2 (pdaMismatch)");
+            println!("       Suite 20 wrong-PDA errors: Op 1 = {} (runtime), Op 5 = Custom(306) (pdaMismatch)", op1_code);
+        }
+        // swapped PDAs: groups 1 and 2 each carry the OTHER group's (valid) PDA
+        {
+            let mut g0 = g[0].clone(); let mut g1 = g[1].clone();
+            std::mem::swap(&mut g0[3], &mut g1[3]);
+            rj!(s20_op5_raw(adapter_prog, prog_id, &[g0, g1], vec![5, 2]), "Custom(306)", "swapped PDAs between groups 1 and 2");
+        }
+        // cross-wired config: M.oracleAuth = PDA(Z) with Z pinned to N; N.oracleAuth = PDA(A) with A pinned to M.
+        {
+            let kp_a = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
+            let kp_z = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
+            let (pda_a, bump_a) = Address::find_program_address(&[b"orac", kp_a.pubkey().as_ref()], &adapter_prog);
+            let (pda_z, bump_z) = Address::find_program_address(&[b"orac", kp_z.pubkey().as_ref()], &adapter_prog);
+            let mk = |svm: &mut LiteSVM, auth: Address| -> Address {
+                let m = create_prog_acc(svm, &prog_id, MKT_SIZE);
+                send_ok(
+                    svm,
+                    ix_create_market_full(prog_id, y_dex, m, mint, auth, dex_admin.pubkey(),
+                        100 * POS_SCALE, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 10, 200, 1, None, funding_cfg),
+                    &payer, &[&payer, &dex_admin],
+                );
+                m
+            };
+            let m_m = mk(&mut svm, pda_z); // M: authority is PDA(Z)
+            let m_n = mk(&mut svm, pda_a); // N: authority is PDA(A)
+            let (feed_a, feed_z) = (Keypair::new().pubkey(), Keypair::new().pubkey());
+            // fresh markets have lastOracleSlot == creation slot: advance one slot so an accepted crank is not oracleSameSlot (126)
+            let restore_slot = get_slot(&svm);
+            s20_clock(&mut svm, restore_slot + 1);
+            let cslot = restore_slot + 1;
+            for (feed, m) in [(feed_a, m_m), (feed_z, m_n)] {
+                let cur = read_u64(&svm, &m, MKT_MARK_PRICE);
+                let mut fd = vec![0u8; 32];
+                fd[0..4].copy_from_slice(&0x44454546u32.to_le_bytes());
+                fd[8..16].copy_from_slice(&(cur * 10_030 / 10_000).to_le_bytes());
+                fd[16..24].copy_from_slice(&50_000u64.to_le_bytes());
+                fd[24..32].copy_from_slice(&cslot.to_le_bytes());
+                svm.set_account(feed, Account { lamports: 10_000_000, data: fd, owner: SYSTEM_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+            }
+            for (kp, bump, m, feed) in [(&kp_a, bump_a, m_m, feed_a), (&kp_z, bump_z, m_n, feed_z)] {
+                let mut init = vec![0u8; 28];
+                init[1] = bump;
+                init[4..12].copy_from_slice(&50u64.to_le_bytes());
+                init[12..20].copy_from_slice(&100u64.to_le_bytes());
+                init[20..28].copy_from_slice(&40u64.to_le_bytes());
+                let accounts = vec![
+                    AccountMeta::new(kp.pubkey(), true), AccountMeta::new_readonly(dex_admin.pubkey(), false),
+                    AccountMeta::new_readonly(prog_id, false), AccountMeta::new_readonly(m, false),
+                    AccountMeta::new_readonly(feed, false),
+                ];
+                send_ok(&mut svm, Instruction { program_id: adapter_prog, accounts, data: init }, &payer, &[&payer, kp]);
+            }
+            let adp_a = S20Adp { adp: kp_a.pubkey(), mkt: m_m, feed: feed_a, qfeed: None, pda: pda_a, writable: false };
+            let adp_z = S20Adp { adp: kp_z.pubkey(), mkt: m_n, feed: feed_z, qfeed: None, pda: pda_z, writable: false };
+            let cw_watch = vec![y_dex, m_m, m_n, adp_a.adp, adp_z.adp, feed_a, feed_z];
+            // (a) k x Op 1 can never update M or N
+            let a_own = adp_a.clone();  // PDA(A): derived from A, but M's authority is PDA(Z)
+            let mut a_foreign = adp_a.clone(); a_foreign.pda = pda_z; // PDA(Z): A cannot sign for it
+            let z_own = adp_z.clone();
+            let mut z_foreign = adp_z.clone(); z_foreign.pda = pda_a;
+            let mut codes: Vec<String> = Vec::new();
+            for (label, a) in [("Op 1 on A with PDA(A)", &a_own), ("Op 1 on A with PDA(Z)", &a_foreign), ("Op 1 on Z with PDA(Z)", &z_own), ("Op 1 on Z with PDA(A)", &z_foreign)] {
+                let mut c = svm.clone();
+                let before = s18_snap(&c, &cw_watch);
+                let e = send_ixs_try(&mut c, &[s20_op1(adapter_prog, prog_id, a)], &payer, &[&payer]).expect_err(&format!("Suite 20 cross-wired: {} must fail", label));
+                let after = s18_snap(&c, &cw_watch);
+                for i in 0..cw_watch.len() { assert!(before[i] == after[i], "Suite 20 cross-wired [{}]: account #{} changed on a rejected tx", label, i); }
+                codes.push(s20_err_code(&e));
+                rj_count += 1;
+            }
+            let core_code = codes[0].clone();
+            assert_eq!(codes[2], core_code, "Suite 20 cross-wired: Op 1 own-PDA errors must agree");
+            // (b) Op 5 [A: M, PDA(Z)], [Z: N, PDA(A)]: pdaMismatch (306) before the CPI. Pre-fix ELFs accepted this.
+            let mut x_a = adp_a.clone(); x_a.pda = pda_z;
+            let mut x_z = adp_z.clone(); x_z.pda = pda_a;
+            let mut c = svm.clone();
+            s20_rj(&mut c, s20_op5(adapter_prog, prog_id, &[&x_a, &x_z]), &payer, "Custom(306)", &cw_watch, "cross-wired Op 5 with foreign PDAs");
+            rj_count += 1;
+            // (c) Op 5 with each adapter's own PDA fails at core, exactly as the config says
+            let mut c = svm.clone();
+            s20_rj(&mut c, s20_op5(adapter_prog, prog_id, &[&adp_a, &adp_z]), &payer, &core_code, &cw_watch, "cross-wired Op 5 with own PDAs (core unauthorized)");
+            rj_count += 1;
+            println!("       Suite 20 cross-wired: Op 1 own-PDA = {}, Op 1 foreign-PDA = {}; Op 5 foreign PDAs = Custom(306); Op 5 own PDAs = {}", codes[0], codes[1], core_code);
+            s20_clock(&mut svm, restore_slot);
         }
         // stale / wide-confidence feed in group 3; groups 1-2 (EWMA + hybrid adapters) must roll back
         {
@@ -7200,7 +7290,7 @@ fn main() {
         }
         let cu_str: Vec<String> = cu_rows.iter().map(|&(k, a, wa, b, wb)| format!("k={}: {}x Op1={} CU/{} B vs Op5={} CU/{} B", k, k, a, wa, b, wb)).collect();
         println!(
-            "[PASS] Suite 20: CrankMany (Op 5) — {} byte-for-byte equivalence runs vs k x Op 1 in one tx (k=1,2,4,8, reordered, mixed Custom/Pyth+EWMA/2-leg quote/hybrid-EWMA quote, after-hours hybrid carry), {} rejections with exact errors + zero state change (103/InvalidInstructionData/NotEnoughAccountKeys/109/303/110/302/wrong-PDA/300/301/126; atomic rollback), CU [{}]",
+            "[PASS] Suite 20: CrankMany (Op 5) — {} byte-for-byte equivalence runs vs k x Op 1 in one tx (k=1,2,4,8, reordered, mixed Custom/Pyth+EWMA/2-leg quote/hybrid-EWMA quote, after-hours hybrid carry), {} rejections with exact errors + zero state change (103/InvalidInstructionData/NotEnoughAccountKeys/109/303/110/302/306 foreign+swapped+cross-wired PDAs/300/301/126; atomic rollback), CU [{}]",
             eq_checked, rj_count, cu_str.join("; ")
         );
     }
