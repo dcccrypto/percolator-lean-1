@@ -747,8 +747,8 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   SolanaM.require (rc == 0) rc
 
 /-- Op 1 / Op 5 shared crank step: clock read, feed parsing and validation, EWMA, hybrid base, optional
-    quote leg (`qOkW ≠ 0`: the quote account exists; it follows `qPrev`), market reads and the clamped
-    price/funding step. `mkt`/`feed` are the two accounts after `adp`. All reads happen before any write to
+    quote leg (bit 0 of `qOkW`: the quote account exists; it follows `qPrev`; `qOkW ≥ 2`: the clock was read by the Op 5 caller into `ctx[0..16)`), market reads and the clamped
+    price/funding step. `mkt`/`feed` are the two accounts after `adp`. On the Op 1 path all reads happen before any write to
     `ctx`; at the end it writes `curSlot @0, newP @32, fundSign @40, fundE6 @48, newBaseId @56`.
     Five scalar arguments and a `Unit` result keep it one outlined sBPF helper (lean-svm inlines
     tuple-returning functions and passes at most 5 arguments in registers). -/
@@ -757,8 +757,13 @@ def crankStep (adp percProg qPrev qOkW ctx : UInt64) : SolanaM Unit := do
   let feed ← AccountView.nextCursor mkt
   let aData := AccountView.dataPtr adp
   let adpLen ← AccountView.dataLen adp
-  let qOk := qOkW != 0
-  let (curSlot, curTs) ← getClockSlotAndTs
+  let qOk := (qOkW &&& 1) != 0
+  -- Op 1 (`qOkW < 2`) reads the clock here; Op 5 (`qOkW ≥ 2`) read it once and passes it in `ctx[0..16)`.
+  let (curSlot, curTs) ← if qOkW >= 2 then do
+      let sl ← loadU64 ctx 0
+      let ts ← loadU64 ctx 8
+      pure (sl, ts)
+    else getClockSlotAndTs
   let maxAge     ← loadU64 aData AdpOff.maxFeedAge
   let maxConfBps ← loadU64 aData AdpOff.maxConfBps
   let feedType   ← loadU8  aData AdpOff.feedType
@@ -910,7 +915,7 @@ def crankGroup (percProg : AccountView) (progId rem adp buf i : UInt64) :
   SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
 
   let ctx := buf + CM_CTX
-  crankStep adp percProg oracAuthPda (if rem >= 5 then 1 else 0) ctx
+  crankStep adp percProg oracAuthPda (if rem >= 5 then 3 else 2) ctx
   let curSlot ← loadU64 ctx 0
   let newP ← loadU64 ctx 32
   let fundSign ← loadU8 ctx 40
@@ -959,7 +964,7 @@ decreasing_by
   omega
 
 /-- Op 5 `CrankMany`: accounts `[percProg, group_1 … group_k]` (1 ≤ k ≤ 8, group = `[adp, mkt, feed,
-    oracAuthPda(, qFeed)]`), data `[5, k]`. Runs Op 1's per-adapter logic (`crankStep`, which reads the clock) for each group,
+    oracAuthPda(, qFeed)]`), data `[5, k]`. Reads the clock once, then runs Op 1's per-adapter logic (`crankStep`) for each group,
     then ONE CPI `percolator::UpdateOracles` (Op 27) signed by all k adapter PDAs. -/
 def handleCrankMany (input : Ptr) : SolanaM Unit := do
   let (n, percProg, ix, progId) ← parseIxOnly input
@@ -969,6 +974,9 @@ def handleCrankMany (input : Ptr) : SolanaM Unit := do
   SolanaM.require (n >= 1 + 4 * k) Err.notEnoughAccountKeys
   SolanaM.require ((← rawLoadU8 percProg) == ABI.nonDupMarker) PErr.aliasedAccounts
   let buf ← stackAlloc CM_SIZE
+  let (curSlot, curTs) ← getClockSlotAndTs
+  storeU64 (buf + CM_CTX) 0 curSlot
+  storeU64 (buf + CM_CTX) 8 curTs
   let first ← AccountView.nextCursor percProg
   crankManyLoop percProg progId (n - 1) first buf 0 k
   storeU8 (buf + CM_DATA) 0 27
