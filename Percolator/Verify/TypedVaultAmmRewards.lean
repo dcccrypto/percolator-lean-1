@@ -2,6 +2,7 @@ import Percolator.PercolatorVault
 import Percolator.OracleAmmMatcher
 import LeanSVM.Verify.UInt64ArithAuto
 import LeanSVM.Verify.LoopAuto
+import Percolator.Verify.TypedPvPostOracle
 open LeanSVM.AccountView (dataPtr keyPtr ownerPtr nextCursor)
 
 namespace Percolator.Verify.TypedVaultAmmRewards
@@ -183,6 +184,7 @@ def PvDepositConcl (input : Ptr) (s : SvmState) : Prop :=
       ∃ (vaultPfl percProg : AccountView) (mCtx : Ptr) (pre navOut : SvmState) (totCap : UInt64),
         pvNavCtx (n - 10) percProg sC = .ok mCtx pre ∧
         loadFreshPvNav vault.dataPtr vaultPfl percProg mCtx curSlot pre = .ok (totCap, totCap) navOut ∧
+        Percolator.Verify.TypedPvPostOracle.PvAllOpenPostOracle navOut (AccountView.dataPtr vaultPfl) ∧
         (8 ≤ navOut.stackSp.toNat → ∃ (mintSh newTotSh : UInt64) (sPre sPost : SvmState),
           (navOut.readU64 (vault.dataPtr + PvOff.totalShares) = 0 → sPre = navOut) ∧
           (navOut.readU64 (vault.dataPtr + PvOff.totalShares) ≠ 0 → Math.mulDiv64 (s.readU64 (ix.ptr + 1))
@@ -218,9 +220,15 @@ theorem compiled_pv_deposit_updates_minShares_and_startSlot {input : Ptr} {s s' 
     · first | exact fun _ => initialized | exact fun hz => absurd (beq_iff_eq.mpr hz) existing
     svm_symexec h
     obtain ⟨mCtx, pre, hCtx, h⟩ := navCtx_bind (n := n - 10) (perc := percProg) h
-    obtain ⟨⟨totCap, navDep⟩, navOut, hNav, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨⟨totCap, navDep⟩, navOut, hNav, hM⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨⟨⟩, navOut', hPost, hL⟩ := (bind_ok_iff ..).mp hM
+    obtain ⟨hFrame, hOpen⟩ := Percolator.Verify.TypedPvPostOracle.pvRequirePostOracleLoop_zero _ _ _ hPost
+    rw [hFrame] at hL
+    clear h hM
+    have h := hL
+    clear hL
     svm_symexec h
-    refine ⟨vaultPfl, percProg, mCtx, _, navOut, totCap, hCtx, ‹navDep = totCap› ▸ hNav, fun hroom2 => ?_⟩
+    refine ⟨vaultPfl, percProg, mCtx, _, navOut, totCap, hCtx, ‹navDep = totCap› ▸ hNav, hOpen, fun hroom2 => ?_⟩
     subst ‹navDep = totCap›
     svm_symexec +split h
   all_goals

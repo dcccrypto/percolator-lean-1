@@ -3,6 +3,7 @@ import Percolator.OracleAmmMatcher
 import Percolator.PercolatorVault
 import Percolator.Core.Dispatch
 import Percolator.Verify.TypedChainComposition
+import Percolator.Verify.TypedPvPostOracle
 import LeanSVM.Verify
 import LeanSVM.Verify.PeelFrameAuto
 import LeanSVM.Verify.MathAuto
@@ -735,7 +736,8 @@ def DepositChecks (input : Ptr) (s : SvmState) : Prop :=
       (s.readU32 (receipt.dataPtr + PvRecOff.magic) = 0 → s.readU8 (receipt + ABI.accIsSignerOffset) ≠ 0) ∧
       ∃ (pfl percProg : AccountView) (mCtx : Ptr) (slot cap : UInt64) (navIn navOut : SvmState),
         loadFreshPvNav vault.dataPtr pfl percProg mCtx slot navIn = .ok (cap, cap) navOut ∧
-        ∃ scanOut, scanPvPflPosPnlLoop pfl.dataPtr mCtx slot 0 0 navIn = .ok 0 scanOut
+        (∃ scanOut, scanPvPflPosPnlLoop pfl.dataPtr mCtx slot 0 0 navIn = .ok 0 scanOut) ∧
+        Percolator.Verify.TypedPvPostOracle.PvAllOpenPostOracle navOut pfl.dataPtr
 
 private theorem depositChecks {input : Ptr} {s t : SvmState}
     (h : handleDepositVault input s = .ok () t) : DepositChecks input s := by
@@ -745,9 +747,13 @@ private theorem depositChecks {input : Ptr} {s t : SvmState}
   obtain ⟨hSig, _, _, h⟩ := freshReceiptJoin h (fun h => by (iterate 5 pk h); exact ⟨(), _, h⟩)
   obtain ⟨_, _, h⟩ := (do_bind_pure_ok_iff (pvOptIxPure _ _ _) ..).mp h
   step h with slot _ _; obtain ⟨_, _, h⟩ := rI rS rS h; step h with mCtx _ _; (iterate 3 skipStep h)
-  obtain ⟨⟨cap, nav⟩, navOut, hNav, h⟩ := (bind_ok_iff ..).mp h; pk h
+  obtain ⟨⟨cap, nav⟩, navOut, hNav, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨⟨⟩, navOut', hPost, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hFrame, hOpen⟩ := Percolator.Verify.TypedPvPostOracle.pvRequirePostOracleLoop_zero _ _ _ hPost
+  pk h
   have hCapEq : nav = cap := hg; rw [hCapEq] at hNav
-  exact ⟨n, vault, receipt, ix, prog, hp, hReceipt, hSig, _, _, mCtx, slot, cap, _, navOut, hNav, symmetricNav hNav⟩
+  exact ⟨n, vault, receipt, ix, prog, hp, hReceipt, hSig, _, _, mCtx, slot, cap, _, navOut, hNav,
+    symmetricNav hNav, hOpen⟩
 
 private theorem payoutJoin {α : Type} {cap burn shares : UInt64} {next : UInt64 → SolanaM α} {s t : SvmState} {v : α}
     (h : (if (cap == 0) = true then pure 0 >>= next else mulDiv64 burn cap shares >>= next) s = .ok v t) :
