@@ -269,7 +269,8 @@ local notation "adjusted" l:arg m:arg n:arg =>
 
 private theorem ceilAlloc {a b d r : UInt64}
     (run : LeanSVM.Math.mulDiv64Ceil a b d s = .ok r t) : t.txDataAllocated = s.txDataAllocated := by
-  unfold LeanSVM.Math.mulDiv64Ceil at run
+  rw [LeanSVM.Math.mulDiv64Ceil_eq_ref] at run
+  unfold LeanSVM.Math.mulDiv64CeilRef at run
   obtain ⟨_, _, guard, afterGuard⟩ := (bind_ok_iff ..).mp run
   obtain rfl := ((require_ok_iff ..).mp guard).2
   split at afterGuard
