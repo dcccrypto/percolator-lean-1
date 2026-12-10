@@ -258,6 +258,120 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   Market.set_markPrice mData newPrice
   Market.set_lastOracleSlot mData curSlot
 
+/-- Op 27 per-pair body: exactly the Op 4 checks and update for `(mkt, oracleAuth)` and the 17-byte
+    record at `rec` (`price u64, fundSign u8, fundE6 u64`), with the clock slot read once by the caller. -/
+def updateOracleOne (mkt oracleAuth : AccountView) (progId rec curSlot : UInt64) : SolanaM Unit := do
+  AccountView.requireSigner oracleAuth
+  AccountView.requireWritable mkt
+  checkOwnedMagic mkt progId Market.size MAGIC_MARKET PErr.invalidMagic
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← Market.get_status mData) == STATUS_ACTIVE) PErr.invalidStatus
+  Market.require_oracleAuth mData (AccountView.keyPtr oracleAuth) PErr.unauthorized
+
+  -- Per-slot rate limit: strictly 1 oracle step per slot (enforces `oracle_clamp_zero_bad_debt`!)
+  let lastSlot ← Market.get_lastOracleSlot mData
+  SolanaM.require (curSlot > lastSlot) PErr.oracleSameSlot
+
+  let newPrice ← loadU64 rec 0
+  let fundSign ← loadU8  rec 8
+  let fundE6   ← loadU64 rec 9
+  SolanaM.require (newPrice > 0 && newPrice <= MAX_PRICE) PErr.invalidParams
+
+  let oldPrice ← Market.get_markPrice mData
+  let diff := if newPrice >= oldPrice then newPrice - oldPrice else oldPrice - newPrice
+  let oiL ← Market.get_oiLong mData
+  let oiS ← Market.get_oiShort mData
+  let rL  ← Market.get_rawBasisLong mData
+  let rS  ← Market.get_rawBasisShort mData
+  let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
+  if isEmpty then
+    -- Empty market fast-snap: once all positions have closed out (`OI == 0 ∧ rawBasis == 0`),
+    -- snap `markPrice` directly to live spot in 1 slot (requiring `fundSign == 0 && fundE6 == 0`).
+    SolanaM.require (fundSign == 0 && fundE6 == 0) PErr.oracleClamp
+  else
+    let rawMaxMove ← Market.get_maxMoveBps mData
+    let effMaxMove :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+    let maxAllowed ← mulDiv64 oldPrice effMaxMove BPS_DEN
+    SolanaM.require (diff <= maxAllowed) PErr.oracleClamp
+
+    let fundingCfg ← Market.get_fundingCfg mData
+    if fundingCfg == 0 then
+      SolanaM.require (fundSign == 0 && fundE6 == 0) PErr.oracleClamp
+    else
+      let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
+      let remBudget := maxAllowed - diff
+      let dt := curSlot - lastSlot
+      let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
+      let maxFundDelta ←
+        if dtCap == 0 || remBudget == 0 then pure 0
+        else mulDiv64 oldPrice (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
+      let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
+      SolanaM.require (fundSign <= 1 && fundE6 <= fundCap) PErr.oracleClamp
+
+  let maxOiCur := if oiL > oiS then oiL else oiS
+  if maxOiCur > 0 then
+    let curNot ← mulDiv64Ceil maxOiCur newPrice POS_SCALE
+    SolanaM.require (curNot <= MAX_MKT_NOTIONAL) PErr.oiLimitExceeded
+  -- Combine price move & funding into ONE single net `applySidePay` call:
+  -- cuts post-ADL loser ceil dust in half (≤ 1 k-unit/step instead of 2) AND eliminates
+  -- opposing-direction round-trip bleed while saving CU!
+  let (netLong, netDelta) : Bool × UInt64 :=
+    if newPrice > oldPrice then
+      if fundE6 == 0 then (true, diff)
+      else if fundSign != 0 then (true, diff + fundE6)
+      else if diff >= fundE6 then (true, diff - fundE6)
+      else (false, fundE6 - diff)
+    else if oldPrice > newPrice then
+      if fundE6 == 0 then (false, diff)
+      else if fundSign == 0 then (false, diff + fundE6)
+      else if diff >= fundE6 then (false, diff - fundE6)
+      else (true, fundE6 - diff)
+    else
+      (fundSign != 0, fundE6)
+  if netDelta > 0 then
+    applySidePay mData netLong netDelta
+
+  let cfg ← Market.get_fundingCfg mData
+  let premium ← Market.get_premiumEwma mData
+  Market.set_premiumEwma mData (oraclePremium isEmpty cfg (curSlot - lastSlot) premium)
+  Market.set_markPrice mData newPrice
+  Market.set_lastOracleSlot mData curSlot
+
+def updateOraclesLoop (progId curSlot auth1 cur rec rem : UInt64) : SolanaM Unit := do
+  if h : rem > 0 then
+    SolanaM.require ((← rawLoadU8 cur) == ABI.nonDupMarker) PErr.aliasedAccounts
+    let slot ← AccountView.nextCursor cur
+    let tag ← rawLoadU8 slot
+    -- An authority slot is either a distinct account or a duplicate of account 1 (`auth_1`, checked non-dup).
+    SolanaM.require (tag == ABI.nonDupMarker || tag == 1) PErr.aliasedAccounts
+    let auth := if tag == ABI.nonDupMarker then slot else auth1
+    updateOracleOne cur auth progId rec curSlot
+    let nxt ← AccountView.nextCursor slot
+    updateOraclesLoop progId curSlot auth1 nxt (rec + 17) (rem - 1)
+  else
+    return ()
+termination_by rem.toNat
+decreasing_by
+  have hpos : 0 < rem.toNat := UInt64.lt_iff_toNat_lt.mp h
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  change (rem - 1).toNat < rem.toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), h1]
+  omega
+
+/-- Op 27 `UpdateOracles`: accounts `[mkt_1, auth_1, …, mkt_k, auth_k]` (1 ≤ k ≤ 8; markets distinct; `auth_i`
+    distinct or a duplicate of `auth_1`), data
+    `[27, rec_1 … rec_k]`. Same checks and post-state as k sequential Op 4s; one walk, one clock read. -/
+def handleUpdateOracles (input : Ptr) : SolanaM Unit := do
+  let (n, first, ix, progId) ← LeanSVM.Input.parseIxOnly input
+  let k := n >>> 1
+  SolanaM.require (n &&& 1 == 0 && k >= 1 && k <= 8) PErr.invalidParams
+  SolanaM.require (ix.len >= 1 + 17 * k) Err.invalidInstructionData
+  let auth1 ← AccountView.nextCursor first
+  SolanaM.require ((← rawLoadU8 auth1) == ABI.nonDupMarker) PErr.aliasedAccounts
+  let curSlot ← Kernels.getClockSlot
+  updateOraclesLoop progId curSlot auth1 first (ix.ptr + 1) k
+
 /-- Initialize a portfolio with all leg slots empty (op 5). -/
 def handleInitPortfolio (input : Ptr) : SolanaM Unit := do
   let (dex, pfl, owner, _, progId) ← Lifecycle.InitPortfolioAccs.unpack input

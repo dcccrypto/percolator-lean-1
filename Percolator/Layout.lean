@@ -441,6 +441,7 @@ namespace IxOp
   def depositBuffer       : UInt8 := 24
   def withdrawBuffer      : UInt8 := 25
   def refreshLegs         : UInt8 := 26
+  def updateOracles       : UInt8 := 27
 end IxOp
 
 /-! ### Structured `sol_log_64_` Event Tags (0 heap, 0 `.rodata`, ~100 CU)
