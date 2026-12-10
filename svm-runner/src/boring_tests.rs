@@ -14296,6 +14296,110 @@ pub fn test_69_vault_amm_cooldown_and_reward_counters(
     println!("       [t69] OracleAmm: cooldown/startSlot/minEquity/spoof-proof counters (decay>0 AND decay==0)/exit freeze/auto-pause/cancel PASSED");
 }
 
+/// EwmaOracle STATE_LIVE: an EMPTY market with a fresh feed whose confidence is too wide (liveConfOk = false)
+/// must reject feedStale (300) and must NOT refresh Core's lastOracleSlot (every live-state crank needs a live quote).
+pub fn test_78_ewma_empty_market_wide_conf_does_not_refresh(elf: &[u8], ewma_elf: &[u8]) {
+    // conf_e6 / expect_ok: tight conf must succeed (control); ~1% conf vs maxConfBps = 50 must fail with 300.
+    let run = |conf_e6: u64, expect_ok: bool| {
+        const EWO_SIZE: usize = 368;
+        let mut e = BoringEnv::new(elf);
+        let ewo_prog = Address::new_unique();
+        e.svm.add_program(ewo_prog, ewma_elf).unwrap();
+        let pyth_prog_id = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+        let make_pyth = |fid: [u8; 32], price_e6: u64, conf_e6: u64, ts: i64, slot: u64| -> Vec<u8> {
+            let mut d = vec![0u8; 133];
+            d[0..8].copy_from_slice(&[34, 241, 35, 99, 157, 126, 244, 205]);
+            d[40] = 1;
+            d[41..73].copy_from_slice(&fid);
+            d[73..81].copy_from_slice(&(price_e6 as i64).to_le_bytes());
+            d[81..89].copy_from_slice(&conf_e6.to_le_bytes());
+            d[89..93].copy_from_slice(&(-6i32).to_le_bytes());
+            d[93..101].copy_from_slice(&ts.to_le_bytes());
+            d[125..133].copy_from_slice(&slot.to_le_bytes());
+            d
+        };
+        e.advance_slot(100);
+        let mut clk: Clock = e.svm.get_sysvar();
+        clk.unix_timestamp = 1_750_000_000;
+        e.svm.set_sysvar(&clk);
+        let cfg_kp = create_prog_acc_kp(&mut e.svm, &ewo_prog, EWO_SIZE);
+        let cfg = cfg_kp.pubkey();
+        let (pda, bump) = Address::find_program_address(&[b"ewo", cfg.as_ref()], &ewo_prog);
+        let m = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+        send_ok(
+            &mut e.svm,
+            ix_create_market_with_reward(
+                e.prog_id, e.dex, m, e.mint, pda, e.payer.pubkey(),
+                1_500_000, 10, 50, pack_funding_cfg(0, 500, 50, 1000), 5000, 4500, 50, 25, 500,
+                10_000 * POS_SCALE, 1, e.admin.pubkey(),
+            ),
+            &e.payer, &[&e.payer],
+        );
+        e.markets.push(m);
+        let fid = [0xBBu8; 32];
+        let live = create_prog_acc(&mut e.svm, &pyth_prog_id, 133);
+        let put_feed = |svm: &mut LiteSVM, price_e6: u64, conf_e6: u64, ts: i64, slot: u64| {
+            svm.set_account(live, Account {
+                lamports: 10_000_000, data: make_pyth(fid, price_e6, conf_e6, ts, slot),
+                owner: pyth_prog_id, executable: false, rent_epoch: 0,
+            }).unwrap();
+        };
+        // Earlier tight crank at the creation mark (1.5).
+        put_feed(&mut e.svm, 1_500_000, 1_000, clk.unix_timestamp, clk.slot);
+        // maxFeedAge = 60s, maxConfBps = 50.
+        let mut data = vec![0u8; 104];
+        data[1] = bump; data[2] = 0; data[3] = 1; data[4] = 1;
+        data[8..16].copy_from_slice(&60u64.to_le_bytes());
+        data[16..24].copy_from_slice(&50u64.to_le_bytes());
+        data[24..32].copy_from_slice(&500_000u64.to_le_bytes());
+        data[40..48].copy_from_slice(&1_000_000u64.to_le_bytes());
+        data[48..56].copy_from_slice(&2_000_000u64.to_le_bytes());
+        data[56..64].copy_from_slice(&60u64.to_le_bytes());
+        data[64..72].copy_from_slice(&500u64.to_le_bytes());
+        data[72..104].copy_from_slice(&fid);
+        send_ok(
+            &mut e.svm,
+            Instruction { program_id: ewo_prog, accounts: vec![
+                AccountMeta::new(cfg, true),
+                AccountMeta::new_readonly(pda, false),
+                AccountMeta::new_readonly(e.prog_id, false),
+                AccountMeta::new_readonly(m, false),
+                AccountMeta::new_readonly(live, false),
+            ], data },
+            &e.payer, &[&e.payer, &cfg_kp],
+        );
+        let crank = Instruction { program_id: ewo_prog, accounts: vec![
+            AccountMeta::new(cfg, false),
+            AccountMeta::new(m, false),
+            AccountMeta::new_readonly(live, false),
+            AccountMeta::new_readonly(pda, false),
+            AccountMeta::new_readonly(e.prog_id, false),
+        ], data: vec![1] };
+        e.advance_slot(2);
+        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        let last_before = read_u64(&e.svm, &m, MKT_LAST_ORACLE_SLOT);
+        // Advance; fresh feed at 1.62 (+8%) with the given confidence.
+        e.advance_slot(5);
+        let mut clk2: Clock = e.svm.get_sysvar();
+        clk2.unix_timestamp += 10;
+        e.svm.set_sysvar(&clk2);
+        put_feed(&mut e.svm, 1_620_000, conf_e6, clk2.unix_timestamp, clk2.slot);
+        if expect_ok {
+            send_ok(&mut e.svm, crank, &e.payer, &[&e.payer]);
+            assert!(read_u64(&e.svm, &m, MKT_LAST_ORACLE_SLOT) > last_before,
+                "control: tight-conf crank must refresh lastOracleSlot");
+        } else {
+            send_err_custom(&mut e.svm, crank, &e.payer, &[&e.payer], 300,
+                "empty-market fresh-feed WIDE-conf crank MUST reject feedStale (300)");
+            assert_eq!(read_u64(&e.svm, &m, MKT_LAST_ORACLE_SLOT), last_before,
+                "rejected wide-conf crank MUST NOT refresh lastOracleSlot");
+        }
+    };
+    run(1_000, true);       // control: conf ~0.06% <= 0.5%
+    run(16_200, false);     // conf 1% > maxConfBps 50 (0.5%)
+    println!("test_78 PASSED");
+}
+
 /// 74. Issue #52 #1/#2 + Issue #56 #1/#2/#13a clean-room regressions (vault same-slot gate, 20% IM cap on
 ///     WithdrawVault, stale traded-leg bypass removal, sub-bps vol storage, calm-drift re-sync).
 ///     (#56 #3b is asserted in test 39 / Atk 6b; #13b ceil spreads and #16 clamp are covered by the Lean proofs.)
@@ -14876,6 +14980,7 @@ mod tests {
     #[test] fn boring_67_grok_round6_ewma_token2022_regressions() { let (e, _, _, _, _, rew, _, ewo, _) = load_elfs(); test_67_grok_round6_ewma_token2022_regressions(&e, &rew, &ewo); }
     #[test] fn boring_73_matcher_limit_56_fixes() { let (e, m, lm, _, _, _, _, _, _) = load_elfs(); test_73_matcher_limit_56_fixes(&e, &m, &lm); }
     #[test] fn boring_71_lane_b_pdd_53_56() { let (e, _, _, adp, _, rew, _, ewo, _) = load_elfs(); test_71_lane_b_pdd_53_56(&e, &adp, &rew, &ewo); }
+    #[test] fn boring_78_ewma_empty_market_wide_conf_does_not_refresh() { let (e, _, _, _, _, _, _, ewo, _) = load_elfs(); test_78_ewma_empty_market_wide_conf_does_not_refresh(&e, &ewo); }
     #[test] fn boring_70_reward_excess_rollover_and_ewma_age_cap() { let (e, _, _, _, _, rew, _, ewo, _) = load_elfs(); test_70_reward_excess_rollover_and_ewma_age_cap(&e, &rew, &ewo); }
     #[test] fn boring_72_lane_a_core_56_fixes() { let (e, _, lm, _, _, _, _, _, _) = load_elfs(); test_72_lane_a_core_56_fixes(&e, &lm); }
     #[test]
