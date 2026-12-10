@@ -40,7 +40,7 @@ theorem mp_clock : SvmMetaPres Core.Kernels.getClockSlot := by
     using SvmMetaPres.getClockSlotWithErr Err.invalidAccountData
 theorem mp_settle (d m p i c : UInt64) (ab : Bool) : SvmMetaPres (settleAndRefreshLeg d m p i c ab) := by
   unfold settleAndRefreshLeg mulDiv64Sat creditSatGain mulDiv64CeilSat settleFirewallLoss writeOffShortfall
-    creditMarketFromLoser realizeWinnerPnl realizeFrontedPnl syncLegMargins activeEffQty
+    creditMarketFromLoser realizeWinnerPnl realizeFrontedPnl syncLegMargins activeEffQty marginNotional marginFromNotional
   ikunf
   repeat' meta_rule
 theorem mp_cafl (p c cs : UInt64) (rl : Bool) :

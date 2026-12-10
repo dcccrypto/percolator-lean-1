@@ -461,6 +461,34 @@ theorem computeMarginWithAdlFloor_spec {eff oi raw mark bps floor r : UInt64} {s
     try rw [ite_lt_max, Nat.max_comm, hnat_1, adlDustMargin_toNat] at hretNat
     exact ⟨by simpa only [marginAdlFloorNat, marginReqNat, hbranch, ↓reduceIte, c_pos_scale, c_bps_den,
       UInt64.toNat_zero] using hretNat, hframe.stack.mono (by decide), hmem, hframe.slotEq⟩
+theorem stackStep_weaken {s s' : SvmState} {k1 k2 : Nat} (h : MathSpecs.StackStep s s' k1) (hle : k1 ≤ k2) :
+    MathSpecs.StackStep s s' k2 := ⟨by have := h.1; omega, h.2⟩
+theorem marginNotional_spec {eff mark r : UInt64} {s s' : SvmState} (hSp : StackRoom s 8)
+    (h : marginNotional eff mark s = .ok r s') :
+    r.toNat = (if eff.toNat = 0 then 0 else (eff.toNat * mark.toNat + 1000000 - 1) / 1000000) ∧ StepOK s s' 8 := by
+  unfold marginNotional at h
+  svm_symexec +split h using [mulDiv64Ceil_step]
+  · subst hret hpost
+    have : eff.toNat = 0 := by rw [hc]; rfl
+    exact ⟨by simp [this], StepOK.refl _ _⟩
+  · subst hret
+    have : eff.toNat ≠ 0 := fun h0 => hc (UInt64.toNat_inj.mp h0)
+    rw [c_pos_scale] at hmulDiv64Ceil_2
+    exact ⟨by rw [ite_eq_right this, hmulDiv64Ceil_2], hmulDiv64Ceil_3⟩
+theorem marginFromNotional_spec {eff notional oi raw bps floor r mark : UInt64} {s s' : SvmState} (hSp : StackRoom s 8)
+    (hn : eff.toNat ≠ 0 → notional.toNat = (eff.toNat * mark.toNat + 1000000 - 1) / 1000000)
+    (h : marginFromNotional eff notional oi raw bps floor s = .ok r s') :
+    r.toNat = marginAdlFloorNat eff.toNat oi.toNat raw.toNat mark.toNat bps.toNat floor.toNat ∧ StepOK s s' 8 := by
+  unfold marginFromNotional at h
+  svm_symexec +split h using [mulDiv64Ceil_step]
+  · subst hret hpost hc
+    exact ⟨by simp [marginAdlFloorNat], StepOK.refl _ _⟩
+  · subst hret
+    have hne : eff.toNat ≠ 0 := fun h0 => hc (UInt64.toNat_inj.mp h0)
+    rw [c_bps_den] at hmulDiv64Ceil_2
+    refine ⟨?_, hmulDiv64Ceil_3⟩
+    rw [ite_lt_max, toNat_add_eq hadd, adlDustMargin_toNat, hmulDiv64Ceil_2, hn hne]
+    rw [marginAdlFloorNat, ite_eq_right hne, Nat.max_comm, marginReqNat, ite_eq_right hne]
 theorem deriveAdlU64_spec {oi raw r : UInt64} {s s' : SvmState} (hSp : StackRoom s 8)
     (h : deriveAdlU64 oi raw s = .ok r s') :
     r.toNat = (if raw = 0 ∨ raw ≤ oi then 1000000000 else 1000000000 * oi.toNat / raw.toNat) ∧
@@ -1102,12 +1130,24 @@ theorem syncLegMargins_spec {d m p : Ptr} (pf : PFrame d m p) {slotIdx : UInt64}
   obtain ⟨hqEff, hs⟩ := activeEffQty_spec (hSp.mono (by omega)) hkEff
   have c := c.stackOnly f hs.2.1
   ctx_peel h
+  bdn notional _ hkN
+  obtain ⟨hqN, hsN⟩ := marginNotional_spec (MathSpecs.StackStep.room_after (need := 8) (k := 8) (hSp.mono (by omega)) hs.1) hkN
+  have c := c.stackOnly f hsN.2.1
+  ctx_peel h
   bdn newMm0 _ hkMm
-  obtain ⟨hq1, hs1⟩ := computeMarginWithAdlFloor_spec (MathSpecs.StackStep.room_after (hSp.mono (by omega)) hs.1) hkMm
+  obtain ⟨hq1, hs1⟩ := marginFromNotional_spec (mark := M.markPrice)
+    (MathSpecs.StackStep.room_after (need := 8) (k := 16) (hSp.mono (by omega)) (hs.1.trans hsN.1))
+    (fun hne => by
+      have := hqN; rw [ite_eq_right hne] at this; rw [this])
+    hkMm
   have c := c.stackOnly f hs1.2.1
   ctx_peel h
   bdn newIm0 _ hkIm
-  obtain ⟨hq2, hs2⟩ := computeMarginWithAdlFloor_spec (MathSpecs.StackStep.room_after hSp (hs.1.trans hs1.1)) hkIm
+  obtain ⟨hq2, hs2⟩ := marginFromNotional_spec (mark := M.markPrice)
+    (MathSpecs.StackStep.room_after (need := 8) (k := 24) (hSp.mono (by omega)) ((hs.1.trans hsN.1).trans hs1.1))
+    (fun hne => by
+      have := hqN; rw [ite_eq_right hne] at this; rw [this])
+    hkIm
   have c := c.stackOnly f hs2.2.1
   rw [e1, e2] at hqEff hq1 hq2
   have hq0 : eff.toNat = effNat L M := by
@@ -1120,7 +1160,7 @@ theorem syncLegMargins_spec {d m p : Ptr} (pf : PFrame d m p) {slotIdx : UInt64}
   ctx_peel h
   refine ⟨newMm, newIm, newMargin_toNat hq0 hq1 hNM, newMargin_toNat hq0 hq2 hNI, ?_⟩
   rw [← and_assoc]
-  refine ⟨?_, tot_nat (by assumption), tot_nat (by assumption), _, (hs.1.trans hs1.1).trans hs2.1⟩
+  refine ⟨?_, tot_nat (by assumption), tot_nat (by assumption), _, stackStep_weaken (((hs.1.trans hsN.1).trans hs1.1).trans hs2.1) (by omega)⟩
   have hm := minU_toNat (newMm - L.lockedMm) H.capital
   unfold minU at hm
   unfold LockFacts lockRebal minU
@@ -1150,6 +1190,16 @@ theorem margin_frame {eff oi raw mark bps floor r : UInt64} {s s' : SvmState}
     SymExec.SymFrame (fun _ => False) s s' ∧ StackStep s s' 16 := by
   svm_symexec +split h using [computeMarginWithAdlFloor, computeMarginReq]
   all_goals exact AccountFrameAuto.StepFrame.iff_symFrame.mp (by first | exact .of_eq hpost _ _ | svm_step_compose)
+theorem marginNotional_frame {eff mark r : UInt64} {s s' : SvmState}
+    (h : marginNotional eff mark s = .ok r s') (hSp : StackRoom s 8) :
+    SymExec.SymFrame (fun _ => False) s s' ∧ StackStep s s' 8 := by
+  svm_symexec +split h using [marginNotional]
+  all_goals exact AccountFrameAuto.StepFrame.iff_symFrame.mp (by first | exact .of_eq hpost _ _ | svm_step_compose)
+theorem marginFromNotional_frame {eff notional oi raw bps floor r : UInt64} {s s' : SvmState}
+    (h : marginFromNotional eff notional oi raw bps floor s = .ok r s') (hSp : StackRoom s 8) :
+    SymExec.SymFrame (fun _ => False) s s' ∧ StackStep s s' 8 := by
+  svm_symexec +split h using [marginFromNotional]
+  all_goals exact AccountFrameAuto.StepFrame.iff_symFrame.mp (by first | exact .of_eq hpost _ _ | svm_step_compose)
 private theorem activeEffQty_rule {isAct : Bool} {rawB oi raw r : UInt64} {s s' : SvmState}
     (h : activeEffQty isAct rawB oi raw s = .ok r s') (hSp : StackRoom s 8) :
     SymExec.SymFrame (fun _ => False) s s' ∧ StackStep s s' 8 := by
@@ -1161,7 +1211,7 @@ theorem syncLegMargins_frame {d m p : Ptr} (pf : PFrame d m p) {slotIdx curSlot 
       StackStep s s' 40 := by
   have vp := pf.vp
   have vl := (pf.leg hi).vl
-  svm_symexec +split h using [syncLegMargins, activeEffQty_rule, margin_frame]
+  svm_symexec +split h using [syncLegMargins, activeEffQty_rule, marginNotional_frame, marginFromNotional_frame]
   all_goals exact AccountFrameAuto.StepFrame.iff_symFrame.mp (by svm_step_compose)
 def legSum (f : Leg → UInt64) (s : SvmState) (p : Ptr) : Nat :=
   ((List.range 8).map fun j => (f (Leg.read s (legPtrAt p (UInt64.ofNat j)))).toNat).sum
