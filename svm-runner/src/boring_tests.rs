@@ -14699,6 +14699,168 @@ pub fn test_79_vault_two_receipt_same_slot_sandwich(
     println!("       [t79] two-receipt same-slot vault sandwich rejected; post-crank deposit OK PASSED");
 }
 
+/// 80. Issue #52 F14a JIT-fee-skim reopened via a second receipt (reviewer finding on the F12a fix). Liquidation vault
+///     (test_39 setup): Carol holds $500, Mallory's AGED receipt A holds $100. In ONE tx Mallory deposits $100 into a
+///     fresh receipt B, a permissionless `VaultTakeoverLiquidate` sweeps the keeper fee into vault capital (same slot),
+///     `RefreshLeg(vault)`, then `WithdrawVault` of all of A. The per-receipt `lastDepositSlot` lets A leave, while B
+///     captured a slice of the fee it did not earn. Correct behaviour: the tx fails `lockupActive` (501) because the
+///     takeover is refused in a slot that already had a deposit. Liveness: with B deposited in an EARLIER slot the same
+///     takeover + withdraw(A) in one tx succeeds (withdrawals stay ungated).
+pub fn test_80_vault_two_receipt_takeover_fee_skim(
+    elf: &[u8],
+    adapter_elf: &[u8],
+    pv_elf: &[u8],
+    oracle_amm_elf: &[u8],
+) {
+    let mut e = BoringEnv::new(elf);
+    let adp_prog = Address::new_unique();
+    let pv_prog = Address::new_unique();
+    let amm_prog = Address::new_unique();
+    e.svm.add_program(adp_prog, adapter_elf).unwrap();
+    e.svm.add_program(pv_prog, pv_elf).unwrap();
+    e.svm.add_program(amm_prog, oracle_amm_elf).unwrap();
+
+    // ---- Market + Pyth V2 feed + OracleAdapter (test_39 setup) ----
+    let pyth_prog_id = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+    let btc_fid = [0xB5u8; 32];
+    let mut clk: Clock = e.svm.get_sysvar();
+    clk.slot = 50_000;
+    clk.unix_timestamp = 1_780_000_000;
+    e.svm.set_sysvar(&clk);
+    e.slot = clk.slot;
+    let make_pyth = |price_e6: u64, ts: i64, sl: u64| -> Vec<u8> {
+        let mut d = vec![0u8; 133];
+        d[0..8].copy_from_slice(&[34, 241, 35, 99, 157, 126, 244, 205]);
+        d[40] = 1;
+        d[41..73].copy_from_slice(&btc_fid);
+        d[73..81].copy_from_slice(&(price_e6 as i64).to_le_bytes());
+        d[81..89].copy_from_slice(&50_000u64.to_le_bytes());
+        d[89..93].copy_from_slice(&(-6i32).to_le_bytes());
+        d[93..101].copy_from_slice(&ts.to_le_bytes());
+        d[125..133].copy_from_slice(&sl.to_le_bytes());
+        d
+    };
+    let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
+    let adp = adp_kp.pubkey();
+    let (orac_pda, orac_bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
+    let btc_feed = create_prog_acc(&mut e.svm, &pyth_prog_id, 133);
+    e.svm.set_account(btc_feed, Account { lamports: 10_000_000, data: make_pyth(100 * POS_SCALE, clk.unix_timestamp, clk.slot), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
+    let m_btc = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    send_ok(&mut e.svm, ix_create_market(e.prog_id, e.dex, m_btc, e.mint, orac_pda, e.admin.pubkey(), 100 * POS_SCALE, 10, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &e.payer, &[&e.payer, &e.admin]);
+    e.markets.push(m_btc);
+    let btc_mid = read_u64(&e.svm, &m_btc, 8);
+    let mut adp_ix = vec![0u8; 60];
+    adp_ix[0] = 0; adp_ix[1] = orac_bump; adp_ix[2] = 1;
+    adp_ix[4..12].copy_from_slice(&60u64.to_le_bytes());
+    adp_ix[12..20].copy_from_slice(&100u64.to_le_bytes());
+    adp_ix[28..60].copy_from_slice(&btc_fid);
+    send_ok(&mut e.svm, Instruction { program_id: adp_prog, accounts: vec![
+        AccountMeta::new(adp, true), AccountMeta::new_readonly(e.payer.pubkey(), false),
+        AccountMeta::new_readonly(e.prog_id, false), AccountMeta::new_readonly(m_btc, false),
+        AccountMeta::new_readonly(btc_feed, false),
+    ], data: adp_ix }, &e.payer, &[&e.payer, &adp_kp]);
+    let prog_id = e.prog_id;
+    let crank_ix = || Instruction { program_id: adp_prog, accounts: vec![
+        AccountMeta::new_readonly(adp, false), AccountMeta::new(m_btc, false),
+        AccountMeta::new_readonly(btc_feed, false), AccountMeta::new_readonly(orac_pda, false),
+        AccountMeta::new_readonly(prog_id, false),
+    ], data: vec![1] };
+
+    // ---- Liquidation vault (paused = 1 ctx), Carol $500, Mallory aged receipt A $100 ----
+    let liqv_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_SIZE);
+    let liqv = liqv_kp.pubkey();
+    let (liqv_pda, liqv_bump) = Address::find_program_address(&[b"pvlt", liqv.as_ref()], &pv_prog);
+    let liqv_pfl = create_prog_acc(&mut e.svm, &e.prog_id, PFL_SIZE);
+    e.portfolios.push(liqv_pfl);
+    let liqv_fee = create_tok_acc(&mut e.svm, &e.mint, &liqv_pda, 0);
+    let liq_ctx_kp = create_prog_acc_kp(&mut e.svm, &amm_prog, ORACLE_AMM_SIZE);
+    let liq_ctx = liq_ctx_kp.pubkey();
+    send_ok(&mut e.svm, ix_init_oracle_amm(amm_prog, liq_ctx, liqv_pfl, e.prog_id, btc_feed, m_btc, adp, 1, 1, btc_mid, 20, 5, 25, 10, 10_000, 50 * POS_SCALE, 20 * POS_SCALE, 10_000, 60, 100, Some(btc_fid)), &e.payer, &[&e.payer, &liq_ctx_kp]);
+    send_ok(&mut e.svm, ix_init_pv_vault(pv_prog, liqv, e.payer.pubkey(), e.dex, liqv_pfl, liqv_pda, liqv_fee, e.prog_id, amm_prog, liqv_bump, 0, 0, POS_SCALE, &[btc_mid]), &e.payer, &[&e.payer, &liqv_kp]);
+    send_ok(&mut e.svm, ix_set_pv_matcher(pv_prog, liqv, e.payer.pubkey(), liqv_pfl, liqv_pda, e.prog_id, Some(liq_ctx), None), &e.payer, &[&e.payer, &liqv_kp]);
+    let carol = Keypair::new();
+    let mallory = Keypair::new();
+    for kp in [&carol, &mallory] { e.svm.airdrop(&kp.pubkey(), 2_000_000_000).unwrap(); }
+    let carol_tok = create_tok_acc(&mut e.svm, &e.mint, &carol.pubkey(), 1_000 * POS_SCALE);
+    let mal_tok = create_tok_acc(&mut e.svm, &e.mint, &mallory.pubkey(), 1_000 * POS_SCALE);
+    let carol_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
+    let carol_rec = carol_rec_kp.pubkey();
+    let rec_a_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
+    let rec_a = rec_a_kp.pubkey();
+    let rec_b_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
+    let rec_b = rec_b_kp.pubkey();
+    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv(pv_prog, liqv, carol_rec, carol.pubkey(), carol_tok, e.dex, liqv_pfl, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 500 * POS_SCALE)), &e.payer, &[&e.payer, &carol, &carol_rec_kp]);
+    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv(pv_prog, liqv, rec_a, mallory.pubkey(), mal_tok, e.dex, liqv_pfl, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 100 * POS_SCALE)), &e.payer, &[&e.payer, &mallory, &rec_a_kp]);
+    let sh_a = read_u64(&e.svm, &rec_a, 72);
+    let sh_carol = read_u64(&e.svm, &carol_rec, 72);
+    assert!(sh_a > 0 && sh_carol > 0);
+
+    // ---- Victim (long 15 BTC) becomes liquidatable when the mark steps to $94 ----
+    let vic = e.create_trader(500 * POS_SCALE, 160 * POS_SCALE);
+    let mm = e.create_trader(5_000 * POS_SCALE, 3_000 * POS_SCALE);
+    e.trade(m_btc, &vic, &mm, 0, 15 * POS_SCALE);
+    while read_u64(&e.svm, &m_btc, MKT_MARK_PRICE) > 94 * POS_SCALE {
+        clk.slot += 2; clk.unix_timestamp += 2; e.svm.set_sysvar(&clk); e.slot = clk.slot;
+        e.svm.set_account(btc_feed, Account { lamports: 10_000_000, data: make_pyth(94 * POS_SCALE, clk.unix_timestamp, clk.slot), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
+        send_ok(&mut e.svm, crank_ix(), &e.payer, &[&e.payer]);
+    }
+    // Receipt A is aged (deposited many slots ago). New slot, fresh feed at $94 aligned with the mark.
+    let set_feed = |e: &mut BoringEnv| {
+        let clk: Clock = e.svm.get_sysvar();
+        e.svm.set_account(btc_feed, Account { lamports: 10_000_000, data: make_pyth(94 * POS_SCALE, clk.unix_timestamp, clk.slot),
+            owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
+    };
+    e.advance_slot(1);
+    set_feed(&mut e);
+    send_ok(&mut e.svm, crank_ix(), &e.payer, &[&e.payer]);
+
+    let dep_b = |e: &BoringEnv| with_fresh_pv_receipt(ix_deposit_pv(pv_prog, liqv, rec_b, mallory.pubkey(), mal_tok, e.dex, liqv_pfl, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 100 * POS_SCALE));
+    let takeover = |e: &BoringEnv| {
+        let mut ix = ix_pv_takeover_liquidate(pv_prog, liqv, liq_ctx, e.dex, m_btc, vic.pfl, liqv_fee, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, liqv_pfl, liqv_pda, e.prog_id, btc_feed, 8 * POS_SCALE);
+        ix.accounts[0].is_writable = true;
+        ix
+    };
+    let refresh_vault = |e: &BoringEnv| ix_refresh_leg(e.prog_id, e.dex, m_btc, liqv_pfl, false);
+    let wd_a = |e: &BoringEnv| ix_withdraw_pv_mkts(pv_prog, liqv, rec_a, mallory.pubkey(), mal_tok, e.dex, liqv_pfl, liqv_pda, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, sh_a, &[m_btc]);
+
+    // ---- ATTACK: deposit(fresh B $100) -> takeover (fee swept) -> refresh vault -> withdraw all of aged A, one tx ----
+    let mal_before = token_amount(&e.svm, &mal_tok);
+    let atk = [dep_b(&e), takeover(&e), refresh_vault(&e), wd_a(&e)];
+    let r = send_ixs_try(&mut e.svm, &atk, &e.payer, &[&e.payer, &mallory, &rec_b_kp]);
+    if r.is_ok() {
+        // Value B at post-fee NAV (position opened at mark, so equity ~= capital). Honest split: fee F shared by A and Carol only.
+        let fee = read_u64(&e.svm, &liqv, PV_TOTAL_TAKEOVER_FEES) as i128;
+        let cap = pfl_total_capital(&e.svm, &liqv_pfl) as i128;
+        let tot = read_u64(&e.svm, &liqv, PV_TOTAL_SHARES) as i128;
+        let sh_b = read_u64(&e.svm, &rec_b, 72) as i128;
+        let b_val = cap * sh_b / tot;
+        let carol_val = cap * sh_carol as i128 / tot;
+        // token delta = A payout - $100 (B deposit); total principal = $200 (A + B)
+        let mal_net = (token_amount(&e.svm, &mal_tok) as i128 - mal_before as i128) + b_val - 100 * POS_SCALE as i128;
+        let carol_net = carol_val - 500 * POS_SCALE as i128;
+        let honest_mal = fee * sh_a as i128 / (sh_a as i128 + sh_carol as i128);
+        let honest_carol = fee - honest_mal;
+        eprintln!("[t80] TAKEOVER FEE SKIM SUCCEEDED. keeper fee swept = {} atoms, Mallory net = {} atoms, Carol net = {} atoms",
+            fee, mal_net, carol_net);
+        eprintln!("[t80] honest fee split: Mallory {} / Carol {} atoms => Mallory excess = {} atoms, Carol loss = {} atoms (POS_SCALE = {})",
+            honest_mal, honest_carol, mal_net - honest_mal, honest_carol - carol_net, POS_SCALE);
+        panic!("#52 F14a bypass: two-receipt same-slot deposit(B) -> VaultTakeoverLiquidate -> withdraw(A) MUST fail lockupActive (501) but SUCCEEDED");
+    }
+    let err = r.unwrap_err();
+    assert!(err.contains("Custom(501)"), "two-receipt takeover fee skim must fail lockupActive (501), got: {}", err);
+    assert_eq!(read_u64(&e.svm, &rec_b, 72), 0, "failed tx must leave receipt B unminted");
+
+    // ---- Liveness: B deposited in an EARLIER slot; next slot the takeover + withdraw(A) in one tx is fine ----
+    let ix = dep_b(&e); send_ok(&mut e.svm, ix, &e.payer, &[&e.payer, &mallory, &rec_b_kp]);
+    e.advance_slot(1);
+    set_feed(&mut e);
+    send_ok(&mut e.svm, crank_ix(), &e.payer, &[&e.payer]);
+    let ok = [takeover(&e), refresh_vault(&e), wd_a(&e)];
+    send_ixs_try(&mut e.svm, &ok, &e.payer, &[&e.payer, &mallory]).expect("takeover + withdraw(A) after B aged must succeed (withdrawals ungated)");
+    assert!(read_u64(&e.svm, &liqv, PV_TOTAL_TAKEOVER_COUNT) >= 1, "takeover must have run");
+    println!("       [t80] two-receipt same-slot takeover fee skim rejected (501); aged-B takeover + withdraw(A) OK PASSED");
+}
+
 /// 75. Issue #54 #5 (`F3`) reincarnation guard: a resolved, fully drained Market closed by Core Op 19 `CloseAccount`
 ///     and re-created at the SAME pubkey (fresh `marketId` from `Dex.nextMarketId`, ALTERED rules, the OLD pool PDAs
 ///     re-pinned as `insuranceAuth` / `bufferAuth`) can NOT inherit the old InsuranceModule pools. `InitPool` binds
@@ -15149,6 +15311,11 @@ mod tests {
     fn boring_79_vault_two_receipt_same_slot_sandwich() {
         let (e, _, _, adp, pv, _, oamm, _, _) = load_elfs();
         test_79_vault_two_receipt_same_slot_sandwich(&e, &adp, &pv, &oamm);
+    }
+    #[test]
+    fn boring_80_vault_two_receipt_takeover_fee_skim() {
+        let (e, _, _, adp, pv, _, oamm, _, _) = load_elfs();
+        test_80_vault_two_receipt_takeover_fee_skim(&e, &adp, &pv, &oamm);
     }
     #[test]
     fn boring_75_issue54_f3_reincarnated_market_blocked() {
