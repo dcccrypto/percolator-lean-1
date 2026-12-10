@@ -1,13 +1,14 @@
 /-
   Percolator.Core.TradeAndLiqOps
-  Typed DSL migration of the 6 complex trading, liquidation, and resolution handlers
-  (`Op 10, 11, 12, 13, 17, 23`) from `Percolator.Program`:
+  Typed DSL migration of the 7 complex trading, liquidation, and resolution handlers
+  (`Op 10, 11, 12, 13, 17, 23, 26`) from `Percolator.Program`:
     - `handleRefreshLeg` (Op 10)
     - `handleTrade` (Op 11)
     - `handleLiquidate` (Op 12)
     - `handleClearDeadLeg` (Op 13)
     - `handleClaimResolved` (Op 17)
     - `handleTradeWithMatcher` (Op 23)
+    - `handleRefreshLegs` (Op 26)
 
   Preserves 100% identical on-chain runtime semantics, error codes, account checks,
   exact arithmetic, and zero-allocation sBPF compilation.
