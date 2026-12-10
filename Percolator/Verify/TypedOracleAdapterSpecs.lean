@@ -257,50 +257,116 @@ def GroupPinAuth (percProg : AccountView) (progId rem adp : UInt64) (s : SvmStat
       (s.readU8 (dataPtr adp + AdpOff.flags) &&& FLAG_PIN_FID) ≠ 0 →
       readPubkey s (dataPtr feed + PythOff.feedId) = readPubkey s (dataPtr adp + AdpOff.feedId))
 
+/-- `sysSha256` that returns `.ok 0 t` leaves the FIPS 180-4 digest of the `valsLen` slices described at
+    `valsPtr` (read at the entry state `s`) in the 32 bytes at `resultPtr`. -/
+private theorem sha_ok_bytes (v n r : UInt64) (s t : SvmState) (h : sysSha256 v n r s = .ok 0 t)
+    (hnw : r.toNat + 32 ≤ 2 ^ 64) : t.readBytes r 32 = Sha256.hash (s.readSliceVec v n.toNat) := by
+  unfold sysSha256 at h
+  split at h
+  · cases h
+  · simp only [SvmStep.ok.injEq, true_and] at h
+    subst h
+    have hl := Sha256.hash_length (s.readSliceVec v n.toNat)
+    have := SvmState.readBytes_writeBytes_same s r (Sha256.hash (s.readSliceVec v n.toNat)) (by omega)
+    rwa [hl] at this
+
+/-- The per-group PDA binding a successful Op 5 group has checked, at its entry state `s`: `orac` is the
+    group's third cursor step (`feed` + stride), and at some states `sh`, `t` inside the group
+    `sysSha256` over the five slice descriptors at `buf + CM_HASHV` returned `.ok 0 t`, and the 32 bytes
+    of `orac`'s key equal the 32 bytes at `buf + CM_DIGEST` (the `pubkeyEq` that `crankGroup` requires).
+    When the digest span does not wrap, those bytes are `Sha256.hash` of the five slices read from the
+    descriptors at `sh` (what the five slices contain is the `storeU64`s of `crankGroup`; not restated). -/
+def GroupPdaBind (adp buf : UInt64) (s : SvmState) : Prop :=
+    ∃ orac sh t, (∃ mkt feed, nextCursor adp s = .ok mkt s ∧ nextCursor mkt s = .ok feed s ∧
+      nextCursor feed s = .ok orac s) ∧
+    sysSha256 (buf + CM_HASHV) 5 (buf + CM_DIGEST) sh = .ok 0 t ∧
+    readPubkey t (keyPtr orac) = readPubkey t (buf + CM_DIGEST) ∧
+    ((buf + CM_DIGEST).toNat + 32 ≤ 2 ^ 64 →
+      t.readBytes (buf + CM_DIGEST) 32 = Sha256.hash (sh.readSliceVec (buf + CM_HASHV) 5))
+
 theorem oracleAdapter_crankGroup_respects_pin_and_auth (percProg : AccountView)
     (progId rem adp buf i nxt sz : UInt64) (s s' : SvmState)
     (h : crankGroup percProg progId rem adp buf i s = .ok (nxt, sz) s') :
-    GroupPinAuth percProg progId rem adp s := by
-  unfold GroupPinAuth
+    GroupPinAuth percProg progId rem adp s ∧ GroupPdaBind adp buf s := by
+  unfold GroupPinAuth GroupPdaBind
   unfold crankGroup at h
   svm_symexec h
-  obtain ⟨pr, _, hP, _⟩ := step_bind h
+  obtain ⟨pr, tC, hP, hrest⟩ := step_bind h
   obtain ⟨mkt', feed', hc1, hc2, hpin⟩ := crankStep_pin _ _ _ _ _ _ _ hP
   rw [hcursor] at hc1
   cases hc1
   rw [hcursor_1] at hc2
   cases hc2
   obtain ⟨⟨⟨d1, d2⟩, d3⟩, d4⟩ := hreq_1
-  exact ⟨_, _, _, hreq, hcursor, hcursor_1, hcursor_2, d1, d2, d3, d4, hreq_2, hreq_4, hreq_5, hreq_6, hpin⟩
-private theorem crankManyLoop_groups (percProg : AccountView) (progId : UInt64) :
-    ∀ (m : Nat) (rem cur buf i k : UInt64) (s s' : SvmState), k.toNat - i.toNat = m →
+  clear h hP
+  iterate 34 obtain ⟨_, _, _, hrest⟩ := step_bind hrest
+  obtain ⟨hrc, sd, hsha, hrest⟩ := step_bind hrest
+  obtain ⟨hrc0, hrest⟩ := step_require hrest
+  obtain ⟨b, sp, hpk, hr3⟩ := step_bind hrest
+  obtain ⟨hb, hsp⟩ := (pubkeyEq_ok_iff ..).mp hpk
+  subst hsp
+  obtain ⟨hbt, _⟩ := step_require hr3
+  have hrc' : hrc = 0 := by simpa using hrc0
+  subst hrc'
+  rw [hb] at hbt
+  have hkey := of_decide_eq_true hbt
+  have hdig := fun hnw => sha_ok_bytes (buf + CM_HASHV) 5 (buf + CM_DIGEST) _ _ hsha hnw
+  exact ⟨⟨_, _, _, hreq, hcursor, hcursor_1, hcursor_2, d1, d2, d3, d4, hreq_2, hreq_4, hreq_5, hreq_6, hpin⟩,
+    _, _, _, ⟨_, _, hcursor, hcursor_1, hcursor_2⟩, hsha, hkey, hdig⟩
+/-- The loop runs its groups in sequence: there are cursor, remaining-count and state sequences
+    starting at the loop's own `cur`, `rem`, `s`, ending at its final state `s'`, such that group `j` is
+    exactly `crankGroup` at `(r j, c j, st j)` (index `i + j`) and produces the next cursor, the group size
+    `r j - r (j + 1)` (so `r (j + 1) = r j - size`) and the next state. -/
+private theorem crankManyLoop_chain (percProg : AccountView) (progId buf : UInt64) :
+    ∀ (m : Nat) (rem cur i k : UInt64) (s s' : SvmState), k.toNat - i.toNat = m →
     crankManyLoop percProg progId rem cur buf i k s = .ok () s' →
-    ∀ j : UInt64, i.toNat ≤ j.toNat → j.toNat < k.toNat →
-    ∃ rem' cur' sg nxt sz sg', crankGroup percProg progId rem' cur' buf j sg = .ok (nxt, sz) sg' := by
+    ∃ (c r : Nat → UInt64) (st : Nat → SvmState), c 0 = cur ∧ r 0 = rem ∧ st 0 = s ∧ st m = s' ∧
+    ∀ j, j < m → crankGroup percProg progId (r j) (c j) buf (i + UInt64.ofNat j) (st j) =
+      .ok (c (j + 1), r j - r (j + 1)) (st (j + 1)) := by
   intro m
   induction m with
   | zero =>
-    intro rem cur buf i k s s' hm _ j hj1 hj2
-    omega
+    intro rem cur i k s s' hm h
+    have hlt : ¬ i < k := fun hl => by have := UInt64.lt_iff_toNat_lt.mp hl; omega
+    rw [crankManyLoop, dif_neg hlt] at h
+    have hs : s = s' := by
+      have := (pure_ok_iff _ _ _ _).mp h
+      exact this.2.symm
+    exact ⟨fun _ => cur, fun _ => rem, fun _ => s, rfl, rfl, rfl, hs, fun j hj => absurd hj (by omega)⟩
   | succ m ih =>
-    intro rem cur buf i k s s' hm h j hj1 hj2
+    intro rem cur i k s s' hm h
     rw [crankManyLoop] at h
     have hlt : i < k := UInt64.lt_iff_toNat_lt.mpr (by omega)
     rw [dite_eq_left hlt] at h
     obtain ⟨⟨nxt, sz⟩, s1, hg, h⟩ := step_bind h
-    by_cases hji : j = i
-    · subst hji
-      exact ⟨_, _, _, _, _, _, hg⟩
-    · have hne : j.toNat ≠ i.toNat := fun e => hji (UInt64.toNat_inj.mp e)
-      have hi1 : (i + 1).toNat = i.toNat + 1 := by
-        rw [UInt64.toNat_add]; have := k.toNat_lt; simp; omega
-      exact ih _ _ _ (i + 1) k s1 s' (by omega) h j (by omega) hj2
+    have hi1 : (i + 1).toNat = i.toNat + 1 := by
+      rw [UInt64.toNat_add]; have := k.toNat_lt; simp; omega
+    obtain ⟨c, r, st, hc, hr, hst, hend, hall⟩ := ih (rem - sz) nxt (i + 1) k s1 s' (by omega) h
+    refine ⟨fun j => match j with | 0 => cur | j + 1 => c j, fun j => match j with | 0 => rem | j + 1 => r j,
+      fun j => match j with | 0 => s | j + 1 => st j, rfl, rfl, rfl, hend, fun j hj => ?_⟩
+    cases j with
+    | zero =>
+      have e : rem - (rem - sz) = sz := by
+        apply UInt64.toBitVec_inj.mp; simp [UInt64.toBitVec_sub]; bv_omega
+      simpa [hc, hst, hr, e] using hg
+    | succ j =>
+      have h1 := hall j (by omega)
+      have hidx : i + 1 + UInt64.ofNat j = i + UInt64.ofNat (j + 1) := by
+        apply UInt64.toNat_inj.mp
+        simp [UInt64.toNat_add, UInt64.toNat_ofNat]
+        omega
+      simp only [← hidx]
+      exact h1
 theorem oracleAdapter_crankMany_respects_pin_and_auth (input : Ptr) (s s' : SvmState)
     (h : handleCrankMany input s = .ok () s') :
     ∃ n percProg ix progId, Input.parseIxOnly input s = .ok (n, percProg, ix, progId) s ∧
     ∃ k, k = (s.readU8 (ix.ptr + 1)).toUInt64 ∧ 1 ≤ k ∧ k ≤ 8 ∧ 1 + 4 * k ≤ n ∧
-    ∀ j : UInt64, j < k → ∃ rem adp sg buf nxt sz sg',
-      crankGroup percProg progId rem adp buf j sg = .ok (nxt, sz) sg' ∧ GroupPinAuth percProg progId rem adp sg := by
+    ∃ (buf : UInt64) (cur rem : Nat → UInt64) (st : Nat → SvmState),
+      nextCursor percProg (st 0) = .ok (cur 0) (st 0) ∧ rem 0 = n - 1 ∧
+      (∃ s9, storeU8 (buf + CM_DATA) 0 27 (st k.toNat) = .ok () s9) ∧
+      ∀ j, j < k.toNat → crankGroup percProg progId (rem j) (cur j) buf (UInt64.ofNat j) (st j) =
+        .ok (cur (j + 1), rem j - rem (j + 1)) (st (j + 1)) ∧
+        GroupPinAuth percProg progId (rem j) (cur j) (st j) ∧ GroupPdaBind (cur j) buf (st j) := by
   unfold handleCrankMany at h
   obtain ⟨⟨n, percProg, ix, progId⟩, hParse, h⟩ := step_parseIxOnly h
   obtain ⟨hlen, h⟩ := step_require h
@@ -314,23 +380,33 @@ theorem oracleAdapter_crankMany_respects_pin_and_auth (input : Ptr) (s s' : SvmS
   obtain ⟨⟨cs, ct⟩, s2, _, h⟩ := step_bind h
   obtain ⟨_, s3, _, h⟩ := step_bind h
   obtain ⟨_, s4, _, h⟩ := step_bind h
-  obtain ⟨first, s5, _, h⟩ := step_bind h
-  obtain ⟨_, s6, hloop, h⟩ := step_bind h
+  obtain ⟨_, s5, _, h⟩ := step_bind h
+  obtain ⟨_, s6, _, h⟩ := step_bind h
+  obtain ⟨_, s7, _, h⟩ := step_bind h
+  obtain ⟨first, s8, hfirst, h⟩ := step_bind h
+  obtain ⟨_, s9, hloop, h⟩ := step_bind h
+  obtain ⟨_, s10, hst, h⟩ := step_bind h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hk hn
-  refine ⟨n, percProg, ix, progId, hParse, _, rfl, hk.1, hk.2, hn, fun j hj => ?_⟩
-  obtain ⟨rem, cur, sg, nxt, sz, sg', hg⟩ := crankManyLoop_groups percProg progId _ _ _ _ 0 _ _ _ rfl hloop j
-    (by simp) (UInt64.lt_iff_toNat_lt.mp hj)
-  exact ⟨rem, cur, sg, buf, nxt, sz, sg', hg, oracleAdapter_crankGroup_respects_pin_and_auth _ _ _ _ _ _ _ _ _ _ hg⟩
+  obtain ⟨hs8, hfirst'⟩ := (nextCursor_ok_iff ..).mp hfirst
+  subst hs8
+  obtain ⟨c, r, st, hc, hr, hst0, hend, hall⟩ := crankManyLoop_chain percProg progId buf _ _ _ 0 _ s8 s9 rfl hloop
+  refine ⟨n, percProg, ix, progId, hParse, _, rfl, hk.1, hk.2, hn, buf, c, r, st, ?_, hr, ?_, fun j hj => ?_⟩
+  · rw [hst0, hc]; exact (nextCursor_ok_iff ..).mpr ⟨rfl, hfirst'⟩
+  · have hend' : st (UInt64.toNat (s0.readU8 (ix.ptr + 1)).toUInt64) = s9 := by simpa using hend
+    exact ⟨s10, by rw [hend']; exact hst⟩
+  · have hg := hall j hj
+    rw [UInt64.zero_add] at hg
+    exact ⟨hg, oracleAdapter_crankGroup_respects_pin_and_auth _ _ _ _ _ _ _ _ _ _ hg⟩
 private theorem kk_eq (v : UInt8) (h1 : v.toUInt64 ≥ 1) (h2 : v.toUInt64 ≤ 8) :
     ((v.toUInt64 - 1) &&& 7) + 1 = v.toUInt64 := by
   revert v; decide
 
 private theorem cm_data_eq : CM_DATA = 1768 := rfl
-private theorem ix_readback (s : SvmState) (buf pk m n d l : UInt64) (hNW : buf.toNat + 1976 ≤ 2 ^ 64)
+private theorem ix_readback (s : SvmState) (buf pk m n d l : UInt64) (hNW : buf.toNat + 2112 ≤ 2 ^ 64)
     (h27 : s.readU8 (buf + CM_DATA) = 27) :
     let t := ((((s.writeU64 (buf + 0) pk).writeU64 (buf + 8) m).writeU64 (buf + 16) n).writeU64 (buf + 24) d).writeU64
       (buf + 32) l
-    t.readU64 (buf + 0) = pk ∧ t.readU64 (buf + 16) = n ∧ t.readU64 (buf + 24) = d ∧ t.readU64 (buf + 32) = l ∧
+    t.readU64 (buf + 0) = pk ∧ t.readU64 (buf + 8) = m ∧ t.readU64 (buf + 16) = n ∧ t.readU64 (buf + 24) = d ∧ t.readU64 (buf + 32) = l ∧
     t.readU8 (buf + CM_DATA) = 27 := by
   intro t
   have n0 : (0 : UInt64).toNat = 0 := rfl
@@ -347,10 +423,14 @@ private theorem ix_readback (s : SvmState) (buf pk m n d l : UInt64) (hNW : buf.
       buf.toNat + b.toNat + 8 ≤ 2 ^ 64 →
       (x.writeU64 (buf + b) v).readU8 (buf + 1768) = x.readU8 (buf + 1768) :=
     fun b v x hd hb => readU8_writeU64_field_disj x buf 1768 b v hd (by omega) hb
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [t]
     rw [r 0 32 _ _ (by decide) (by omega) (by omega), r 0 24 _ _ (by decide) (by omega) (by omega),
       r 0 16 _ _ (by decide) (by omega) (by omega), r 0 8 _ _ (by decide) (by omega) (by omega)]
+    exact SvmState.readU64_writeU64_same _ _ _
+  · simp only [t]
+    rw [r 8 32 _ _ (by decide) (by omega) (by omega), r 8 24 _ _ (by decide) (by omega) (by omega),
+      r 8 16 _ _ (by decide) (by omega) (by omega)]
     exact SvmState.readU64_writeU64_same _ _ _
   · simp only [t]
     rw [r 16 32 _ _ (by decide) (by omega) (by omega), r 16 24 _ _ (by decide) (by omega) (by omega)]
@@ -365,17 +445,20 @@ private theorem ix_readback (s : SvmState) (buf pk m n d l : UInt64) (hNW : buf.
       r8 8 _ _ (by decide) (by omega), r8 0 _ _ (by decide) (by omega)]
     exact h27
 
-/-- Premise (new statement, honest): `hSp : 1976 ≤ s.stackSp.toNat`, i.e. the Op 5 batch buffer
-    (`CM_SIZE = 1976` bytes) is allocated without the stack pointer wrapping. -/
+/-- Premise (honest): `hSp : 2112 ≤ s.stackSp.toNat`, i.e. the Op 5 batch buffer (`CM_SIZE = 2112` bytes,
+    already a multiple of 8, so it is also the rounded allocation) is allocated without the stack pointer
+    wrapping. Besides the CPI target/shape, the instruction's metas pointer is exported:
+    `ready.readU64 (buf + 8) = buf + CM_METAS`. -/
 theorem oracleAdapter_crankMany_cpi_target_and_shape (input : Ptr) (s s' : SvmState)
-    (hSp : 1976 ≤ s.stackSp.toNat) (h : handleCrankMany input s = .ok () s') :
+    (hSp : 2112 ≤ s.stackSp.toNat) (h : handleCrankMany input s = .ok () s') :
     ∃ n percProg ix progId, Input.parseIxOnly input s = .ok (n, percProg, ix, progId) s ∧
     ∃ k, k = (s.readU8 (ix.ptr + 1)).toUInt64 ∧ 1 ≤ k ∧ k ≤ 8 ∧
     ∃ buf ready, sysInvokeSignedC buf (buf + CM_INFOS) (2 * k) (buf + CM_SIGNERS) k ready = .ok 0 s' ∧
     s'.cpiTrace = ready.cpiTrace ++
       [decodeCpiInvocation ready.mem buf (buf + CM_INFOS) (2 * k) (buf + CM_SIGNERS) k
         ready.callerProgramId ready.txDataAllocated] ∧
-    ready.readU64 buf = keyPtr percProg ∧ ready.readU64 (buf + 16) = 2 * k ∧
+    ready.readU64 buf = keyPtr percProg ∧ ready.readU64 (buf + 8) = buf + CM_METAS ∧
+    ready.readU64 (buf + 16) = 2 * k ∧
     ready.readU64 (buf + 24) = buf + CM_DATA ∧ ready.readU64 (buf + 32) = 1 + 17 * k ∧
     ready.readU8 (buf + CM_DATA) = 27 := by
   unfold handleCrankMany at h
@@ -393,31 +476,34 @@ theorem oracleAdapter_crankMany_cpi_target_and_shape (input : Ptr) (s s' : SvmSt
   obtain ⟨⟨cs, ct⟩, s2, _, h⟩ := step_bind h
   obtain ⟨_, s3, _, h⟩ := step_bind h
   obtain ⟨_, s4, _, h⟩ := step_bind h
-  obtain ⟨first, s5, _, h⟩ := step_bind h
-  obtain ⟨_, s6, hloop, h⟩ := step_bind h
-  obtain ⟨_, s7, hst, h⟩ := step_bind h
-  obtain ⟨_, s8, hwi, h⟩ := step_bind h
+  obtain ⟨_, s5, _, h⟩ := step_bind h
+  obtain ⟨_, s6, _, h⟩ := step_bind h
+  obtain ⟨_, s10, _, h⟩ := step_bind h
+  obtain ⟨first, s8, _, h⟩ := step_bind h
+  obtain ⟨_, s9, hloop, h⟩ := step_bind h
+  obtain ⟨_, s10, hst, h⟩ := step_bind h
+  obtain ⟨_, s11, hwi, h⟩ := step_bind h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hk
   rw [kk_eq _ hk.1 hk.2] at h hwi
   have call := CpiInvokeAuto.signedCall_of_checked h
   have hbuf := ((stackAlloc_ok_iff ..).mp hal).1
-  have hNW : buf.toNat + 1976 ≤ 2 ^ 64 := by
-    have e : ((CM_SIZE + 7) &&& 0xFFFFFFFFFFFFFFF8) = 1976 := by decide
+  have hNW : buf.toNat + 2112 ≤ 2 ^ 64 := by
+    have e : ((CM_SIZE + 7) &&& 0xFFFFFFFFFFFFFFF8) = 2112 := by decide
     rw [e] at hbuf
-    have : (1976 : UInt64).toNat = 1976 := rfl
+    have : (2112 : UInt64).toNat = 2112 := rfl
     rw [hbuf, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
     have := UInt64.toNat_lt sA.stackSp
     omega
-  have h27 : s7.readU8 (buf + CM_DATA) = 27 := by
+  have h27 : s10.readU8 (buf + CM_DATA) = 27 := by
     rw [(storeU8_ok_iff ..).mp hst, UInt64.add_zero]
     exact readU8_writeU8_same _ _ _
   unfold CPI.writeInstruction at hwi
   svm_symexec hwi
-  obtain ⟨r1, r2, r3, r4, r5⟩ := ix_readback s7 buf percProg.keyPtr (buf + CM_METAS) (2 * (sA.readU8 (ix.ptr + 1)).toUInt64)
+  obtain ⟨r1, r8, r2, r3, r4, r5⟩ := ix_readback s10 buf percProg.keyPtr (buf + CM_METAS) (2 * (sA.readU8 (ix.ptr + 1)).toUInt64)
     (buf + CM_DATA) (1 + 17 * (sA.readU8 (ix.ptr + 1)).toUInt64) hNW h27
-  rw [← hs7₁, ← hs7₂, ← hs7₃, ← hs7₄, ← hs7₅] at r1 r2 r3 r4 r5
+  rw [← hs10₁, ← hs10₂, ← hs10₃, ← hs10₄, ← hs10₅] at r1 r8 r2 r3 r4 r5
   rw [UInt64.add_zero] at r1
-  exact ⟨n, percProg, ix, progId, hParse, _, rfl, hk.1, hk.2, buf, _, call.run, call.trace, r1, r2, r3, r4, r5⟩
+  exact ⟨n, percProg, ix, progId, hParse, _, rfl, hk.1, hk.2, buf, _, call.run, call.trace, r1, r8, r2, r3, r4, r5⟩
 /-- The adapter dispatcher succeeds only on the live opcodes 0 (init), 1 (crank) and 5 (crank-many);
     retired ops 2, 3, 4 and every other byte fail. -/
 theorem oracleAdapter_dispatch_live_opcodes (input : Ptr) (s s' : SvmState)
