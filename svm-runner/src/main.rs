@@ -2064,6 +2064,127 @@ fn s18_price_round(
     send_ixs_ok(svm, &ixs, payer, &[payer, orc]);
 }
 
+// ---------------------------------------------------------------------------
+// Suite 19 helpers: Op 27 `UpdateOracles` (batched UpdateOracle for 1..8 markets)
+// ---------------------------------------------------------------------------
+fn s19_new_market(
+    svm: &mut LiteSVM, prog_id: Address, dex: Address, mint: Address, orc: Address, funding_cfg: u64,
+    payer: &Keypair, dex_admin: &Keypair, lp: &Keypair, lp_tok: Address, vault: Address,
+) -> Address {
+    let mkt = create_prog_acc(svm, &prog_id, MKT_SIZE);
+    send_ok(
+        svm,
+        ix_create_market_full(prog_id, dex, mkt, mint, orc, dex_admin.pubkey(),
+            100 * POS_SCALE, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 10, 200, 1, None, funding_cfg),
+        payer, &[payer, dex_admin],
+    );
+    send_ok(
+        svm,
+        ix_deposit_insurance(prog_id, dex, mkt, lp.pubkey(), lp_tok, mint, vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE),
+        payer, &[payer, lp],
+    );
+    mkt
+}
+
+/// Price/funding records for `mkts` (one per market). mode 0: price moves of 0.2%..0.55% (alternating up/down)
+/// with funding; mode 1: tiny price move, funding larger than the move (flips the net applySidePay side);
+/// mode 2: unchanged price, funding only.
+fn s19_recs(svm: &LiteSVM, mkts: &[Address], mode: usize) -> Vec<(u64, u8, u64)> {
+    mkts.iter().enumerate().map(|(i, m)| {
+        let cur = read_u64(svm, m, MKT_MARK_PRICE);
+        let up = i % 2 == 0;
+        match mode {
+            0 => {
+                let d = 200_000 + 50_000 * i as u64;
+                (if up { cur + d } else { cur - d }, if i % 3 == 0 { 1 } else { 0 }, 20_000 + 5_000 * i as u64)
+            }
+            1 => {
+                let d = 10_000 + 1_000 * i as u64;
+                (if up { cur + d } else { cur - d }, (i % 2) as u8, 50_000 + 5_000 * i as u64)
+            }
+            _ => (cur, (i % 2) as u8, 30_000 + 2_000 * i as u64),
+        }
+    }).collect()
+}
+
+/// Signers needed by `ixs`: the payer plus every distinct signer key found in `pool`.
+fn s19_signers<'a>(ixs: &[Instruction], payer: &'a Keypair, pool: &[&'a Keypair]) -> Vec<&'a Keypair> {
+    let mut out: Vec<&Keypair> = vec![payer];
+    for ix in ixs {
+        for am in &ix.accounts {
+            if am.is_signer && !out.iter().any(|k| k.pubkey() == am.pubkey) {
+                let k = pool.iter().find(|k| k.pubkey() == am.pubkey).unwrap_or_else(|| panic!("Suite 19: no keypair for signer {}", am.pubkey));
+                out.push(*k);
+            }
+        }
+    }
+    out
+}
+
+/// Send `ixs` expecting exactly `InstructionError(0, <code>)`; every watched account must be unchanged.
+fn s19_expect_err(
+    svm: &mut LiteSVM, ix: Instruction, payer: &Keypair, pool: &[&Keypair],
+    code: &str, watch: &[Address], label: &str,
+) {
+    let before = s18_snap(svm, watch);
+    let signers = s19_signers(std::slice::from_ref(&ix), payer, pool);
+    let res = send_ixs_try(svm, &[ix], payer, &signers);
+    let dbg = match res {
+        Ok(_) => panic!("Suite 19 [{}]: expected {} but tx SUCCEEDED!", label, code),
+        Err(e) => e,
+    };
+    let needle = format!("InstructionError(0, {})", code);
+    assert!(dbg.contains(&needle), "Suite 19 [{}]: expected {}, got: {}", label, needle, dbg);
+    let after = s18_snap(svm, watch);
+    for (i, w) in watch.iter().enumerate() {
+        assert!(before[i] == after[i], "Suite 19 [{}]: account #{} ({}) changed on a rejected tx!", label, i, w);
+    }
+}
+
+/// Path A: k sequential single-instruction Op 4 txs. Path B: one Op 27 tx (optionally with trailing data bytes).
+/// Both on clones of `svm` at `slot`. Asserts byte-identical data for every watched account, that every
+/// touched market changed, and that every untouched watched account did not. Returns (CU of k x Op 4 in ONE tx, CU of Op 27).
+fn s19_equiv(
+    svm: &LiteSVM, prog_id: Address, pairs: &[(Address, Address)], recs: &[(u64, u8, u64)], trailing: usize,
+    payer: &Keypair, pool: &[&Keypair], watch: &[Address], slot: u64, label: &str,
+) -> (u64, u64) {
+    let pre = s18_snap(svm, watch);
+    let op4: Vec<Instruction> = pairs.iter().zip(recs.iter())
+        .map(|(&(m, a), &(p, sg, f))| ix_update_oracle(prog_id, m, a, p, sg, f)).collect();
+    let mut op27 = ix_update_oracles(prog_id, pairs, recs);
+    op27.data.extend(std::iter::repeat(0xEE).take(trailing));
+    // path A: k sequential txs
+    let mut sa = svm.clone();
+    set_slot(&mut sa, slot);
+    for ix in &op4 {
+        let sg = s19_signers(std::slice::from_ref(ix), payer, pool);
+        send_ixs_ok(&mut sa, std::slice::from_ref(ix), payer, &sg);
+    }
+    // path B: Op 27
+    let mut sb = svm.clone();
+    set_slot(&mut sb, slot);
+    let sg27 = s19_signers(std::slice::from_ref(&op27), payer, pool);
+    let cu27 = send_ixs_ok(&mut sb, std::slice::from_ref(&op27), payer, &sg27);
+    // control: k x Op 4 in one tx (CU baseline)
+    let mut sc = svm.clone();
+    set_slot(&mut sc, slot);
+    let sg4 = s19_signers(&op4, payer, pool);
+    let cu4 = send_ixs_ok(&mut sc, &op4, payer, &sg4);
+    let (a, b, c) = (s18_snap(&sa, watch), s18_snap(&sb, watch), s18_snap(&sc, watch));
+    s18_assert_same_data(watch, &a, &b, &format!("19 {} (seq vs Op27)", label));
+    s18_assert_same_data(watch, &a, &c, &format!("19 {} (seq vs one-tx Op4)", label));
+    for (i, w) in watch.iter().enumerate() {
+        assert!(a[i] == b[i], "Suite 19 [{}]: account {} (lamports/owner/flags) differ between paths!", label, w);
+        let touched = pairs.iter().any(|&(m, _)| m == *w);
+        if touched {
+            assert!(a[i].data != pre[i].data, "Suite 19 [{}]: touched market {} did not change!", label, w);
+        } else {
+            assert!(a[i].data == pre[i].data, "Suite 19 [{}]: untouched account {} changed!", label, w);
+        }
+    }
+    (cu4, cu27)
+}
+
 /// Enforce strict shipping sBPF v3 ELF64 header invariants (SIMD-0178 + SIMD-0189 + SIMD-0377 + SIMD-0500):
 /// `e_machine == EM_BPF (247)`, `e_entry == 0x100000000`, `e_flags == 3 (SBPFVersion::V3)`,
 /// `e_phnum ∈ 1..=2`, and every PHDR is `PT_LOAD (1)` (zero `PT_DYNAMIC`, zero relocations).
@@ -6360,7 +6481,333 @@ fn main() {
         );
     }
 
+    // =========================================================================
+    // SUITE 19: Op 27 `UpdateOracles` — batched UpdateOracle for 1..8 markets.
+    //   19A byte-for-byte equivalence vs k sequential Op 4 txs (k = 1,2,4,8; shared auth; 3 price/funding modes)
+    //   19B equivalence with distinct per-market authorities and with a mixed (auth_3 == auth_1) batch
+    //   19C exact-code rejections, each with zero state change on every market (incl. atomic rollback of pairs 1-2)
+    //   19D CU table (k x Op 4 in one tx vs one Op 27, k = 1,2,4,8)
+    // =========================================================================
+    {
+        let z_lp = Keypair::new();
+        svm.airdrop(&z_lp.pubkey(), 10_000_000_000).unwrap();
+        let z_lp_tok = create_tok_acc(&mut svm, &mint, &z_lp.pubkey(), 50_000 * POS_SCALE);
+        let z_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
+        let (z_vault, z_bump) = derive_dex_vault(&prog_id, &z_dex);
+        send_ok(
+            &mut svm,
+            ix_init_dex(prog_id, z_dex, dex_admin.pubkey(), mint, z_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, z_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+            &payer, &[&payer, &dex_admin],
+        );
+        let mut z_slot = get_slot(&svm) + 10;
+        set_slot(&mut svm, z_slot);
+        let funding_cfg: u64 = 500u64 << 32; // maxFunding8hBps = 500
+        let z_orc = Keypair::new();
+        svm.airdrop(&z_orc.pubkey(), 10_000_000_000).unwrap();
+        let z_dorc: Vec<Keypair> = (0..4).map(|_| Keypair::new()).collect();
+        let mut z_mkts: Vec<Address> = Vec::new(); // 8 markets, shared authority z_orc
+        for _ in 0..8 {
+            z_mkts.push(s19_new_market(&mut svm, prog_id, z_dex, mint, z_orc.pubkey(), funding_cfg, &payer, &dex_admin, &z_lp, z_lp_tok, z_vault));
+        }
+        let mut z_dmk: Vec<Address> = Vec::new(); // 4 markets, one distinct authority each; z_dmk[3] stays empty (no OI)
+        for i in 0..4 {
+            z_dmk.push(s19_new_market(&mut svm, prog_id, z_dex, mint, z_dorc[i].pubkey(), funding_cfg, &payer, &dex_admin, &z_lp, z_lp_tok, z_vault));
+        }
+        let z_user = Keypair::new();
+        let z_cp = Keypair::new();
+        for kp in [&z_user, &z_cp] { svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap(); }
+        let z_utok = create_tok_acc(&mut svm, &mint, &z_user.pubkey(), 50_000 * POS_SCALE);
+        let z_ctok = create_tok_acc(&mut svm, &mint, &z_cp.pubkey(), 50_000 * POS_SCALE);
+        let z_upfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        let z_cpfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        for (pfl, kp, tok) in [(z_upfl, &z_user, z_utok), (z_cpfl, &z_cp, z_ctok)] {
+            send_ok(&mut svm, ix_init_portfolio(prog_id, z_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+            send_ok(&mut svm, ix_deposit_collateral(prog_id, z_dex, pfl, kp.pubkey(), tok, mint, z_vault, TOKEN_PROGRAM_ID, 3_000 * POS_SCALE), &payer, &[&payer, kp]);
+        }
+        // Open interest on 8 shared-auth markets (sizes 1..4) and on the first 3 distinct-auth markets.
+        for i in 0..8 {
+            let q = (1 + (i as u64 % 4)) * POS_SCALE;
+            send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, z_dex, z_mkts[i], z_upfl, z_user.pubkey(), z_cpfl, z_cp.pubkey(), 0, q), &z_mkts[..i]),
+                &payer, &[&payer, &z_user, &z_cp]);
+        }
+        let z_user2 = Keypair::new();
+        let z_cp2 = Keypair::new();
+        for kp in [&z_user2, &z_cp2] { svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap(); }
+        let z_utok2 = create_tok_acc(&mut svm, &mint, &z_user2.pubkey(), 50_000 * POS_SCALE);
+        let z_ctok2 = create_tok_acc(&mut svm, &mint, &z_cp2.pubkey(), 50_000 * POS_SCALE);
+        let z_upfl2 = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        let z_cpfl2 = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        for (pfl, kp, tok) in [(z_upfl2, &z_user2, z_utok2), (z_cpfl2, &z_cp2, z_ctok2)] {
+            send_ok(&mut svm, ix_init_portfolio(prog_id, z_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+            send_ok(&mut svm, ix_deposit_collateral(prog_id, z_dex, pfl, kp.pubkey(), tok, mint, z_vault, TOKEN_PROGRAM_ID, 3_000 * POS_SCALE), &payer, &[&payer, kp]);
+        }
+        for i in 0..3 {
+            send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, z_dex, z_dmk[i], z_upfl2, z_user2.pubkey(), z_cpfl2, z_cp2.pubkey(), 0, (2 + i as u64) * POS_SCALE), &z_dmk[..i]),
+                &payer, &[&payer, &z_user2, &z_cp2]);
+        }
+        for m in z_mkts.iter().chain(z_dmk[..3].iter()) {
+            assert!(read_u64(&svm, m, MKT_OI_LONG) > 0 && read_u64(&svm, m, MKT_OI_SHORT) > 0, "Suite 19: market must have open interest");
+        }
+        assert_eq!(read_u64(&svm, &z_dmk[3], MKT_OI_LONG) + read_u64(&svm, &z_dmk[3], MKT_OI_SHORT), 0, "Suite 19: z_dmk[3] must be empty");
+        assert_eq!(read_u64(&svm, &z_mkts[0], MKT_FUNDING_CFG), funding_cfg, "Suite 19: funding cfg must be set");
+
+        let mut z_watch: Vec<Address> = vec![z_dex, z_upfl, z_cpfl, z_upfl2, z_cpfl2];
+        z_watch.extend(z_mkts.iter().cloned());
+        z_watch.extend(z_dmk.iter().cloned());
+        let all_pool: Vec<&Keypair> = std::iter::once(&z_orc).chain(z_dorc.iter()).collect();
+        // Jump far enough that funding caps are generous (dt = 5000 slots) and all markets share the same last slot gap.
+        z_slot += 5_000;
+        let slot_a = z_slot;
+
+        // ---------------- 19A: equivalence, shared authority ----------------
+        let mut eq_checked = 0usize;
+        let mut cu_rows: Vec<(usize, u64, u64)> = Vec::new();
+        for &k in &[1usize, 2, 4, 8] {
+            let mk: Vec<Address> = z_mkts[..k].to_vec();
+            let pairs: Vec<(Address, Address)> = mk.iter().map(|&m| (m, z_orc.pubkey())).collect();
+            for mode in 0..3usize {
+                let recs = s19_recs(&svm, &mk, mode);
+                let (cu4, cu27) = s19_equiv(&svm, prog_id, &pairs, &recs, 0, &payer, &all_pool, &z_watch, slot_a, &format!("19A k={} mode={}", k, mode));
+                if mode == 0 { cu_rows.push((k, cu4, cu27)); }
+                eq_checked += 1;
+            }
+        }
+        // sanity that the economic paths really ran: K indices moved on a market with OI (mode 0, k = 8)
+        {
+            let mk = z_mkts.clone();
+            let pairs: Vec<(Address, Address)> = mk.iter().map(|&m| (m, z_orc.pubkey())).collect();
+            let recs = s19_recs(&svm, &mk, 0);
+            let mut s2 = svm.clone();
+            set_slot(&mut s2, slot_a);
+            let sg = s19_signers(&[ix_update_oracles(prog_id, &pairs, &recs)], &payer, &all_pool);
+            send_ok(&mut s2, ix_update_oracles(prog_id, &pairs, &recs), &payer, &sg);
+            for (i, m) in mk.iter().enumerate() {
+                assert_eq!(read_u64(&s2, m, MKT_MARK_PRICE), recs[i].0, "Suite 19: mark price must equal the record price");
+                assert_eq!(read_u64(&s2, m, MKT_LAST_ORACLE_SLOT), slot_a, "Suite 19: lastOracleSlot must be the clock slot");
+                let (k0, s0) = (read_u64(&svm, m, MKT_K_LONG), read_u64(&svm, m, MKT_K_SHORT));
+                let (k1, s1) = (read_u64(&s2, m, MKT_K_LONG), read_u64(&s2, m, MKT_K_SHORT));
+                assert!(k0 != k1 || s0 != s1, "Suite 19: applySidePay must have moved K on market {}", i);
+            }
+        }
+        // trailing data bytes beyond 1 + 17k are accepted (spec: ix.len >= 1 + 17k) and ignored
+        {
+            let mk: Vec<Address> = z_mkts[..3].to_vec();
+            let pairs: Vec<(Address, Address)> = mk.iter().map(|&m| (m, z_orc.pubkey())).collect();
+            let recs = s19_recs(&svm, &mk, 0);
+            s19_equiv(&svm, prog_id, &pairs, &recs, 5, &payer, &all_pool, &z_watch, slot_a, "19A k=3 +5 trailing data bytes");
+            eq_checked += 1;
+        }
+
+        // ---------------- 19B: distinct authorities / mixed ----------------
+        {
+            // distinct: all 4 (the 4th market is empty -> fast-snap, funding must be 0)
+            let pairs: Vec<(Address, Address)> = (0..4).map(|i| (z_dmk[i], z_dorc[i].pubkey())).collect();
+            let mut recs = s19_recs(&svm, &z_dmk, 0);
+            recs[3].1 = 0; recs[3].2 = 0;
+            s19_equiv(&svm, prog_id, &pairs, &recs, 0, &payer, &all_pool, &z_watch, slot_a, "19B 4 distinct authorities (+1 empty market)");
+            eq_checked += 1;
+            // mixed: auth_1 shared, auth_2 distinct, auth_3 == auth_1 (dup stub of account index 1), auth_4 distinct, auth_5 == auth_1
+            let mixed_m = [z_mkts[0], z_dmk[0], z_mkts[1], z_dmk[1], z_mkts[2]];
+            let mixed_a = [z_orc.pubkey(), z_dorc[0].pubkey(), z_orc.pubkey(), z_dorc[1].pubkey(), z_orc.pubkey()];
+            let pairs: Vec<(Address, Address)> = mixed_m.iter().cloned().zip(mixed_a.iter().cloned()).collect();
+            let recs = s19_recs(&svm, &mixed_m, 1);
+            s19_equiv(&svm, prog_id, &pairs, &recs, 0, &payer, &all_pool, &z_watch, slot_a, "19B mixed shared/distinct authorities");
+            eq_checked += 1;
+            // distinct with k=2 and 3 using different record modes
+            let pairs: Vec<(Address, Address)> = (0..3).map(|i| (z_dmk[i], z_dorc[i].pubkey())).collect();
+            let recs = s19_recs(&svm, &z_dmk[..3], 2);
+            s19_equiv(&svm, prog_id, &pairs, &recs, 0, &payer, &all_pool, &z_watch, slot_a, "19B 3 distinct authorities, funding-only");
+            eq_checked += 1;
+        }
+
+        // ---------------- 19C: rejections ----------------
+        let mut rsvm = svm.clone();
+        set_slot(&mut rsvm, slot_a);
+        let orc_pk = z_orc.pubkey();
+        let base_m: Vec<Address> = z_mkts.clone();
+        let base_pairs: Vec<(Address, Address)> = base_m.iter().map(|&m| (m, orc_pk)).collect();
+        let base_recs = s19_recs(&rsvm, &base_m, 0);
+        // look-alike markets (each a copy of z_mkts[1], so oracleAuth == z_orc)
+        let foreign_owner = Keypair::new().pubkey();
+        let mk_copy = |svm: &mut LiteSVM, f: &dyn Fn(&mut Account)| -> Address {
+            let addr = Keypair::new().pubkey();
+            let mut acc = svm.get_account(&z_mkts[1]).unwrap();
+            f(&mut acc);
+            svm.set_account(addr, acc).unwrap();
+            addr
+        };
+        let f_own = mk_copy(&mut rsvm, &|a| a.owner = foreign_owner);
+        let f_size = create_prog_acc(&mut rsvm, &prog_id, MKT_SIZE - 8);
+        let f_magic = create_prog_acc(&mut rsvm, &prog_id, MKT_SIZE);
+        let f_wd = mk_copy(&mut rsvm, &|a| a.data[MKT_STATUS] = 1);
+        let f_res = mk_copy(&mut rsvm, &|a| a.data[MKT_STATUS] = 2);
+        let f_oi = mk_copy(&mut rsvm, &|a| {
+            a.data[MKT_MARK_PRICE..MKT_MARK_PRICE + 8].copy_from_slice(&500_000_000_000u64.to_le_bytes());
+            a.data[MKT_OI_LONG..MKT_OI_LONG + 8].copy_from_slice(&10_000_000_000_000u64.to_le_bytes());
+            a.data[MKT_OI_SHORT..MKT_OI_SHORT + 8].copy_from_slice(&10_000_000_000_000u64.to_le_bytes());
+        });
+        // account that is both a market and a signer (to hit the "auth_1 duplicates account 0" branch)
+        let f_self = Keypair::new();
+        {
+            let acc = rsvm.get_account(&z_mkts[1]).unwrap();
+            rsvm.set_account(f_self.pubkey(), acc).unwrap();
+        }
+        let wrong_auth = Keypair::new();
+        let mut rpool: Vec<&Keypair> = all_pool.clone();
+        rpool.push(&wrong_auth);
+        rpool.push(&f_self);
+        let mut r_watch = z_watch.clone();
+        r_watch.extend([f_own, f_size, f_magic, f_wd, f_res, f_oi, f_self.pubkey()]);
+        let mut rj_count = 0usize;
+        macro_rules! rj {
+            ($ix:expr, $code:expr, $label:expr) => {{
+                s19_expect_err(&mut rsvm, $ix, &payer, &rpool, $code, &r_watch, $label);
+                rj_count += 1;
+            }};
+        }
+        let valid = |k: usize| -> Instruction { ix_update_oracles(prog_id, &base_pairs[..k], &base_recs[..k]) };
+        // positive control: the valid 3-batch (no tamper) succeeds on a clone and changes state
+        {
+            let mut c = rsvm.clone();
+            let ix = valid(3);
+            let sg = s19_signers(std::slice::from_ref(&ix), &payer, &rpool);
+            send_ok(&mut c, ix, &payer, &sg);
+            assert!(c.get_account(&base_m[0]).unwrap().data != rsvm.get_account(&base_m[0]).unwrap().data, "Suite 19: control batch must change state");
+        }
+        // account / count shape -> invalidParams (103)
+        rj!(Instruction { program_id: prog_id, accounts: vec![], data: vec![27] }, "Custom(103)", "k=0 (no accounts)");
+        {
+            let mut ix = valid(1); ix.accounts.pop();
+            rj!(ix, "Custom(103)", "1 account (odd)");
+            let mut ix = valid(2); ix.accounts.pop();
+            rj!(ix, "Custom(103)", "3 accounts (odd)");
+            let mut ix = valid(2); ix.accounts.pop(); ix.data.truncate(1);
+            rj!(ix, "Custom(103)", "odd count wins over short data");
+        }
+        {
+            let mut ms: Vec<Address> = z_mkts.clone();
+            ms.push(z_dmk[0]);
+            let pairs: Vec<(Address, Address)> = ms.iter().map(|&m| (m, orc_pk)).collect();
+            let recs = s19_recs(&rsvm, &ms, 0);
+            rj!(ix_update_oracles(prog_id, &pairs, &recs), "Custom(103)", "k=9");
+            let mut ix = ix_update_oracles(prog_id, &pairs, &recs); ix.data.truncate(1);
+            rj!(ix, "Custom(103)", "k=9 wins over short data");
+        }
+        // short data -> InvalidInstructionData
+        {
+            let mut ix = valid(2); ix.data.pop();
+            rj!(ix, "InvalidInstructionData", "k=2, data 1 byte short");
+            let mut ix = valid(1); ix.data.truncate(1);
+            rj!(ix, "InvalidInstructionData", "k=1, data = [27]");
+            let mut ix = valid(8); ix.data.truncate(1 + 17 * 7);
+            rj!(ix, "InvalidInstructionData", "k=8, data holds 7 records");
+            let mut ix = ix_update_oracles(prog_id, &[(f_self.pubkey(), f_self.pubkey())], &base_recs[..1]); ix.data.truncate(5);
+            rj!(ix, "InvalidInstructionData", "short data wins over auth_1 alias");
+        }
+        // aliasing -> aliasedAccounts (109)
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (base_m[0], orc_pk)], &base_recs[..2]), "Custom(109)", "dup market adjacent");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (base_m[1], orc_pk), (base_m[0], orc_pk)], &base_recs[..3]), "Custom(109)", "dup market non-adjacent (pair 3 == pair 1)");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (base_m[1], orc_pk), (base_m[1], orc_pk)], &base_recs[..3]), "Custom(109)", "dup market (pair 3 == pair 2)");
+        rj!(ix_update_oracles(prog_id, &[(f_self.pubkey(), f_self.pubkey())], &base_recs[..1]), "Custom(109)", "auth_1 duplicates mkt_1");
+        {
+            // auth_2 is a duplicate of mkt_1 (account index 0) -> not a dup of account 1
+            let mut ix = valid(2);
+            ix.accounts[3] = AccountMeta::new(base_m[0], false);
+            rj!(ix, "Custom(109)", "auth_2 duplicates mkt_1 (index 0)");
+            // auth_3 is a duplicate of auth_2 where auth_2 != auth_1 (only dups of account 1 are allowed)
+            let pairs = [(z_dmk[0], z_dorc[0].pubkey()), (z_dmk[1], z_dorc[1].pubkey()), (z_dmk[2], z_dorc[1].pubkey())];
+            let recs = s19_recs(&rsvm, &z_dmk[..3], 0);
+            rj!(ix_update_oracles(prog_id, &pairs, &recs), "Custom(109)", "auth_3 duplicates auth_2 (distinct from auth_1)");
+            // aliasing is checked before the per-pair authority check: market 3 belongs to auth 3, not auth 2
+            // auth_2 duplicates mkt_2 of an earlier pair
+            let mut ix = valid(3);
+            ix.accounts[5] = AccountMeta::new(base_m[1], false);
+            rj!(ix, "Custom(109)", "auth_3 duplicates mkt_2 (index 2)");
+        }
+        // signer / writable
+        {
+            // (distinct authorities: with a shared key the message compiler merges the flags and the key stays a signer)
+            let pairs = [(z_dmk[0], z_dorc[0].pubkey()), (z_dmk[1], z_dorc[1].pubkey())];
+            let recs = s19_recs(&rsvm, &z_dmk[..2], 0);
+            let mut ix = ix_update_oracles(prog_id, &pairs, &recs); ix.accounts[1].is_signer = false;
+            rj!(ix, "MissingRequiredSignature", "pair 1 auth not a signer");
+            let mut ix = ix_update_oracles(prog_id, &pairs, &recs); ix.accounts[3].is_signer = false;
+            rj!(ix, "MissingRequiredSignature", "pair 2 auth not a signer (pair 1 rolled back)");
+            let mut ix = valid(3); ix.accounts[2].is_writable = false;
+            rj!(ix, "InvalidAccountData", "pair 2 market read-only");
+        }
+        // wrong authority
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (base_m[1], wrong_auth.pubkey())], &base_recs[..2]), "Custom(102)", "wrong auth key on market 2");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (base_m[1], orc_pk), (z_dmk[0], orc_pk)], &base_recs[..3]), "Custom(102)", "market 3 belongs to another authority (dup of auth_1)");
+        rj!(ix_update_oracles(prog_id, &[(z_dmk[0], z_dorc[0].pubkey()), (z_dmk[1], z_dorc[0].pubkey())], &base_recs[..2]), "Custom(102)", "distinct set: market 2 under auth_1 key");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], wrong_auth.pubkey())], &base_recs[..1]), "Custom(102)", "wrong auth key on market 1");
+        // non-market / wrong owner / wrong size / wrong magic / non-active
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (f_own, orc_pk)], &base_recs[..2]), "IllegalOwner", "market owned by another program");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (f_size, orc_pk)], &base_recs[..2]), "InvalidAccountData", "market wrong size");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (f_magic, orc_pk)], &base_recs[..2]), "Custom(100)", "market wrong magic (zeroed)");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (z_upfl, orc_pk)], &base_recs[..2]), "InvalidAccountData", "portfolio passed as market");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (z_dex, orc_pk)], &base_recs[..2]), "InvalidAccountData", "dex passed as market");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (f_wd, orc_pk)], &base_recs[..2]), "Custom(101)", "WINDDOWN market");
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (f_res, orc_pk)], &base_recs[..2]), "Custom(101)", "RESOLVED market");
+        // price range -> invalidParams (103)
+        for (j, bad) in [(0usize, 0u64), (1, 0), (2, 0), (1, 1_000_000_000_001u64), (0, u64::MAX)] {
+            let mut recs = base_recs[..3].to_vec();
+            recs[j].0 = bad;
+            rj!(ix_update_oracles(prog_id, &base_pairs[..3], &recs), "Custom(103)", &format!("price {} on pair {}", bad, j + 1));
+        }
+        // clamp / funding -> oracleClamp (104); pair 3 fails and pairs 1-2 must roll back
+        {
+            let mut recs = base_recs[..3].to_vec();
+            recs[2].0 = read_u64(&rsvm, &base_m[2], MKT_MARK_PRICE) * 3 / 2;
+            rj!(ix_update_oracles(prog_id, &base_pairs[..3], &recs), "Custom(104)", "clamp violation on pair 3 (+50%), pairs 1-2 roll back");
+            let mut recs = base_recs[..3].to_vec();
+            recs[2].0 = read_u64(&rsvm, &base_m[2], MKT_MARK_PRICE) / 2;
+            rj!(ix_update_oracles(prog_id, &base_pairs[..3], &recs), "Custom(104)", "clamp violation on pair 3 (-50%)");
+            let mut recs = base_recs[..8].to_vec();
+            recs[7].0 = read_u64(&rsvm, &base_m[7], MKT_MARK_PRICE) + 10_000_000;
+            rj!(ix_update_oracles(prog_id, &base_pairs, &recs), "Custom(104)", "clamp violation on pair 8 (+10%), pairs 1-7 roll back");
+            let mut recs = base_recs[..3].to_vec();
+            recs[2].2 = 1_000_000_000;
+            rj!(ix_update_oracles(prog_id, &base_pairs[..3], &recs), "Custom(104)", "funding above cap on pair 3");
+            let mut recs = base_recs[..3].to_vec();
+            recs[2].1 = 2;
+            rj!(ix_update_oracles(prog_id, &base_pairs[..3], &recs), "Custom(104)", "fundSign = 2 on pair 3");
+            let mut recs = s19_recs(&rsvm, &z_dmk, 0);
+            recs[3].1 = 0; recs[3].2 = 1;
+            let pairs: Vec<(Address, Address)> = (0..4).map(|i| (z_dmk[i], z_dorc[i].pubkey())).collect();
+            rj!(ix_update_oracles(prog_id, &pairs[3..], &recs[3..]), "Custom(104)", "empty market must have zero funding");
+        }
+        // OI notional limit -> oiLimitExceeded (114): f_oi has 1e13 OI at $500k, price unchanged
+        rj!(ix_update_oracles(prog_id, &[(base_m[0], orc_pk), (f_oi, orc_pk)], &[base_recs[0], (500_000_000_000, 0, 0)]), "Custom(114)", "OI notional limit on pair 2");
+        // sanity: the same batch with pair 3 corrected is accepted (so the rollback tests above are meaningful)
+        {
+            let mut c = rsvm.clone();
+            let ix = valid(3);
+            let sg = s19_signers(std::slice::from_ref(&ix), &payer, &rpool);
+            send_ok(&mut c, ix, &payer, &sg);
+        }
+        // same slot: oracleSameSlot (126). Update market 2 via Op 4 in this slot, then batch it again.
+        send_ok(&mut rsvm, ix_update_oracle(prog_id, base_m[1], orc_pk, base_recs[1].0, base_recs[1].1, base_recs[1].2), &payer, &[&payer, &z_orc]);
+        rj!(valid(2), "Custom(126)", "pair 2 already updated this slot (pair 1 rolled back)");
+        rj!(valid(3), "Custom(126)", "pair 2 already updated this slot (k=3)");
+        rj!(ix_update_oracles(prog_id, &[(base_m[1], orc_pk)], &base_recs[1..2]), "Custom(126)", "pair 1 already updated this slot");
+        // replay of a whole accepted Op 27 in the same slot
+        {
+            let ix = ix_update_oracles(prog_id, &base_pairs[2..5], &base_recs[2..5]);
+            let sg = s19_signers(std::slice::from_ref(&ix), &payer, &rpool);
+            send_ok(&mut rsvm, ix.clone(), &payer, &sg);
+            rj!(ix, "Custom(126)", "replay of an accepted Op 27 in the same slot");
+        }
+
+        // ---------------- CU table ----------------
+        let cu_str: Vec<String> = cu_rows.iter().map(|(k, a, b)| format!("k={}: {}x Op4={} CU vs Op27={} CU", k, k, a, b)).collect();
+        println!(
+            "[PASS] Suite 19: UpdateOracles (Op 27) — {} byte-for-byte equivalence runs vs k sequential Op 4 txs (k=1,2,4,8 x 3 price/funding modes, trailing data, 3 distinct/mixed-authority batches), {} rejections with exact codes + zero state change (103/InvalidInstructionData/109/MissingRequiredSignature/InvalidAccountData/102/IllegalOwner/100/101/104/114/126; atomic rollback), CU [{}]",
+            eq_checked, rj_count, cu_str.join("; ")
+        );
+    }
+
     println!("==================================================================================");
-    println!("  ALL 18 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
+    println!("  ALL 19 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
     println!("==================================================================================");
 }
