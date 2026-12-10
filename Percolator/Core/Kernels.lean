@@ -285,6 +285,16 @@ def computeMarginWithAdlFloor (effQty oi raw markPrice bps floor : UInt64) : Sol
   let r  ← checkedAdd64 r0 (adlDustMargin effQty oi raw)
   return if r < floor then floor else r
 
+/-- Shared notional `⌈eff * mark / POS_SCALE⌉` (0 when `eff == 0`) of the MM and IM requirements. -/
+@[inline] def marginNotional (eff markPrice : UInt64) : SolanaM UInt64 := do
+  if eff == 0 then return 0 else mulDiv64Ceil eff markPrice POS_SCALE
+
+/-- `computeMarginWithAdlFloor` from a precomputed `marginNotional eff markPrice`. -/
+@[inline] def marginFromNotional (eff notional oi raw bps floor : UInt64) : SolanaM UInt64 := do
+  if eff == 0 then return 0
+  let r ← checkedAdd64 (← mulDiv64Ceil notional bps BPS_DEN) (adlDustMargin eff oi raw)
+  return if r < floor then floor else r
+
 /-- Live same-slot 5-dimension coherent verification of open leg `lp` against its real `Market` account `mkt`:
     - Normal leg (`bankruptMark == 0` or `requireLocked == true`): enforces `bankruptMark == 0`,
       exact `leg.entryK == mkt.kSide` (price & funding), `(mkt.lastOracleSlot != curSlot || leg.postOracle == 1)`
@@ -569,8 +579,11 @@ def syncLegMargins (mktData pflData : Ptr) (slotIdx curSlot : UInt64) : SolanaM 
   let eff ← activeEffQty isActivePos rawB oiSide rawSide
   let markP ← Market.get_markPrice mktData
   let minMm ← Market.get_minMm mktData
-  let newMm0 ← computeMarginWithAdlFloor eff oiSide rawSide markP (← Market.get_mmBps mktData) minMm
-  let newIm0 ← computeMarginWithAdlFloor eff oiSide rawSide markP (← Market.get_imBps mktData) minMm
+  let mmBps ← Market.get_mmBps mktData
+  let imBps ← Market.get_imBps mktData
+  let notional ← marginNotional eff markP
+  let newMm0 ← marginFromNotional eff notional oiSide rawSide mmBps minMm
+  let newIm0 ← marginFromNotional eff notional oiSide rawSide imBps minMm
   let newMm := if isActivePos && newMm0 < minMm then minMm else newMm0
   let newIm := if isActivePos && newIm0 < minMm then minMm else newIm0
   let totMm ← PortfolioHeader.get_totalMm pflData
