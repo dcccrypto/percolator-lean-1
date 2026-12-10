@@ -200,7 +200,7 @@ The generic statement is [`TypedCensorshipBounds.window_survival`](Percolator/Ve
 
 ### 6.4 Outage exit: who may sign, and what is proven (#44 Finding 1)
 
-- **Authorization split.** `Op 14 StartWindDown`, `Op 10 RefreshLeg`, `Op 13 ClearDeadLeg`, `Op 16 ResolveMarket` and `Op 17 ClaimResolved` are **permissionless** — `op14_startWindDown_constructive`, `op16_resolveMarket_constructive`, `op10_probeBankrupt_constructive`, `op17_claimResolved_constructive` and the `Op 13` theorems are all stated with an empty signer list. **`Op 7 WithdrawCollateral` always requires the portfolio owner's signature** (`handleWithdrawCollateral_spec` records `p.owner = key 2` plus an `Authorization` predicate; `op7_withdraw_constructive` takes `ownerKey ∈ signers`). A third party can wind a market down and clear/resolve/claim for a user; only the owner can move the money out.
+- **Authorization split.** `Op 14 StartWindDown`, `Op 10 RefreshLeg`, `Op 26 RefreshLegs`, `Op 13 ClearDeadLeg`, `Op 16 ResolveMarket` and `Op 17 ClaimResolved` are **permissionless** — `op14_startWindDown_constructive`, `op16_resolveMarket_constructive`, `op10_probeBankrupt_constructive`, `op17_claimResolved_constructive` and the `Op 13` theorems are all stated with an empty signer list. **`Op 7 WithdrawCollateral` always requires the portfolio owner's signature** (`handleWithdrawCollateral_spec` records `p.owner = key 2` plus an `Authorization` predicate; `op7_withdraw_constructive` takes `ownerKey ∈ signers`). A third party can wind a market down and clear/resolve/claim for a user; only the owner can move the money out.
 - In the single-market and flat-sibling traces, other active legs are `SIDE_FLAT`, post-withdrawal
   `totalIm ≤ (capital − amount) + totalLockedMm`, and the vault, mint, and destination accounts are valid.
   The `Op 16` witness requires `totalPosPnl ≠ 0`. With zero total positive PnL, the handler can resolve and
@@ -275,7 +275,7 @@ Freezing changes the vault's state from initialized to frozen and blocks SPL tra
 
 Counts below are **definitions in the source tree**; this documentation pass did not execute the test suites.
 
-- `scripts/build-and-test.sh` builds `lean-svm`, runs `lake build` (kernel-checks all proofs and the hygiene audit), compiles **11** `--certify` ELFs, then runs **17** LiteSVM verification/exchange/stress/fuzz suites (`cargo run --release` in [`svm-runner`](svm-runner)) and `cargo test --release`.
+- `scripts/build-and-test.sh` builds `lean-svm`, runs `lake build` (kernel-checks all proofs and the hygiene audit), compiles **11** `--certify` ELFs, then runs **18** LiteSVM verification/exchange/stress/fuzz suites (`cargo run --release` in [`svm-runner`](svm-runner)) and `cargo test --release`.
 - The release suite defines 69 tests (66 `boring_*` and 3 `companion_*`). `boring_67` exercises the
   `EwmaOracle` settle guards and `RewardModule` mint-extension checks using the `LeanSVM.Token2022` SDK.
   [Release tests](svm-runner/src/boring_tests.rs)

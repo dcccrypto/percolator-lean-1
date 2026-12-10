@@ -6064,6 +6064,7 @@ fn main() {
     //   18C exact-code rejections, each with zero state change
     //   18D composition: [RefreshLegs + Withdraw] == [8 x RefreshLeg + Withdraw]
     //   18E WINDDOWN market succeeds / RESOLVED market -> invalidStatus (same as Op 10)
+    //   18F a refresh frees a leg mid-batch; a later leg is still found (== 3 x Op 10)
     // =========================================================================
     {
         let x_lp = Keypair::new();
