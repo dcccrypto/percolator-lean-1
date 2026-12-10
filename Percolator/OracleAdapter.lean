@@ -746,20 +746,19 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Op 1 / Op 5 shared crank step after the clock read: feed parsing and validation, EWMA, hybrid base,
-    optional quote leg (`qOk`: the quote account exists; it follows `qPrev`), market reads and the clamped
-    price/funding step. Writes `newP, fundSign, fundE6, newBaseId` to `ctx[32..64)`. Takes 3 arguments and returns `Unit` (sBPF passes 5 in
-    registers) so it stays one outlined helper: `ctx[0..32)` holds `[curSlot, curTs, qPrev, qOk]`; `mkt`/`feed` are
-    the two accounts after `adp`. -/
-def crankStep (adp percProg ctx : UInt64) : SolanaM Unit := do
+/-- Op 1 / Op 5 shared crank step: clock read, feed parsing and validation, EWMA, hybrid base, optional
+    quote leg (`qOkW ≠ 0`: the quote account exists; it follows `qPrev`), market reads and the clamped
+    price/funding step. `mkt`/`feed` are the two accounts after `adp`. All reads happen before any write to
+    `ctx`; at the end it writes `curSlot @0, newP @32, fundSign @40, fundE6 @48, newBaseId @56`.
+    Five scalar arguments and a `Unit` result keep it one outlined sBPF helper (lean-svm inlines
+    tuple-returning functions and passes at most 5 arguments in registers). -/
+def crankStep (adp percProg qPrev qOkW ctx : UInt64) : SolanaM Unit := do
   let mkt  ← AccountView.nextCursor adp
   let feed ← AccountView.nextCursor mkt
   let aData := AccountView.dataPtr adp
   let adpLen ← AccountView.dataLen adp
-  let curSlot ← loadU64 ctx 0
-  let curTs   ← loadU64 ctx 8
-  let qPrev   ← loadU64 ctx 16
-  let qOk     := (← loadU64 ctx 24) != 0
+  let qOk := qOkW != 0
+  let (curSlot, curTs) ← getClockSlotAndTs
   let maxAge     ← loadU64 aData AdpOff.maxFeedAge
   let maxConfBps ← loadU64 aData AdpOff.maxConfBps
   let feedType   ← loadU8  aData AdpOff.feedType
@@ -843,7 +842,7 @@ def crankStep (adp percProg ctx : UInt64) : SolanaM Unit := do
   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
   let (newP, fundSign, fundE6) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
-  storeU64 ctx 32 newP; storeU8 ctx 40 fundSign; storeU64 ctx 48 fundE6; storeU64 ctx 56 newBaseId
+  storeU64 ctx 0 curSlot; storeU64 ctx 32 newP; storeU8 ctx 40 fundSign; storeU64 ctx 48 fundE6; storeU64 ctx 56 newBaseId
 
 
 /-- Op 1: 100% Permissionless `Crank` — parses Custom / Pyth V2 / Chainlink OCR2 / Switchboard
@@ -870,11 +869,9 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.keyPtr percProg) (aData + AdpOff.percProg)) OErr.progMismatch
   SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
 
-  let (curSlot, curTs) ← getClockSlotAndTs
   let ctx ← stackAlloc 64
-  storeU64 ctx 0 curSlot; storeU64 ctx 8 curTs; storeU64 ctx 16 percProg
-  storeU64 ctx 24 (if n >= 6 then 1 else 0)
-  crankStep adp percProg ctx
+  crankStep adp percProg percProg (if n >= 6 then 1 else 0) ctx
+  let curSlot ← loadU64 ctx 0
   let newP ← loadU64 ctx 32
   let fundSign ← loadU8 ctx 40
   let fundE6 ← loadU64 ctx 48
@@ -892,9 +889,9 @@ def CM_CTX     : UInt64 := 1912
 def CM_SIZE    : UInt64 := 1976
 
 /-- Op 5 per-adapter body: exactly Op 1's checks and price/funding step for the group
-    `[adp, mkt, feed, oracAuthPda(, qFeed)]` at `adp` (clock read once by the caller), writing its Op 27
+    `[adp, mkt, feed, oracAuthPda(, qFeed)]` at `adp` writing its Op 27
     record, CPI metas/infos and PDA signer into batch slot `i` of `buf`. Returns the next cursor and group size. -/
-def crankGroup (percProg : AccountView) (progId curSlot curTs rem adp buf i : UInt64) :
+def crankGroup (percProg : AccountView) (progId rem adp buf i : UInt64) :
     SolanaM (UInt64 × UInt64) := do
   SolanaM.require (rem >= 4) Err.notEnoughAccountKeys
   let mkt         ← AccountView.nextCursor adp
@@ -913,9 +910,8 @@ def crankGroup (percProg : AccountView) (progId curSlot curTs rem adp buf i : UI
   SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
 
   let ctx := buf + CM_CTX
-  storeU64 ctx 0 curSlot; storeU64 ctx 8 curTs; storeU64 ctx 16 oracAuthPda
-  storeU64 ctx 24 (if rem >= 5 then 1 else 0)
-  crankStep adp percProg ctx
+  crankStep adp percProg oracAuthPda (if rem >= 5 then 1 else 0) ctx
+  let curSlot ← loadU64 ctx 0
   let newP ← loadU64 ctx 32
   let fundSign ← loadU8 ctx 40
   let fundE6 ← loadU64 ctx 48
@@ -949,10 +945,10 @@ def crankGroup (percProg : AccountView) (progId curSlot curTs rem adp buf i : UI
   else
     return (afterPda, 4)
 
-def crankManyLoop (percProg : AccountView) (progId curSlot curTs rem cur buf i k : UInt64) : SolanaM Unit := do
+def crankManyLoop (percProg : AccountView) (progId rem cur buf i k : UInt64) : SolanaM Unit := do
   if h : i < k then
-    let (nxt, sz) ← crankGroup percProg progId curSlot curTs rem cur buf i
-    crankManyLoop percProg progId curSlot curTs (rem - sz) nxt buf (i + 1) k
+    let (nxt, sz) ← crankGroup percProg progId rem cur buf i
+    crankManyLoop percProg progId (rem - sz) nxt buf (i + 1) k
   else
     return ()
 termination_by k.toNat - i.toNat
@@ -963,7 +959,7 @@ decreasing_by
   omega
 
 /-- Op 5 `CrankMany`: accounts `[percProg, group_1 … group_k]` (1 ≤ k ≤ 8, group = `[adp, mkt, feed,
-    oracAuthPda(, qFeed)]`), data `[5, k]`. Runs Op 1's per-adapter logic for each group with one clock read,
+    oracAuthPda(, qFeed)]`), data `[5, k]`. Runs Op 1's per-adapter logic (`crankStep`, which reads the clock) for each group,
     then ONE CPI `percolator::UpdateOracles` (Op 27) signed by all k adapter PDAs. -/
 def handleCrankMany (input : Ptr) : SolanaM Unit := do
   let (n, percProg, ix, progId) ← parseIxOnly input
@@ -972,10 +968,9 @@ def handleCrankMany (input : Ptr) : SolanaM Unit := do
   SolanaM.require (k >= 1 && k <= 8) PErr.invalidParams
   SolanaM.require (n >= 1 + 4 * k) Err.notEnoughAccountKeys
   SolanaM.require ((← rawLoadU8 percProg) == ABI.nonDupMarker) PErr.aliasedAccounts
-  let (curSlot, curTs) ← getClockSlotAndTs
   let buf ← stackAlloc CM_SIZE
   let first ← AccountView.nextCursor percProg
-  crankManyLoop percProg progId curSlot curTs (n - 1) first buf 0 k
+  crankManyLoop percProg progId (n - 1) first buf 0 k
   storeU8 (buf + CM_DATA) 0 27
   -- `kk = k` (1 ≤ k ≤ 8 checked above); the mask makes every CPI byte range compiler-boundable.
   let kk := ((k - 1) &&& 7) + 1
