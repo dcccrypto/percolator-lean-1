@@ -128,9 +128,9 @@ audit_alias pure_loss_waterfall := PureKernels.pureSettleFirewallLoss_spec
 /-- Pure settlement and refresh specify the combined margin and accounting effects. -/
 audit_alias pure_settle_and_refresh := PureKernels.pureSettleAndRefreshLeg_spec
 
-/-! ## 3. The 21-op dispatcher, trade, liquidation and matcher handlers -/
+/-! ## 3. The 22-op dispatcher, trade, liquidation and matcher handlers -/
 
-/-- Successful compiled dispatch splits into the 21 live opcode and handler pairs. -/
+/-- Successful compiled dispatch splits into the 22 live opcode and handler pairs. -/
 audit_alias dispatch_21_ops := TypedChainComposition.dispatch_cases
 /-- Dispatch routes the first opcode byte from the parsed instruction. -/
 audit_alias dispatch_route := TypedChainComposition.dispatch_eq_route
