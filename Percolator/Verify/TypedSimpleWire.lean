@@ -67,12 +67,10 @@ private theorem bool_rec_split {P : Prop} {α : Type} (f : Bool.Reflects false P
   cases b
   · exact hf hb
   · exact ht hb
-private theorem cpiFree_mulDiv64 (a b denom : UInt64) : CpiHandlerFree (Math.mulDiv64 a b denom) := by
-  unfold Math.mulDiv64
-  refine cpiFree_bind (cpiFree_ite _ (cpiFree_step (pure _)) (cpiFree_step (SolanaM.fail _))) fun _ =>
-    cpiFree_cond _ (cpiFree_step (pure _)) (cpiFree_ite _ (cpiFree_step (pure _))
-      (cpiFree_bind (cpiFree_step (stackAlloc 8)) fun outBuf =>
-        cpiFree_bind ?_ fun _ => cpiFree_step (rawLoadU64 outBuf)))
+private theorem cpiFree_mulDiv64Wide (a b denom : UInt64) : CpiHandlerFree (Math.mulDiv64Wide a b denom) := by
+  unfold Math.mulDiv64Wide
+  refine cpiFree_bind (cpiFree_step (stackAlloc 8)) fun outBuf =>
+    cpiFree_bind ?_ fun _ => cpiFree_step (rawLoadU64 outBuf)
   conv =>
     arg 1
     whnf
@@ -80,6 +78,11 @@ private theorem cpiFree_mulDiv64 (a b denom : UInt64) : CpiHandlerFree (Math.mul
   · exact cpiFree_bind (cpiFree_ite _ (cpiFree_step (pure _)) (cpiFree_step (SolanaM.fail _)))
       fun _ => cpiFree_step (rawStoreU64 _ _)
   · exact cpiFree_step (rawStoreU64 _ _)
+private theorem cpiFree_mulDiv64 (a b denom : UInt64) : CpiHandlerFree (Math.mulDiv64 a b denom) := by
+  unfold Math.mulDiv64
+  exact cpiFree_bind (cpiFree_ite _ (cpiFree_step (pure _)) (cpiFree_step (SolanaM.fail _))) fun _ =>
+    cpiFree_cond _ (cpiFree_step (pure _)) (cpiFree_ite _ (cpiFree_step (pure _))
+      (cpiFree_mulDiv64Wide a b denom))
 private theorem cpiFree_require (c : Bool) (e : UInt64) : CpiHandlerFree (SolanaM.require c e) :=
   cpiFree_ite _ (cpiFree_step (pure _)) (cpiFree_step (SolanaM.fail _))
 private theorem cpiFree_skipAccounts (rem : UInt64) (cursor : Ptr) :
@@ -125,6 +128,7 @@ local elab "prove_cpi_free" : tactic => do
   let rules := #[(``Bind.bind, ``cpiFree_bind), (``ite, ``cpiFree_ite), (``dite, ``cpiFree_dite),
     (``cond, ``cpiFree_cond),
     (``sysGetClock, ``cpiFree_sysGetClock), (``Math.mulDiv64, ``cpiFree_mulDiv64),
+    (``Math.mulDiv64Wide, ``cpiFree_mulDiv64Wide),
     (``Input.skipAccounts, ``cpiFree_skipAccounts), (``CPI.zeroWords, ``cpiFree_zeroWords),
     (``Percolator.Core.Kernels.zeroWordsLoop, ``cpiFree_zeroWordsLoop),
     (``Percolator.Core.Kernels.checkAllLegsFlatLoop, ``cpiFree_checkAllLegsFlatLoop)]

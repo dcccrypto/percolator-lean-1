@@ -1085,17 +1085,24 @@ private theorem TxA.add (a b : UInt64) : TxA (checkedAdd64 a b) := fun _ _ _ e =
 private theorem TxA.mulDiv64 (a b d : UInt64) : TxA (LeanSVM.Math.mulDiv64 a b d) := fun _ _ _ e => by
   rcases MathSpecs.mulDiv64_state_eq _ _ _ _ _ _ e with rfl | rfl <;> rfl
 
-private theorem TxA.eff (rawB oi raw : UInt64) : TxA (Core.Kernels.effQtyCeil rawB oi raw) := by
-  unfold Core.Kernels.effQtyCeil LeanSVM.Math.mulDiv64Ceil
+private theorem TxA.mulDiv64Ceil (a b d : UInt64) : TxA (LeanSVM.Math.mulDiv64Ceil a b d) := by
+  rw [LeanSVM.Math.mulDiv64Ceil_eq_ref]
+  unfold LeanSVM.Math.mulDiv64CeilRef
   repeat' first
     | exact TxA.pure _ | exact TxA.require _ _ | exact TxA.add _ _ | exact TxA.mulDiv64 _ _ _
     | apply TxA.bind | apply TxA.ite | intro
 
+private theorem TxA.eff (rawB oi raw : UInt64) : TxA (Core.Kernels.effQtyCeil rawB oi raw) := by
+  unfold Core.Kernels.effQtyCeil
+  repeat' first
+    | exact TxA.pure _ | exact TxA.require _ _ | exact TxA.add _ _ | exact TxA.mulDiv64 _ _ _ | exact TxA.mulDiv64Ceil _ _ _
+    | apply TxA.bind | apply TxA.ite | intro
+
 private theorem TxA.cmaf (eff oi raw mark bps floor : UInt64) :
     TxA (Core.Kernels.computeMarginWithAdlFloor eff oi raw mark bps floor) := by
-  unfold Core.Kernels.computeMarginWithAdlFloor Core.Kernels.computeMarginReq LeanSVM.Math.mulDiv64Ceil
+  unfold Core.Kernels.computeMarginWithAdlFloor Core.Kernels.computeMarginReq
   repeat' first
-    | exact TxA.pure _ | exact TxA.require _ _ | exact TxA.add _ _ | exact TxA.mulDiv64 _ _ _
+    | exact TxA.pure _ | exact TxA.require _ _ | exact TxA.add _ _ | exact TxA.mulDiv64 _ _ _ | exact TxA.mulDiv64Ceil _ _ _
     | apply TxA.bind | apply TxA.ite | intro
 
 end TxAlloc
