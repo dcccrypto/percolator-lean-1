@@ -127,6 +127,27 @@ theorem dataSpanValid (b : TxSlotBundle c metas signers ix progId n) {i : Fin n}
 
 end Helpers
 
+/-- Re-added from the pre-compression `TypedTradeWire3` (upstream inlined it). -/
+theorem mkt_dex_of_req {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey}
+    {ix : ByteArray} {progId : Pubkey} {k : Nat} (b : TxSlotBundle c metas signers ix progId k)
+    {iM iD : Fin k} (hndM : b.nonDup iM = true) (hndD : b.nonDup iD = true)
+    {mA : ChainAcct} (hmSome : c.accts (b.key iM) = some mA) (hmSz : Market.size.toNat ≤ mA.data.size)
+    (hReq : readPubkey b.sPre (b.dataPtr iM.val + Market.dexOff) =
+      readPubkey b.sPre (AccountView.keyPtr (b.slotPtr iD.val))) :
+    (mktOf mA).dex = b.key iD := by
+  have hPre := Market.readBytes_eq_read_pre b hndM (slotAcct_eq hmSome ▸ hmSz)
+  rw [slotAcct_eq hmSome] at hPre
+  exact (congrArg Market.dex hPre).trans (hReq.trans (b.lift_read_keyPtr hndD))
+theorem fullBundle_slotPtr_ge_accLo {c : Chain} {metas : List TxAccMeta}
+    {signers : List Pubkey} {ix : ByteArray}
+    (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) {j : Nat} (hj : j ≤ metas.length) :
+    ACC_MEM_LO.toNat ≤ ((fullBundle hB progId).slotPtr j).toNat := by
+  have hP := (fullBundle hB progId).validInput.accPtr_toNat
+    (by simpa only [TxSlotBundle.specs, txAccSpecs_length] using hj)
+  unfold TxSlotBundle.slotPtr
+  rw [hP]
+  omega
+
 section Facts
 variable {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {progId : Pubkey} {n : Nat}
 
@@ -410,22 +431,22 @@ theorem refreshLegs_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : w.
     Dex.read_eq_of_mem_agree vD hUnD
   obtain ⟨hHdrEq, hLegsEq⟩ := TypedKernelInvPfl.portfolioReads vP hUnP
   have hPflPre : PflPres (FB).sPre sC ((FB).dataPtr 1) := PflPres.of_reads hHdrEq hLegsEq
+  have dexO : Owned (FB) ⟨0, by omega⟩ Dex.size MAGIC_DEX := by
+    obtain rfl := slotAcct_eq hdSome; exact ⟨hNd0, hW0, hdSome, hdOwn, hdSz, hdMag⟩
+  have pflO : Owned (FB) ⟨1, by omega⟩ PflOff.size MAGIC_PORTFOLIO := by
+    obtain rfl := slotAcct_eq hpSome; exact ⟨hNd1, hW1, hpSome, hpOwn, hpSz, hpMag⟩
   have key := commitTx_tradeOps_stepFacts (FB) (sPost := sPost) (w := w)
     (iDex := ⟨0, by omega⟩) (iPfl1 := ⟨1, by omega⟩) (iPfl2 := ⟨1, by omega⟩)
-    hNd0 hNd1 hNd1 hW0 hW1 hW1
-    hdSome ⟨hdOwn, hdSz, hdMag⟩ hpSome ⟨hpOwn, hpSz, hpMag⟩ hpSome ⟨hpOwn, hpSz, hpMag⟩
-    ((FB).hdr_unchanged_of_inDirtyDataSlots hTot hNd0) ((FB).hdr_unchanged_of_inDirtyDataSlots hTot hNd1)
-    ((FB).hdr_unchanged_of_inDirtyDataSlots hTot hNd1)
-    (by dsimp only; rw [← hDpre]; exact hD) (hPflPre.trans hPf) (hPflPre.trans hPf)
     (mktSlots := (List.finRange (metas.length - 2)).map fun idx => (⟨2 + idx.val, by omega⟩ : Fin metas.length))
-    ?_ (dirty := dirtyL 2 (metas.length - 2))
-    (hTot.weaken (fun x hx => (FB).inDirtyDataSlots_sub_inDirtySlots hx)) ?_ hInv
+    (cpi := []) (dirty := dirtyL 2 (metas.length - 2))
+    dexO pflO pflO
+    (by dsimp only; rw [← hDpre]; exact hD) (hPflPre.trans hPf) (hPflPre.trans hPf)
+    ?_ (hTot.weaken (fun x hx => Or.inr hx)) ?_ (fun i hi => absurd hi (by simp)) hInv
   · obtain ⟨a1, a2, a3, a4⟩ := key
     exact ⟨a1, a2, a3, fun _ => a4 rfl⟩
   · intro im him
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp him
     obtain ⟨hj', nd, wr, mf, hp⟩ := hMk j.val (Nat.zero_le _) j.isLt
-    refine ⟨nd, wr, mf, (FB).hdr_unchanged_of_inDirtyDataSlots hTot nd, ?_⟩
     obtain ⟨mA, hmS, hIs, hdx⟩ := mf
     have hSzJ : Market.size.toNat ≤ ((FB).acct ⟨2 + j.val, hj'⟩).data.size := by
       rw [slotAcct_eq hmS, hIs.2.1]; exact Nat.le_refl _
@@ -434,14 +455,16 @@ theorem refreshLegs_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : w.
       hMem0.accMemUnchanged vJ (fun x _ h => h)
     have hp' : MktPres (Market.read sC ((FB).dataPtr (2 + j.val))) (Market.read sPost ((FB).dataPtr (2 + j.val))) := hp
     rw [Market.read_eq_of_mem_agree vJ hUn] at hp'
-    exact hp'
-  · intro i nd hi
+    refine ⟨?_, hp'⟩
+    obtain rfl := slotAcct_eq hmS
+    exact ⟨nd, wr, hmS, hIs⟩
+  · intro i hi
     simp only [dirtyL, List.mem_cons, List.mem_range'_1] at hi
     rcases hi with h0 | h1 | ⟨h2, h3⟩
     · exact Or.inl (Fin.ext h0)
     · exact Or.inr (Or.inl (Fin.ext h1))
-    · exact Or.inr (Or.inr (Or.inr (Or.inl (List.mem_map.mpr
-        ⟨⟨i.val - 2, by omega⟩, List.mem_finRange _, Fin.ext (by simp only; omega)⟩))))
+    · exact Or.inr (Or.inr (Or.inr (List.mem_map.mpr
+        ⟨⟨i.val - 2, by omega⟩, List.mem_finRange _, Fin.ext (by simp only; omega)⟩)))
 end Main
 
 /-- **Op 26**: `refreshLegs` discharges `HandlerPres`. -/
