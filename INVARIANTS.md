@@ -186,7 +186,7 @@ Each companion is a standalone zero-key sBPF program; the specs are compiled-han
 - **Partial-ADL dust legs:** a mode-0 liquidation that stays `STATUS_ACTIVE` can leave sub-1-lot opposite legs with `legCloseCap = 0` that neither `mode = 1` nor `Op 13` can close until wind-down or until added size restores a non-zero cap (see [`PROOFS.md` §8](PROOFS.md); deleting `cap = 0` legs on `STATUS_ACTIVE` without reducing `oi` would inflate `adl` and healthy bystanders' `effQty`/`MM`).
 - Commit `cac0572` records 69/69 release tests passing (66 `boring_*` through `boring_67` and 3 `companion_*`).
   The other gates are `lake build --wfail`, `TypedHygieneCheck` (48/48 namespaces,
-  0 unconstrained existentials), certification of 11/11 sBPF v3 ELFs, and 17/18 LiteSVM suites.
+  0 unconstrained existentials), certification of 11/11 sBPF v3 ELFs, and 18/18 LiteSVM suites.
 
 [custody]: PROOFS.md#51-tier-a--agave-traces-with-vault-seed-coverage
 [exits]: #wind-down-exit-witnesses
