@@ -20,7 +20,7 @@ open Percolator.Core.SimpleOps
 open Percolator.Verify.TypedChainComposition
 open Percolator.Verify.TypedTradeWire3
 open Percolator.Verify.TypedRefreshLegsWire (slot_after_nonDup notDirty_of_ge span_sub_dirty data_unchanged dataSpanValid
-  inDirty_mono nonDup_stride_ge' accOffsetNat_add_stride_le_of_lt')
+  inDirty_mono nonDup_stride_ge' accOffsetNat_add_stride_le_of_lt' fullBundle_slotPtr_ge_accLo)
 
 section Geometry
 variable {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {progId : Pubkey} {n : Nat}
@@ -254,7 +254,7 @@ def OracleStepFacts (slot : UInt64) (pre post : Market) : Prop :=
 theorem oracleStepFacts_of_rules {s : SvmState} {rec slot : UInt64} {pre post : Market}
     (h : TypedCoreExactRules.OneRules s rec slot pre post) : OracleStepFacts slot pre post := by
   dsimp only [TypedCoreExactRules.OneRules] at h
-  obtain ⟨h1, h2, h3, h4, h5, -, -, h8, -, -⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, -, -, h8, -, -, -⟩ := h
   refine ⟨h1, h5, h4 ▸ h2, h4 ▸ h3, fun hn => ?_⟩
   have := (h8 hn).1
   rw [h4]
@@ -262,7 +262,7 @@ theorem oracleStepFacts_of_rules {s : SvmState} {rec slot : UInt64} {pre post : 
 
 theorem keep_of_one_rules {s : SvmState} {rec slot : UInt64} {pre post : Market}
     (rules : TypedCoreExactRules.OneRules s rec slot pre post) : TypedSimpleWire.MktKeep post pre := by
-  have eq := rules.2.2.2.2.2.2.2.2.2
+  have eq := rules.2.2.2.2.2.2.2.2.2.2
   have framed := congrArg (fun m => { m with premiumEwma := pre.premiumEwma }) eq
   exact (congrArg (TypedSimpleWire.MktKeep post) framed).mp ⟨rfl, rfl, rfl, id⟩
 
@@ -849,8 +849,8 @@ this gives the equivalence of Op 27 with `k` sequential Op 4s; that composition 
 theorem oneRules_post_unique {s : SvmState} {rec cs : UInt64} {pre post post' : Market}
     (h : OneRules s rec cs pre post) (h' : OneRules s rec cs pre post') : post = post' := by
   unfold OneRules at h h'
-  obtain ⟨-, -, -, hm, hl, -, -, -, hk, hf⟩ := h
-  obtain ⟨-, -, -, hm', hl', -, -, -, hk', hf'⟩ := h'
+  obtain ⟨-, -, -, hm, hl, -, -, -, -, hk, hf⟩ := h
+  obtain ⟨-, -, -, hm', hl', -, -, -, -, hk', hf'⟩ := h'
   obtain ⟨hkL, hkS⟩ := kUpdate_unique hk hk'
   have hff := hf.trans hf'.symm
   cases post
