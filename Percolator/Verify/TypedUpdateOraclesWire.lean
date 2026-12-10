@@ -211,14 +211,16 @@ theorem updateOracleOne_guards (mkt auth : AccountView) (progId rec curSlot : UI
   exact ⟨hwritable, howned, howned_1, howned_2⟩
 
 /-- The authority account of one Op 27 pair has its signer flag set and its key equals the market's stored
-`oracleAuth` (the Op 4 checks `requireSigner oracleAuth` and `require_oracleAuth`, which `updateOracleOne` runs). -/
+`oracleAuth`, and the market was `STATUS_ACTIVE` (the Op 4 checks `requireSigner oracleAuth`, the status check
+and `require_oracleAuth`, which `updateOracleOne` runs). -/
 theorem updateOracleOne_auth (mkt auth : AccountView) (progId rec curSlot : UInt64) {s s' : SvmState}
     (h : updateOracleOne mkt auth progId rec curSlot s = .ok () s') :
     s.readU8 (auth + ABI.accIsSignerOffset) ≠ 0 ∧
-      (Market.read s (AccountView.dataPtr mkt)).oracleAuth = readPubkey s (AccountView.keyPtr auth) := by
+      (Market.read s (AccountView.dataPtr mkt)).oracleAuth = readPubkey s (AccountView.keyPtr auth) ∧
+      (Market.read s (AccountView.dataPtr mkt)).status = STATUS_ACTIVE := by
   unfold updateOracleOne at h
   svm_symexec h
-  exact ⟨hsigner, by simpa [Market.read] using hkey⟩
+  exact ⟨hsigner, by simpa [Market.read] using hkey, by simpa [Market.read] using hreq⟩
 
 theorem updateOracleOne_post (mkt auth : AccountView) (progId rec curSlot : UInt64) {s s' : SvmState}
     (room : StackRoom s 360) (hv : SpanValid (AccountView.dataPtr mkt) Market.size)
@@ -318,7 +320,8 @@ def MktFacts (b : TxSlotBundle c metas signers ix progId metas.length) (rec0 : P
     OracleStepFacts curSlot (Market.read s (b.dataPtr (2 * j))) (Market.read sEnd (b.dataPtr (2 * j))) ∧
     AuthFacts b s j ∧
     TypedCoreExactRules.OneRules b.sPre (recPtr rec0 j) curSlot (Market.read s (b.dataPtr (2 * j)))
-      (Market.read sEnd (b.dataPtr (2 * j)))
+      (Market.read sEnd (b.dataPtr (2 * j))) ∧
+    (Market.read s (b.dataPtr (2 * j))).status = STATUS_ACTIVE
 
 def LoopPost (b : TxSlotBundle c metas signers ix progId metas.length) (rec0 : Ptr) (curSlot : UInt64) (k i : Nat)
     (s sEnd : SvmState) : Prop :=
@@ -399,7 +402,7 @@ theorem updateOraclesLoop_spec {curSlot auth1 : UInt64} {k : Nat} (hMLen : 2 * k
         (fun x hx => (hPre x (fun h => h.elim (fun hs => by have := (hFar x (by omega)).1; omega)
           (fun hd => (hFar x (by omega)).2 _ hd)))) rules
     -- authorization: the authority account actually used is a signer and holds the market's `oracleAuth`
-    obtain ⟨hSig, hAEq⟩ := updateOracleOne_auth _ _ _ _ _ hUpd
+    obtain ⟨hSig, hAEq, hAct⟩ := updateOracleOne_auth _ _ _ _ _ hUpd
     have hj1 : 2 * i + 1 < metas.length := by omega
     have hAuth : AuthFacts (FB) s i := by
       by_cases hT : (s.readU8 ((FB).slotPtr (2 * i + 1)) == ABI.nonDupMarker) = true
@@ -487,11 +490,11 @@ theorem updateOraclesLoop_spec {curSlot auth1 : UInt64} {k : Nat} (hMLen : 2 * k
         have hUn : AccMemUnchanged s₂ sEnd ((FB).dataPtr (2 * j)) Market.size :=
           data_unchanged (FB) hF' (i := ⟨2 * j, hjLt⟩) hNd hmNot hSzM
         have hRd := Market.read_eq_of_mem_agree vM hUn
-        refine ⟨hjLt, hNd, hWr, ⟨mAcct, hmSome, hmIs⟩, ?_, ?_, hAuth, ?_⟩
+        refine ⟨hjLt, hNd, hWr, ⟨mAcct, hmSome, hmIs⟩, ?_, ?_, hAuth, ?_, hAct⟩
         · rw [hRd]; exact hKeep
         · rw [hRd]; exact hStep
         · rw [hRd]; rw [hrec] at hRules; exact hRules
-      · obtain ⟨hj', ndj, wrj, ⟨mA, hmS2, hIs2⟩, hp, hq, haj, hrj⟩ := hMk' j (by omega) hjk
+      · obtain ⟨hj', ndj, wrj, ⟨mA, hmS2, hIs2⟩, hp, hq, haj, hrj, hst⟩ := hMk' j (by omega) hjk
         have hSzJ : Market.size.toNat ≤ ((FB).acct ⟨2 * j, hj'⟩).data.size := by
           rw [slotAcct_eq hmS2, hIs2.2.1]; exact Nat.le_refl _
         have hjNot : (2 * j) ∉ [2 * i] := by
@@ -500,7 +503,7 @@ theorem updateOraclesLoop_spec {curSlot auth1 : UInt64} {k : Nat} (hMLen : 2 * k
           data_unchanged (FB) hMemW' (i := ⟨2 * j, hj'⟩) ndj hjNot hSzJ
         have vJ : SpanValid ((FB).dataPtr (2 * j)) Market.size := dataSpanValid (FB) ndj hSzJ
         have hRd := Market.read_eq_of_mem_agree vJ hUn
-        refine ⟨hj', ndj, wrj, ⟨mA, hmS2, hIs2⟩, ?_, ?_, ?_, ?_⟩
+        refine ⟨hj', ndj, wrj, ⟨mA, hmS2, hIs2⟩, ?_, ?_, ?_, ?_, ?_⟩
         · have hp' : TypedSimpleWire.MktKeep (Market.read sEnd ((FB).dataPtr (2 * j))) (Market.read s₂ ((FB).dataPtr (2 * j))) := hp
           rw [hRd] at hp'
           exact hp'
@@ -513,6 +516,8 @@ theorem updateOraclesLoop_spec {curSlot auth1 : UInt64} {k : Nat} (hMLen : 2 * k
               (Market.read s₂ ((FB).dataPtr (2 * j))) (Market.read sEnd ((FB).dataPtr (2 * j))) := hrj
           rw [hRd] at hrj'
           exact hrj'
+        · rw [hRd] at hst
+          exact hst
 end Loop
 
 section Main
@@ -540,7 +545,8 @@ def MarketsStep (b : TxSlotBundle c metas signers ix progId metas.length) (slot 
     OracleStepFacts slot (Market.read b.sPre (b.dataPtr (2 * j))) (Market.read sPost (b.dataPtr (2 * j))) ∧
     AuthFacts b b.sPre j ∧
     TypedCoreExactRules.OneRules b.sPre (recPtr (recBase b) j) slot (Market.read b.sPre (b.dataPtr (2 * j)))
-      (Market.read sPost (b.dataPtr (2 * j)))
+      (Market.read sPost (b.dataPtr (2 * j))) ∧
+    (Market.read b.sPre (b.dataPtr (2 * j))).status = STATUS_ACTIVE
 
 theorem updateOracles_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : w.Inv c)
     (hRun : handleUpdateOracles ACC_MEM_LO (serializeTxWithCpi c metas signers ix w.progId hCpi) = .ok () sPost) :
@@ -638,15 +644,16 @@ theorem updateOracles_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : 
       OracleStepFacts curSlot (Market.read (FB).sPre ((FB).dataPtr (2 * j))) (Market.read sPost ((FB).dataPtr (2 * j))) ∧
       AuthFacts (FB) (FB).sPre j ∧
       TypedCoreExactRules.OneRules (FB).sPre (recPtr (recBase (FB)) j) curSlot
-        (Market.read (FB).sPre ((FB).dataPtr (2 * j))) (Market.read sPost ((FB).dataPtr (2 * j))) := by
+        (Market.read (FB).sPre ((FB).dataPtr (2 * j))) (Market.read sPost ((FB).dataPtr (2 * j))) ∧
+      (Market.read (FB).sPre ((FB).dataPtr (2 * j))).status = STATUS_ACTIVE := by
     intro j hjk
-    obtain ⟨hj, nd, wr, ⟨mA, hmS, hIs⟩, hp, hq, ha, hr⟩ := hMk j (Nat.zero_le _) hjk
+    obtain ⟨hj, nd, wr, ⟨mA, hmS, hIs⟩, hp, hq, ha, hr, hst⟩ := hMk j (Nat.zero_le _) hjk
     have hSzJ : Market.size.toNat ≤ ((FB).acct ⟨2 * j, hj⟩).data.size := by
       rw [slotAcct_eq hmS, hIs.2.1]; exact Nat.le_refl _
     have vJ : SpanValid ((FB).dataPtr (2 * j)) Market.size := dataSpanValid (FB) nd hSzJ
     have hUn : AccMemUnchanged (FB).sPre sC ((FB).dataPtr (2 * j)) Market.size :=
       hMem0.accMemUnchanged vJ (fun x _ h => h)
-    refine ⟨hj, nd, wr, ⟨mA, hmS, hIs⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨hj, nd, wr, ⟨mA, hmS, hIs⟩, ?_, ?_, ?_, ?_, ?_⟩
     · have hp' : TypedSimpleWire.MktKeep (Market.read sPost ((FB).dataPtr (2 * j))) (Market.read sC ((FB).dataPtr (2 * j))) := hp
       rw [Market.read_eq_of_mem_agree vJ hUn] at hp'
       exact hp'
@@ -660,6 +667,8 @@ theorem updateOracles_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : 
           (Market.read sC ((FB).dataPtr (2 * j))) (Market.read sPost ((FB).dataPtr (2 * j))) := hr
       rw [Market.read_eq_of_mem_agree vJ hUn] at hr'
       exact hr'
+    · rw [Market.read_eq_of_mem_agree vJ hUn] at hst
+      exact hst
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hMkInv, -⟩ := id hInv
   have hMS : MarketsStep (FB) (serializeTxWithCpi c metas signers ix w.progId hCpi).slot sPost := by
     refine ⟨hEven, hk1, hk8, ?_, fun j hjk => ?_⟩
@@ -669,8 +678,8 @@ theorem updateOracles_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : 
       have := txAccSpecs_nonDup_unique c metas signers hj hj'
         ((CommitCoverage.full_nonDup hB _).1 hnd) ((CommitCoverage.full_nonDup hB _).1 hnd') hkey
       omega
-    · obtain ⟨hj, nd, wr, mk, -, hq, ha, hr⟩ := hMkts j hjk
-      exact ⟨hj, nd, wr, mk, by rw [hCurSlot] at hq; exact hq, ha, by rw [hCurSlot] at hr; exact hr⟩
+    · obtain ⟨hj, nd, wr, mk, -, hq, ha, hr, hst⟩ := hMkts j hjk
+      exact ⟨hj, nd, wr, mk, by rw [hCurSlot] at hq; exact hq, ha, by rw [hCurSlot] at hr; exact hr, hst⟩
   refine ⟨?_, hMS⟩
   refine TypedSimpleWire.stepFacts_of_avoid (o := .updateOracles)
     (fun key => ∃ i : Fin metas.length, i.val ∈ dirtyO 0 (metas.length / 2) ∧ (FB).key i = key)
@@ -757,7 +766,7 @@ theorem handleUpdateOracles_markets_reach_step (hCpi : VerifyCpiHandler) {sPost 
         (Market.read (fullBundle hB w.progId).sPre ((fullBundle hB w.progId).dataPtr (2 * j))).markPrice.toNat q := by
   intro j hjk E q hE hne hr
   obtain ⟨-, -, -, -, hAll⟩ := (updateOracles_core hB w hCpi hInv hRun).2
-  obtain ⟨-, -, -, -, hf, -, -⟩ := hAll j hjk
+  obtain ⟨-, -, -, -, hf, -, -, -⟩ := hAll j hjk
   exact oracleStepFacts_reach_step hf hE hne hr
 end Censorship
 
@@ -765,23 +774,25 @@ section Handler
 variable {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
   (hB : AgaveTxBounds c metas signers ix) (w : TypedWorld)
 
-/-- **Op 27 authorization and clamp, per market (analogue of `core_op4_oracle_auth_and_clamp` and
-`handleUpdateOracle_spec`).** For a successful compiled `handleUpdateOracles`, every market `mkt_j` was updated
-through an authority account that is a transaction signer with its signer flag set and whose key equals the
+/-- **Op 27 status, authorization and clamp, per market (the Op 27 counterpart of the market-side facts of
+`core_op4_oracle_auth_and_clamp` and `handleUpdateOracle_spec`).** For a successful compiled
+`handleUpdateOracles`, every market `mkt_j` was `STATUS_ACTIVE` in the pre-state and was updated through an authority account that is a transaction signer with its signer flag set and whose key equals the
 market's stored `oracleAuth` in the pre-state. That account is `auth_j` (slot `2j+1`) or, when slot `2j+1` is a
 duplicate stub with index byte `1`, `auth_1` (slot `1`). The market also took one strictly newer, in-range,
 clamped oracle step at the transaction's clock slot. -/
 theorem handleUpdateOracles_auth_and_clamp (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : w.Inv c)
     (hRun : handleUpdateOracles ACC_MEM_LO (serializeTxWithCpi c metas signers ix w.progId hCpi) = .ok () sPost) :
     ∀ j, j < metas.length / 2 →
+      (Market.read (fullBundle hB w.progId).sPre ((fullBundle hB w.progId).dataPtr (2 * j))).status =
+        STATUS_ACTIVE ∧
       AuthFacts (fullBundle hB w.progId) (fullBundle hB w.progId).sPre j ∧
       OracleStepFacts (serializeTxWithCpi c metas signers ix w.progId hCpi).slot
         (Market.read (fullBundle hB w.progId).sPre ((fullBundle hB w.progId).dataPtr (2 * j)))
         (Market.read sPost ((fullBundle hB w.progId).dataPtr (2 * j))) := by
   intro j hjk
   obtain ⟨-, -, -, -, hAll⟩ := (updateOracles_core hB w hCpi hInv hRun).2
-  obtain ⟨-, -, -, -, hf, ha, -⟩ := hAll j hjk
-  exact ⟨ha, hf⟩
+  obtain ⟨-, -, -, -, hf, ha, -, hst⟩ := hAll j hjk
+  exact ⟨hst, ha, hf⟩
 
 /-- **Op 27 funding cap, empty-market snap and exact `k` update, per market (analogue of
 `handleUpdateOracle_funding_and_snap`).** For a successful compiled `handleUpdateOracles`, every market's
@@ -799,7 +810,7 @@ theorem handleUpdateOracles_funding_and_snap (hCpi : VerifyCpiHandler) {sPost : 
         (Market.read sPost ((fullBundle hB w.progId).dataPtr (2 * j))) := by
   intro j hjk
   obtain ⟨-, -, -, -, hAll⟩ := (updateOracles_core hB w hCpi hInv hRun).2
-  obtain ⟨-, -, -, -, -, -, hr⟩ := hAll j hjk
+  obtain ⟨-, -, -, -, -, -, hr, -⟩ := hAll j hjk
   exact hr
 end Handler
 
@@ -833,7 +844,8 @@ theorem kUpdate_unique {pre : Market} {nl : Bool} {nd a b a' b' : UInt64}
       exact ⟨UInt64.toNat_inj.mp (h1.trans h1'.symm), UInt64.toNat_inj.mp (h2.trans h2'.symm)⟩
 
 /-- `OneRules` (hence Op 4's `OracleRules`) determines the post-state market uniquely from the pre-state market,
-the 17 payload bytes and the clock slot. -/
+the 17 payload bytes and the clock slot. Together with the market-only write frame of `updateOraclesLoop_spec`
+this gives the equivalence of Op 27 with `k` sequential Op 4s; that composition is not stated as one theorem. -/
 theorem oneRules_post_unique {s : SvmState} {rec cs : UInt64} {pre post post' : Market}
     (h : OneRules s rec cs pre post) (h' : OneRules s rec cs pre post') : post = post' := by
   unfold OneRules at h h'
