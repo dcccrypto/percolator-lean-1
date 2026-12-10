@@ -118,6 +118,52 @@ def handleRefreshLeg (input : Ptr) : SolanaM Unit := do
     let _ ← settleAndRefreshLeg dData mData fData slotIdx curSlot false
     freeLegIfEmpty fData slotIdx
 
+/-! ### Op 26 (`RefreshLegs`): Permissionless Batched Refresh of 1..8 Legs of One Portfolio
+
+Accounts: `0. dex (W)`, `1. pfl (W)`, `2.. mkt_i (W)` (1..8 distinct, non-duplicate markets).
+Ix data: `[26]`. Per market, identical to Op 10 `RefreshLeg(dex, mkt_i, pfl)` with `optFlag = 0`,
+applied in account order against the evolving state, with ONE account walk and ONE clock read. -/
+
+def refreshLegsLoop (dData dKey fData progId curSlot cur rem : UInt64) : SolanaM Unit := do
+  if h : rem > 0 then
+    SolanaM.require ((← rawLoadU8 cur) == ABI.nonDupMarker) PErr.aliasedAccounts
+    AccountView.requireWritable cur
+    checkOwnedMagic cur progId Market.size MAGIC_MARKET PErr.invalidMagic
+    let mData := AccountView.dataPtr cur
+    Market.require_dex mData dKey PErr.dexMismatch
+    let st ← Market.get_status mData
+    SolanaM.require (st == STATUS_ACTIVE || st == STATUS_WINDDOWN) PErr.invalidStatus
+    let mid ← Market.get_marketId mData
+    let slotIdx ← findLegLoop fData mid 0
+    SolanaM.require (slotIdx < MAX_LEGS) PErr.legNotFound
+    let lp := legPtrAt fData slotIdx
+    Leg.require_market lp (AccountView.keyPtr cur) PErr.marketMismatch
+    let _ ← settleAndRefreshLeg dData mData fData slotIdx curSlot false
+    freeLegIfEmpty fData slotIdx
+    let nxt ← AccountView.nextCursor cur
+    refreshLegsLoop dData dKey fData progId curSlot nxt (rem - 1)
+  else
+    return ()
+termination_by rem.toNat
+decreasing_by
+  have hpos : 0 < rem.toNat := UInt64.lt_iff_toNat_lt.mp h
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  change (rem - 1).toNat < rem.toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), h1]
+  omega
+
+def handleRefreshLegs (input : Ptr) : SolanaM Unit := do
+  let (dex, pfl, trailStart, trailCnt, _ix, progId) ← LeanSVM.Verify.parseStrict2Trail input PErr.aliasedAccounts
+  SolanaM.require (trailCnt >= 1 && trailCnt <= MAX_LEGS) PErr.invalidParams
+  requireWritable dex
+  requireWritable pfl
+  checkOwnedMagic dex progId Dex.size MAGIC_DEX PErr.invalidMagic
+  checkOwnedMagic pfl progId PflOff.size MAGIC_PORTFOLIO PErr.invalidMagic
+  let fData := AccountView.dataPtr pfl
+  PortfolioHeader.require_dex fData (AccountView.keyPtr dex) PErr.dexMismatch
+  let curSlot ← getClockSlot
+  refreshLegsLoop (AccountView.dataPtr dex) (AccountView.keyPtr dex) fData progId curSlot trailStart trailCnt
+
 /-! ### Op 11 (`Trade`): Bilateral Signed Trade & Auto-Netted Flip -/
 
 def handleTrade (input : Ptr) : SolanaM Unit := do
