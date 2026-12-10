@@ -1049,11 +1049,11 @@ theorem vlfam_total (pflData lp mkt progId curSlot : UInt64) {s : SvmState} {L :
       StepOK s s' 40 ∧ s'.txDataAllocated = s.txDataAllocated := by
   have di := marginReq_dust_le_newMargin L M M.imBps
   have fit : reqOf L M M.imBps + dustOf L M < 2 ^ 64 := Nat.lt_of_le_of_lt di (hCi ▸ L.cachedIm.toNat_lt)
-  obtain ⟨eff, sA, n0, sB, i0, sC, hEffRun, hCmRun, hCiRun, hEffStep, hCmStep, hCiStep, alloc, mm, im⟩ :=
-    openMargins hs hr hSp hE1 hDm fit
-  refine ⟨sC, ?_, ((hEffStep.trans hCmStep).trans hCiStep).mono (by omega), alloc⟩
+  obtain ⟨eff, sA, nt, sB, n0, sC, i0, sD, hEffRun, hNtRun, hCmRun, hCiRun, hEffStep, hNtStep, hCmStep, hCiStep,
+    alloc, mm, im⟩ := openMarginsPair hs hr hSp hE1 hDm fit
+  refine ⟨sD, ?_, (((hEffStep.trans hNtStep).trans hCmStep).trans hCiStep).mono (by omega), alloc⟩
   simp only [bne_iff_ne.mpr hs, Bool.true_and] at mm im
-  have hLB := (Leg.read_eq_of_memStackOr hvL (hEffStep.2.1.trans_same hCmStep.2.1) (by simp)).trans hL
+  have hLB := (Leg.read_eq_of_memStackOr hvL ((hEffStep.2.1.trans_same hNtStep.2.1).trans_same hCmStep.2.1) (by simp)).trans hL
   have hLC := (Leg.read_eq_of_memStackOr hvL hCiStep.2.1 (by simp)).trans hLB
   subst hL hM
   unfold Core.Kernels.verifyLegFreshAgainstMkt
@@ -1071,7 +1071,7 @@ theorem vlfam_total (pflData lp mkt progId curSlot : UInt64) {s : SvmState} {L :
     | refine bind_step (guard (by first | assumption | exact beq_iff_eq.mpr ‹_›)) ?_
     | refine bind_step (fieldRun Leg.cachedMm hLB) ?_
     | refine bind_step (fieldRun Leg.cachedIm hLC) ?_
-    | refine bind_step (by first | exact k | exact oi | exact raw | exact hEffRun | exact hCmRun | exact hCiRun) ?_
+    | refine bind_step (by first | exact k | exact oi | exact raw | exact hEffRun | exact hNtRun | exact hCmRun | exact hCiRun) ?_
     | refine bind_step (a := s.readU64 _) (t := s) rfl ?_
     | refine bind_step (a := s.readU8 _) (t := s) rfl ?_
     | refine bind_step (a := s.readU32 _) (t := s) rfl ?_

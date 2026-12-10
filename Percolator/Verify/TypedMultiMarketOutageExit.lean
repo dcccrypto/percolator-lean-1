@@ -544,6 +544,18 @@ private theorem cmaf_zero (a b c d e : UInt64) (s : SvmState) :
   simp only [beq_self_eq_true, ↓reduceIte]
   rfl
 
+private theorem mnot_zero (a : UInt64) (s : SvmState) :
+    Core.Kernels.marginNotional 0 a s = .ok 0 s := by
+  unfold Core.Kernels.marginNotional
+  simp only [beq_self_eq_true, ↓reduceIte]
+  rfl
+
+private theorem mfn_zero (a b c d e : UInt64) (s : SvmState) :
+    Core.Kernels.marginFromNotional 0 a b c d e s = .ok 0 s := by
+  unfold Core.Kernels.marginFromNotional
+  simp only [beq_self_eq_true, ↓reduceIte]
+  rfl
+
 theorem findMktInTrailLoop_first (mkt lpKey : UInt64) (s : SvmState)
     (hND : s.mem mkt = ABI.nonDupMarker) (hKey : readPubkey s (AccountView.keyPtr mkt) = readPubkey s lpKey) :
     Core.Kernels.findMktInTrailLoop mkt lpKey 1 s = .ok mkt s := by
@@ -600,10 +612,10 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
       ..).mpr ⟨rfl, rfl⟩) (bind_step ((Market.get_mmBps_ok_iff ..).mpr ⟨rfl, rfl⟩) (bind_step
       ((Market.get_minMm_ok_iff ..).mpr ⟨rfl, rfl⟩) (bind_step ((Market.get_imBps_ok_iff ..).mpr ⟨rfl, rfl⟩) ?_)))))
     rw [hoi]
-    refine bind_step (effQ_zero_oi _ _ _) (bind_step (cmaf_zero _ _ _ _ _ _) (bind_step ((Leg.get_cachedMm_ok_iff
-      ..).mpr ⟨rfl, rfl⟩) (bind_step (guard (hreq _ hcm)) ?_)))
+    refine bind_step (effQ_zero_oi _ _ _) (bind_step (mnot_zero _ _) (bind_step (mfn_zero _ _ _ _ _ _) (bind_step ((Leg.get_cachedMm_ok_iff
+      ..).mpr ⟨rfl, rfl⟩) (bind_step (guard (hreq _ hcm)) ?_))))
     rw [ite_eq_left rfl]
-    exact bind_step (cmaf_zero _ _ _ _ _ _)
+    exact bind_step (mfn_zero _ _ _ _ _ _)
       (bind_step ((Leg.get_cachedIm_ok_iff ..).mpr ⟨rfl, rfl⟩) (guard (hreq _ hci)))
   have hv : Core.Kernels.verifyLegMktFresh p (Core.Kernels.legPtrAt p i0) ctx slot true s = .ok () s := by
     unfold Core.Kernels.verifyLegMktFresh Core.Kernels.FreshCtx.get_progId Core.Kernels.FreshCtx.get_mktArr

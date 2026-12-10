@@ -74,7 +74,7 @@ private theorem verifyLegFresh_rule {pflData lp mkt progId curSlot : UInt64} {rl
   cases rl
   all_goals
     simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_false, Bool.or_true] at hSp h ⊢
-    svm_symexec +split h using [effQtyCeil, Specs.margin_frame, Specs.ceilSat_frame]
+    svm_symexec +split h using [effQtyCeil, Specs.marginNotional_frame, Specs.marginFromNotional_frame, Specs.ceilSat_frame]
     all_goals first
     | exact AccountFrameAuto.StepFrame.iff_symFrame.mp (.of_eq hpost _ _)
     | exact AccountFrameAuto.StepFrame.iff_symFrame.mp (by svm_step_compose)
