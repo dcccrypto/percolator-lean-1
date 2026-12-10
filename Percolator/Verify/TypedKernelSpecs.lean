@@ -463,6 +463,15 @@ theorem computeMarginWithAdlFloor_spec {eff oi raw mark bps floor r : UInt64} {s
       UInt64.toNat_zero] using hretNat, hframe.stack.mono (by decide), hmem, hframe.slotEq⟩
 theorem stackStep_weaken {s s' : SvmState} {k1 k2 : Nat} (h : MathSpecs.StackStep s s' k1) (hle : k1 ≤ k2) :
     MathSpecs.StackStep s s' k2 := ⟨by have := h.1; omega, h.2⟩
+/-- Bridge: `computeMarginWithAdlFloor` is literally `marginNotional` followed by `marginFromNotional`
+    (so specs phrased with the split helpers state the same margin as the original formula). -/
+theorem computeMarginWithAdlFloor_split (eff oi raw mark bps floor : UInt64) :
+    computeMarginWithAdlFloor eff oi raw mark bps floor =
+      (do let n ← marginNotional eff mark; marginFromNotional eff n oi raw bps floor) := by
+  unfold computeMarginWithAdlFloor computeMarginReq marginNotional marginFromNotional
+  by_cases hz : (eff == 0) = true
+  · simp only [hz, ↓reduceIte]; rfl
+  · simp only [Bool.eq_false_iff.mpr hz, Bool.false_eq_true, ↓reduceIte, bind_assoc]
 theorem marginNotional_spec {eff mark r : UInt64} {s s' : SvmState} (hSp : StackRoom s 8)
     (h : marginNotional eff mark s = .ok r s') :
     r.toNat = (if eff.toNat = 0 then 0 else (eff.toNat * mark.toNat + 1000000 - 1) / 1000000) ∧ StepOK s s' 8 := by
@@ -826,12 +835,13 @@ theorem verifyLegFreshAgainstMkt_spec (pfl lp mkt progId cur : UInt64) (rl : Boo
     (L.bankruptMark = 0 ∧ L.entryK = kSideOf M L.side ∧ (M.lastOracleSlot ≠ cur ∨ L.postOracle = 1) ∧
       let oiSide := if L.side == SIDE_LONG then M.oiLong else M.oiShort
       let rawSide := if L.side == SIDE_LONG then M.rawBasisLong else M.rawBasisShort
-      ∃ s1 effRaw s2 expMm0, effQtyCeil L.rawBasis oiSide rawSide s = .ok effRaw s1 ∧
-        computeMarginWithAdlFloor effRaw oiSide rawSide M.markPrice M.mmBps M.minMm s1 = .ok expMm0 s2 ∧
-        (Leg.read s2 lp).cachedMm = (if L.rawBasis > 0 && expMm0 < M.minMm then M.minMm else expMm0) ∧
-        (rl = true → ∃ s3 expIm0, computeMarginWithAdlFloor effRaw oiSide rawSide M.markPrice M.imBps M.minMm s2 =
-            .ok expIm0 s3 ∧
-          (Leg.read s3 lp).cachedIm = (if L.rawBasis > 0 && expIm0 < M.minMm then M.minMm else expIm0))) ∨
+      ∃ s1 effRaw s2 notional s3 expMm0, effQtyCeil L.rawBasis oiSide rawSide s = .ok effRaw s1 ∧
+        marginNotional effRaw M.markPrice s1 = .ok notional s2 ∧
+        marginFromNotional effRaw notional oiSide rawSide M.mmBps M.minMm s2 = .ok expMm0 s3 ∧
+        (Leg.read s3 lp).cachedMm = (if L.rawBasis > 0 && expMm0 < M.minMm then M.minMm else expMm0) ∧
+        (rl = true → ∃ s4 expIm0, marginFromNotional effRaw notional oiSide rawSide M.imBps M.minMm s3 =
+            .ok expIm0 s4 ∧
+          (Leg.read s4 lp).cachedIm = (if L.rawBasis > 0 && expIm0 < M.minMm then M.minMm else expIm0))) ∨
     (L.bankruptMark ≠ 0 ∧ rl = false ∧ kSideOf M L.side < L.entryK ∧ ∃ s1 loss,
       mulDiv64CeilSat L.rawBasis (L.entryK - kSideOf M L.side) (POS_SCALE * K_SCALE) s = .ok loss s1 ∧
       (Leg.read s1 lp).posPnl.toNat + (PortfolioHeader.read s1 pfl).capital.toNat +
@@ -843,10 +853,11 @@ theorem verifyLegFreshAgainstMkt_spec (pfl lp mkt progId cur : UInt64) (rl : Boo
   · rw [hkEq] at hreq_3
     rw [hoi, hrw] at h
     bdn eff sA hA
+    bdn nt sN hN
     bdn e0 sB hB
     svm_peel_body h
     refine Or.inl ⟨hreq_2, hreq_3, by simpa [bne_iff_ne] using hreq_4,
-      sA, eff, sB, e0, hA, hB, by assumption, fun hrl => ?_⟩
+      sA, eff, sN, nt, sB, e0, hA, hN, hB, by assumption, fun hrl => ?_⟩
     rw [ite_eq_left hrl] at h
     bdn i0 sC hC
     svm_symexec h
