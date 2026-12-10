@@ -705,8 +705,8 @@ theorem percolatorVault_init_pins_authorities {input : Ptr} {s t : SvmState}
       g, z₆, h₆, j, z₇, h₇, k, z₈, h₈, l, z₉, h₉, m, z₁₀, h₁₀, m', z₁₁, h₁₁', h₁₁⟩,
     by cases u; exact hMarkets, h⟩
   intro span x hl hh
-  have hsize : PvOff.size.toNat = 296 := rfl; have hsh : PvOff.totalShares.toNat = 152 := rfl
-  have hn : (PvOff.size >>> 3).toNat = 37 := rfl; have hzero : (0 : UInt64).toNat = 0 := rfl
+  have hsize : PvOff.size.toNat = 304 := rfl; have hsh : PvOff.totalShares.toNat = 152 := rfl
+  have hn : (PvOff.size >>> 3).toNat = 38 := rfl; have hzero : (0 : UInt64).toNat = 0 := rfl
   exact (zeroWords_exact _ _ _ _ _ (by omega) hZero).2.1 x (by omega) (by omega)
 
 private theorem freshReceiptJoin {α : Type} {magic : UInt32} {receipt : AccountView}

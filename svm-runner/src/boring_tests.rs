@@ -13848,7 +13848,7 @@ pub fn test_69_vault_amm_cooldown_and_reward_counters(
     for kp in [&lp1, &donor] { e.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap(); }
     let pv_vault_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_SIZE);
     let pv_vault = pv_vault_kp.pubkey();
-    assert_eq!(e.svm.get_account(&pv_vault).unwrap().data.len(), 296, "PercolatorVault is 296 B");
+    assert_eq!(e.svm.get_account(&pv_vault).unwrap().data.len(), 304, "PercolatorVault is 304 B");
     let (pv_pda, pv_bump) = Address::find_program_address(&[b"pvlt", pv_vault.as_ref()], &pv_prog);
     let pv_pfl = create_prog_acc(&mut e.svm, &e.prog_id, PFL_SIZE);
     e.portfolios.push(pv_pfl);

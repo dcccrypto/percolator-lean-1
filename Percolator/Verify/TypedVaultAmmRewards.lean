@@ -140,7 +140,8 @@ def PvDepositEffects (rData vData : Ptr) (curSlot amount mintSh newTotSh : UInt6
          then s.readU64 (rData + PvRecOff.minShares) else s.readU64 (rData + PvRecOff.shares) + mintSh) ∧
     s'.readU64 (rData + PvRecOff.minShares) ≤ s'.readU64 (rData + PvRecOff.shares) ∧
     s'.readU64 (vData + PvOff.totalDeposited) =
-      PercolatorVault.satAdd64 (s.readU64 (vData + PvOff.totalDeposited)) amount
+      PercolatorVault.satAdd64 (s.readU64 (vData + PvOff.totalDeposited)) amount ∧
+    s'.readU64 (vData + PvOff.lastDepositSlot) = curSlot
 
 theorem compiled_pv_applyDeposit_effects {rData vData : Ptr} {existing : Bool}
     {curSlot amount mintSh newTotSh : UInt64} {s s' : SvmState} (hr : SpanValid rData PvRecOff.size)
@@ -152,10 +153,10 @@ theorem compiled_pv_applyDeposit_effects {rData vData : Ptr} {existing : Bool}
   all_goals first
     | have a1 : s₂.readU64 (rData + PvRecOff.shares) = s.readU64 (rData + PvRecOff.shares) := by svm_frame_close
       have a2 : s₂.readU64 (rData + PvRecOff.minShares) = s.readU64 (rData + PvRecOff.minShares) := by svm_frame_close
-      rw [a1, a2] at hs₈
-      rw [a1] at hs₄ hadd
-      rw [show s₈.readU64 (vData + PvOff.totalDeposited) = s.readU64 _ by svm_frame_close] at hs₉
-    | rw [show s₆.readU64 (vData + PvOff.totalDeposited) = s.readU64 _ by svm_frame_close] at hs₇
+      rw [a1, a2] at hs₉
+      rw [a1] at hs₅ hadd
+      rw [show s₉.readU64 (vData + PvOff.totalDeposited) = s.readU64 _ by svm_frame_close] at hs₁₀
+    | rw [show s₇.readU64 (vData + PvOff.totalDeposited) = s.readU64 _ by svm_frame_close] at hs₈
   all_goals
     let shares := s.readU64 (rData + PvRecOff.shares) + mintSh
     let floor := s.readU64 (rData + PvRecOff.minShares)
@@ -167,7 +168,7 @@ theorem compiled_pv_applyDeposit_effects {rData vData : Ptr} {existing : Bool}
       dsimp only [shares, floor, UInt64.min_def]
       svm_frame_close
     refine ⟨eSh ▸ MathAuto.toNat_add_eq hadd, by svm_frame_close, by svm_frame_close,
-      by svm_frame_close, eMin, ?_, by svm_frame_close⟩
+      by svm_frame_close, eMin, ?_, by svm_frame_close, by svm_frame_close⟩
     rw [eMin, eSh]
     split <;> first | exact UInt64.le_refl _ | exact Std.min_le_right
 
@@ -380,13 +381,15 @@ theorem compiled_pvCheckTakeoverFee_spec {feeTok : AccountView} {victimData : Pt
 
 def PvTakeoverFeeConcl (input : Ptr) (s : SvmState) : Prop :=
     ∃ (n : UInt64) (vault : AccountView) (ix : LeanSVM.ByteSlice)
-      (progId ammCtx mkt victimPfl vaultFeeTok percProg feedAcc : Ptr) (gap : UInt64) (s₀ : SvmState),
+      (progId ammCtx mkt victimPfl vaultFeeTok percProg feedAcc : Ptr) (gap curSlot : UInt64) (sC s₀ : SvmState),
       Input.parseIxOnly input s = .ok (n, vault, ix, progId) s ∧
       readPubkey s (keyPtr percProg) = readPubkey s (vault.dataPtr + PvOff.percProg) ∧
       readPubkey s (keyPtr vaultFeeTok) = readPubkey s (vault.dataPtr + PvOff.vaultFeeTok) ∧
       s.readU8 (dataPtr ammCtx + OracleAmmMatcher.AmmOff.paused) = 1 ∧
+      PercolatorVault.getClockSlot s = .ok curSlot sC ∧
+      sC.readU64 (vault.dataPtr + PvOff.lastDepositSlot) < curSlot ∧
       pvTakeoverSpotGap (dataPtr ammCtx) (dataPtr mkt) feedAcc
-        (s.readU64 (dataPtr mkt + MktOff.marketId)) s = .ok gap s₀ ∧
+        (s.readU64 (dataPtr mkt + MktOff.marketId)) sC = .ok gap s₀ ∧
       readPubkey s₀ (ownerPtr victimPfl) = readPubkey s₀ (keyPtr percProg) ∧
       s₀.readU64 (victimPfl + ABI.accDataLenOffset) = PflOff.size ∧
       (72 ≤ s₀.stackSp.toNat →
@@ -404,11 +407,13 @@ theorem compiled_pv_takeover_realized_fee_covers_spot_gap {input : Ptr} {s s' : 
     (h : handleVaultTakeoverLiquidate input s = .ok () s') : PvTakeoverFeeConcl input s := by
   unfold handleVaultTakeoverLiquidate at h
   svm_symexec +split h using [checkPvVault, PercolatorVault.requireNonDup, checkSplTokenProg, pvPubkeyIsZero]
+  obtain ⟨curSlot, sC, hClk, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hLock, h⟩ := SvmPeel.bind_require_ok h
   obtain ⟨gap, s₀, hGap, h⟩ := (bind_ok_iff ..).mp h
   svm_symexec +split h
   obtain ⟨preRaw, hRaw, h⟩ := (do_bind_pure_ok_iff (legPure _ _ _).pureM ..).mp h
-  refine ⟨n, vault, ix, progId, ammCtx, mkt, victimPfl, vaultFeeTok, percProg, feedAcc, gap, s₀, hparse,
-    hreq_17, hreq_20, hreq_31, hGap, hreq_36, hreq_37, fun hroom => ?_⟩
+  refine ⟨n, vault, ix, progId, ammCtx, mkt, victimPfl, vaultFeeTok, percProg, feedAcc, gap, curSlot, sC, s₀, hparse,
+    hreq_17, hreq_20, hreq_31, hClk, (by simpa using hLock), hGap, hreq_36, hreq_37, fun hroom => ?_⟩
   svm_symexec +split h
   all_goals
     obtain ⟨_, sCpi, hCpi, h⟩ := (bind_ok_iff ..).mp h

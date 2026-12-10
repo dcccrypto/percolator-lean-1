@@ -7,7 +7,7 @@
   - Owns a cross-margin `percolator` `Portfolio` via cryptographically verified PDA
     `SHA-256("pvlt" || vault.key || [pdaBump] || progId || "ProgramDerivedAddress")`
     (`!(isSigner vaultAuthPda)` + `sysSha256` check in `InitVault` closes EOA signer spoofing!).
-  - **Zero Persistent Operator / Strategist Keys (Compact `296 B` Adminless Layout)**:
+  - **Zero Persistent Operator / Strategist Keys (Compact `304 B` Adminless Layout)**:
     * `SetVaultMatcher` is strictly ONE-SHOT (`vaultPfl.matcherCtx == 0`), authorized by `isSigner vault`,
       and pins `ammCtx.percolatorProg == percProg` + immutable `allowedMarkets` subset + safe AMM bounds.
       Deployers bundle `InitVault + SetVaultMatcher` atomically and discard the `vault` keypair; LPs
@@ -76,10 +76,10 @@ namespace VErr
   def takeoverFeeShort       : UInt64 := 516
 end VErr
 
-/-! ### Exact Byte Offsets: `PercolatorVault` (296B, zero strategist/pause fields!), `VaultReceipt` (152B) -/
+/-! ### Exact Byte Offsets: `PercolatorVault` (304B, zero strategist/pause fields!), `VaultReceipt` (152B) -/
 
 namespace PvOff
-  def size               : UInt64 := 296
+  def size               : UInt64 := 304
   def magic              : UInt64 := 0   -- u32 ("PVLT")
   def pdaBump            : UInt64 := 4   -- u8
   def allowedCount       : UInt64 := 5   -- u8 (1..8, IMMUTABLE pinned market allowlist count!)
@@ -98,6 +98,7 @@ namespace PvOff
   def totalDeposited     : UInt64 := 272 -- u64 (monotonic saturating cumulative quote deposited via `DepositVault`)
   def totalTakeoverFees  : UInt64 := 280 -- u64 (monotonic saturating cumulative keeper fees swept by takeovers)
   def totalTakeoverCount : UInt64 := 288 -- u64 (monotonic saturating cumulative liquidation takeover count)
+  def lastDepositSlot    : UInt64 := 296 -- u64 (vault-wide slot of the latest `DepositVault`; takeover refused in that slot)
 end PvOff
 
 namespace PvRecOff
@@ -119,7 +120,7 @@ end PvRecOff
 
 theorem pv_layout_sizes_valid :
     PvOff.allowedMarkets + MAX_LEGS * 8 ≤ PvOff.size ∧ PvOff.size % 8 == 0 ∧
-    PvOff.totalTakeoverCount + 8 ≤ PvOff.size ∧ PvRecOff.lastAccrualSlot + 8 ≤ PvRecOff.size ∧
+    PvOff.totalTakeoverCount + 8 ≤ PvOff.size ∧ PvOff.lastDepositSlot + 8 ≤ PvOff.size ∧ PvRecOff.lastAccrualSlot + 8 ≤ PvRecOff.size ∧
     PvRecOff.minShares + 8 ≤ PvRecOff.size ∧
     PvRecOff.lastDepositSlot + 8 ≤ PvRecOff.size ∧ PvRecOff.size % 8 == 0 := by
   decide
@@ -774,6 +775,7 @@ def loadFreshPvNav (vData : Ptr) (vaultPfl percProg : AccountView) (mCtx : Ptr) 
   let newRecSh ← checkedAdd64 oldRecSh mintSh
   let newMin := if oldRecSh == 0 then newRecSh else if oldMin <= newRecSh then oldMin else newRecSh
   storeU64 vData PvOff.totalShares newTotSh
+  storeU64 vData PvOff.lastDepositSlot curSlot
   storeU64 rData PvRecOff.shares newRecSh
   storeU64 rData PvRecOff.lastDepositSlot curSlot
   storeU64 rData PvRecOff.startSlot curSlot
@@ -951,7 +953,7 @@ decreasing_by
 
 /-! ### 5 Minimal Permissionless Percolator Liquidity Vault Instructions -/
 
-/-- Op 0 (`InitVault`): Initialize a 100% ownerless, strategist-free (`296 B`)
+/-- Op 0 (`InitVault`): Initialize a 100% ownerless, strategist-free (`304 B`)
     `PercolatorVault` with IMMUTABLE `(allowedMatcherProg, allowedMarkets)`
     and CPI `percolator::InitPortfolio` owned by off-curve `vaultAuthPda`.
     Requires `isSigner vault` (closes 2-tx mempool front-running hijack on `vault`!) AND
@@ -1349,6 +1351,11 @@ def handleVaultTakeoverLiquidate (input : Ptr) : SolanaM Unit := do
   let mid ← loadU64 mData MktOff.marketId
   let vCount := (← loadU8 vData PvOff.allowedCount).toUInt64
   checkPvMarketAllowedLoop vData mid 0 vCount
+
+  -- Issue #52 F14a (two-receipt variant): the keeper fee swept below raises NAV, so a same-slot deposit into ANY receipt
+  -- would capture part of it. Refuse the takeover in a slot that already had a deposit (withdrawals stay ungated).
+  let curSlotTk ← getClockSlot
+  SolanaM.require ((← loadU64 vData PvOff.lastDepositSlot) < curSlotTk) VErr.lockupActive
 
   -- Live-spot EV+ guard via `ammCtx`'s pinned `OracleAdapter` feed slot (same-slot mark + `gap <= maxGap`):
   let gap ← pvTakeoverSpotGap ammData mData feedAcc mid
