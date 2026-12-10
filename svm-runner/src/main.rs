@@ -1435,6 +1435,14 @@ fn ix_update_oracle(prog: Address, mkt: Address, oracle_auth: Address, new_price
     }
 }
 
+fn ix_update_oracles(prog: Address, pairs: &[(Address, Address)], recs: &[(u64, u8, u64)]) -> Instruction {
+    let mut data = vec![27u8];
+    for &(p, sg, f) in recs { data.extend_from_slice(&p.to_le_bytes()); data.push(sg); data.extend_from_slice(&f.to_le_bytes()); }
+    let mut accounts = Vec::new();
+    for &(m, a) in pairs { accounts.push(AccountMeta::new(m, false)); accounts.push(AccountMeta::new_readonly(a, true)); }
+    Instruction { program_id: prog, accounts, data }
+}
+
 /// Smoothly step `mkt` oracle to `target_price` respecting the K=4 per-slot clamp (`maxMoveBps`),
 /// advancing the LiteSVM slot by 1 per step. Returns the last step's CU.
 fn step_oracle(
