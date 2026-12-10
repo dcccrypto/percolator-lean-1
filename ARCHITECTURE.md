@@ -18,7 +18,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
               └───────────────────────────┐  │  ┌───────────────────────────┘
                                           ▼  ▼  ▼  CPI-Out (`MRET`) · Op 23 TradeWithMatcher
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│     Core DEX: Percolator.Core.dispatch (percolator.so · 21 live ops · sBPF v3 · 0 heap)  │
+│     Core DEX: Percolator.Core.dispatch (percolator.so · 22 live ops · sBPF v3 · 0 heap)  │
 │ • Realizable 8-Leg Cross-Margin        • Per-Leg `lockedMm` Firewall                    │
 │ • 5-Bucket Exact C+I+R+F+B = V ≤ T     • Per-Market Bad-Debt `buffer` + `bufferAuth`    │
 │ • Bounded Insurance Fronting (`maxFrontBps`) + Senior Loser/Buffer Repayment            │
@@ -174,7 +174,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 
 ## 3. Core Instruction Opcodes (`IxOp` & `Core.dispatch`)
 
-[`Percolator.Core.dispatch`](Percolator/Core/Dispatch.lean#L12) supports **21 live opcodes** (`0, 2, 4..14, 16, 17, 19, 21..25`). All dead/unassigned opcodes (including removed `Op 18`) unconditionally fail with `PErr.invalidInstruction (123)`.
+[`Percolator.Core.dispatch`](Percolator/Core/Dispatch.lean#L12) supports **22 live opcodes** (`0, 2, 4..14, 16, 17, 19, 21..26`). All dead/unassigned opcodes (including removed `Op 18`) unconditionally fail with `PErr.invalidInstruction (123)`.
 
 | Op | `IxOp` Name | Signer / Access | Summary & Key Guards |
 |---:|---|---|---|
@@ -199,10 +199,11 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 | `23` | `tradeWithMatcher` | `takerOwner` signer | Single- or multi-market batch (`k ∈ [1..8]`) fill via CPI-Out (`MRET`) to maker's bound `matcherCtx` program, passing `openCapBps = imBps - mmBps`. |
 | `24` | `depositBuffer` | `depositor` token authority | Permissionless transfer into `Mkt.buffer` (`B_m`, increments `Dex.totalBuffer` & `Dex.vaultBalance`). |
 | `25` | `withdrawBuffer` | `Mkt.bufferAuth` signer | Withdraws up to `Mkt.buffer` (`B_m`) to `destTok` (fails if `bufferAuth == 0`; does not trigger wind-down). |
+| `26` | `refreshLegs` | Permissionless | Accounts `[dex(W), pfl(W), mkt_1..mkt_k(W)]`, `1 ≤ k ≤ 8`; data `[26]`. Refreshes `k` legs of one portfolio in one instruction; equivalent to `k` × `Op 10` with `optFlag = 0`. |
 
 ### Dead / Removed Opcodes
 
-- `1` (`updateCreateFee`), `3` (`updateMarketAuth`), `15` (`forceClosePair`, replaced by single-leg wind-down `Op 13 ClearDeadLeg`), `18` (`tombstoneMarket`, folded into direct `STATUS_RESOLVED` `Op 19 CloseAccount`), `20` (`sweepSurplus`), and any opcode `≥ 26` are deleted and unconditionally return `PErr.invalidInstruction (123)`.
+- `1` (`updateCreateFee`), `3` (`updateMarketAuth`), `15` (`forceClosePair`, replaced by single-leg wind-down `Op 13 ClearDeadLeg`), `18` (`tombstoneMarket`, folded into direct `STATUS_RESOLVED` `Op 19 CloseAccount`), `20` (`sweepSurplus`), and any opcode `≥ 27` are deleted and unconditionally return `PErr.invalidInstruction (123)`.
 
 ---
 
@@ -231,7 +232,7 @@ All 8 production companion programs live in `Percolator/*.lean`, compile to stan
 
 ```bash
 # 1. Build the typed core, Lean 4 specs & TypedHygieneCheck, compile + --certify the
-#    9 production ELFs (plus the test-only evil_matcher.so and noop fixtures), run all 17
+#    9 production ELFs (plus the test-only evil_matcher.so and noop fixtures), run all 18
 #    LiteSVM verification/fuzz suites, and run the standalone Rust/LiteSVM release tests
 #    (`cargo test --release`; 67 `#[test]` functions in `boring_tests.rs`):
 ./scripts/build-and-test.sh
