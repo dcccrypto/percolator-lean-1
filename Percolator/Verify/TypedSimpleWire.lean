@@ -240,7 +240,7 @@ private theorem dexAccountPres_of {w : TypedWorld} {c post : AccountDb} {d d' : 
   cases hd.symm.trans hOld
   exact ⟨d', hd', hIs, hF.2.2.1.trans hv, hF.2.2.2.2 hc, hF.2.1, hF.2.2.2.1⟩
 /-- `StepFacts` for a commit whose writes `W` avoid every slot outside the dirty keys `D`. -/
-private theorem stepFacts_of_avoid {W : UInt64 → Prop} (D :
+theorem stepFacts_of_avoid {W : UInt64 → Prop} (D :
     Pubkey → Prop) (hB : AgaveTxBounds c metas signers ix) (hInv : w.Inv c) (hMem : MemStackOr (serializeTx c metas
     signers ix w.progId) sPost W) (hDisj : SlotsAvoid c metas signers D W) (hVault : ¬ D w.vaultKey) (hDex : D
     w.dexKey → DexAccountPres w c (commitTx c metas signers sPost)) (hDirty : ∀ k, D k → DirtyOK w c (commitTx c metas
@@ -256,12 +256,12 @@ private theorem stepFacts_of_avoid {W : UInt64 → Prop} (D :
     hMint'.trans (hMint.trans hQuote.symm), hOwner''.trans hOwner, hDelegate'.trans hDelegate,
     by rwa [hBalance, hAmount], Nat.le_of_eq (by rw [hBalance, hAmount]),
     fun _ => Nat.le_of_eq (congrArg UInt64.toNat hAmount.symm)⟩
-private theorem ne_dex {w : TypedWorld} {c : AccountDb} {k : Pubkey} (hInv : w.Inv c) (hD : (c.acctOrEmpty
+theorem ne_dex {w : TypedWorld} {c : AccountDb} {k : Pubkey} (hInv : w.Inv c) (hD : (c.acctOrEmpty
     k).data.size ≠ Dex.size.toNat) : w.dexKey ≠ k := by
   obtain ⟨dA, -, hdA, hDl, -⟩ := id hInv
   rintro rfl
   exact hD ((congrArg (·.data.size) (acctOrEmpty_some_eq hdA)).trans hDl.2.1)
-private theorem ne_vault {w : TypedWorld} {c : AccountDb} {k : Pubkey} (hInv : w.Inv c) (hV : (c.acctOrEmpty
+theorem ne_vault {w : TypedWorld} {c : AccountDb} {k : Pubkey} (hInv : w.Inv c) (hV : (c.acctOrEmpty
     k).data.size ≠ 165) : w.vaultKey ≠ k := by
   obtain ⟨-, vA, -, -, -, -, hvA, hVi, -⟩ := id hInv
   rintro rfl
@@ -363,7 +363,7 @@ private theorem fresh_slot (b : TxSlotBundle c m sg ix p k) {i : Fin k} (nd : b.
   obtain ⟨rfl, hz⟩ := b.lift_checkUninit_err nd (acct_eq b ha ▸ hs ▸ min4) h
   exact ⟨rfl, (b.lift_checkWritable nd w).1, a, ha, ho, hs, acct_eq b ha ▸ hz, hv⟩
 /-! ## 3. Ops 14, 5, 22 (`startWindDown`, `initPortfolio`, `setPortfolioMatcher`) -/
-private theorem fieldWriteWithin {base size off width : Ptr} (hv : SpanValid base size)
+theorem fieldWriteWithin {base size off width : Ptr} (hv : SpanValid base size)
     (fit : off.toNat + width.toNat ≤ size.toNat) :
     ∀ x, WSpan (base + off) width.toNat x → inSpan base size x :=
   fun _ hit => hv.inSpan_sub fit (AccountFrameAuto.WallOf.inSpan_of_wspan (hv.subspan fit) (Nat.le_refl _) hit)
@@ -462,9 +462,9 @@ theorem setPortfolioMatcher_pres (w : TypedWorld) : HandlerPres w .setPortfolioM
     simp only [hSlotsPost]
 /-! ## 4. Op 4 (`updateOracle`) -/
 /-- What `dirtyOK_market` needs of a rewritten market record `m'` with predecessor `m`. -/
-private def MktKeep (m' m : Market) : Prop :=
+def MktKeep (m' m : Market) : Prop :=
   m'.dex = m.dex ∧ mktFrozenFields m' = mktFrozenFields m ∧ m'.magic = m.magic ∧ (MktGlobalInv m → MktGlobalInv m')
-private theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
+theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
     (room : MathSpecs.StackRoom s 24) (run : applySidePay m side delta s = .ok () t) :
     SymFrame (fun x => WSpan (m + Market.kLongOff) 8 x ∨ WSpan (m + Market.kShortOff) 8 x) s t := by
   by_cases hz : delta = 0
