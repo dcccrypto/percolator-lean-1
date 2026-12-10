@@ -251,6 +251,9 @@ private theorem FreshFrame.trans {n m : Nat} {s t u : SvmState}
     (h : FreshFrame n s t) (g : FreshFrame m t u) : FreshFrame (n + m) s u :=
   ⟨h.stack.trans g.stack, g.cpi.trans h.cpi, g.caller.trans h.caller,
     fun x hx => (g.above x (Nat.le_trans h.stack.2 hx)).trans (h.above x hx)⟩
+private theorem FreshFrame.mono {n m : Nat} {s t : SvmState} (h : FreshFrame n s t) (hle : n ≤ m) :
+    FreshFrame m s t :=
+  ⟨⟨by have := h.stack.1; omega, h.stack.2⟩, h.cpi, h.caller, h.above⟩
 private theorem ceilFrame {a b d r : UInt64} {s t : SvmState} (lo : 8 ≤ s.stackSp.toNat)
     (h : mulDiv64Ceil a b d s = .ok r t) : FreshFrame 8 s t := by
   have runtime := SvmMetaPres.mdc a b d
@@ -275,6 +278,27 @@ private theorem marginAdl_frame {eff oi raw price bps floor result : UInt64} {s 
     have frame := ceilFrame (by omega) first
     have := frame.stack.1
     exact frame.trans (ceilFrame (by omega) second)
+private theorem marginNotional_fresh {eff mark result : UInt64} {s t : SvmState}
+    (lo : 8 ≤ s.stackSp.toNat) (h : marginNotional eff mark s = .ok result t) : FreshFrame 8 s t := by
+  unfold marginNotional at h
+  by_cases hz : (eff == 0) = true
+  · simp only [hz, ↓reduceIte, pure_ok_iff] at h
+    obtain ⟨_, rfl⟩ := h
+    exact FreshFrame.refl _ _
+  · simp only [Bool.eq_false_iff.mpr hz, Bool.false_eq_true, ↓reduceIte] at h
+    exact ceilFrame lo h
+private theorem marginFromNotional_fresh {eff nt oi raw bps floor result : UInt64} {s t : SvmState}
+    (lo : 8 ≤ s.stackSp.toNat) (h : marginFromNotional eff nt oi raw bps floor s = .ok result t) :
+    FreshFrame 8 s t := by
+  unfold marginFromNotional at h
+  by_cases hz : (eff == 0) = true
+  · simp only [hz, ↓reduceIte, pure_ok_iff] at h
+    obtain ⟨_, rfl⟩ := h
+    exact FreshFrame.refl _ _
+  · simp only [Bool.eq_false_iff.mpr hz, Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨_, _, first, tail⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, rfl⟩ := (pure_ok_iff ..).mp (bind_checkedAdd64_ok tail).2
+    exact ceilFrame lo first
 private theorem effQtyCeil_frame {rawB oi raw eff : UInt64} {s t : SvmState}
     (lo : 8 ≤ s.stackSp.toNat) (h : effQtyCeil rawB oi raw s = .ok eff t) : FreshFrame 8 s t := by
   unfold effQtyCeil at h
@@ -294,16 +318,19 @@ private theorem live_leg {f lp m pidPtr cur : Ptr} {s t : SvmState} (hlo : 40 �
   unfold verifyLegFreshAgainstMkt at h
   svm_symexec h
   obtain ⟨_, s1, quantity, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨_, s2, mm, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s2, nt, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s3, mm, h⟩ := (bind_ok_iff ..).mp h
   svm_symexec h
   obtain ⟨_, _, im, tail⟩ := (bind_ok_iff ..).mp h
   replace tail := SvmPeel.bind_loadU64_ok tail
   obtain ⟨_, rfl⟩ := (require_ok_iff ..).mp tail
   have first := effQtyCeil_frame (by omega) quantity
   have stack := first.stack.1
-  have both := first.trans (marginAdl_frame (by omega) mm)
+  have f1 := first.trans (marginNotional_fresh (by omega) nt)
+  have stack := f1.stack.1
+  have both := f1.trans (marginFromNotional_fresh (by omega) mm)
   have stack := both.stack.1
-  exact ⟨both.trans (marginAdl_frame (by omega) im), hkey, hreq, hreq_1, bank, funding, oracle⟩
+  exact ⟨(both.trans (marginFromNotional_fresh (by omega) im)).mono (by omega), hkey, hreq, hreq_1, bank, funding, oracle⟩
 private structure TrailContext (s : SvmState) (ctx pidPtr start count : Ptr) : Prop where
   owner : s.readU64 (ctx + 0) = pidPtr
   noArray : s.readU64 (ctx + 16) = 0

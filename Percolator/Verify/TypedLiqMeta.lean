@@ -65,7 +65,8 @@ theorem mp_cafl (p c cs : UInt64) (rl : Bool) :
   | case2 idx _ hrec =>
     rw [checkAllLegsFreshLoop]
     unfold verifyLegMktFresh FreshCtx.get_progId FreshCtx.get_mktArr FreshCtx.get_nArr FreshCtx.get_trailStart
-      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireKeyEq pubkeyEq mulDiv64CeilSat
+      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireKeyEq pubkeyEq mulDiv64CeilSat marginNotional
+      marginFromNotional
     ikunf
     repeat' meta_rule
 
