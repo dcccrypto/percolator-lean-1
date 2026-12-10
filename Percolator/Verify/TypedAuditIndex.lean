@@ -4,6 +4,7 @@ import Percolator.Verify.TypedChainComposition
 import Percolator.Verify.TypedUpdateOraclesWire
 import Percolator.Verify.TypedChainSums
 import Percolator.Verify.TypedCompanionFixes
+import Percolator.Verify.TypedOracleAdapterSpecs
 import Percolator.Verify.PureKernels
 import Percolator.Verify.PureTradeCore
 import Percolator.Verify.PureLiquidateAndWindDown
@@ -314,6 +315,14 @@ audit_alias oracle_hybrid_horizon := TypedCompanionFixes.oracleAdapter_hybrid_ah
 audit_alias oracle_carry_clock := TypedCompanionFixes.oracleAdapter_carry_preserves_base_clock
 /-- Committing a base publication preserves adapter configuration. -/
 audit_alias oracle_base_commit_config := TypedCompanionFixes.commitBasePublication_preserves_config
+/-- Each Op 5 group checks owner, magic, percProg and market binding, and the Pyth feed pin, as Op 1 does. -/
+audit_alias oracle_crank_group_pin_auth := TypedOracleAdapterSpecs.oracleAdapter_crankGroup_respects_pin_and_auth
+/-- Every group of a successful Op 5 run satisfies those checks at its own entry state. -/
+audit_alias oracle_crank_many_pin_auth := TypedOracleAdapterSpecs.oracleAdapter_crankMany_respects_pin_and_auth
+/-- Op 5 issues one CPI to percProg with data byte 0 equal to 27 and 2k accounts. -/
+audit_alias oracle_crank_many_cpi := TypedOracleAdapterSpecs.oracleAdapter_crankMany_cpi_target_and_shape
+/-- The adapter dispatcher succeeds only on opcodes 0, 1 and 5. -/
+audit_alias oracle_dispatch_live_opcodes := TypedOracleAdapterSpecs.oracleAdapter_dispatch_live_opcodes
 /-- The companion vault requires a signer to create a fresh receipt. -/
 audit_alias fresh_receipt_signer := TypedCompanionFixes.percolatorVault_fresh_receipt_requires_signer
 
