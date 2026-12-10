@@ -306,6 +306,38 @@ private theorem cmaf_ok (eff oi raw mark bps floor : UInt64) {s : SvmState} (hSp
     rw [adlDustMargin_toNat, hq2]
     exact h3)) rfl), (ceilAlloc r2).trans (ceilAlloc r1)⟩
 
+open Core.Kernels in
+/-- `marginNotional` succeeds when its ceiling quotient fits in `u64`. -/
+private theorem mnot_ok (eff mark : UInt64) {s : SvmState} (hSp : MathSpecs.StackRoom s 8)
+    (h1 : (eff.toNat * mark.toNat + 1000000 - 1) / 1000000 < 2 ^ 64) :
+    ∃ r t, marginNotional eff mark s = .ok r t ∧ t.txDataAllocated = s.txDataAllocated := by
+  unfold marginNotional
+  by_cases he : (eff == 0) = true
+  · exact ⟨0, s, by simp [he], rfl⟩
+  rw [ite_eq_right he]
+  obtain ⟨q1, s1, r1, -, -, -, -⟩ := mulDiv64Ceil_succeeds_full eff mark POS_SCALE s (by decide) h1 hSp
+  exact ⟨q1, s1, r1, ceilAlloc r1⟩
+
+open Core.Kernels in
+/-- `marginFromNotional` succeeds when the rounded requirement plus dust fit in `u64`. -/
+private theorem mfn_ok (eff nt oi raw bps floor mark : UInt64) {s : SvmState} (hSp : MathSpecs.StackRoom s 8)
+    (hn : eff.toNat ≠ 0 → nt.toNat = (eff.toNat * mark.toNat + 1000000 - 1) / 1000000)
+    (h3 : marginReqNat eff.toNat mark.toNat bps.toNat + adlDustNat eff.toNat oi.toNat raw.toNat < 2 ^ 64) :
+    ∃ r t, marginFromNotional eff nt oi raw bps floor s = .ok r t ∧ t.txDataAllocated = s.txDataAllocated := by
+  unfold marginFromNotional
+  by_cases he : (eff == 0) = true
+  · exact ⟨0, s, by simp [he], rfl⟩
+  rw [ite_eq_right he]
+  have hne : eff.toNat ≠ 0 := fun e => he (beq_iff_eq.mpr (UInt64.toNat_inj.mp e))
+  have hmr : marginReqNat eff.toNat mark.toNat bps.toNat = (nt.toNat * bps.toNat + 10000 - 1) / 10000 := by
+    rw [marginReqNat, ite_eq_right hne, hn hne]
+  have h2 : (nt.toNat * bps.toNat + 10000 - 1) / 10000 < 2 ^ 64 :=
+    hmr ▸ Nat.lt_of_le_of_lt (Nat.le_add_right _ _) h3
+  obtain ⟨q, s1, r1, hq, -, -, -⟩ := mulDiv64Ceil_succeeds_full nt bps BPS_DEN s (by decide) h2 hSp
+  have hq' : q.toNat = marginReqNat eff.toNat mark.toNat bps.toNat := by rw [hmr, hq]; rfl
+  exact ⟨_, s1, bind_step r1 (bind_step (checkedAdd64_succeeds _ _ s1 (by
+      rw [adlDustMargin_toNat, hq']; exact h3)) rfl), ceilAlloc r1⟩
+
 /-- `effQtyCeil` always succeeds (its ceiling quotient is at most `rawB`). -/
 private theorem effQtyCeil_ok (rawB oi raw : UInt64) {s : SvmState} (hSp : MathSpecs.StackRoom s 8) :
     ∃ r s', Core.Kernels.effQtyCeil rawB oi raw s = .ok r s' ∧ s'.txDataAllocated = s.txDataAllocated := by
@@ -346,6 +378,38 @@ private theorem openMargins (hs : L.side ≠ SIDE_FLAT)
   exact ⟨eff, a, nM, b, nI, t, run, runM, runI, step, stepM, stepI, allocI.trans (allocM.trans alloc),
     newMargin_toNat value mVal rfl, newMargin_toNat value iVal rfl⟩
 
+open Core.Kernels in
+/-- Run the arithmetic of an active margin sync: effective quantity, shared notional, then MM and IM. -/
+private theorem openMarginsPair (hs : L.side ≠ SIDE_FLAT)
+    (hr : 0 < L.rawBasis.toNat) (room : MathSpecs.StackRoom s 40) (notional : notionalOf L M < 2 ^ 64)
+    (mm : reqOf L M M.mmBps + dustOf L M < 2 ^ 64) (im : reqOf L M M.imBps + dustOf L M < 2 ^ 64) :
+    ∃ eff a nt b n0 c n1 t,
+      effQtyCeil L.rawBasis (oiOf L M) (basisOf L M) s = .ok eff a ∧
+      marginNotional eff M.markPrice a = .ok nt b ∧
+      marginFromNotional eff nt (oiOf L M) (basisOf L M) M.mmBps M.minMm b = .ok n0 c ∧
+      marginFromNotional eff nt (oiOf L M) (basisOf L M) M.imBps M.minMm c = .ok n1 t ∧
+      StepOK s a 8 ∧ StepOK a b 8 ∧ StepOK b c 8 ∧ StepOK c t 8 ∧ t.txDataAllocated = s.txDataAllocated ∧
+      (adjusted L M n0).toNat = newMarginNat L M M.mmBps ∧ (adjusted L M n1).toNat = newMarginNat L M M.imBps := by
+  obtain ⟨eff, a, run, alloc⟩ := effQtyCeil_ok L.rawBasis (oiOf L M) (basisOf L M) (room.mono (by omega))
+  obtain ⟨eq, step⟩ := effQtyCeil_spec (room.mono (by omega)) run
+  have value : eff.toNat = effNat L M := by simp [eq, effNat, hs, UInt64.pos_iff_ne_zero.mp hr]
+  have roomA := StackStep.room_after (need := 32) (k := 8) (room.mono (by omega)) step.1
+  obtain ⟨nt, b, runN, allocN⟩ := mnot_ok eff M.markPrice (roomA.mono (by omega)) (value ▸ notional)
+  obtain ⟨nv, stepN⟩ := marginNotional_spec (roomA.mono (by omega)) runN
+  have hn : eff.toNat ≠ 0 → nt.toNat = (eff.toNat * M.markPrice.toNat + 1000000 - 1) / 1000000 :=
+    fun hne => by rw [nv, if_neg hne]
+  have roomB := StackStep.room_after (need := 8 + 8) (k := 8) (roomA.mono (by omega)) stepN.1
+  obtain ⟨n0, c, runM, allocM⟩ := mfn_ok eff nt (oiOf L M) (basisOf L M) M.mmBps M.minMm M.markPrice
+    (roomB.mono (by omega)) hn (value ▸ mm)
+  obtain ⟨mVal, stepM⟩ := marginFromNotional_spec (roomB.mono (by omega)) hn runM
+  have roomC := StackStep.room_after (need := 8) (k := 8) roomB stepM.1
+  obtain ⟨n1, t, runI, allocI⟩ := mfn_ok eff nt (oiOf L M) (basisOf L M) M.imBps M.minMm M.markPrice roomC hn
+    (value ▸ im)
+  obtain ⟨iVal, stepI⟩ := marginFromNotional_spec roomC hn runI
+  exact ⟨eff, a, nt, b, n0, c, n1, t, run, runN, runM, runI, step, stepN, stepM, stepI,
+    allocI.trans (allocM.trans (allocN.trans alloc)),
+    newMargin_toNat value mVal rfl, newMargin_toNat value iVal rfl⟩
+
 private theorem afterSet {set : SolanaM Unit} {k : Unit → SolanaM α} {C : SvmState → Prop} {Q : α → SvmState → Prop}
     (write : ∃ t, set s = .ok () t ∧ t.stackSp = s.stackSp ∧ C t)
     (next : ∀ t, C t → ExecAuto.ExecOk (k ()) t Q) : ExecAuto.ExecOk (set >>= k) s Q := by
@@ -371,24 +435,26 @@ private theorem sync_act (pf : PFrame d m p) (hi : i.toNat < 8) (curSlot : UInt6
     M.rawBasisLong M.rawBasisShort (congrArg Market.rawBasisLong c.rm) (congrArg Market.rawBasisShort c.rm)) ?_
   have hact : (L.side != SIDE_FLAT && decide (L.rawBasis > 0)) = true := by
     simpa [UInt64.lt_iff_toNat_lt] using And.intro hs hr
-  obtain ⟨eff, sA, n0, sB, n1, sC, hEffRun, hCm1, hCm2, hEffStep, hCm1S, hCm2S, _, mm, im⟩ :=
-    openMargins hs hr hSp hE1 hDm hDi
+  obtain ⟨eff, sA, nt, sB, n0, sC, n1, sD, hEffRun, hNtRun, hCm1, hCm2, hEffStep, hNtS, hCm1S, hCm2S, _, mm, im⟩ :=
+    openMarginsPair hs hr hSp hE1 hDm hDi
   refine bind_totP eff ((congrFun (ite_eq_left hact) s).trans hEffRun) ?_
   have c := c.stackOnly f hEffStep.2.1
   refine bind_totP _ (fieldRun Market.markPrice c.rm)
     (bind_totP _ (fieldRun Market.minMm c.rm)
       (bind_totP _ (fieldRun Market.mmBps c.rm) ?_))
+  refine bind_totP _ (fieldRun Market.imBps c.rm) ?_
+  refine bind_totP nt hNtRun ?_
+  have c := c.stackOnly f hNtS.2.1
   refine bind_totP n0 hCm1 ?_
   have c := c.stackOnly f hCm1S.2.1
-  refine bind_totP _ (fieldRun Market.imBps c.rm) ?_
   refine bind_totP n1 hCm2 ?_
   have c := c.stackOnly f hCm2S.2.1
   refine bind_totP _ (fieldRun PortfolioHeader.totalMm c.rh)
     (bind_totP _ (fieldRun PortfolioHeader.totalIm c.rh) ?_)
   generalize adjusted L M n0 = nM at mm ⊢
   generalize adjusted L M n1 = nI at im ⊢
-  refine bind_totP _ (checkedAdd64_succeeds _ _ sC (by omega)) ?_
-  refine bind_totP _ (checkedAdd64_succeeds _ _ sC (by omega)) ?_
+  refine bind_totP _ (checkedAdd64_succeeds _ _ sD (by omega)) ?_
+  refine bind_totP _ (checkedAdd64_succeeds _ _ sD (by omega)) ?_
   refine afterSet (ctx_set_PortfolioHeader_totalMm f c _) fun _ c => ?_
   refine afterSet (ctx_set_PortfolioHeader_totalIm f c _) fun _ c => ?_
   refine afterSet (ctx_set_Leg_cachedMm f c nM) fun _ c => ?_
