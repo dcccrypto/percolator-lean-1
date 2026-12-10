@@ -849,9 +849,10 @@ theorem sync_total {d m p : Ptr} (pf : PFrame d m p) {i : UInt64} (hi : i.toNat 
   gM Market.get_markPrice_ok_iff M.markPrice
   gM Market.get_minMm_ok_iff M.minMm
   gM Market.get_mmBps_ok_iff M.mmBps
-  refine bind_totP 0 rfl ?_
   gM Market.get_imBps_ok_iff M.imBps
-  refine bind_totP 0 rfl ?_
+  refine bind_totP (t := s) 0 (by simp [Core.Kernels.marginNotional]) ?_
+  refine bind_totP (t := s) 0 (by simp [Core.Kernels.marginFromNotional]) ?_
+  refine bind_totP (t := s) 0 (by simp [Core.Kernels.marginFromNotional]) ?_
   gH PortfolioHeader.get_totalMm_ok_iff H.totalMm
   gH PortfolioHeader.get_totalIm_ok_iff H.totalIm
   generalize hNM : (if (L.side != SIDE_FLAT && decide (L.rawBasis > 0) && decide (0 < M.minMm)) = true
