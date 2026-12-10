@@ -287,7 +287,7 @@ namespace MktOff
   abbrev rewardAccrued   : UInt64 := Market.rewardAccruedOff   -- u64 (F_m: accrued quote collateral claimable ONLY by rewardRecipient; receives 100% of trade fees!)
   abbrev rewardRecipient : UInt64 := Market.rewardRecipientOff -- Pubkey (32B immutable reward-module authority PDA; non-zero required whenever tradeFeeBps > 0)
   abbrev fundingCfg      : UInt64 := Market.fundingCfgOff      -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
-  abbrev premiumEwma     : UInt64 := Market.premiumEwmaOff     -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
+  abbrev premiumEwma     : UInt64 := Market.premiumEwmaOff     -- u64 (RESERVED: never written by Core; formerly biased signed E6 premium EWMA)
   abbrev insFronted      : UInt64 := Market.insFrontedOff      -- u64 (current USDC fronted from I_m into winner pfl.capital, repaid senior before R_m)
   abbrev insuranceAuth   : UInt64 := Market.insuranceAuthOff   -- Pubkey (32B birth-frozen authority PDA/wallet allowed to withdraw unencumbered I_m; 0 = donate-only)
   abbrev buffer          : UInt64 := Market.bufferOff          -- u64 (B_m: isolated per-market bad-debt backstop cash)

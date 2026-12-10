@@ -11,20 +11,20 @@
   Two birth-immutable modes (`EwoOff.mode`):
     - `MODE_AFTER_HOURS (0)`:
         * Live birth-pinned feed drives `markPrice` whenever fresh & within `maxConfBps`.
-        * Whenever the live feed is stale or wide-conf (after-hours / weekend / outage),
-          the EV≤0 `Market.premiumEwma` EWMA seamlessly takes over:
-          `Δmark = floor(floor(curMark * premClamped / 10^6) * min(dt, decaySlots) / markHorizonSlots)`
-          clamped inside `maxAllowed`, and hands back smoothly when the live feed resumes.
+        * A live `Op 1 Crank` needs a fresh, tight-conf quote. When the live feed is stale or
+          wide-conf (after-hours / weekend / outage) the crank fails `OErr.feedStale`, the mark
+          holds, the market goes stale and anyone can wind it down with Op 14. There is no EWMA
+          fallback (`Market.premiumEwma` is reserved and never written).
         * Never terminates (`Op 2 TriggerSettle` unconditionally fails `EErr.notTerminalMode`).
     - `MODE_TERMINAL (1)`:
-        * Same EV≤0 `premiumEwma` EWMA runs in `STATE_LIVE (0)` (tracking live feed when fresh &
-          tight-conf, or pure EWMA pre-settlement when the live feed is stale / not yet live).
+        * `STATE_LIVE (0)` tracks the live feed when fresh & tight-conf; otherwise the crank
+          fails `OErr.feedStale` (no EWMA fallback).
         * Once `curSlot >= expirySlot` AND the birth-pinned terminating feed (`Pyth`, `Chainlink`,
           `Switchboard`, or `Custom`) publishes a fresh, tight-conf final price inside
           `[minSettlePrice, maxSettlePrice]`, permissionless `Op 2 TriggerSettle` irreversibly
           latches `settledPrice` (`STATE_LIVE → STATE_SETTLING`, or directly `STATE_TERMINATED`
           if `curMark == settledPrice`).
-        * In `STATE_SETTLING (1)`, `Op 1 Crank` ignores both live feed and `premiumEwma`, steps
+        * In `STATE_SETTLING (1)`, `Op 1 Crank` ignores the live feed, steps
           `curMark` monotonically toward `settledPrice` within `maxAllowed` (guaranteed ≥ 1 since
           `curMark ≥ BPS_DEN` & `rawMaxMove ≥ 2`), CPIs `UpdateOracle`, and transitions irreversibly
           to `STATE_TERMINATED (2)` once `nextMark == settledPrice`.
@@ -352,12 +352,12 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
 
 /-- Op 1 (`Crank`, 100% permissionless):
     - `STATE_TERMINATED (2)`: unconditionally fails `EErr.terminated` (zero further `UpdateOracle` CPIs!).
-    - `STATE_SETTLING (1)`: ignores live feed & `premiumEwma`; steps `curMark` monotonically toward
+    - `STATE_SETTLING (1)`: ignores the live feed; steps `curMark` monotonically toward
       immutable `settledPrice` within `maxAllowed`, CPIs `UpdateOracle`, and latches `STATE_TERMINATED`
       once `nextMark == settledPrice`!
     - `STATE_LIVE (0)`: uses live birth-pinned feed (`PythV2`/`Chainlink`/`Switchboard`/`Custom`) when
-      fresh & tight-conf (clamped inside `maxAllowed`); otherwise takes over via EV≤0 after-hours
-      `premiumEwma` drift over `markHorizonSlots`!
+      fresh & tight-conf (clamped inside `maxAllowed`); otherwise fails `OErr.feedStale`, the market
+      goes stale and anyone can wind it down with Op 14!
     Accounts (5): `0. cfg (W)`, `1. mkt (W)`, `2. liveFeed (R)`, `3. ewoPda (R)`, `4. percProg (R)`. -/
 def handleCrank (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -409,7 +409,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
     if nextMark == target then
       storeU8 d EwoOff.state STATE_TERMINATED
   else
-    -- `STATE_LIVE (0)`: check live birth-pinned feed first; fall back to EV≤0 after-hours EWMA drift!
+    -- `STATE_LIVE (0)`: requires a fresh, tight-conf live birth-pinned feed
     let feedKind   ← loadU8  d EwoOff.feedKind
     let flags      ← loadU8  d EwoOff.flags
     let maxAge     ← loadU64 d EwoOff.maxFeedAge
@@ -421,40 +421,12 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
         let maxC ← mulDiv64 rawP maxConfBps BPS_DEN
         pure (rawC <= maxC)
       else pure false
-    -- #53 #2: an EMPTY market with a dead OR wide-conf feed must not refresh `lastOracleSlot`
-    -- at the stale price either, so every live-state crank needs a live, tight quote.
-    SolanaM.require ((rawP > 0 && liveConfOk) || !isEmpty) OErr.feedStale
-    let nextMark ← if rawP > 0 && liveConfOk then do
-        let flooredP := if rawP < BPS_DEN then BPS_DEN else rawP
-        pure (computeSettleStepU64 curMark flooredP maxAllowed isEmpty)
-      else if isEmpty then
-        pure curMark
-      else do
-        -- After-hours EWMA takeover from `mkt.premiumEwma`!
-        let premBiased ← loadU64 mData MktOff.premiumEwma
-        if premBiased == 0 || premBiased == PREM_ZERO then
-          pure curMark
-        else
-          let premUp  := premBiased > PREM_ZERO
-          let premMag := if premUp then premBiased - PREM_ZERO else PREM_ZERO - premBiased
-          let maxPremE6 := rawMaxMove * 100
-          let premClamped := if premMag < maxPremE6 then premMag else maxPremE6
-          let decaySlots  ← loadU64 d EwoOff.decaySlots
-          let horizon     ← loadU64 d EwoOff.markHorizonSlots
-          let dtRaw := if curSlot > lastSlot then curSlot - lastSlot else 0
-          let dt    := if dtRaw < decaySlots then dtRaw else decaySlots
-          let step1    ← mulDiv64 curMark premClamped POS_SCALE
-          let rawNudge ← mulDiv64 step1 dt horizon
-          let nudge    := if rawNudge < maxAllowed then rawNudge else maxAllowed
-          if premUp then
-            let up := curMark + nudge
-            pure (if up <= MAX_PRICE then up else MAX_PRICE)
-          else
-            pure (if curMark > nudge + BPS_DEN then curMark - nudge else BPS_DEN)
-    -- C-1 fix: a dead / wide-conf feed with a zero-drift step must NOT CPI a no-op `UpdateOracle`
-    -- (it would refresh `lastOracleSlot` forever and permanently block `Op 14 StartWindDown`).
-    if !(rawP > 0 && liveConfOk) && !isEmpty then
-      SolanaM.require (nextMark != curMark) OErr.feedStale
+    -- #53 #1/#2: every live-state crank needs a live, tight quote. Nothing writes `Market.premiumEwma`
+    -- any more, so there is no after-hours drift: a dead or wide-conf feed is `feedStale` (and the
+    -- market goes stale so anyone can wind it down with Op 14), never a no-op `UpdateOracle` CPI.
+    SolanaM.require (rawP > 0 && liveConfOk) OErr.feedStale
+    let flooredP := if rawP < BPS_DEN then BPS_DEN else rawP
+    let nextMark := computeSettleStepU64 curMark flooredP maxAllowed isEmpty
     cpiUpdateOracle cfg mkt ewoPda percProg nextMark bump
     storeU64 d EwoOff.ewmaPrice     nextMark
     storeU64 d EwoOff.lastCrankSlot curSlot

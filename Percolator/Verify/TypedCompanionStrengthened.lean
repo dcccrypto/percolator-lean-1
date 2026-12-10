@@ -255,27 +255,6 @@ end Limit
 section Ewma
 open EwmaOracle OracleAdapter
 
-theorem ewmaAfterHoursPrice_exact {mark last now move maxStep premium decay horizon price : UInt64}
-    {s t : SvmState} (room : 16 ≤ s.stackSp.toNat)
-    (h : ewmaAfterHoursPrice mark last now move maxStep premium decay horizon s = .ok price t) :
-    let mag := if premium > PREM_ZERO then premium - PREM_ZERO else PREM_ZERO - premium
-    let step := mark.toNat * min mag.toNat (move * 100).toNat / POS_SCALE.toNat
-    let raw := step * min (now.toNat - last.toNat) decay.toNat / horizon.toNat
-    let nudge := UInt64.ofNat (min raw maxStep.toNat)
-    0 < horizon.toNat ∧ price =
-      if premium > PREM_ZERO then
-        if mark + nudge ≤ MAX_PRICE then mark + nudge else MAX_PRICE
-      else if mark > nudge + BPS_DEN then mark - nudge else BPS_DEN := by
-  unfold ewmaAfterHoursPrice at h
-  svm_symexec +split h
-  all_goals
-    have el : (if now > last then now - last else 0).toNat = now.toNat - last.toNat := by
-      split <;> u64_arith
-    simp only [minWord, el] at hmulDiv_2 hmulDiv_2_1
-    refine ⟨hmulDiv_1_1, ?_⟩
-    rw [← hmulDiv_2, ← hmulDiv_2_1, ← minWord raw maxStep, UInt64.ofNat_toNat, hret]
-    simp only [hc, ↓reduceIte]
-
 /-- The CPI builder writes the selected price at byte 1 of the 18-byte
     UpdateOracle payload and successfully invokes the signed CPI. -/
 theorem ewmaOracle_updateOracle_cpi_builder
@@ -310,19 +289,11 @@ def CrankReturn (cfg mkt pda prog : AccountView) (next curSlot : UInt64)
     storeU64 cfg.dataPtr EwoOff.lastCrankSlot curSlot afterPrice = .ok () afterSlot ∧
     (t = afterSlot ∨ storeU8 cfg.dataPtr EwoOff.state STATE_TERMINATED afterSlot = .ok () t)
 
-def LiveCrankPrice (d m mark last now move maxStep rawP : UInt64)
-    (empty confOk : Bool) (ready : SvmState) (next : UInt64) : Prop :=
-  let prem := ready.readU64 (m + MktOff.premiumEwma)
-  if rawP > 0 && confOk then
-    next = computeSettleStepU64 mark (if rawP < BPS_DEN then BPS_DEN else rawP) maxStep empty
-  else if empty then next = mark
-  else if prem == 0 || prem == PREM_ZERO then next = mark
-  else ∃ after, ewmaAfterHoursPrice mark last now move maxStep prem
-    (ready.readU64 (d + EwoOff.decaySlots)) (ready.readU64 (d + EwoOff.markHorizonSlots))
-    ready = .ok next after
+def LiveCrankPrice (rawP : UInt64) (mark maxStep : UInt64) (empty : Bool) (next : UInt64) : Prop :=
+  next = computeSettleStepU64 mark (if rawP < BPS_DEN then BPS_DEN else rawP) maxStep empty
 
 /-- The compiled crank passes the computed step to the Core CPI builder and persists that
-    price. The fallback reads the two time parameters from the config at the fallback. -/
+    price. A live crank needs a fresh, tight quote (there is no EWMA fallback). -/
 theorem ewmaOracle_crank_binds_horizon_and_cpi_price
     {input : Ptr} {s t : SvmState} (h : EwmaOracle.handleCrank input s = .ok () t) :
     ∃ (n : UInt64) (cfg : AccountView) (ix : LeanSVM.ByteSlice) (progId : Ptr)
@@ -359,8 +330,8 @@ theorem ewmaOracle_crank_binds_horizon_and_cpi_price
             let maxC ← mulDiv64 rawP (boundState.readU64 (d + EwoOff.maxConfBps)) BPS_DEN
             return decide (rawC ≤ maxC)
           else pure false : SolanaM Bool) feedState = .ok confOk ready ∧
-          ((rawP > 0 && confOk) || !empty) = true ∧
-          LiveCrankPrice d m mark last now move maxStep rawP empty confOk ready next) := by
+          (rawP > 0 && confOk) = true ∧
+          LiveCrankPrice rawP mark maxStep empty next) := by
   unfold EwmaOracle.handleCrank at h
   obtain ⟨⟨n, cfg, ix, progId⟩, hparse, h⟩ := step_parseIxOnly h
   svm_symexec h
@@ -419,34 +390,12 @@ theorem ewmaOracle_crank_binds_horizon_and_cpi_price
     obtain ⟨hDead, h⟩ := step_require h
     all_goals
       suffices ∃ next, CrankReturn cfg mkt ewoPda percProg next now
-          (boundState.readU8 (cfg.dataPtr + EwoOff.pdaBump)) t ∧ LiveCrankPrice cfg.dataPtr (AccountView.dataPtr mkt)
-          _ _ now _ maxStep rawP _ confOk ready next by
+          (boundState.readU8 (cfg.dataPtr + EwoOff.pdaBump)) t ∧ LiveCrankPrice rawP _ maxStep _ next by
         obtain ⟨next, ret, price⟩ := this
         exact ⟨next, hparse, hcursor, hcursor_1, hcursor_2, hcursor_3, hc, hb, ret, by
           rw [ite_eq_right hs]
           exact ⟨rawP, rawC, feedState, ready, confOk, hf, hConf, hDead, price⟩⟩
-      unfold LiveCrankPrice
-      split at h <;> rename_i live
-      · simp only [live, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true] at h ⊢
-        exact ⟨_, finish (step_pure h), rfl⟩
-      rw [Bool.not_eq_true] at live
-      split at h <;> rename_i he
-      · simp only [live, he, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_eq_true] at h ⊢
-        exact ⟨_, finish (step_pure h), rfl⟩
-      rw [Bool.not_eq_true] at he
-      simp only [live, he, ↓reduceIte, Bool.not_false, Bool.and_self, Bool.false_eq_true] at h ⊢
-      have h := step_loadU64 h
-      split at h <;> rename_i hz
-      · simpa using (step_require (step_pure h)).1
-      simp only [hz, Bool.false_eq_true, ↓reduceIte]
-      svm_symexec h 2
-      obtain ⟨first, intermediate, hFirst, h⟩ := step_bind h
-      obtain ⟨raw, after, hRaw, h⟩ := step_bind h
-      rw [← TypedEwmaAndOcoSpecs.ite_bind_solana] at h
-      obtain ⟨next, nextState, hNext, h⟩ := step_bind h
-      refine ⟨next, finish (step_require h).2, nextState, ?_⟩
-      unfold ewmaAfterHoursPrice
-      exact (bind_ok_iff ..).mpr ⟨first, intermediate, hFirst, (bind_ok_iff ..).mpr ⟨raw, after, hRaw, hNext⟩⟩
+      exact ⟨_, finish h, rfl⟩
 
 def copyKeys (d : Ptr) : List (UInt64 × Ptr) → SolanaM Unit
   | [] => pure ()
