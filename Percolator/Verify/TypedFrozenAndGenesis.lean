@@ -14,8 +14,8 @@ def liveOps : List LiveOp :=
   [.initDex, .createMarket, .updateOracle, .initPortfolio, .depositCollateral,
    .withdrawCollateral, .depositInsurance, .withdrawInsurance, .refreshLeg, .trade, .liquidate,
    .clearDeadLeg, .startWindDown, .resolveMarket, .claimResolved, .closeAccount, .claimReward,
-   .setPortfolioMatcher, .tradeWithMatcher, .depositBuffer, .withdrawBuffer]
-theorem liveOps_length : liveOps.length = 21 := by decide
+   .setPortfolioMatcher, .tradeWithMatcher, .depositBuffer, .withdrawBuffer, .refreshLegs]
+theorem liveOps_length : liveOps.length = 22 := by decide
 theorem liveOps_codes_nodup : (liveOps.map LiveOp.code).Nodup := by decide
 theorem liveOps_complete (o : LiveOp) : o ∈ liveOps := by
   cases o
@@ -33,7 +33,7 @@ theorem all_opcodes_dispatched_and_covered (w : TypedWorld) :
       parseIxOnly input s = .ok (n, acc0, ix, progId) s1 → 1 ≤ ix.len.toNat →
       isDeadOp (s.readU8 ix.ptr) →
       Percolator.Core.entrypoint input s = (PErr.invalidInstruction, s)) ∧
-    liveOps.length = 21 ∧ (liveOps.map LiveOp.code).Nodup ∧
+    liveOps.length = 22 ∧ (liveOps.map LiveOp.code).Nodup ∧
     LiveOp.depositInsurance.code = 8 ∧ LiveOp.depositBuffer.code = 24 ∧
     LiveOp.withdrawBuffer.code = 25 ∧ isDeadOp 15 :=
   ⟨fun b hb => ((live_code_iff_not_dead b).mpr hb).imp fun o ho => ⟨ho, (waveHandlers w).get o⟩,

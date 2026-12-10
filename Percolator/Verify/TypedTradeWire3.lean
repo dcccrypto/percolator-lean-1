@@ -182,7 +182,7 @@ private theorem PortImOk.of_reads {p slot : Ptr} {s t : SvmState}
     (legs : ∀ j : UInt64, j.toNat < 8 → Leg.read t (legPtrAt p j) = Leg.read s (legPtrAt p j))
     (h : PortImOk s p slot) : PortImOk t p slot :=
   ⟨header ▸ h.1, fun j hj => legs j hj ▸ h.2 j hj⟩
-private theorem PflPres.of_reads {p : Ptr} {s s' : SvmState}
+theorem PflPres.of_reads {p : Ptr} {s s' : SvmState}
     (hHdr : PortfolioHeader.read s' p = PortfolioHeader.read s p)
     (hLegs : ∀ j : UInt64, j.toNat < 8 → Leg.read s' (legPtrAt p j) = Leg.read s (legPtrAt p j)) :
     PflPres s s' p :=
@@ -1242,7 +1242,7 @@ private theorem pflExact_of_readBytes {s : SvmState} {p : Ptr} {a : ChainAcct}
     PflExact s p ↔ PflMmExact a := by
   unfold PflExact PflMmExact pflOf
   rw [← hHdr, activeLockedSum_eq_legSum s p a hSlots]
-private theorem slotAcct_eq {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
+theorem slotAcct_eq {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
     {progId : Pubkey} {k : Nat} {b : TxSlotBundle c metas signers ix progId k} {i : Fin k} {a : ChainAcct}
     (h : c.accts (b.key i) = some a) : b.acct i = a :=
   AgaveAuto.acctOrEmpty_eq_of_lookup h
@@ -1309,7 +1309,7 @@ theorem commitTx_preserves_pred_of_dirtySlots {c : Chain} {metas : List TxAccMet
     subst j
     exact hDirty i hi hnd _ (commitTx_writable_at_slot c metas signers sPost hw hj rfl nd)
 /-- Shared `commitTx` StepFacts lifter for BOTH Op 11 (`handleTrade`) and Op 23 (`handleTradeWithMatcher`). -/
-private theorem commitTx_tradeOps_stepFacts {w : TypedWorld} {c : AccountDb}
+theorem commitTx_tradeOps_stepFacts {w : TypedWorld} {c : AccountDb}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {k : Nat}
     (b : TxSlotBundle c metas signers ix w.progId k) {sPost : SvmState}
     {iDex iPfl1 iPfl2 : Fin k}
@@ -1456,7 +1456,7 @@ private theorem dataSlots_wall {c metas signers ix pid n} {b : TxSlotBundle c me
   rcases right with ⟨_, _⟩
   unfold QuadWall
   svm_wall_sub
-private theorem mkt_dex_of_req {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey}
+theorem mkt_dex_of_req {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey}
     {ix : ByteArray} {progId : Pubkey} {k : Nat} (b : TxSlotBundle c metas signers ix progId k)
     {iM iD : Fin k} (hndM : b.nonDup iM = true) (hndD : b.nonDup iD = true)
     {mA : ChainAcct} (hmSome : c.accts (b.key iM) = some mA) (hmSz : Market.size.toNat ≤ mA.data.size)
@@ -1467,7 +1467,7 @@ private theorem mkt_dex_of_req {c : AccountDb} {metas : List TxAccMeta} {signers
   rw [slotAcct_eq hmSome] at hPre
   exact (congrArg Market.dex hPre).trans (hReq.trans (b.lift_read_keyPtr hndD))
 /-- A pure two-way choice feeding a continuation: keep only the continuation. -/
-private theorem pure_ite_bind {α β : Type} {c : Prop} [Decidable c] {a b : SolanaM α} [SvmPeel.PureOp a]
+theorem pure_ite_bind {α β : Type} {c : Prop} [Decidable c] {a b : SolanaM α} [SvmPeel.PureOp a]
     [SvmPeel.PureOp b] {f : α → SolanaM β} {r : β} {s s' : SvmState}
     (h : (if c then a >>= f else b >>= f) s = .ok r s') : ∃ v, f v s = .ok r s' := by
   split at h
@@ -1555,13 +1555,13 @@ theorem handleTrade_pres (w : TypedWorld) : HandlerPres w .trade := by
     hInv
 /-! ### 6. Op 23 (`handleTradeWithMatcher_pres` & `handleTradeWithMatcher_h2b_im_enforced`) -/
 section Op23Matcher
-private abbrev fullBundle {c metas signers ix}
+abbrev fullBundle {c metas signers ix}
     (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) :=
   CommitCoverage.fullBundle (progId := progId) hB
-private theorem ptr_add {b : UInt64} (o : UInt64) (n : Nat) (ho : o.toNat = n)
+theorem ptr_add {b : UInt64} (o : UInt64) (n : Nat) (ho : o.toNat = n)
     (h : b.toNat + n < 2 ^ 64) : (b + o).toNat = b.toNat + n := by
   rw [toNat_add_eq (by omega), ho]
-private theorem fullBundle_slotPtr_ge_accLo {c : Chain} {metas : List TxAccMeta}
+theorem fullBundle_slotPtr_ge_accLo {c : Chain} {metas : List TxAccMeta}
     {signers : List Pubkey} {ix : ByteArray}
     (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) {j : Nat} (hj : j ≤ metas.length) :
     ACC_MEM_LO.toNat ≤ ((fullBundle hB progId).slotPtr j).toNat := by
@@ -1570,7 +1570,7 @@ private theorem fullBundle_slotPtr_ge_accLo {c : Chain} {metas : List TxAccMeta}
   unfold TxSlotBundle.slotPtr
   rw [hP]
   omega
-private theorem nonDup_of_marker_above {c : Chain} {metas : List TxAccMeta}
+theorem nonDup_of_marker_above {c : Chain} {metas : List TxAccMeta}
     {signers : List Pubkey} {ix : ByteArray}
     (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) {j : Nat} (hj : j < metas.length)
     {s : SvmState} (hAbv : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat → s.mem x = (fullBundle hB progId).sPre.mem x)
@@ -1579,7 +1579,7 @@ private theorem nonDup_of_marker_above {c : Chain} {metas : List TxAccMeta}
   (CommitCoverage.full_nonDup hB _).2 (nonDup_of_marker_on_validInput (fullBundle hB progId).validInput
     (by simpa only [TxSlotBundle.specs, txAccSpecs_length] using hj)
     ((hAbv _ (fullBundle_slotPtr_ge_accLo hB progId (Nat.le_of_lt hj))).symm.trans hMark))
-private theorem readPubkey_above {s t : SvmState} (hAbv : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat → s.mem x = t.mem x)
+theorem readPubkey_above {s t : SvmState} (hAbv : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat → s.mem x = t.mem x)
     {a : Ptr} (h1 : ACC_MEM_LO.toNat ≤ a.toNat) (h2 : a.toNat + 32 ≤ 2 ^ 64) : readPubkey s a = readPubkey t a :=
   readPubkey_eq_of_memEqRange h2 (fun x ⟨hx, _⟩ => hAbv x (by omega))
 theorem checkOwnedMagic_fields {acc : AccountView} {pid : Ptr} {sz : UInt64} {mg : UInt32} {err : UInt64}
@@ -1597,7 +1597,7 @@ private theorem prep_arith {mktArr reqBuf i : UInt64} (hi : i.toNat < 8) (hRM : 
   refine ⟨?_, ?_, ?_, ?_, fun p hp => ?_⟩ <;> u64_arith
 /-- Writability and market-account facts of a canonical slot whose guards ran at a state that
     agrees with `b.sPre` on account memory. -/
-private theorem mkt_slot_facts {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
+theorem mkt_slot_facts {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
     {progId : Pubkey} {n : Nat} (b : TxSlotBundle c metas signers ix progId n) {j d : Fin n}
     (hNd : b.nonDup j = true) (hNdD : b.nonDup d = true) {s : SvmState}
     (hAbv : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat → s.mem x = b.sPre.mem x)
