@@ -7,7 +7,7 @@ namespace Percolator.Core
 open LeanSVM LeanSVM.Input
 
 /-- Route live opcodes to the migrated Core handlers.
-    Retired opcodes (1, 3, 15, 18, 20) and unassigned opcodes (26–255)
+    Retired opcodes (1, 3, 15, 18, 20) and unassigned opcodes (27–255)
     reach the invalid-instruction fallback. -/
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
