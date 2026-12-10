@@ -1985,6 +1985,88 @@ impl Rng {
 /// Enforce strict shipping sBPF v3 ELF64 header invariants (SIMD-0178 + SIMD-0189 + SIMD-0377 + SIMD-0500):
 /// `e_machine == EM_BPF (247)`, `e_entry == 0x100000000`, `e_flags == 3 (SBPFVersion::V3)`,
 /// `e_phnum ∈ 1..=2`, and every PHDR is `PT_LOAD (1)` (zero `PT_DYNAMIC`, zero relocations).
+// ---------------------------------------------------------------------------
+// Suite 18 helpers: Op 26 `RefreshLegs` (batched RefreshLeg for 1..8 legs of one portfolio)
+// ---------------------------------------------------------------------------
+fn ix_refresh_legs(prog: Address, dex: Address, pfl: Address, mkts: &[Address]) -> Instruction {
+    let mut accounts = vec![AccountMeta::new(dex, false), AccountMeta::new(pfl, false)];
+    for &m in mkts {
+        accounts.push(AccountMeta::new(m, false));
+    }
+    Instruction { program_id: prog, accounts, data: vec![26] }
+}
+
+fn s18_snap(svm: &LiteSVM, addrs: &[Address]) -> Vec<Account> {
+    addrs.iter().map(|a| svm.get_account(a).expect("Suite 18 snapshot: account missing")).collect()
+}
+
+fn s18_restore(svm: &mut LiteSVM, addrs: &[Address], snap: &[Account]) {
+    for (a, acc) in addrs.iter().zip(snap.iter()) {
+        svm.set_account(*a, acc.clone()).unwrap();
+    }
+}
+
+/// Assert byte-for-byte equal account data for every watched account.
+fn s18_assert_same_data(addrs: &[Address], a: &[Account], b: &[Account], label: &str) {
+    for (i, addr) in addrs.iter().enumerate() {
+        assert!(a[i].data == b[i].data, "Suite 18 [{}]: account #{} ({}) data differs between paths!", label, i, addr);
+    }
+}
+
+/// Send `ixs` expecting failure with exactly `InstructionError(<idx>, <code>)`; asserts no watched account changed.
+fn s18_expect_err(
+    svm: &mut LiteSVM, ixs: &[Instruction], payer: &Keypair, signers: &[&Keypair],
+    code: &str, watch: &[Address], label: &str,
+) {
+    let before = s18_snap(svm, watch);
+    let res = send_ixs_try(svm, ixs, payer, signers);
+    let dbg = match res {
+        Ok(_) => panic!("Suite 18 [{}]: expected {} but tx SUCCEEDED!", label, code),
+        Err(e) => e,
+    };
+    let needle = format!("InstructionError(0, {})", code);
+    assert!(dbg.contains(&needle), "Suite 18 [{}]: expected {}, got: {}", label, needle, dbg);
+    let after = s18_snap(svm, watch);
+    for (i, w) in watch.iter().enumerate() {
+        assert!(before[i] == after[i], "Suite 18 [{}]: account #{} ({}) changed on a rejected tx!", label, i, w);
+    }
+}
+
+fn s18_new_market(
+    svm: &mut LiteSVM, prog_id: Address, dex: Address, mint: Address, orc: Address,
+    payer: &Keypair, dex_admin: &Keypair, lp: &Keypair, lp_tok: Address, vault: Address,
+) -> Address {
+    let mkt = create_prog_acc(svm, &prog_id, MKT_SIZE);
+    send_ok(
+        svm,
+        ix_create_market(prog_id, dex, mkt, mint, orc, dex_admin.pubkey(),
+            100 * POS_SCALE, 10, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
+        payer, &[payer, dex_admin],
+    );
+    send_ok(
+        svm,
+        ix_deposit_insurance(prog_id, dex, mkt, lp.pubkey(), lp_tok, mint, vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE),
+        payer, &[payer, lp],
+    );
+    mkt
+}
+
+/// Advance 2 slots and move every market's oracle by a market-specific delta (even idx up, odd idx down),
+/// so long legs on even markets / short legs on odd markets win and the rest lose.
+fn s18_price_round(
+    svm: &mut LiteSVM, prog_id: Address, mkts: &[Address], orc: &Keypair, payer: &Keypair, slot: &mut u64,
+) {
+    *slot += 2;
+    set_slot(svm, *slot);
+    let ixs: Vec<Instruction> = mkts.iter().enumerate().map(|(i, m)| {
+        let cur = read_u64(svm, m, MKT_MARK_PRICE);
+        let d = 100_000 + 30_000 * i as u64;
+        let np = if i % 2 == 0 { cur + d } else { cur - d };
+        ix_update_oracle(prog_id, *m, orc.pubkey(), np, 0, 0)
+    }).collect();
+    send_ixs_ok(svm, &ixs, payer, &[payer, orc]);
+}
+
 fn assert_sbpf_v3_elf(name: &str, elf: &[u8]) {
     assert!(elf.len() >= 64, "{name}: ELF truncated (< 64 bytes)");
     assert_eq!(&elf[0..4], b"\x7fELF", "{name}: bad ELF magic");
@@ -5975,7 +6057,239 @@ fn main() {
         );
     }
 
+    // =========================================================================
+    // SUITE 18: Op 26 `RefreshLegs` — batched refresh of 1..8 legs of one portfolio.
+    //   18A byte-for-byte equivalence vs k x Op 10 RefreshLeg (k = 8, 1, 3, 8 re-ordered)
+    //   18B CU table (k x RefreshLeg vs 1 x RefreshLegs, k = 1, 2, 4, 8)
+    //   18C exact-code rejections, each with zero state change
+    //   18D composition: [RefreshLegs + Withdraw] == [8 x RefreshLeg + Withdraw]
+    //   18E WINDDOWN market succeeds / RESOLVED market -> invalidStatus (same as Op 10)
+    // =========================================================================
+    {
+        let x_lp = Keypair::new();
+        svm.airdrop(&x_lp.pubkey(), 10_000_000_000).unwrap();
+        let x_lp_tok = create_tok_acc(&mut svm, &mint, &x_lp.pubkey(), 50_000 * POS_SCALE);
+        let x_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
+        let (x_vault, x_bump) = derive_dex_vault(&prog_id, &x_dex);
+        send_ok(
+            &mut svm,
+            ix_init_dex(prog_id, x_dex, dex_admin.pubkey(), mint, x_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, x_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+            &payer, &[&payer, &dex_admin],
+        );
+        let mut x_slot = get_slot(&svm) + 10;
+        set_slot(&mut svm, x_slot);
+        let x_orc = Keypair::new();
+        svm.airdrop(&x_orc.pubkey(), 10_000_000_000).unwrap();
+        let mut x_mkts: Vec<Address> = Vec::new();
+        for _ in 0..MAX_LEGS {
+            x_mkts.push(s18_new_market(&mut svm, prog_id, x_dex, mint, x_orc.pubkey(), &payer, &dex_admin, &x_lp, x_lp_tok, x_vault));
+        }
+        let x_m9 = s18_new_market(&mut svm, prog_id, x_dex, mint, x_orc.pubkey(), &payer, &dex_admin, &x_lp, x_lp_tok, x_vault); // no leg in x_upfl
+
+        let x_user = Keypair::new();
+        let x_cp = Keypair::new();
+        for kp in [&x_user, &x_cp] { svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap(); }
+        let x_utok = create_tok_acc(&mut svm, &mint, &x_user.pubkey(), 50_000 * POS_SCALE);
+        let x_ctok = create_tok_acc(&mut svm, &mint, &x_cp.pubkey(), 50_000 * POS_SCALE);
+        let x_upfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        let x_cpfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        for (pfl, kp, tok) in [(x_upfl, &x_user, x_utok), (x_cpfl, &x_cp, x_ctok)] {
+            send_ok(&mut svm, ix_init_portfolio(prog_id, x_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+            send_ok(&mut svm, ix_deposit_collateral(prog_id, x_dex, pfl, kp.pubkey(), tok, mint, x_vault, TOKEN_PROGRAM_ID, 3_000 * POS_SCALE), &payer, &[&payer, kp]);
+        }
+        // User: Long on mkts 0..3, Short on 4..7 (qty 2 each) vs counterparty -> 8 open legs.
+        for i in 0..MAX_LEGS {
+            if i < 4 {
+                send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_mkts[i], x_upfl, x_user.pubkey(), x_cpfl, x_cp.pubkey(), 0, 2 * POS_SCALE), &x_mkts[..i]),
+                    &payer, &[&payer, &x_user, &x_cp]);
+            } else {
+                send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_mkts[i], x_cpfl, x_cp.pubkey(), x_upfl, x_user.pubkey(), 0, 2 * POS_SCALE), &x_mkts[..i]),
+                    &payer, &[&payer, &x_cp, &x_user]);
+            }
+        }
+        assert_eq!(count_active_legs(&svm, &x_upfl), 8, "Suite 18: user must hold 8 legs");
+
+        // Watch set: dex, user pfl, cp pfl, 8 markets, 9th market.
+        let mut x_watch: Vec<Address> = vec![x_dex, x_upfl, x_cpfl];
+        x_watch.extend(x_mkts.iter().cloned());
+        x_watch.push(x_m9);
+
+        // ---------------- 18A: byte-for-byte equivalence ----------------
+        let scenarios: Vec<Vec<usize>> = vec![
+            (0..8).collect(),
+            vec![3],
+            vec![5, 1, 6],
+            vec![2, 5, 0, 7, 3, 6, 1, 4],
+        ];
+        let mut eq_checked = 0usize;
+        for (si, order) in scenarios.iter().enumerate() {
+            s18_price_round(&mut svm, prog_id, &x_mkts, &x_orc, &payer, &mut x_slot);
+            let mk: Vec<Address> = order.iter().map(|&i| x_mkts[i]).collect();
+            let snap0 = s18_snap(&svm, &x_watch);
+            let a_ixs: Vec<Instruction> = mk.iter().map(|m| ix_refresh_leg(prog_id, x_dex, *m, x_upfl, false)).collect();
+            send_ixs_ok(&mut svm, &a_ixs, &payer, &[&payer]);
+            let snap_a = s18_snap(&svm, &x_watch);
+            // real work was done: user pfl and at least one touched market changed vs the snapshot
+            assert!(snap_a[1].data != snap0[1].data, "Suite 18A[{}]: path A did not change the portfolio!", si);
+            assert!(order.iter().any(|&i| snap_a[3 + i].data != snap0[3 + i].data), "Suite 18A[{}]: path A did not change any market!", si);
+            s18_restore(&mut svm, &x_watch, &snap0);
+            send_ok(&mut svm, ix_refresh_legs(prog_id, x_dex, x_upfl, &mk), &payer, &[&payer]);
+            let snap_b = s18_snap(&svm, &x_watch);
+            s18_assert_same_data(&x_watch, &snap_a, &snap_b, &format!("18A scenario {} order={:?}", si, order));
+            eq_checked += 1;
+        }
+        // Unrefreshed markets must be untouched by a partial batch (k=3 case already checked equal; also check m9 never changes).
+
+        // ---------------- 18B: CU table ----------------
+        let mut cu_rows: Vec<(usize, u64, u64)> = Vec::new();
+        for &k in &[1usize, 2, 4, 8] {
+            s18_price_round(&mut svm, prog_id, &x_mkts, &x_orc, &payer, &mut x_slot);
+            let mk: Vec<Address> = x_mkts[..k].to_vec();
+            let snap0 = s18_snap(&svm, &x_watch);
+            let a_ixs: Vec<Instruction> = mk.iter().map(|m| ix_refresh_leg(prog_id, x_dex, *m, x_upfl, false)).collect();
+            let cu_a = send_ixs_ok(&mut svm, &a_ixs, &payer, &[&payer]);
+            let snap_a = s18_snap(&svm, &x_watch);
+            s18_restore(&mut svm, &x_watch, &snap0);
+            let cu_b = send_ok(&mut svm, ix_refresh_legs(prog_id, x_dex, x_upfl, &mk), &payer, &[&payer]);
+            let snap_b = s18_snap(&svm, &x_watch);
+            s18_assert_same_data(&x_watch, &snap_a, &snap_b, &format!("18B k={}", k));
+            cu_rows.push((k, cu_a, cu_b));
+        }
+
+        // ---------------- 18C: rejections ----------------
+        s18_price_round(&mut svm, prog_id, &x_mkts, &x_orc, &payer, &mut x_slot);
+        // second dex with a market and a portfolio
+        let y_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
+        let (y_vault, y_bump) = derive_dex_vault(&prog_id, &y_dex);
+        send_ok(
+            &mut svm,
+            ix_init_dex(prog_id, y_dex, dex_admin.pubkey(), mint, y_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, y_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+            &payer, &[&payer, &dex_admin],
+        );
+        let y_mkt = s18_new_market(&mut svm, prog_id, y_dex, mint, x_orc.pubkey(), &payer, &dex_admin, &x_lp, x_lp_tok, y_vault);
+        let y_owner = Keypair::new();
+        svm.airdrop(&y_owner.pubkey(), 10_000_000_000).unwrap();
+        let y_pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        send_ok(&mut svm, ix_init_portfolio(prog_id, y_dex, y_pfl, y_owner.pubkey()), &payer, &[&payer, &y_owner]);
+        // malformed market look-alikes
+        let foreign_owner = Keypair::new().pubkey();
+        let f_own = Keypair::new().pubkey();
+        {
+            let mut acc = svm.get_account(&x_mkts[0]).unwrap();
+            acc.owner = foreign_owner;
+            svm.set_account(f_own, acc).unwrap();
+        }
+        let f_size = create_prog_acc(&mut svm, &prog_id, MKT_SIZE - 8);
+        let f_magic = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
+        let mut rj_watch = x_watch.clone();
+        rj_watch.extend([y_dex, y_mkt, y_pfl, f_own, f_size, f_magic]);
+        let rj_signers: [&Keypair; 1] = [&payer];
+        let mut rj_count = 0usize;
+        macro_rules! rj {
+            ($ix:expr, $code:expr, $label:expr) => {{
+                s18_expect_err(&mut svm, &[$ix], &payer, &rj_signers, $code, &rj_watch, $label);
+                rj_count += 1;
+            }};
+        }
+        let all8: Vec<Address> = x_mkts.clone();
+        // k = 0 and k > 8 -> invalidParams (103)
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[]), "Custom(103)", "k=0");
+        let mut nine = all8.clone();
+        nine.push(x_m9);
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &nine), "Custom(103)", "k=9");
+        // duplicates -> aliasedAccounts (109)
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], x_mkts[0]]), "Custom(109)", "dup market adjacent");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], x_mkts[1], x_mkts[0]]), "Custom(109)", "dup market non-adjacent");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], x_dex]), "Custom(109)", "trailing == dex");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_upfl]), "Custom(109)", "trailing == pfl");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], x_upfl, x_mkts[1]]), "Custom(109)", "trailing == pfl mid-list");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_dex, &[x_mkts[0]]), "Custom(109)", "pfl == dex");
+        // malformed market: owner / size / magic
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], f_own]), "IllegalOwner", "market owned by another program");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[f_size]), "InvalidAccountData", "market wrong size");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[f_magic]), "Custom(100)", "market wrong magic");
+        // dex mismatch (market of another dex; portfolio of another dex)
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], y_mkt]), "Custom(127)", "market of another dex");
+        rj!(ix_refresh_legs(prog_id, x_dex, y_pfl, &[x_mkts[0]]), "Custom(127)", "portfolio of another dex");
+        // market without a leg in this portfolio
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_m9]), "Custom(125)", "market without leg");
+        rj!(ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], x_mkts[1], x_m9]), "Custom(125)", "valid prefix then no-leg market (atomic rollback)");
+        // non-writable dex / pfl / market (builtin InvalidAccountData: the program uses the default writable error)
+        for which in 0..3usize {
+            let mut ix = ix_refresh_legs(prog_id, x_dex, x_upfl, &[x_mkts[0], x_mkts[1]]);
+            let idx = match which { 0 => 0, 1 => 1, _ => 3 };
+            ix.accounts[idx].is_writable = false;
+            let lbl = ["dex read-only", "pfl read-only", "2nd market read-only"][which];
+            rj!(ix, "InvalidAccountData", lbl);
+        }
+
+        // ---------------- 18D: composition with Withdraw ----------------
+        s18_price_round(&mut svm, prog_id, &x_mkts, &x_orc, &payer, &mut x_slot);
+        let mut wd_watch = x_watch.clone();
+        wd_watch.extend([x_utok, x_vault]);
+        let wd_ix = || with_trailing_markets(
+            ix_withdraw_collateral(prog_id, x_dex, x_upfl, x_user.pubkey(), x_utok, mint, x_vault, TOKEN_PROGRAM_ID, 10 * POS_SCALE), &x_mkts);
+        let snap0 = s18_snap(&svm, &wd_watch);
+        let mut wd_a: Vec<Instruction> = x_mkts.iter().map(|m| ix_refresh_leg(prog_id, x_dex, *m, x_upfl, false)).collect();
+        wd_a.push(wd_ix());
+        let (cu_wd_a, wire_wd_a) = send_ixs_ok_measured(&mut svm, &wd_a, &payer, &[&payer, &x_user]);
+        let snap_a = s18_snap(&svm, &wd_watch);
+        s18_restore(&mut svm, &wd_watch, &snap0);
+        let wd_b = vec![ix_refresh_legs(prog_id, x_dex, x_upfl, &x_mkts), wd_ix()];
+        let (cu_wd_b, wire_wd_b) = send_ixs_ok_measured(&mut svm, &wd_b, &payer, &[&payer, &x_user]);
+        let snap_b = s18_snap(&svm, &wd_watch);
+        s18_assert_same_data(&wd_watch, &snap_a, &snap_b, "18D withdraw composition");
+        assert!(snap_a[1].data != snap0[1].data && snap_a[wd_watch.len() - 2].data != snap0[wd_watch.len() - 2].data, "Suite 18D: withdraw did not move funds");
+
+        // ---------------- 18E: WINDDOWN and RESOLVED markets ----------------
+        let m_w = s18_new_market(&mut svm, prog_id, x_dex, mint, x_orc.pubkey(), &payer, &dex_admin, &x_lp, x_lp_tok, x_vault);
+        let m_r = s18_new_market(&mut svm, prog_id, x_dex, mint, x_orc.pubkey(), &payer, &dex_admin, &x_lp, x_lp_tok, x_vault);
+        let e_user = Keypair::new();
+        let e_cp = Keypair::new();
+        for kp in [&e_user, &e_cp] { svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap(); }
+        let e_utok = create_tok_acc(&mut svm, &mint, &e_user.pubkey(), 50_000 * POS_SCALE);
+        let e_ctok = create_tok_acc(&mut svm, &mint, &e_cp.pubkey(), 50_000 * POS_SCALE);
+        let e_upfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        let e_cpfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        for (pfl, kp, tok) in [(e_upfl, &e_user, e_utok), (e_cpfl, &e_cp, e_ctok)] {
+            send_ok(&mut svm, ix_init_portfolio(prog_id, x_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+            send_ok(&mut svm, ix_deposit_collateral(prog_id, x_dex, pfl, kp.pubkey(), tok, mint, x_vault, TOKEN_PROGRAM_ID, 1_000 * POS_SCALE), &payer, &[&payer, kp]);
+        }
+        send_ok(&mut svm, ix_trade(prog_id, x_dex, m_w, e_upfl, e_user.pubkey(), e_cpfl, e_cp.pubkey(), 0, POS_SCALE), &payer, &[&payer, &e_user, &e_cp]);
+        send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, m_r, e_upfl, e_user.pubkey(), e_cpfl, e_cp.pubkey(), 0, POS_SCALE), &[m_w]), &payer, &[&payer, &e_user, &e_cp]);
+        x_slot += 205; // beyond maxStaleness = 200 -> permissionless WindDown
+        set_slot(&mut svm, x_slot);
+        send_ok(&mut svm, ix_start_wind_down(prog_id, m_w, dex_admin.pubkey()), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_start_wind_down(prog_id, m_r, dex_admin.pubkey()), &payer, &[&payer, &dex_admin]);
+        x_slot += 15;
+        set_slot(&mut svm, x_slot);
+        send_ok(&mut svm, ix_clear_dead_leg(prog_id, x_dex, m_r, e_upfl), &payer, &[&payer]);
+        send_ok(&mut svm, ix_clear_dead_leg(prog_id, x_dex, m_r, e_cpfl), &payer, &[&payer]);
+        send_ok(&mut svm, ix_resolve_market(prog_id, x_dex, m_r), &payer, &[&payer]);
+        assert_eq!(read_u8(&svm, &m_w, MKT_STATUS), 1, "Suite 18E: m_w must be WINDDOWN");
+        assert_eq!(read_u8(&svm, &m_r, MKT_STATUS), 2, "Suite 18E: m_r must be RESOLVED");
+        assert!(open_leg_markets_for_pfl(&svm, &e_upfl, &[]).contains(&m_w), "Suite 18E: user must still hold the WINDDOWN leg");
+        let e_watch = vec![x_dex, e_upfl, e_cpfl, m_w, m_r];
+        let snap0 = s18_snap(&svm, &e_watch);
+        send_ok(&mut svm, ix_refresh_leg(prog_id, x_dex, m_w, e_upfl, false), &payer, &[&payer]);
+        let snap_a = s18_snap(&svm, &e_watch);
+        s18_restore(&mut svm, &e_watch, &snap0);
+        send_ok(&mut svm, ix_refresh_legs(prog_id, x_dex, e_upfl, &[m_w]), &payer, &[&payer]);
+        let snap_b = s18_snap(&svm, &e_watch);
+        s18_assert_same_data(&e_watch, &snap_a, &snap_b, "18E WINDDOWN");
+        // RESOLVED: Op 10 and Op 26 both reject with invalidStatus (101), no state change
+        s18_expect_err(&mut svm, &[ix_refresh_leg(prog_id, x_dex, m_r, e_upfl, false)], &payer, &[&payer], "Custom(101)", &e_watch, "18E Op10 RESOLVED");
+        s18_expect_err(&mut svm, &[ix_refresh_legs(prog_id, x_dex, e_upfl, &[m_r])], &payer, &[&payer], "Custom(101)", &e_watch, "18E Op26 RESOLVED");
+        s18_expect_err(&mut svm, &[ix_refresh_legs(prog_id, x_dex, e_upfl, &[m_w, m_r])], &payer, &[&payer], "Custom(101)", &e_watch, "18E Op26 [WINDDOWN, RESOLVED]");
+
+        let cu_str: Vec<String> = cu_rows.iter().map(|(k, a, b)| format!("k={}: {}x RefreshLeg={} CU vs RefreshLegs={} CU", k, k, a, b)).collect();
+        println!(
+            "[PASS] Suite 18: RefreshLegs (Op 26) — {} byte-for-byte equivalence runs vs Op 10 (k=8,1,3,8 reordered), {} rejections with exact codes + zero state change (103/109/100/127/125/IllegalOwner/InvalidAccountData), CU [{}], 8-leg Withdraw [8xRefreshLeg+Wdr]={} CU/{} B vs [RefreshLegs+Wdr]={} CU/{} B (identical post-state), WINDDOWN ok / RESOLVED -> 101!",
+            eq_checked, rj_count + 3, cu_str.join("; "), cu_wd_a, wire_wd_a, cu_wd_b, wire_wd_b
+        );
+    }
+
     println!("==================================================================================");
-    println!("  ALL 17 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
+    println!("  ALL 18 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
     println!("==================================================================================");
 }
