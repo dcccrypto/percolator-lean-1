@@ -757,13 +757,9 @@ def crankStep (adp percProg qPrev qOkW ctx : UInt64) : SolanaM Unit := do
   let feed ← AccountView.nextCursor mkt
   let aData := AccountView.dataPtr adp
   let adpLen ← AccountView.dataLen adp
-  let qOk := (qOkW &&& 1) != 0
-  -- Op 1 (`qOkW < 2`) reads the clock here; Op 5 (`qOkW ≥ 2`) read it once and passes it in `ctx[0..16)`.
-  let (curSlot, curTs) ← if qOkW >= 2 then do
-      let sl ← loadU64 ctx 0
-      let ts ← loadU64 ctx 8
-      pure (sl, ts)
-    else getClockSlotAndTs
+  let qOk := qOkW != 0
+  let curSlot ← loadU64 ctx 0
+  let curTs   ← loadU64 ctx 8
   let maxAge     ← loadU64 aData AdpOff.maxFeedAge
   let maxConfBps ← loadU64 aData AdpOff.maxConfBps
   let feedType   ← loadU8  aData AdpOff.feedType
@@ -874,13 +870,91 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.keyPtr percProg) (aData + AdpOff.percProg)) OErr.progMismatch
   SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
 
-  let ctx ← stackAlloc 64
-  crankStep adp percProg percProg (if n >= 6 then 1 else 0) ctx
-  let curSlot ← loadU64 ctx 0
-  let newP ← loadU64 ctx 32
-  let fundSign ← loadU8 ctx 40
-  let fundE6 ← loadU64 ctx 48
-  let newBaseId ← loadU64 ctx 56
+  let (curSlot, curTs) ← getClockSlotAndTs
+  let maxAge     ← loadU64 aData AdpOff.maxFeedAge
+  let maxConfBps ← loadU64 aData AdpOff.maxConfBps
+  let feedType   ← loadU8  aData AdpOff.feedType
+  let flags      ← loadU8  aData AdpOff.flags
+  let alphaBps   ← loadU64 aData AdpOff.ewmaAlphaBps
+  let prevEwma   ← loadU64 aData AdpOff.ewmaPrice
+  let isHybrid   := (flags &&& FLAG_HYBRID_AH) != 0
+  let useEwma    := alphaBps > 0 || isHybrid
+
+  -- Parse & validate primary feed (with optional EWMA smoothing & Hybrid After-Hours fallback!)
+  let (rawBaseP, baseC) ← parseOracleFeed feed
+    (aData + AdpOff.feedAccount) (aData + AdpOff.feedOwner) (aData + AdpOff.feedId)
+    feedType ((flags &&& FLAG_PIN_FID) != 0) isHybrid maxAge curSlot curTs
+  let baseConfOk : Bool ← if rawBaseP > 0 then do
+      let maxBaseC ← mulDiv64 rawBaseP maxConfBps BPS_DEN
+      if baseC <= maxBaseC then pure true else pure false
+    else pure false
+  let newBaseId ← (if isHybrid then
+      prepareHybridBase adp mkt feed percProg adpLen curSlot feedType (rawBaseP > 0 && baseConfOk)
+    else pure 0)
+  let baseP ← if rawBaseP > 0 && baseConfOk && (!isHybrid || newBaseId != 0) then do
+      if useEwma then
+        SolanaM.require (← AccountView.isWritable adp) Err.invalidAccountData
+        -- Actively enforce `ewmaMaxDevBps` outlier-spike clamp when configured (`> 0`):
+        let maxDevBps ← loadU64 aData AdpOff.ewmaMaxDevBps
+        let clampedBase ← if maxDevBps > 0 && prevEwma > 0 then do
+            let maxDev ← mulDiv64Ceil prevEwma maxDevBps BPS_DEN
+            if rawBaseP > prevEwma then
+              let d := rawBaseP - prevEwma
+              pure (if d > maxDev then prevEwma + maxDev else rawBaseP)
+            else
+              let d := prevEwma - rawBaseP
+              pure (if d > maxDev then (if prevEwma > maxDev then prevEwma - maxDev else 1) else rawBaseP)
+          else pure rawBaseP
+        let nextEwma := ewmaBlendU64 prevEwma clampedBase alphaBps
+        storeU64 aData AdpOff.ewmaPrice nextEwma
+        pure nextEwma
+      else pure rawBaseP
+    else if isHybrid then do
+      -- Hybrid After-Hours fallback: carry last EWMA base mark while underlying market is closed!
+      if rawBaseP == 0 then
+        SolanaM.require (prevEwma > 0) OErr.feedStale
+      else
+        SolanaM.require (prevEwma > 0) OErr.feedWideConf
+      pure prevEwma
+    else SolanaM.fail OErr.feedWideConf
+
+  -- Optional 2-leg composite ratio (`base / quote`, e.g. `STOXX/SOL` or `BTC/ETH`)
+  -- Quote feed (`SOL/USD`) is ALWAYS strictly live-validated (24/7 crypto quote!)
+  let feedPrice ← if (flags &&& FLAG_HAS_QUOTE) != 0 then do
+      SolanaM.require (n >= 6) Err.notEnoughAccountKeys
+      let qFeed ← AccountView.nextCursor percProg
+      SolanaM.require ((← rawLoadU8 qFeed) == ABI.nonDupMarker) PErr.aliasedAccounts
+      let qType ← loadU8 aData AdpOff.quoteFeedType
+      let (qP, qC) ← parseOracleFeed qFeed
+        (aData + AdpOff.quoteFeed) (aData + AdpOff.quoteFeedOwner) (aData + AdpOff.quoteFeedId)
+        qType ((flags &&& FLAG_PIN_QFID) != 0) false maxAge curSlot curTs
+      let maxQC ← mulDiv64 qP maxConfBps BPS_DEN
+      SolanaM.require (qC <= maxQC) OErr.feedWideConf
+      let ratioP ← mulDiv64 baseP POS_SCALE qP
+      SolanaM.require (ratioP > 0 && ratioP <= MAX_PRICE) PErr.invalidParams
+      pure ratioP
+    else pure baseP
+
+  -- Read `oldPrice` & `maxMoveBps` from `percolator::Market`
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+  let oldP ← loadU64 mData MktOff.markPrice
+  let lastSlot ← loadU64 mData MktOff.lastOracleSlot
+  let oiL ← loadU64 mData MktOff.oiLong
+  let oiS ← loadU64 mData MktOff.oiShort
+  let rL  ← loadU64 mData MktOff.rawBasisLong
+  let rS  ← loadU64 mData MktOff.rawBasisShort
+  let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
+
+  -- Fast-snap when market has ZERO open/dead positions (`OI == 0 ∧ rawBasis == 0`),
+  -- otherwise smooth slot-paced clamp (`dt == 1` half-step) + bounded premium funding!
+  let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
+  let mktFundCfg ← loadU64 mData MktOff.fundingCfg
+  let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
+  let (newP, fundSign, fundE6) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundE6
   commitBasePublication aData newBaseId curSlot
 
@@ -915,7 +989,7 @@ def crankGroup (percProg : AccountView) (progId rem adp buf i : UInt64) :
   SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
 
   let ctx := buf + CM_CTX
-  crankStep adp percProg oracAuthPda (if rem >= 5 then 3 else 2) ctx
+  crankStep adp percProg oracAuthPda (if rem >= 5 then 1 else 0) ctx
   let curSlot ← loadU64 ctx 0
   let newP ← loadU64 ctx 32
   let fundSign ← loadU8 ctx 40
