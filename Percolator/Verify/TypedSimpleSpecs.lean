@@ -359,7 +359,7 @@ theorem resolveMarket_effect {c metas signers ix p t} (bounds : AgaveTxBounds c 
 theorem handleResolveMarket_spec {c metas signers ix p t} (bounds : AgaveTxBounds c metas signers ix)
     (run : handleResolveMarket ACC_MEM_LO (serializeTx c metas signers ix p) = .ok () t) :
     type_of% ((resolveMarket_effect bounds run).1) := (resolveMarket_effect bounds run).1
-private theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
+theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
     (room : MathSpecs.StackRoom s 24) (run : applySidePay m side delta s = .ok () t) :
     SymFrame (fun x => WSpan (m + Market.kLongOff) 8 x ∨ WSpan (m + Market.kShortOff) 8 x) s t := by
   by_cases hz : delta = 0
