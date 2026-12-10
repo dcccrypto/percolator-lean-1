@@ -2008,6 +2008,28 @@ fn default_elf(file: &str) -> String {
     format!("{}/../build/{file}", env!("CARGO_MANIFEST_DIR"))
 }
 
+// Per-op CU on main (c65d270; program bytes unchanged through 2afade8). Re-baseline by pasting
+// the current [PASS] figures. A run more than 5% above its baseline fails the suite.
+const CU_BASELINE: &[(&str, u64)] = &[
+    ("trade", 3995),
+    ("refresh/crank", 1255),
+    ("atomic withdraw", 5190),
+    ("liquidation", 3901),
+    ("K=4 censored liq", 5404),
+    ("takeover", 5769),
+    ("PropAMM k=2", 11942),
+    ("PropAMM k=5 open", 35015),
+    ("PropAMM k=5 close", 23249),
+    ("direct flip", 6568),
+    ("k=3 PropAMM flip", 37401),
+];
+
+fn cu_ceiling(name: &str, used: u64) {
+    let base = CU_BASELINE.iter().find(|(n, _)| *n == name).expect("op missing from CU_BASELINE").1;
+    let ceiling = (base * 105).div_ceil(100);
+    assert!(used <= ceiling, "CU regression: {} used {} > ceiling {} (baseline {} + 5%)", name, used, ceiling, base);
+}
+
 fn main() {
     let so_path = std::env::args()
         .nth(1)
@@ -2305,6 +2327,9 @@ fn main() {
     );
     assert_eq!(pfl_total_capital(&svm, &alice_pfl), 95 * POS_SCALE);
     assert_dex_invariants(&svm, &dex, &dex_vault, &all_mkts, &all_pfls, "post-percolator-spread");
+    cu_ceiling("trade", cu_trade);
+    cu_ceiling("refresh/crank", cu_refresh);
+    cu_ceiling("atomic withdraw", cu_wdr);
     println!(
         "[PASS] Suite 3: Percolator Hedged Spread + Same-Slot Freshness (dep={} CU, trade={} CU, oracle={} CU, refresh={} CU, atomic-wdr={} CU)",
         cu_dep, cu_trade, cu_oracle, cu_refresh, cu_wdr
@@ -2491,6 +2516,7 @@ fn main() {
     }
     // Restore clock slot to slot_post_scam for Suite 5 (4B used isolated s_dex)
     set_slot(&mut svm, slot_post_scam);
+    cu_ceiling("liquidation", cu_liq);
     println!(
         "[PASS] Suite 4: Permissionless 8-Leg Cross-Margin + Stale-Leg Non-Blocking + Bug 1B/1C (Zero Shielding, Zero Cross-Ins Leak, liq={} CU!)",
         cu_liq
@@ -3523,6 +3549,7 @@ fn main() {
         assert_dex_invariants(&svm, &b_dex, &b_vault, &[b_sol_mkt, b_eth_mkt], &[h_pfl, lp_b_pfl, u_pfl, k_b_pfl], "post-9C-atomic-bundle-and-k4");
         (cu_bndl, wire_bndl, cu_k4)
     };
+    cu_ceiling("K=4 censored liq", cu_k4_liq);
     println!(
         "[PASS] Suite 9: External CPI (adapter={} B crank={} CU, matcher={} B open/close/wdr={}/{}/{} CU) + Atomic Crank+LP Bundle ({} CU, {} B) + K=4 Censored Liq ({} CU, 0 bad debt)!",
         adapter_elf.len(), cu_crank, matcher_elf.len(), cu_fill_open, cu_fill_close, cu_wdr_lp, cu_crank_bundle, wire_crank_bundle, cu_k4_liq
@@ -3607,6 +3634,7 @@ fn main() {
     let all_mkts5 = vec![btc_mkt, eth_mkt, scam_mkt, comp_mkt2, fair_mkt];
     let all_pfls5 = vec![alice_pfl, bob_pfl, attacker_pfl, t2_pfl, dust_pfl, lp_pfl, taker_pfl, vic_pfl, pv_pfl, cp_pfl];
     assert_dex_invariants(&svm, &dex, &dex_vault, &all_mkts5, &all_pfls5, "post-suite10-fair-liq");
+    cu_ceiling("takeover", cu_part_take);
     println!(
         "[PASS] Suite 10: Core Hardening + Partial Permissionless Takeover ({} CU, gradual fee={} < max={}, ZERO ADL!)",
         cu_part_take, fee_paid, max_part_fee
@@ -4872,6 +4900,9 @@ fn main() {
     send_ok(&mut svm, ix_withdraw_collateral(prog_id, r_dex, prop_lp_pfl, prop_lp_kp.pubkey(), prop_lp_tok, mint, r_vault, TOKEN_PROGRAM_ID, lp_final_cap), &payer, &[&payer, &prop_lp_kp]);
     assert_eq!(read_u64(&svm, &prop_lp_pfl, 88), 0, "LP withdrew 100% EOA collateral directly!");
     assert_dex_invariants(&svm, &r_dex, &r_vault, &r_mkts, &[r_trader_pfl, r_mm_pfl, prop_lp_pfl, prop_taker_pfl], "suite14-final");
+    cu_ceiling("PropAMM k=2", cu_pm_batch2);
+    cu_ceiling("PropAMM k=5 open", cu_pm_batch5);
+    cu_ceiling("PropAMM k=5 close", cu_pm_batch5_close);
     println!("[PASS] Suite 14: Unified Single/Multi-Market CPI-Out PropAMM (0 Signer Deleg., 1-CPI k=2 & k=5 Mixed Long/Short Hedged Discount, 12 Attacks Blocked, k=1={}/{} CU, k=2={} CU, k=5 open/close={}/{} CU)", cu_pm_open, cu_pm_close, cu_pm_batch2, cu_pm_batch5, cu_pm_batch5_close);
 
     // =========================================================================
@@ -5231,6 +5262,8 @@ fn main() {
     let liq_lp_out = token_amount(&svm, &h_lp1_tok) - liq_lp_tok_pre;
     assert!(liq_lp_out > 1_000 * POS_SCALE, "Liq Vault LP withdrew >$1,000 principal (earned auto-compounded liq fees = {})!", liq_lp_out);
     assert_dex_invariants(&svm, &h_dex, &h_vault, &h_mkts, &[h_taker_pfl, h_flat_pfl, h_vic_pfl, h_cp1_pfl, pv_pfl, liq_pfl], "suite15-final");
+    cu_ceiling("direct flip", cu_direct_flip);
+    cu_ceiling("k=3 PropAMM flip", cu_batch3_flip);
     println!(
         "[PASS] Suite 15: Atomic Position Flip (mode=4, direct={} CU, k=3 PropAMM flip={} CU) + Zero-Key AMM & Liq PercolatorVaults ({} B, init={} dep={} liq={} wdr={} CU, AMM profit=+{}/+{}, Liq profit=+{} uUSDC, 0 ADL, 0 keys!)",
         cu_direct_flip, cu_batch3_flip, pv_elf.len(), cu_pv_init, cu_pv_dep, cu_pv_liq, cu_pv_wdr,
