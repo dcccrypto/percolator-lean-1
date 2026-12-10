@@ -417,13 +417,13 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
     let (rawP, rawC) ← parseOracleFeed liveFeed
       (d + EwoOff.liveFeed) (d + EwoOff.liveFeedOwner) (d + EwoOff.liveFeedId)
       feedKind ((flags &&& FLAG_PIN_LIVE_FID) != 0) true maxAge curSlot curTs
-    -- #53 #2: an EMPTY market with a dead feed (`rawP == 0`) must not refresh `lastOracleSlot`
-    -- at the stale price either, so every live-state crank needs a live quote.
-    SolanaM.require (rawP > 0 || !isEmpty) OErr.feedStale
     let liveConfOk : Bool ← if rawP > 0 then do
         let maxC ← mulDiv64 rawP maxConfBps BPS_DEN
         pure (rawC <= maxC)
       else pure false
+    -- #53 #2: an EMPTY market with a dead OR wide-conf feed must not refresh `lastOracleSlot`
+    -- at the stale price either, so every live-state crank needs a live, tight quote.
+    SolanaM.require ((rawP > 0 && liveConfOk) || !isEmpty) OErr.feedStale
     let nextMark ← if rawP > 0 && liveConfOk then do
         let flooredP := if rawP < BPS_DEN then BPS_DEN else rawP
         pure (computeSettleStepU64 curMark flooredP maxAllowed isEmpty)
