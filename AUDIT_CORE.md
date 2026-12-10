@@ -93,7 +93,7 @@ All four on-chain account structures are zero-copy fixed-size byte buffers decla
 | `304` | `8` | `rewardAccrued` | `F_m` — accrued trade fees (`rewardRecipient`-only) |
 | `312` | `32` | `rewardRecipient` | Birth-frozen reward authority |
 | `344` | `8` | `fundingCfg` | Packed immutable funding config (`baseInt\|deadband\|max8h\|decay`) |
-| `352` | `8` | `premiumEwma` | Perp-vs-spot premium EWMA (biased `PREM_ZERO = 2^62`) |
+| `352` | `8` | *(reserved)* | Formerly `premiumEwma`; never written by Core |
 | `360` | `8` | `insFronted` | Active USDC fronted from `I_m` (repaid senior to `R_m`) |
 | `368` | `32` | `insuranceAuth` | Birth-frozen `I_m` withdraw authority (`0` = donate-only) |
 | `400` | `8` | `buffer` | `B_m` — isolated bad-debt buffer cash |

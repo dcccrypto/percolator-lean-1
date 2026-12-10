@@ -15,7 +15,7 @@
           wide-conf (after-hours / weekend / outage) the crank fails `OErr.feedStale`, the mark
           holds, the market goes stale and anyone can wind it down with Op 14. There is no EWMA
           fallback (`Market.premiumEwma` is reserved and never written).
-        * Never terminates (`Op 2 TriggerSettle` unconditionally fails `EErr.notTerminalMode`).
+        * Never settles through `Op 2 TriggerSettle` (it unconditionally fails `EErr.notTerminalMode`); a stale market can still be wound down by Core `Op 14`.
     - `MODE_TERMINAL (1)`:
         * `STATE_LIVE (0)` tracks the live feed when fresh & tight-conf; otherwise the crank
           fails `OErr.feedStale` (no EWMA fallback).
