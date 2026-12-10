@@ -65,8 +65,8 @@ private theorem verifyLegMktFresh_rule {pflData lp freshCtx curSlot : UInt64} {r
   cases rl
   all_goals
     simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_false, Bool.or_true] at hSp h ⊢
-    svm_symexec +split h using [findMktInArrLoop_pure, findMktInTrailLoop_readback, effQtyCeil, Specs.margin_frame,
-      Specs.ceilSat_frame]
+    svm_symexec +split h using [findMktInArrLoop_pure, findMktInTrailLoop_readback, effQtyCeil, Specs.marginNotional_frame,
+      Specs.marginFromNotional_frame, Specs.ceilSat_frame]
     all_goals
       subst_vars
       first
