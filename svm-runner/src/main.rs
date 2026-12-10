@@ -6282,9 +6282,79 @@ fn main() {
         s18_expect_err(&mut svm, &[ix_refresh_legs(prog_id, x_dex, e_upfl, &[m_r])], &payer, &[&payer], "Custom(101)", &e_watch, "18E Op26 RESOLVED");
         s18_expect_err(&mut svm, &[ix_refresh_legs(prog_id, x_dex, e_upfl, &[m_w, m_r])], &payer, &[&payer], "Custom(101)", &e_watch, "18E Op26 [WINDDOWN, RESOLVED]");
 
+        // ---------------- 18F: leg freed mid-batch ----------------
+        // State: user holds legs on g0,g1,g2 (long vs Bob). g1 pumps, user closes g1 against Carol (mode 1). Trade settles the
+        // long leg before the short loser funds R_m, so the flat g1 leg keeps `posPnl > 0` and Trade cannot free it. R_m is
+        // now funded, so the next RefreshLeg(g1) realizes posPnl -> 0 and `freeLegIfEmpty` frees the slot, and
+        // g2 (after g1 in the batch) still has to be found by `findLegLoop` after the free.
+        let g_mkts: Vec<Address> = (0..3).map(|_| s18_new_market(&mut svm, prog_id, x_dex, mint, x_orc.pubkey(), &payer, &dex_admin, &x_lp, x_lp_tok, x_vault)).collect();
+        let g_user = Keypair::new();
+        let g_bob = Keypair::new();
+        let g_carol = Keypair::new();
+        let g_dave = Keypair::new();
+        let mut g_pfls: Vec<Address> = Vec::new();
+        for kp in [&g_user, &g_bob, &g_carol, &g_dave] {
+            svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap();
+            let tok = create_tok_acc(&mut svm, &mint, &kp.pubkey(), 50_000 * POS_SCALE);
+            let pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+            send_ok(&mut svm, ix_init_portfolio(prog_id, x_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+            send_ok(&mut svm, ix_deposit_collateral(prog_id, x_dex, pfl, kp.pubkey(), tok, mint, x_vault, TOKEN_PROGRAM_ID, 3_000 * POS_SCALE), &payer, &[&payer, kp]);
+            g_pfls.push(pfl);
+        }
+        let (g_upfl, g_bpfl, g_cpfl, g_dpfl) = (g_pfls[0], g_pfls[1], g_pfls[2], g_pfls[3]);
+        // Dave long / Carol short on g1: Carol is the counterparty the user closes against with a bilateral mode-1 close
+        send_ok(&mut svm, ix_trade(prog_id, x_dex, g_mkts[1], g_dpfl, g_dave.pubkey(), g_cpfl, g_carol.pubkey(), 0, 2 * POS_SCALE), &payer, &[&payer, &g_dave, &g_carol]);
+        for i in 0..3 {
+            send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, g_mkts[i], g_upfl, g_user.pubkey(), g_bpfl, g_bob.pubkey(), 0, 2 * POS_SCALE), &g_mkts[..i]),
+                &payer, &[&payer, &g_user, &g_bob]);
+        }
+        x_slot += 2;
+        set_slot(&mut svm, x_slot);
+        {
+            let cur = read_u64(&svm, &g_mkts[1], MKT_MARK_PRICE);
+            send_ok(&mut svm, ix_update_oracle(prog_id, g_mkts[1], x_orc.pubkey(), cur + 500_000, 0, 0), &payer, &[&payer, &x_orc]);
+        }
+        send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, g_mkts[1], g_upfl, g_user.pubkey(), g_cpfl, g_carol.pubkey(), 1, 2 * POS_SCALE), &[g_mkts[0], g_mkts[2]]),
+            &payer, &[&payer, &g_user, &g_carol]);
+        let g_leg = |svm: &LiteSVM, pfl: &Address, mkt: &Address| -> Option<usize> {
+            let d = svm.get_account(pfl).unwrap().data;
+            (0..MAX_LEGS).find(|&i| {
+                let b = LEG_HEADER + i * LEG_STRIDE;
+                d[b] != 0 && d[b + 16..b + 48] == *mkt.as_ref()
+            })
+        };
+        let s0 = g_leg(&svm, &g_upfl, &g_mkts[0]).expect("Suite 18F: g0 leg");
+        let s1 = g_leg(&svm, &g_upfl, &g_mkts[1]).expect("Suite 18F: g1 leg must still be active (flat, pending posPnl)");
+        let s2 = g_leg(&svm, &g_upfl, &g_mkts[2]).expect("Suite 18F: g2 leg");
+        assert!(s1 < s2, "Suite 18F: freed slot must precede the later open leg in slot order");
+        assert_eq!(read_u8(&svm, &g_upfl, LEG_HEADER + s1 * LEG_STRIDE + 1), 0, "Suite 18F: g1 leg must be SIDE_FLAT");
+        assert!(read_u64(&svm, &g_upfl, LEG_HEADER + s1 * LEG_STRIDE + 64) > 0, "Suite 18F: flat g1 leg must hold pending posPnl");
+        assert_eq!(count_active_legs(&svm, &g_upfl), 3, "Suite 18F: pre-state must have 3 active legs");
+        let g_watch: Vec<Address> = vec![x_dex, g_upfl, g_bpfl, g_cpfl, g_mkts[0], g_mkts[1], g_mkts[2]];
+        let snap0 = s18_snap(&svm, &g_watch);
+        let cap0 = u64::from_le_bytes(snap0[1].data[88..96].try_into().unwrap());
+        let a_ixs: Vec<Instruction> = g_mkts.iter().map(|m| ix_refresh_leg(prog_id, x_dex, *m, g_upfl, false)).collect();
+        send_ixs_ok(&mut svm, &a_ixs, &payer, &[&payer]);
+        let snap_a = s18_snap(&svm, &g_watch);
+        // non-vacuous: the g1 slot went from an active leg to an all-zero (free) leg; neighbours stay active
+        let leg_range = |s: usize| (LEG_HEADER + s * LEG_STRIDE)..(LEG_HEADER + (s + 1) * LEG_STRIDE);
+        assert!(snap0[1].data[leg_range(s1)].iter().any(|&b| b != 0), "Suite 18F: pre g1 slot must be nonzero");
+        assert!(snap_a[1].data[leg_range(s1)].iter().all(|&b| b == 0), "Suite 18F: path A must zero the g1 leg slot (freeLegIfEmpty)");
+        assert_eq!(count_active_legs(&svm, &g_upfl), 2, "Suite 18F: path A must leave exactly 2 active legs");
+        for (s, m) in [(s0, &g_mkts[0]), (s2, &g_mkts[2])] {
+            let b = LEG_HEADER + s * LEG_STRIDE;
+            assert!(snap_a[1].data[b] != 0 && snap_a[1].data[b + 16..b + 48] == *m.as_ref(), "Suite 18F: leg slot {} must remain open", s);
+        }
+        assert!(u64::from_le_bytes(snap_a[1].data[88..96].try_into().unwrap()) > cap0, "Suite 18F: realized gain must reach user capital");
+        s18_restore(&mut svm, &g_watch, &snap0);
+        send_ok(&mut svm, ix_refresh_legs(prog_id, x_dex, g_upfl, &g_mkts), &payer, &[&payer]);
+        let snap_b = s18_snap(&svm, &g_watch);
+        s18_assert_same_data(&g_watch, &snap_a, &snap_b, "18F free-leg mid-batch");
+        assert!(snap_b[1].data[leg_range(s1)].iter().all(|&b| b == 0), "Suite 18F: path B must also zero the g1 leg slot");
+
         let cu_str: Vec<String> = cu_rows.iter().map(|(k, a, b)| format!("k={}: {}x RefreshLeg={} CU vs RefreshLegs={} CU", k, k, a, b)).collect();
         println!(
-            "[PASS] Suite 18: RefreshLegs (Op 26) — {} byte-for-byte equivalence runs vs Op 10 (k=8,1,3,8 reordered), {} rejections with exact codes + zero state change (103/109/100/127/125/IllegalOwner/InvalidAccountData), CU [{}], 8-leg Withdraw [8xRefreshLeg+Wdr]={} CU/{} B vs [RefreshLegs+Wdr]={} CU/{} B (identical post-state), WINDDOWN ok / RESOLVED -> 101!",
+            "[PASS] Suite 18: RefreshLegs (Op 26) — {} byte-for-byte equivalence runs vs Op 10 (k=8,1,3,8 reordered), {} rejections with exact codes + zero state change (103/109/100/127/125/IllegalOwner/InvalidAccountData), CU [{}], 8-leg Withdraw [8xRefreshLeg+Wdr]={} CU/{} B vs [RefreshLegs+Wdr]={} CU/{} B (identical post-state), WINDDOWN ok / RESOLVED -> 101, free-leg-mid-batch (refresh frees g1, later g2 still found) byte-identical to 3x Op 10!",
             eq_checked, rj_count + 3, cu_str.join("; "), cu_wd_a, wire_wd_a, cu_wd_b, wire_wd_b
         );
     }
