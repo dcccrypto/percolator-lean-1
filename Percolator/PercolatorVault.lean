@@ -694,6 +694,26 @@ decreasing_by
       rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
     omega
 
+/-- Issue #52 F12a (vault-wide): before a deposit, every open leg of `vaultPfl` must have been refreshed
+    AFTER this slot's oracle step (`postOracle == 1`). Core allows one oracle step per slot, so the deposit
+    NAV is final for the slot and no same-slot withdrawal (from any receipt) can exit at a later price. -/
+def pvRequirePostOracleLoop (fData : Ptr) (idx : UInt64) : SolanaM Unit := do
+  if h : idx < MAX_LEGS then
+    let lp := fData + PflOff.headerSize + idx * PflOff.legStride
+    if (← loadU8 lp LegOff.active) != 0 && (← loadU8 lp LegOff.side) != SIDE_FLAT then
+      SolanaM.require ((← loadU8 lp LegOff.postOracle) == 1) PErr.stalePortfolioLeg
+    pvRequirePostOracleLoop fData (idx + 1)
+  else
+    return ()
+termination_by (MAX_LEGS.toNat - idx.toNat)
+decreasing_by
+  have hlt : idx.toNat < MAX_LEGS.toNat := UInt64.lt_iff_toNat_lt.mp h
+  have h8 : MAX_LEGS.toNat = 8 := rfl
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
+    rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
+  omega
+
 /-- Validate `vaultPfl` matches `vault` and return `(totalCap = freeCap + totalLockedMm, navDeposit = totalCap + Σ posPnl)`. -/
 def loadFreshPvNav (vData : Ptr) (vaultPfl percProg : AccountView) (mCtx : Ptr) (curSlot : UInt64) :
     SolanaM (UInt64 × UInt64) := do
@@ -1135,6 +1155,7 @@ def handleDepositVault (input : Ptr) : SolanaM Unit := do
   storeU64 mCtx 8  (AccountView.keyPtr percProg)
   storeU64 mCtx 16 nMkts
   let (totCap, navDep) ← loadFreshPvNav vData vaultPfl percProg mCtx curSlot
+  pvRequirePostOracleLoop (AccountView.dataPtr vaultPfl) 0
   -- Issue #121 fix (0 ABI change): require symmetric realized NAV (`navDep == totCap`, i.e.,
   -- `Σ posPnl == 0`) on deposits! Prevents newcomers from paying face value for unsettled or
   -- ADL-haircutted `posPnl` that is excluded from withdrawal NAV (`totCap`), while preserving

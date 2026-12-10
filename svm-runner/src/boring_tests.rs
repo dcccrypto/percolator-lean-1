@@ -14655,7 +14655,8 @@ pub fn test_79_vault_two_receipt_same_slot_sandwich(
     let ctl = [refresh_vault(&e), dep(&e, rec_a), crank_ix(), refresh_loser(&e), refresh_vault(&e), wd(&e, rec_a, sh_a)];
     let r = send_ixs_try(&mut e.svm, &ctl, &e.payer, &[&e.payer, &mallory]);
     let err = r.expect_err("control: single-receipt same-slot sandwich must fail");
-    assert!(err.contains("Custom(501)"), "control must fail lockupActive (501), got: {}", err);
+    assert!(err.contains("Custom(501)") || err.contains("Custom(122)"),
+        "control must fail lockupActive (501) or stalePortfolioLeg (122), got: {}", err);
 
     // ---- ATTACK: deposit into fresh receipt B, crank, withdraw all of aged receipt A, same tx ----
     let mal_before = token_amount(&e.svm, &mal_tok);
@@ -14689,8 +14690,13 @@ pub fn test_79_vault_two_receipt_same_slot_sandwich(
         panic!("#52 F12a bypass: two-receipt same-slot deposit(B) -> crank -> withdraw(A) MUST fail lockupActive (501) but SUCCEEDED");
     }
     let err = r.unwrap_err();
-    assert!(err.contains("Custom(501)"), "two-receipt sandwich must fail lockupActive (501), got: {}", err);
-    println!("       [t79] two-receipt same-slot vault sandwich rejected (501) PASSED");
+    assert!(err.contains("Custom(501)") || err.contains("Custom(122)"),
+        "two-receipt sandwich must fail lockupActive (501) or stalePortfolioLeg (122), got: {}", err);
+    // Liveness: the same deposit AFTER this slot's crank + refreshes goes through, at the post-tick NAV.
+    let ok = [crank_ix(), refresh_loser(&e), refresh_vault(&e), with_fresh_pv_receipt(dep(&e, rec_b))];
+    send_ixs_try(&mut e.svm, &ok, &e.payer, &[&e.payer, &mallory, &rec_b_kp]).expect("post-crank deposit must succeed");
+    assert!(read_u64(&e.svm, &rec_b, 72) > 0, "post-crank deposit must mint shares");
+    println!("       [t79] two-receipt same-slot vault sandwich rejected; post-crank deposit OK PASSED");
 }
 
 /// 75. Issue #54 #5 (`F3`) reincarnation guard: a resolved, fully drained Market closed by Core Op 19 `CloseAccount`
