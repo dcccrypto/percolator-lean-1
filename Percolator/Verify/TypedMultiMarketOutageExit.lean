@@ -470,8 +470,10 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
     Core.Kernels.checkAllLegsFreshLoop p ctx slot 0 true s = .ok () s := by
   subst hL hM
   obtain ⟨act, side, fresh, hbk, lk, hcm, hci, hk, horac, hr, hoi⟩ := hOpen
-  have cmaf0 (a b cc dd e : UInt64) : Core.Kernels.computeMarginWithAdlFloor 0 a b cc dd e s = .ok 0 s := by
-    simp [Core.Kernels.computeMarginWithAdlFloor]
+  have mnot0 (a : UInt64) : Core.Kernels.marginNotional 0 a s = .ok 0 s := by
+    simp [Core.Kernels.marginNotional]
+  have mfn0 (a b cc dd e : UInt64) : Core.Kernels.marginFromNotional 0 a b cc dd e s = .ok 0 s := by
+    simp [Core.Kernels.marginFromNotional]
   have hreq (v : UInt64) (hv : v = (Market.read s (AccountView.dataPtr mkt)).minMm) :
       (v == if (decide ((Leg.read s (Core.Kernels.legPtrAt p i0)).rawBasis > 0) &&
         decide ((0 : UInt64) < (Market.read s (AccountView.dataPtr mkt)).minMm)) = true then
@@ -506,10 +508,10 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
         s.readU64 (AccountView.dataPtr mkt + Market.oiLongOff)
       else s.readU64 (AccountView.dataPtr mkt + Market.oiShortOff)) = 0 := hoi
     rw [hoi']
-    refine bind_step (effQ_zero_oi _ _ _) (bind_step (cmaf0 _ _ _ _ _) (bind_step rfl (bind_step (guard (hreq _ hcm))
-      ?_)))
+    refine bind_step (effQ_zero_oi _ _ _) (bind_step (mnot0 _) (bind_step (mfn0 _ _ _ _ _)
+      (bind_step rfl (bind_step (guard (hreq _ hcm)) ?_))))
     rw [ite_eq_left rfl]
-    exact bind_step (cmaf0 _ _ _ _ _) (bind_step rfl (guard (hreq _ hci)))
+    exact bind_step (mfn0 _ _ _ _ _) (bind_step rfl (guard (hreq _ hci)))
   suffices loop : ∀ j : UInt64, Core.Kernels.checkAllLegsFreshLoop p ctx slot j true s = .ok () s from loop 0
   intro j
   induction j using Core.Kernels.checkAllLegsFreshLoop.induct p with

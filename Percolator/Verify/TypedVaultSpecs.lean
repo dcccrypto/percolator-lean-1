@@ -207,7 +207,7 @@ private theorem FreshFrame.trans {n m : Nat} {s t u : SvmState}
 def LiveLeg (l : Leg) (m : Market) (slot : UInt64) : Prop := m.magic = MAGIC_MARKET ∧ l.bankruptMark = 0 ∧
   l.entryK = (if l.side == SIDE_LONG then m.kLong else m.kShort) ∧ (m.lastOracleSlot ≠ slot ∨ l.postOracle = 1)
 private theorem liveLegMeta (f lp m pid cur : Ptr) : SvmMetaPres (verifyLegFreshAgainstMkt f lp m pid cur true) := by
-  unfold verifyLegFreshAgainstMkt effQtyCeil computeMarginWithAdlFloor computeMarginReq
+  unfold verifyLegFreshAgainstMkt effQtyCeil marginNotional marginFromNotional
   simp only [Bool.or_true, ↓reduceIte]
   repeat' with_reducible first
     | exact SvmMetaPres.of_pureM SvmPeel.PureOp.pureM
@@ -226,7 +226,8 @@ private theorem live_leg {f lp m pidPtr cur : Ptr} {s t : SvmState} (room : Stac
   have cpi := rt.cpiHandler h
   have caller := rt.callerProgramId h
   unfold verifyLegFreshAgainstMkt at h
-  svm_symexec +split h using [effQtyCeil, Percolator.Core.Kernels.Specs.margin_frame]
+  svm_symexec +split h using [effQtyCeil, Percolator.Core.Kernels.Specs.marginNotional_frame,
+    Percolator.Core.Kernels.Specs.marginFromNotional_frame]
   all_goals exact ⟨⟨hstack.mono (by decide), cpi, caller,
     fun x hx => hframe.mem x (not_or.mpr ⟨Nat.not_lt.mpr hx, id⟩)⟩, hkey, hreq, hreq_1, bank, funding, oracle⟩
 private structure TrailContext (s : SvmState) (ctx pidPtr start count : Ptr) : Prop where
