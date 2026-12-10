@@ -7690,14 +7690,14 @@ pub fn test_41_ewma_oracle_after_hours_and_terminal_resolution(elf: &[u8], ewma_
     send_ok(&mut e.svm, build_crank_ewo(cfg_ah, m_ah, pyth_ah, pda_ah), &e.payer, &[&e.payer]);
     assert_eq!(read_u64(&e.svm, &m_ah, MKT_MARK_PRICE), 100_500_000, "Live Pyth crank moved markPrice to $100.50");
 
-    // 2c. Pyth goes stale (after-hours!): open 100-unit Long/Short, wash above mark to push `premiumEwma`!
+    // 2c. Pyth goes stale (after-hours!): open 100-unit Long/Short, wash above mark to push `premiumEwma` (Core no longer writes it; see #53)
     let long_ah = e.create_trader(5_000 * POS_SCALE, 5_000 * POS_SCALE);
     let short_ah = e.create_trader(5_000 * POS_SCALE, 5_000 * POS_SCALE);
     let wash_b = e.create_trader(5_000 * POS_SCALE, 5_000 * POS_SCALE);
     let rew_before = read_u64(&e.svm, &m_ah, MKT_REWARD_ACCRUED);
     // Open 100 units at $100.50
     e.trade_ext(m_ah, &long_ah, &short_ah, 0, 100 * POS_SCALE, 100_500_000);
-    // Wash 50 units via mode=2 handoff at +0.8% ($101.304) to push `premiumEwma` upward!
+    // Wash 50 units via mode=2 handoff at +0.8% ($101.304) (Core no longer writes `premiumEwma`, so this does not move the mark; see #53)
     for _ in 0..4 {
         e.trade_ext(m_ah, &long_ah, &wash_b, 2, 25 * POS_SCALE, 101_304_000);
         e.trade_ext(m_ah, &wash_b, &long_ah, 2, 25 * POS_SCALE, 101_304_000);

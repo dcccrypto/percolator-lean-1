@@ -432,7 +432,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
     storeU64 d EwoOff.lastCrankSlot curSlot
 
 /-- Op 2 (`TriggerSettle`, 100% permissionless in `MODE_TERMINAL` once settlement feed finalizes):
-    - In `MODE_AFTER_HOURS (0)`: unconditionally fails `EErr.notTerminalMode` (never terminates!).
+    - In `MODE_AFTER_HOURS (0)`: unconditionally fails `EErr.notTerminalMode` (this mode never settles; a stale market ends via Core `Op 14`).
     - In `MODE_TERMINAL (1)`: requires `state == STATE_LIVE (0)`, `curSlot >= expirySlot`, and a
       fresh tight-conf final price from the immutable birth-pinned `settleFeed` (`PythV2`/`Chainlink`/
       `Switchboard`/`Custom`) inside `[minSettlePrice, maxSettlePrice]`. Latches `settledPrice` ONCE
