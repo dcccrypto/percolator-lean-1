@@ -746,31 +746,20 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Op 1: 100% Permissionless `Crank` — parses Custom / Pyth V2 / Chainlink OCR2 / Switchboard
-    (single-leg or 2-leg composite ratio `base / quote`), validates staleness & confidence,
-    auto-clamps the price step, computes bounded funding, and CPIs `percolator::UpdateOracle`! -/
-def handleCrank (input : Ptr) : SolanaM Unit := do
-  let (n, adp, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 5) Err.notEnoughAccountKeys
-  let mkt         ← AccountView.nextCursor adp
-  let feed        ← AccountView.nextCursor mkt
-  let oracAuthPda ← AccountView.nextCursor feed
-  let percProg    ← AccountView.nextCursor oracAuthPda
-
-  SolanaM.require ((← rawLoadU8 adp) == ABI.nonDupMarker &&
-                   (← rawLoadU8 mkt) == ABI.nonDupMarker &&
-                   (← rawLoadU8 feed) == ABI.nonDupMarker &&
-                   (← rawLoadU8 oracAuthPda) == ABI.nonDupMarker &&
-                   (← rawLoadU8 percProg) == ABI.nonDupMarker) PErr.aliasedAccounts
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) progId) Err.illegalOwner
-  let adpLen ← AccountView.dataLen adp
-  SolanaM.require (validAdapterSize adpLen) Err.invalidAccountData
+/-- Op 1 / Op 5 shared crank step after the clock read: feed parsing and validation, EWMA, hybrid base,
+    optional quote leg (`qOk`: the quote account exists; it follows `qPrev`), market reads and the clamped
+    price/funding step. Writes `newP, fundSign, fundE6, newBaseId` to `ctx[32..64)`. Takes 3 arguments and returns `Unit` (sBPF passes 5 in
+    registers) so it stays one outlined helper: `ctx[0..32)` holds `[curSlot, curTs, qPrev, qOk]`; `mkt`/`feed` are
+    the two accounts after `adp`. -/
+def crankStep (adp percProg ctx : UInt64) : SolanaM Unit := do
+  let mkt  ← AccountView.nextCursor adp
+  let feed ← AccountView.nextCursor mkt
   let aData := AccountView.dataPtr adp
-  SolanaM.require ((← loadU32 aData AdpOff.magic) == MAGIC_ADAPTER) PErr.invalidMagic
-  SolanaM.require (← pubkeyEq (AccountView.keyPtr percProg) (aData + AdpOff.percProg)) OErr.progMismatch
-  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
-
-  let (curSlot, curTs) ← getClockSlotAndTs
+  let adpLen ← AccountView.dataLen adp
+  let curSlot ← loadU64 ctx 0
+  let curTs   ← loadU64 ctx 8
+  let qPrev   ← loadU64 ctx 16
+  let qOk     := (← loadU64 ctx 24) != 0
   let maxAge     ← loadU64 aData AdpOff.maxFeedAge
   let maxConfBps ← loadU64 aData AdpOff.maxConfBps
   let feedType   ← loadU8  aData AdpOff.feedType
@@ -821,8 +810,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- Optional 2-leg composite ratio (`base / quote`, e.g. `STOXX/SOL` or `BTC/ETH`)
   -- Quote feed (`SOL/USD`) is ALWAYS strictly live-validated (24/7 crypto quote!)
   let feedPrice ← if (flags &&& FLAG_HAS_QUOTE) != 0 then do
-      SolanaM.require (n >= 6) Err.notEnoughAccountKeys
-      let qFeed ← AccountView.nextCursor percProg
+      SolanaM.require qOk Err.notEnoughAccountKeys
+      let qFeed ← AccountView.nextCursor qPrev
       SolanaM.require ((← rawLoadU8 qFeed) == ABI.nonDupMarker) PErr.aliasedAccounts
       let qType ← loadU8 aData AdpOff.quoteFeedType
       let (qP, qC) ← parseOracleFeed qFeed
@@ -854,9 +843,145 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
   let (newP, fundSign, fundE6) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+  storeU64 ctx 32 newP; storeU8 ctx 40 fundSign; storeU64 ctx 48 fundE6; storeU64 ctx 56 newBaseId
 
+
+/-- Op 1: 100% Permissionless `Crank` — parses Custom / Pyth V2 / Chainlink OCR2 / Switchboard
+    (single-leg or 2-leg composite ratio `base / quote`), validates staleness & confidence,
+    auto-clamps the price step, computes bounded funding, and CPIs `percolator::UpdateOracle`! -/
+def handleCrank (input : Ptr) : SolanaM Unit := do
+  let (n, adp, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 5) Err.notEnoughAccountKeys
+  let mkt         ← AccountView.nextCursor adp
+  let feed        ← AccountView.nextCursor mkt
+  let oracAuthPda ← AccountView.nextCursor feed
+  let percProg    ← AccountView.nextCursor oracAuthPda
+
+  SolanaM.require ((← rawLoadU8 adp) == ABI.nonDupMarker &&
+                   (← rawLoadU8 mkt) == ABI.nonDupMarker &&
+                   (← rawLoadU8 feed) == ABI.nonDupMarker &&
+                   (← rawLoadU8 oracAuthPda) == ABI.nonDupMarker &&
+                   (← rawLoadU8 percProg) == ABI.nonDupMarker) PErr.aliasedAccounts
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) progId) Err.illegalOwner
+  let adpLen ← AccountView.dataLen adp
+  SolanaM.require (validAdapterSize adpLen) Err.invalidAccountData
+  let aData := AccountView.dataPtr adp
+  SolanaM.require ((← loadU32 aData AdpOff.magic) == MAGIC_ADAPTER) PErr.invalidMagic
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr percProg) (aData + AdpOff.percProg)) OErr.progMismatch
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
+
+  let (curSlot, curTs) ← getClockSlotAndTs
+  let ctx ← stackAlloc 64
+  storeU64 ctx 0 curSlot; storeU64 ctx 8 curTs; storeU64 ctx 16 percProg
+  storeU64 ctx 24 (if n >= 6 then 1 else 0)
+  crankStep adp percProg ctx
+  let newP ← loadU64 ctx 32
+  let fundSign ← loadU8 ctx 40
+  let fundE6 ← loadU64 ctx 48
+  let newBaseId ← loadU64 ctx 56
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundE6
   commitBasePublication aData newBaseId curSlot
+
+/-- Op 5 batch CPI buffer layout (k ≤ 8): instruction 40 B, 16 metas, 16 infos, 8 signers, 8 seed blocks, data. -/
+def CM_METAS   : UInt64 := 40
+def CM_INFOS   : UInt64 := 296
+def CM_SIGNERS : UInt64 := 1192
+def CM_SEEDS   : UInt64 := 1320
+def CM_DATA    : UInt64 := 1768
+def CM_CTX     : UInt64 := 1912
+def CM_SIZE    : UInt64 := 1976
+
+/-- Op 5 per-adapter body: exactly Op 1's checks and price/funding step for the group
+    `[adp, mkt, feed, oracAuthPda(, qFeed)]` at `adp` (clock read once by the caller), writing its Op 27
+    record, CPI metas/infos and PDA signer into batch slot `i` of `buf`. Returns the next cursor and group size. -/
+def crankGroup (percProg : AccountView) (progId curSlot curTs rem adp buf i : UInt64) :
+    SolanaM (UInt64 × UInt64) := do
+  SolanaM.require (rem >= 4) Err.notEnoughAccountKeys
+  let mkt         ← AccountView.nextCursor adp
+  let feed        ← AccountView.nextCursor mkt
+  let oracAuthPda ← AccountView.nextCursor feed
+  SolanaM.require ((← rawLoadU8 adp) == ABI.nonDupMarker &&
+                   (← rawLoadU8 mkt) == ABI.nonDupMarker &&
+                   (← rawLoadU8 feed) == ABI.nonDupMarker &&
+                   (← rawLoadU8 oracAuthPda) == ABI.nonDupMarker) PErr.aliasedAccounts
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) progId) Err.illegalOwner
+  let adpLen ← AccountView.dataLen adp
+  SolanaM.require (validAdapterSize adpLen) Err.invalidAccountData
+  let aData := AccountView.dataPtr adp
+  SolanaM.require ((← loadU32 aData AdpOff.magic) == MAGIC_ADAPTER) PErr.invalidMagic
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr percProg) (aData + AdpOff.percProg)) OErr.progMismatch
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt)      (aData + AdpOff.market))   PErr.marketMismatch
+
+  let ctx := buf + CM_CTX
+  storeU64 ctx 0 curSlot; storeU64 ctx 8 curTs; storeU64 ctx 16 oracAuthPda
+  storeU64 ctx 24 (if rem >= 5 then 1 else 0)
+  crankStep adp percProg ctx
+  let newP ← loadU64 ctx 32
+  let fundSign ← loadU8 ctx 40
+  let fundE6 ← loadU64 ctx 48
+  let newBaseId ← loadU64 ctx 56
+  let flags ← loadU8 aData AdpOff.flags
+  let j := i &&& 7
+  let rp := buf + CM_DATA + 1 + 17 * j
+  storeU64 rp 0 newP
+  storeU8  rp 8 fundSign
+  storeU64 rp 9 fundE6
+  let metas := buf + CM_METAS + 32 * j
+  writeMeta metas        mkt         1 0
+  writeMeta (metas + 16) oracAuthPda 0 1
+  let infos := buf + CM_INFOS + 112 * j
+  writeAccountInfo infos        mkt
+  writeAccountInfo (infos + 56) oracAuthPda
+  let sb := buf + CM_SEEDS + 56 * j
+  let seedsArr := sb + 8
+  storeU32 sb 0 TAG_ORAC_AUTH
+  storeU8  sb 4 (← loadU8 aData AdpOff.pdaBump)
+  storeU64 seedsArr 0  sb;                      storeU64 seedsArr 8  4
+  storeU64 seedsArr 16 (AccountView.keyPtr adp); storeU64 seedsArr 24 32
+  storeU64 seedsArr 32 (sb + 4);                storeU64 seedsArr 40 1
+  storeU64 (buf + CM_SIGNERS + 16 * j) 0 seedsArr
+  storeU64 (buf + CM_SIGNERS + 16 * j) 8 3
+  commitBasePublication aData newBaseId curSlot
+  let afterPda ← AccountView.nextCursor oracAuthPda
+  if (flags &&& FLAG_HAS_QUOTE) != 0 then
+    let nxt ← AccountView.nextCursor afterPda
+    return (nxt, 5)
+  else
+    return (afterPda, 4)
+
+def crankManyLoop (percProg : AccountView) (progId curSlot curTs rem cur buf i k : UInt64) : SolanaM Unit := do
+  if h : i < k then
+    let (nxt, sz) ← crankGroup percProg progId curSlot curTs rem cur buf i
+    crankManyLoop percProg progId curSlot curTs (rem - sz) nxt buf (i + 1) k
+  else
+    return ()
+termination_by k.toNat - i.toNat
+decreasing_by
+  have hlt : i.toNat < k.toNat := UInt64.lt_iff_toNat_lt.mp h
+  have : (i + 1).toNat = i.toNat + 1 := by
+    rw [UInt64.toNat_add]; have := k.toNat_lt; simp; omega
+  omega
+
+/-- Op 5 `CrankMany`: accounts `[percProg, group_1 … group_k]` (1 ≤ k ≤ 8, group = `[adp, mkt, feed,
+    oracAuthPda(, qFeed)]`), data `[5, k]`. Runs Op 1's per-adapter logic for each group with one clock read,
+    then ONE CPI `percolator::UpdateOracles` (Op 27) signed by all k adapter PDAs. -/
+def handleCrankMany (input : Ptr) : SolanaM Unit := do
+  let (n, percProg, ix, progId) ← parseIxOnly input
+  SolanaM.require (ix.len >= 2) Err.invalidInstructionData
+  let k := (← loadU8 ix.ptr 1).toUInt64
+  SolanaM.require (k >= 1 && k <= 8) PErr.invalidParams
+  SolanaM.require (n >= 1 + 4 * k) Err.notEnoughAccountKeys
+  SolanaM.require ((← rawLoadU8 percProg) == ABI.nonDupMarker) PErr.aliasedAccounts
+  let (curSlot, curTs) ← getClockSlotAndTs
+  let buf ← stackAlloc CM_SIZE
+  let first ← AccountView.nextCursor percProg
+  crankManyLoop percProg progId curSlot curTs (n - 1) first buf 0 k
+  storeU8 (buf + CM_DATA) 0 27
+  -- `kk = k` (1 ≤ k ≤ 8 checked above); the mask makes every CPI byte range compiler-boundable.
+  let kk := ((k - 1) &&& 7) + 1
+  writeInstruction buf (AccountView.keyPtr percProg) (buf + CM_METAS) (2 * kk) (buf + CM_DATA) (1 + 17 * kk)
+  let rc ← sysInvokeSignedC buf (buf + CM_INFOS) (2 * kk) (buf + CM_SIGNERS) kk
+  SolanaM.require (rc == 0) rc
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
@@ -864,6 +989,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   let op ← loadU8 ix.ptr 0
   if op == 0 then handleInitAdapter input
   else if op == 1 then handleCrank input
+  else if op == 5 then handleCrankMany input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
