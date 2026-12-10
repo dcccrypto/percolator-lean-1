@@ -78,8 +78,8 @@ def route (o : UInt8) (input : Ptr) : SolanaM Unit :=
   else if o == IxOp.tradeWithMatcher then TradeAndLiqOps.handleTradeWithMatcher input
   else if o == IxOp.depositBuffer then VaultOps.handleDepositBuffer input
   else if o == IxOp.withdrawBuffer then VaultOps.handleWithdrawBuffer input
-  else if o == IxOp.updateOracles then SimpleOps.handleUpdateOracles input
   else if o == IxOp.refreshLegs then TradeAndLiqOps.handleRefreshLegs input
+  else if o == IxOp.updateOracles then SimpleOps.handleUpdateOracles input
   else SolanaM.fail PErr.invalidInstruction
 
 private theorem route_step {o : UInt8} (op : LiveOp) {input : Ptr} {rest : SolanaM Unit} {s s' : SvmState}
@@ -100,8 +100,8 @@ theorem route_cases {o : UInt8} {input : Ptr} {s s' : SvmState}
     route_step .resolveMarket h fun h => route_step .claimResolved h fun h => route_step .closeAccount h fun h =>
     route_step .claimReward h fun h => route_step .setPortfolioMatcher h fun h =>
     route_step .tradeWithMatcher h fun h => route_step .depositBuffer h fun h =>
-    route_step .withdrawBuffer h fun h => route_step .updateOracles h fun h =>
-    route_step .refreshLegs h fun h => absurd h (by simp)
+    route_step .withdrawBuffer h fun h => route_step .refreshLegs h fun h =>
+    route_step .updateOracles h fun h => absurd h (by simp)
 
 private theorem bind_ok {α β : Type} {m : SolanaM α} {f : α → SolanaM β}
     {a : α} {s s1 : SvmState} (hm : m s = .ok a s1) : (m >>= f) s = f a s1 := by
@@ -194,8 +194,8 @@ theorem dispatch_cases :
       ∨ (s.readU8 ix.ptr = IxOp.tradeWithMatcher ∧ TradeAndLiqOps.handleTradeWithMatcher input s = .ok () s')
       ∨ (s.readU8 ix.ptr = IxOp.depositBuffer ∧ VaultOps.handleDepositBuffer input s = .ok () s')
       ∨ (s.readU8 ix.ptr = IxOp.withdrawBuffer ∧ VaultOps.handleWithdrawBuffer input s = .ok () s')
-      ∨ (s.readU8 ix.ptr = IxOp.updateOracles ∧ SimpleOps.handleUpdateOracles input s = .ok () s')
-      ∨ (s.readU8 ix.ptr = IxOp.refreshLegs ∧ TradeAndLiqOps.handleRefreshLegs input s = .ok () s')) := by
+      ∨ (s.readU8 ix.ptr = IxOp.refreshLegs ∧ TradeAndLiqOps.handleRefreshLegs input s = .ok () s')
+      ∨ (s.readU8 ix.ptr = IxOp.updateOracles ∧ SimpleOps.handleUpdateOracles input s = .ok () s')) := by
   obtain ⟨op, n, acc0, ix, progId, s1, hP, hLen, hCode, hH⟩ := dispatch_ok_exists_op hOk
   cases PureM.parseIxOnly input s _ s1 hP
   refine ⟨n, acc0, ix, progId, hP, hLen, ?_⟩

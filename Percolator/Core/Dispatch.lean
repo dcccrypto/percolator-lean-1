@@ -55,10 +55,10 @@ def dispatch (input : Ptr) : SolanaM Unit := do
     VaultOps.handleDepositBuffer input
   else if op == IxOp.withdrawBuffer then
     VaultOps.handleWithdrawBuffer input
-  else if op == IxOp.updateOracles then
-    SimpleOps.handleUpdateOracles input
   else if op == IxOp.refreshLegs then
     TradeAndLiqOps.handleRefreshLegs input
+  else if op == IxOp.updateOracles then
+    SimpleOps.handleUpdateOracles input
   else SolanaM.fail PErr.invalidInstruction
 
 /-- Run the Core program with the LeanSVM entrypoint ABI. -/
