@@ -414,7 +414,7 @@ theorem layout_sizes_valid :
     PflOff.headerSize + MAX_LEGS * PflOff.legStride == PflOff.size ∧ PflOff.size % 8 == 0 := by
   decide
 
-/-! ### Instruction Opcodes (21 minimal unified instructions) -/
+/-! ### Instruction Opcodes (22 minimal unified instructions) -/
 
 namespace IxOp
   def initDex             : UInt8 := 0
