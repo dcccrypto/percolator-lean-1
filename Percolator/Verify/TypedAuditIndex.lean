@@ -1,6 +1,7 @@
 import Percolator.Verify.TypedKernelSpecs
 import Percolator.Verify.TypedTradeAndLiqSpecs
 import Percolator.Verify.TypedChainComposition
+import Percolator.Verify.TypedUpdateOraclesWire
 import Percolator.Verify.TypedChainSums
 import Percolator.Verify.TypedCompanionFixes
 import Percolator.Verify.PureKernels
@@ -164,6 +165,26 @@ audit_alias claim_resolved_handler := TypedTradeAndLiqSpecs.handleClaimResolved_
 audit_alias refresh_leg_handler := TypedTradeAndLiqSpecs.handleRefreshLeg_spec
 /-- A successful bankruptcy probe gives the written mark and its slot readback. -/
 audit_alias bankruptcy_readback := TypedTradeAndLiqSpecs.bankruptProbe_readback
+/-- Op 27: every market of a successful batched oracle update was updated by a signing authority holding its stored `oracleAuth`, within the clamp. -/
+audit_alias update_oracles_auth_and_clamp := TypedUpdateOraclesWire.handleUpdateOracles_auth_and_clamp
+/-- Op 27: every market of a successful batched oracle update satisfies the Op 4 funding cap, empty-market snap and exact `k` update. -/
+audit_alias update_oracles_funding_and_snap := TypedUpdateOraclesWire.handleUpdateOracles_funding_and_snap
+/-- Op 27: each pair's authority account is a signer whose key is the market's stored `oracleAuth`. -/
+audit_alias update_oracle_one_auth := TypedUpdateOraclesWire.updateOracleOne_auth
+/-- Op 27: each pair satisfies the per-pair copy of the Op 4 funding and snap rules. -/
+audit_alias update_oracle_one_rules := TypedCoreExactRules.updateOracleOne_funding_and_snap
+/-- Op 27: the per-pair loop invariant over all markets (stack, memory frame, authorization, rules). -/
+audit_alias update_oracles_loop := TypedUpdateOraclesWire.updateOraclesLoop_spec
+/-- Op 27: the pair rules and Op 4's `OracleRules` are the same characterization for the same 17 payload bytes. -/
+audit_alias update_oracle_rules_equiv := TypedUpdateOraclesWire.oracleRules_iff_oneRules
+/-- Op 27: the pair rules determine the post-state market uniquely. -/
+audit_alias update_oracle_rules_unique := TypedUpdateOraclesWire.oneRules_post_unique
+/-- Op 27: a successful pair update and a successful Op 4 on the same accounts and payload leave the same market state. -/
+audit_alias update_oracle_one_matches_op4 := TypedUpdateOraclesWire.updateOracleOne_matches_op4
+/-- Op 27: every named market took one rate-limited step of the censorship-bound model. -/
+audit_alias update_oracles_reach_step := TypedUpdateOraclesWire.handleUpdateOracles_markets_reach_step
+/-- Op 27: a successful batched oracle update preserves the chain invariant. -/
+audit_alias update_oracles_pres := TypedUpdateOraclesWire.handleUpdateOracles_pres
 /-- Matcher headers satisfy the magic, status and sequence checks. -/
 audit_alias matcher_header := TypedTradeAndLiqSpecs.matcherHeader_valid
 /-- Matcher legs satisfy the quantity and price checks for their side. -/

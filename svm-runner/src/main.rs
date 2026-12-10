@@ -6726,8 +6726,7 @@ fn main() {
             let pairs = [(z_dmk[0], z_dorc[0].pubkey()), (z_dmk[1], z_dorc[1].pubkey()), (z_dmk[2], z_dorc[1].pubkey())];
             let recs = s19_recs(&rsvm, &z_dmk[..3], 0);
             rj!(ix_update_oracles(prog_id, &pairs, &recs), "Custom(109)", "auth_3 duplicates auth_2 (distinct from auth_1)");
-            // aliasing is checked before the per-pair authority check: market 3 belongs to auth 3, not auth 2
-            // auth_2 duplicates mkt_2 of an earlier pair
+            // auth_3 is a duplicate of mkt_2 (account index 2) -> not a dup of account 1
             let mut ix = valid(3);
             ix.accounts[5] = AccountMeta::new(base_m[1], false);
             rj!(ix, "Custom(109)", "auth_3 duplicates mkt_2 (index 2)");
