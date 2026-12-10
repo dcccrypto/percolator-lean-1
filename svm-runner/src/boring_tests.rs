@@ -11682,6 +11682,74 @@ pub fn test_62_post_adl_margin_accuracy_and_bleed_bound(elf: &[u8]) {
     println!("       [t62] D1/D2/D3 + F-04/F-05 verified: WINDDOWN preserves healthy same-side legs, exact ceil+adlDust margin, 5 legal moves + liquidation with 0 drain!");
 }
 
+/// Test 81: ADL_MIN wind-down trigger, `eff == minOi && sameSideRem > 0` sub-case (handleLiquidate mode 0).
+/// Short side is first ADL-reduced to raw/oi = 900 (adl ~1.11e-3 >= ADL_MIN). Short S1 is then swapped out for a fresh
+/// short N (raw re-based at 900 per unit) and N is levered up, leaving tiny_s (raw 500 < 900) as the only other short.
+/// Liquidating bankrupt N then gives effProp = ceil(rawN*oi/raw) = oi = minOi with sameSideRem = 500 > 0.
+pub fn test_81_adl_min_eff_eq_minoi_winddown(elf: &[u8]) {
+    let mut e = BoringEnv::new(elf);
+    let m = e.create_market(100 * POS_SCALE, 10, 1000, 500, 50, 0, 75);
+    e.deposit_buffer(m, 100 * POS_SCALE);
+    let big = 449_500u64;
+    let t = 500u64;
+    let bk_l = e.create_trader(500 * POS_SCALE, 4_700_000);
+    let s1 = e.create_trader(500 * POS_SCALE, 50 * POS_SCALE);
+    let tiny_l = e.create_trader(10_000 * POS_SCALE, 5_000 * POS_SCALE);
+    let tiny_s = e.create_trader(10_000 * POS_SCALE, 5_000 * POS_SCALE);
+    e.trade(m, &bk_l, &s1, 0, big);
+    e.trade(m, &tiny_l, &tiny_s, 0, t);
+    // Phase 1: bankrupt long liquidated while ACTIVE -> short side ADL-reduced (raw/oi = 900), no wind-down.
+    e.update_oracle(m, 86 * POS_SCALE, 0, 0);
+    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &e.payer.pubkey(), 0);
+    send_ok(
+        &mut e.svm,
+        ix_liquidate(e.prog_id, e.dex, m, bk_l.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
+        &e.payer, &[&e.payer],
+    );
+    assert_eq!(read_u8(&e.svm, &m, MKT_STATUS), 0, "phase 1 stays ACTIVE");
+    // Phase 2: fresh short N levered up vs fresh long (raw re-based at 900 per unit), then S1 closes against tiny_l.
+    let n = e.create_trader(1_000 * POS_SCALE, 3_700_000);
+    let mm_l = e.create_trader(10_000 * POS_SCALE, 5_000 * POS_SCALE);
+    e.trade(m, &mm_l, &n, 0, 400_000);
+    e.trade(m, &tiny_l, &s1, 1, 499);
+    assert_eq!(find_leg(&e, s1.pfl, m), (0, 0), "S1 fully closed");
+    let (_, raw_n) = find_leg(&e, n.pfl, m);
+    let (_, raw_ts0) = find_leg(&e, tiny_s.pfl, m);
+    let (oi_l0, oi_s0) = (read_u64(&e.svm, &m, MKT_OI_LONG), read_u64(&e.svm, &m, MKT_OI_SHORT));
+    let (r_l0, r_s0) = (read_u64(&e.svm, &m, MKT_RAW_BASIS_LONG), read_u64(&e.svm, &m, MKT_RAW_BASIS_SHORT));
+    // Preconditions of the sub-case, derived from the on-chain numbers (mirrors proportionalOiForRawU64).
+    let min_oi = oi_l0.min(oi_s0);
+    let eff_prop = ((raw_n as u128 * oi_s0 as u128 + r_s0 as u128 - 1) / r_s0 as u128) as u64;
+    let same_side_rem = r_s0 - raw_n;
+    assert_eq!(oi_l0, oi_s0, "ACTIVE market: oiL == oiS");
+    assert_eq!(read_u8(&e.svm, &m, MKT_STATUS), 0, "still ACTIVE before the liquidation");
+    assert!(eff_prop.min(min_oi) == min_oi && same_side_rem > 0, "eff == minOi with sameSideRem > 0");
+    assert_eq!(same_side_rem, raw_ts0, "the only same-side remainder is healthy tiny_s");
+    let adl_before = read_u64(&e.svm, &m, MKT_ADL_SHORT);
+    assert!(adl_before >= 1_000_000, "short adl above ADL_MIN before the liquidation: {}", adl_before);
+    println!("  [t81] BEFORE: oiL={} oiS={} rS={} rawN={} effProp={} minOi={} sameSideRem={} adlS={}", oi_l0, oi_s0, r_s0, raw_n, eff_prop, min_oi, same_side_rem, adl_before);
+    let tiny_s_cap0 = e.capital(&tiny_s);
+
+    // N goes bankrupt; the buffer still covers it, so the market stays ACTIVE until the F-04 check.
+    e.update_oracle(m, 100 * POS_SCALE, 0, 0);
+    send_ok(
+        &mut e.svm,
+        ix_liquidate(e.prog_id, e.dex, m, n.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
+        &e.payer, &[&e.payer],
+    );
+    assert_eq!(read_u8(&e.svm, &m, MKT_STATUS), 1, "eff == minOi && sameSideRem > 0 -> STATUS_WINDDOWN");
+    assert!(read_u64(&e.svm, &m, MKT_BUFFER) > 0, "buffer still positive: the liquidation went through the ACTIVE branch");
+    assert_eq!(find_leg(&e, n.pfl, m), (0, 0), "bankrupt N leg is gone");
+    // closeSingleLegSide: only N's raw/oi removed, no ADL wipe of the healthy same-side leg.
+    assert_eq!(read_u64(&e.svm, &m, MKT_RAW_BASIS_SHORT), r_s0 - raw_n, "short raw basis = healthy remainder only");
+    assert_eq!(read_u64(&e.svm, &m, MKT_RAW_BASIS_LONG), r_l0, "long raw basis untouched (no proportional ADL)");
+    assert_eq!(find_leg(&e, tiny_s.pfl, m), (2, raw_ts0), "healthy same-side tiny_s keeps its short position and raw basis");
+    assert_eq!(e.capital(&tiny_s), tiny_s_cap0, "tiny_s capital untouched");
+    assert_eq!(find_leg(&e, mm_l.pfl, m).0, 1, "counterparty long mm_l is intact");
+    e.check("t81");
+    println!("       [t81] eff == minOi && sameSideRem > 0 -> WINDDOWN, only bankrupt leg closed, healthy same-side leg preserved");
+}
+
 /// Overnight audit PDD regressions:
 ///   - F-24 (InsuranceModule exact slot cooldown: slot=31 with cd=15 MUST reject at slot=31..45 and succeed at slot=46!)
 ///   - F-21 (PercolatorVault post-ADL deposit/withdraw works cleanly after Core ADL!)
@@ -14947,6 +15015,7 @@ mod tests {
     }
 
     #[test] fn boring_62_post_adl_margin_accuracy_and_bleed_bound() { let (e, _, _, _, _, _, _, _, _) = load_elfs(); test_62_post_adl_margin_accuracy_and_bleed_bound(&e); }
+    #[test] fn boring_81_adl_min_eff_eq_minoi_winddown() { let (e, _, _, _, _, _, _, _, _) = load_elfs(); test_81_adl_min_eff_eq_minoi_winddown(&e); }
     #[test] fn boring_63_overnight_audit_pdd_regressions() { let (e, _, _, adp, pv, _, oamm, _, ins) = load_elfs(); test_63_overnight_audit_pdd_regressions(&e, &adp, &pv, &oamm, &ins); }
     #[test] fn boring_64_companion_pdd_regressions() { let (e, _, _, adp, pv, _, oamm, ewo, _) = load_elfs(); test_64_companion_pdd_regressions(&e, &adp, &pv, &oamm, &ewo); }
     #[test] fn boring_66_companion_grok_f3_f6_f7_f8_regressions() { let (e, _, lm, adp, pv, rew, oamm, _, _) = load_elfs(); test_66_companion_grok_f3_f6_f7_f8_regressions(&e, &lm, &adp, &pv, &rew, &oamm); }
