@@ -1,6 +1,6 @@
 /-
   Percolator.Verify.TypedTradeWire3
-  Discharges the remaining 2 of 6 `TradeOpsPres` obligations of
+  Discharges 2 of the 7 `TradeOpsPres` obligations (Op 26 is discharged in `TypedRefreshLegsWire`) of
   `Percolator.Verify.TypedChainComposition.TradeOpsPres`, plus H2b per-opening-leg
   intermediate IM enforcement on the compiled `handleTradeWithMatcher`:
     1. `handleTrade_pres : HandlerPres w .trade` (Op 11)

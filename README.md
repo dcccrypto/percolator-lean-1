@@ -10,7 +10,7 @@
 - **Verification & TCB reference** (proof tiers, module map, measured metrics, known gaps): [`PROOFS.md`](PROOFS.md)
 - **Invariant & threat-model catalog**: [`INVARIANTS.md`](INVARIANTS.md)
 
-**At a glance.** The on-chain core is [`Percolator/Core/`](Percolator/Core) (2,578 lines) plus [`Layout.lean`](Percolator/Layout.lean) (464); eight zero-key companion programs (6,635 lines) provide insurance pools, matchers, oracle adapters, rewards and a vault. 75,427 lines of Lean ([`Percolator/Verify/Typed*.lean` and `Pure*.lean`](Percolator/Verify)) are kernel-checked under axioms `[propext, Classical.choice, Quot.sound]` only, with a build-time hygiene audit over 48 non-empty namespaces: 70,502 lines in 45 `Typed*` files (44 audited modules + `TypedHygieneCheck`) reason about the *compiled* program, and 4,925 lines in 4 `Pure*` modules reason about a mathematical model of it. Every sentence below says which kind of proof backs it — and where there is none.
+**At a glance.** The on-chain core is [`Percolator/Core/`](Percolator/Core) (2,653 lines) plus [`Layout.lean`](Percolator/Layout.lean) (465); eight zero-key companion programs (6,635 lines) provide insurance pools, matchers, oracle adapters, rewards and a vault. 75,427 lines of Lean ([`Percolator/Verify/Typed*.lean` and `Pure*.lean`](Percolator/Verify)) are kernel-checked under axioms `[propext, Classical.choice, Quot.sound]` only, with a build-time hygiene audit over 48 non-empty namespaces: 70,502 lines in 45 `Typed*` files (44 audited modules + `TypedHygieneCheck`) reason about the *compiled* program, and 4,925 lines in 4 `Pure*` modules reason about a mathematical model of it. Every sentence below says which kind of proof backs it — and where there is none.
 
 ---
 

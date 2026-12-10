@@ -6139,7 +6139,7 @@ fn main() {
             s18_assert_same_data(&x_watch, &snap_a, &snap_b, &format!("18A scenario {} order={:?}", si, order));
             eq_checked += 1;
         }
-        // Unrefreshed markets must be untouched by a partial batch (k=3 case already checked equal; also check m9 never changes).
+        // Unrefreshed markets must be untouched by a partial batch (k=3 case: m9 is covered by the path A == path B comparison).
 
         // ---------------- 18B: CU table ----------------
         let mut cu_rows: Vec<(usize, u64, u64)> = Vec::new();
@@ -6355,7 +6355,7 @@ fn main() {
 
         let cu_str: Vec<String> = cu_rows.iter().map(|(k, a, b)| format!("k={}: {}x RefreshLeg={} CU vs RefreshLegs={} CU", k, k, a, b)).collect();
         println!(
-            "[PASS] Suite 18: RefreshLegs (Op 26) — {} byte-for-byte equivalence runs vs Op 10 (k=8,1,3,8 reordered), {} rejections with exact codes + zero state change (103/109/100/127/125/IllegalOwner/InvalidAccountData), CU [{}], 8-leg Withdraw [8xRefreshLeg+Wdr]={} CU/{} B vs [RefreshLegs+Wdr]={} CU/{} B (identical post-state), WINDDOWN ok / RESOLVED -> 101, free-leg-mid-batch (refresh frees g1, later g2 still found) byte-identical to 3x Op 10!",
+            "[PASS] Suite 18: RefreshLegs (Op 26) — {} byte-for-byte equivalence runs vs Op 10 (k=8,1,3,8 reordered), {} rejections with exact codes + zero state change (103/109/100/101/127/125/IllegalOwner/InvalidAccountData), CU [{}], 8-leg Withdraw [8xRefreshLeg+Wdr]={} CU/{} B vs [RefreshLegs+Wdr]={} CU/{} B (identical post-state), WINDDOWN ok / RESOLVED -> 101, free-leg-mid-batch (refresh frees g1, later g2 still found) byte-identical to 3x Op 10!",
             eq_checked, rj_count + 3, cu_str.join("; "), cu_wd_a, wire_wd_a, cu_wd_b, wire_wd_b
         );
     }
