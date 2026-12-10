@@ -176,7 +176,7 @@ private theorem PortImOk.of_reads {p slot : Ptr} {s t : SvmState}
     (legs : ∀ j : UInt64, j.toNat < 8 → Leg.read t (legPtrAt p j) = Leg.read s (legPtrAt p j))
     (h : PortImOk s p slot) : PortImOk t p slot :=
   ⟨header ▸ h.1, fun j hj => legs j hj ▸ h.2 j hj⟩
-private theorem PflPres.of_reads {p : Ptr} {s s' : SvmState}
+theorem PflPres.of_reads {p : Ptr} {s s' : SvmState}
     (hHdr : PortfolioHeader.read s' p = PortfolioHeader.read s p)
     (hLegs : ∀ j : UInt64, j.toNat < 8 → Leg.read s' (legPtrAt p j) = Leg.read s (legPtrAt p j)) :
     PflPres s s' p :=
@@ -1057,6 +1057,11 @@ private theorem pflExact_of_readBytes {s : SvmState} {p : Ptr} {a : ChainAcct}
   rw [← hHdr]
   exact Eq.to_iff (congrArg (_ = List.sum ·) (List.map_congr_left fun j hj =>
     congrArg (fun L : Leg => if L.active = 0 then 0 else L.lockedMm.toNat) (hSlots j (List.mem_range.mp hj)).symm))
+theorem slotAcct_eq {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
+    {progId : Pubkey} {k : Nat} {b : TxSlotBundle c metas signers ix progId k} {i : Fin k} {a : ChainAcct}
+    (h : c.accts (b.key i) = some a) : b.acct i = a :=
+  AgaveAuto.acctOrEmpty_eq_of_lookup h
+
 private theorem commitStructRelation {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
     {i : Fin n} {s : SvmState} (codec : TypedStructCodec α) (P : α → α → Prop) (hw : TxCommitFrame.WritableSlot b i)
     (fit : codec.size.toNat ≤ (b.acct i).data.size) (header : AccMemUnchanged b.sPre s (b.slotPtr i.val) 88)
@@ -1117,7 +1122,7 @@ private theorem hdr_unchanged_of_memStackOr_dirtyDataSlots
       unfold TxCommitFrame.SlotDisjoint at hSlots
       omega
 /-- A canonical writable slot holding a program-owned account of a checked size and discriminator. -/
-private structure Owned {c metas signers ix pid n} (b : TxSlotBundle c metas signers ix pid n) (i : Fin n)
+structure Owned {c metas signers ix pid n} (b : TxSlotBundle c metas signers ix pid n) (i : Fin n)
     (size : UInt64) (magic : UInt32) : Prop where
   nd : b.nonDup i = true
   wr : metaIsWritable metas (b.key i) = true
@@ -1157,7 +1162,7 @@ private theorem dirtyOK_portfolio {w : TypedWorld} {c : Chain} {metas : List TxA
 
 /-- Shared `commitTx` StepFacts lifter for BOTH Op 11 (`handleTrade`) and Op 23 (`handleTradeWithMatcher`):
 the program-owned slots are written through their data only, the `cpi` slots are foreign-owned. -/
-private theorem commitTx_tradeOps_stepFacts {w : TypedWorld} {c : AccountDb}
+theorem commitTx_tradeOps_stepFacts {w : TypedWorld} {c : AccountDb}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {k : Nat}
     (b : TxSlotBundle c metas signers ix w.progId k) {sPost : SvmState}
     {iDex iPfl1 iPfl2 : Fin k}
@@ -1292,9 +1297,12 @@ private theorem tradeNetted_trule {d m pL pS args : Ptr} {s s' : SvmState} (qf :
   (tradeNettedCore_spec qf ⟨hlo, hHi⟩ h).1
 /-! ### 6. Op 23 (`handleTradeWithMatcher_pres` & `handleTradeWithMatcher_h2b_im_enforced`) and Op 11 -/
 section Op23Matcher
-private abbrev fullBundle {c metas signers ix}
+abbrev fullBundle {c metas signers ix}
     (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) :=
   CommitCoverage.fullBundle (progId := progId) hB
+theorem ptr_add {b : UInt64} (o : UInt64) (n : Nat) (ho : o.toNat = n)
+    (h : b.toNat + n < 2 ^ 64) : (b + o).toNat = b.toNat + n := by
+  rw [toNat_add_eq (by omega), ho]
 private theorem nonDup_of_marker_above {c : Chain} {metas : List TxAccMeta}
     {signers : List Pubkey} {ix : ByteArray}
     (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) {j : Nat} (hj : j < metas.length)
