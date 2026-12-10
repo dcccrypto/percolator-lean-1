@@ -65,6 +65,7 @@ namespace OErr
   def progMismatch    : UInt64 := 303
   def badFeedFormat   : UInt64 := 304
   def badFeedId       : UInt64 := 305
+  def pdaMismatch     : UInt64 := 306 -- Op 5: group's oracAuthPda is not PDA(["orac", adp, bump])
 end OErr
 
 namespace AdpOff
@@ -746,11 +747,12 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Op 1 / Op 5 shared crank step: clock read, feed parsing and validation, EWMA, hybrid base, optional
-    quote leg (bit 0 of `qOkW`: the quote account exists; it follows `qPrev`; `qOkW ≥ 2`: the clock was read by the Op 5 caller into `ctx[0..16)`), market reads and the clamped
-    price/funding step. `mkt`/`feed` are the two accounts after `adp`. On the Op 1 path all reads happen before any write to
-    `ctx`; at the end it writes `curSlot @0, newP @32, fundSign @40, fundE6 @48, newBaseId @56`.
-    Five scalar arguments and a `Unit` result keep it one outlined sBPF helper (lean-svm inlines
+/-- Op 5 per-group crank step: a copy of Op 1's post-clock body (feed parsing and validation, EWMA, hybrid base,
+    optional quote leg, market reads and the clamped price/funding step). `mkt`/`feed` are the two accounts after
+    `adp`; the quote feed, when the adapter has one, is the account after `qPrev`, and `qOkW` (0 or 1) says whether it
+    exists. The clock was read once by `handleCrankMany` into `ctx[0..16)`. At the end it writes
+    `curSlot @0, newP @32, fundSign @40, fundE6 @48, newBaseId @56` to `ctx`. Op 1 (`handleCrank`) keeps its own copy
+    of this body. Five scalar arguments and a `Unit` result keep it one outlined sBPF helper (lean-svm inlines
     tuple-returning functions and passes at most 5 arguments in registers). -/
 def crankStep (adp percProg qPrev qOkW ctx : UInt64) : SolanaM Unit := do
   let mkt  ← AccountView.nextCursor adp
@@ -958,14 +960,18 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundE6
   commitBasePublication aData newBaseId curSlot
 
-/-- Op 5 batch CPI buffer layout (k ≤ 8): instruction 40 B, 16 metas, 16 infos, 8 signers, 8 seed blocks, data. -/
+/-- Op 5 batch CPI buffer layout (k ≤ 8): instruction 40 B, 16 metas, 16 infos, 8 signers, 8 seed blocks, data,
+    step ctx, then the PDA check area: 5 sha256 slice descriptors, the 21-byte `"ProgramDerivedAddress"` marker, digest. -/
 def CM_METAS   : UInt64 := 40
 def CM_INFOS   : UInt64 := 296
 def CM_SIGNERS : UInt64 := 1192
 def CM_SEEDS   : UInt64 := 1320
 def CM_DATA    : UInt64 := 1768
 def CM_CTX     : UInt64 := 1912
-def CM_SIZE    : UInt64 := 1976
+def CM_HASHV   : UInt64 := 1976
+def CM_PDAM    : UInt64 := 2056
+def CM_DIGEST  : UInt64 := 2080
+def CM_SIZE    : UInt64 := 2112
 
 /-- Op 5 per-adapter body: exactly Op 1's checks and price/funding step for the group
     `[adp, mkt, feed, oracAuthPda(, qFeed)]` at `adp` writing its Op 27
@@ -1016,6 +1022,19 @@ def crankGroup (percProg : AccountView) (progId rem adp buf i : UInt64) :
   storeU64 seedsArr 32 (sb + 4);                storeU64 seedsArr 40 1
   storeU64 (buf + CM_SIGNERS + 16 * j) 0 seedsArr
   storeU64 (buf + CM_SIGNERS + 16 * j) 8 3
+  -- Bind this group's PDA to this group's adapter: all k PDAs sign the one CPI, so without this check
+  -- group j could pass another group's PDA (Op 1 gets the binding from its single signer).
+  -- `oracAuthPda == sha256("orac" ‖ adp ‖ bump ‖ progId ‖ "ProgramDerivedAddress")`, i.e. exactly the
+  -- address `create_program_address(["orac", adp, bump], progId)` returns, at sha256 cost.
+  let hv := buf + CM_HASHV
+  storeU64 hv 0  sb;                         storeU64 hv 8  4
+  storeU64 hv 16 (AccountView.keyPtr adp);   storeU64 hv 24 32
+  storeU64 hv 32 (sb + 4);                   storeU64 hv 40 1
+  storeU64 hv 48 progId;                     storeU64 hv 56 32
+  storeU64 hv 64 (buf + CM_PDAM);            storeU64 hv 72 21
+  let hrc ← sysSha256 hv 5 (buf + CM_DIGEST)
+  SolanaM.require (hrc == 0) hrc
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr oracAuthPda) (buf + CM_DIGEST)) OErr.pdaMismatch
   commitBasePublication aData newBaseId curSlot
   let afterPda ← AccountView.nextCursor oracAuthPda
   if (flags &&& FLAG_HAS_QUOTE) != 0 then
@@ -1051,6 +1070,10 @@ def handleCrankMany (input : Ptr) : SolanaM Unit := do
   let (curSlot, curTs) ← getClockSlotAndTs
   storeU64 (buf + CM_CTX) 0 curSlot
   storeU64 (buf + CM_CTX) 8 curTs
+  -- "ProgramDerivedAddress" (21 bytes, little-endian words) for the per-group PDA check.
+  storeU64 (buf + CM_PDAM) 0  0x446d6172676f7250
+  storeU64 (buf + CM_PDAM) 8  0x6441646576697265
+  storeU64 (buf + CM_PDAM) 16 0x7373657264
   let first ← AccountView.nextCursor percProg
   crankManyLoop percProg progId (n - 1) first buf 0 k
   storeU8 (buf + CM_DATA) 0 27
