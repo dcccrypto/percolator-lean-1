@@ -1982,9 +1982,6 @@ impl Rng {
     }
 }
 
-/// Enforce strict shipping sBPF v3 ELF64 header invariants (SIMD-0178 + SIMD-0189 + SIMD-0377 + SIMD-0500):
-/// `e_machine == EM_BPF (247)`, `e_entry == 0x100000000`, `e_flags == 3 (SBPFVersion::V3)`,
-/// `e_phnum ∈ 1..=2`, and every PHDR is `PT_LOAD (1)` (zero `PT_DYNAMIC`, zero relocations).
 // ---------------------------------------------------------------------------
 // Suite 18 helpers: Op 26 `RefreshLegs` (batched RefreshLeg for 1..8 legs of one portfolio)
 // ---------------------------------------------------------------------------
@@ -2067,6 +2064,9 @@ fn s18_price_round(
     send_ixs_ok(svm, &ixs, payer, &[payer, orc]);
 }
 
+/// Enforce strict shipping sBPF v3 ELF64 header invariants (SIMD-0178 + SIMD-0189 + SIMD-0377 + SIMD-0500):
+/// `e_machine == EM_BPF (247)`, `e_entry == 0x100000000`, `e_flags == 3 (SBPFVersion::V3)`,
+/// `e_phnum ∈ 1..=2`, and every PHDR is `PT_LOAD (1)` (zero `PT_DYNAMIC`, zero relocations).
 fn assert_sbpf_v3_elf(name: &str, elf: &[u8]) {
     assert!(elf.len() >= 64, "{name}: ELF truncated (< 64 bytes)");
     assert_eq!(&elf[0..4], b"\x7fELF", "{name}: bad ELF magic");
