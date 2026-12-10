@@ -328,7 +328,7 @@ private theorem crankManyLoop_chain (percProg : AccountView) (progId buf : UInt6
   | zero =>
     intro rem cur i k s s' hm h
     have hlt : ¬ i < k := fun hl => by have := UInt64.lt_iff_toNat_lt.mp hl; omega
-    rw [crankManyLoop, dif_neg hlt] at h
+    rw [crankManyLoop, dite_eq_right hlt] at h
     have hs : s = s' := by
       have := (pure_ok_iff _ _ _ _).mp h
       exact this.2.symm
