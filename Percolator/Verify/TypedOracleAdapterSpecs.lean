@@ -1,6 +1,7 @@
 import Percolator.Core.SimpleOps
 import Percolator.OracleAdapter
 import Percolator.Verify.TypedKernelSpecs
+import Percolator.Verify.TypedCompanionFixes
 import LeanSVM.Verify
 open LeanSVM.AccountView (dataPtr keyPtr ownerPtr nextCursor)
 open LeanSVM LeanSVM.Verify LeanSVM.Math LeanSVM.Verify.SymExec
@@ -371,6 +372,291 @@ private theorem keep64 {y z : SvmState} {a b : UInt64} {len : Nat}
   readU64_eq_of_memEqRange ha (fun x hx => hf x (by
     intro h2; unfold inSpan at hx; unfold inSpanNat at h2; rw [lit_toNat8] at hx; omega))
 
+private theorem r8_w32 (x : SvmState) (a b : UInt64) (v : UInt32)
+    (h : a.toNat + 1 ≤ b.toNat ∨ b.toNat + 4 ≤ a.toNat) (hb : b.toNat + 4 ≤ 2 ^ 64) :
+    (x.writeU32 b v).readU8 a = x.readU8 a :=
+  readU8_eq_of_memEqRange (fun y hy => mem_writeU32_outside x b y v hb (by
+    intro hy2; unfold inSpan at hy hy2; rw [lit_toNat4] at hy2; have : (1 : UInt64).toNat = 1 := rfl
+    rw [this] at hy; omega))
+
+/-- The adapter's data lies above the whole batch buffer `[buf, buf + 2112)` and its `328` bytes do not wrap
+    (a stack buffer sits below the input accounts). Premise of the frame facts about adapter bytes. -/
+def AdpAbove (buf adp : UInt64) : Prop :=
+  buf.toNat + 2112 ≤ (dataPtr adp).toNat ∧ (dataPtr adp).toNat + 328 ≤ 2 ^ 64
+
+section OpFrame
+theorem oa_scale_pure (a b : UInt64) : PureM (scaleU64ToE6 a b) := by
+  unfold scaleU64ToE6; exact SvmPeel.PureOp.pureM
+theorem oa_scaleCeil_pure (a b : UInt64) : PureM (scaleU64ToE6Ceil a b) := by
+  letI : SvmPeel.PureOp (scaleU64ToE6 a b) := ⟨oa_scale_pure a b⟩
+  unfold scaleU64ToE6Ceil; exact SvmPeel.PureOp.pureM
+theorem oa_div128_pure (a b c : UInt64) : PureM (divU128By64 a b c) := by
+  unfold divU128By64; exact SvmPeel.PureOp.pureM
+theorem oa_div128Ceil_pure (a b c : UInt64) : PureM (divU128By64Ceil a b c) := by
+  letI : SvmPeel.PureOp (divU128By64 a b c) := ⟨oa_div128_pure a b c⟩
+  unfold divU128By64Ceil; exact SvmPeel.PureOp.pureM
+theorem oa_scale128_pure (a b c : UInt64) : PureM (scaleU128ToE6 a b c) := by
+  letI : SvmPeel.PureOp (divU128By64 a b (pow10Loop 1 (c - 6))) := ⟨oa_div128_pure _ _ _⟩
+  letI : SvmPeel.PureOp (scaleU64ToE6 b c) := ⟨oa_scale_pure _ _⟩
+  unfold scaleU128ToE6; exact SvmPeel.PureOp.pureM
+local instance (a b : UInt64) : SvmPeel.PureOp (scaleU64ToE6 a b) := ⟨oa_scale_pure a b⟩
+local instance (a b : UInt64) : SvmPeel.PureOp (scaleU64ToE6Ceil a b) := ⟨oa_scaleCeil_pure a b⟩
+local instance (a b c : UInt64) : SvmPeel.PureOp (scaleU128ToE6 a b c) := ⟨oa_scale128_pure a b c⟩
+local instance (a b c : UInt64) : SvmPeel.PureOp (divU128By64 a b c) := ⟨oa_div128_pure a b c⟩
+local instance (a b c : UInt64) : SvmPeel.PureOp (divU128By64Ceil a b c) := ⟨oa_div128Ceil_pure a b c⟩
+theorem oa_parse_pure (feed : AccountView) (a b c : Ptr) (ft : UInt8) (pf stl : Bool) (ma cs ct : UInt64) (s t : SvmState) (r)
+    (h : parseOracleFeed feed a b c ft pf stl ma cs ct s = .ok r t) : t = s := by
+  unfold parseOracleFeed at h
+  svm_symexec +split h
+  all_goals first | exact hpost | (simp [SolanaM.fail] at h; done) | exact (SvmPeel.PureOp.pureM : PureM _) _ _ _ h
+theorem oa_prep_pure (adp mkt feed percProg : AccountView) (adpLen curSlot : UInt64) (feedType : UInt8)
+    (baseValid : Bool) : PureM (prepareHybridBase adp mkt feed percProg adpLen curSlot feedType baseValid) :=
+  Percolator.Verify.TypedCompanionFixes.prepareHybridBase_pure _ _ _ _ _ _ _ _
+@[local svm_symexec_rule]
+theorem oa_step_parse {β : Type} {feed : AccountView} {a b c : Ptr} {ft : UInt8} {pf stl : Bool} {ma cs ct : UInt64}
+    {k : UInt64 × UInt64 → SolanaM β} {r : β} {s t : SvmState}
+    (h : (parseOracleFeed feed a b c ft pf stl ma cs ct >>= k) s = .ok r t) : ∃ x, k x s = .ok r t := by
+  obtain ⟨x, mid, run, rest⟩ := (bind_ok_iff ..).mp h
+  have := oa_parse_pure _ _ _ _ _ _ _ _ _ _ _ _ _ run
+  subst this
+  exact ⟨x, rest⟩
+@[local svm_symexec_rule]
+theorem oa_step_prep {β : Type} {adp mkt feed percProg : AccountView} {adpLen curSlot : UInt64} {ft : UInt8}
+    {bv : Bool} {k : UInt64 → SolanaM β} {r : β} {s t : SvmState}
+    (h : (prepareHybridBase adp mkt feed percProg adpLen curSlot ft bv >>= k) s = .ok r t) : ∃ x, k x s = .ok r t := by
+  obtain ⟨x, mid, run, rest⟩ := (bind_ok_iff ..).mp h
+  have := oa_prep_pure _ _ _ _ _ _ _ _ _ _ _ run
+  subst this
+  exact ⟨x, rest⟩
+theorem oa_ccs_frame (a b c d e f g : UInt64) (x : Bool) (s t : SvmState) (r)
+    (hroom : 24 ≤ s.stackSp.toNat)
+    (h : computeCrankStep a b c d e f g x s = .ok r t) :
+    SymFrame (fun _ => False) s t ∧ MathSpecs.StackStep s t 24 := by
+  unfold computeCrankStep at h
+  svm_symexec +split h
+  all_goals first
+    | (subst hpost; exact ⟨SymFrame.refl _ _, MathSpecs.StackStep.refl _ _⟩)
+    | exact ⟨hframe, by unfold MathSpecs.StackStep at hstack ⊢; omega⟩
+@[local svm_symexec_rule]
+theorem oa_step_ccs {β : Type} {a b c d e f g : UInt64} {x : Bool} {k : UInt64 × UInt8 × UInt64 → SolanaM β} {r : β}
+    {s t : SvmState} (room : 24 ≤ s.stackSp.toNat)
+    (h : (computeCrankStep a b c d e f g x >>= k) s = .ok r t) :
+    ∃ mid, SymFrame (fun _ => False) s mid ∧ MathSpecs.StackStep s mid 24 ∧ ∃ v, k v mid = .ok r t := by
+  obtain ⟨v, mid, run, rest⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨h1, h2⟩ := oa_ccs_frame _ _ _ _ _ _ _ _ _ _ _ room run
+  exact ⟨mid, h1, h2, v, rest⟩
+theorem oa_wspan_in (ctx o : UInt64) (n : Nat) (x : UInt64) (hc : ctx.toNat + o.toNat + n ≤ 2 ^ 64)
+    (h : WSpan (ctx + o) n x) : inSpanNat ctx (o.toNat + n) x := by
+  unfold WSpan at h
+  unfold inSpanNat
+  rw [UInt64.toNat_add] at h
+  have := x.toNat_lt
+  have := o.toNat_lt
+  have := ctx.toNat_lt
+  omega
+theorem oa_crankStep_frame (adp percProg qPrev qOkW ctx : UInt64) (s t : SvmState)
+    (hroom : 64 ≤ s.stackSp.toNat) (hctx : ctx.toNat + 64 ≤ 2 ^ 64)
+    (h : crankStep adp percProg qPrev qOkW ctx s = .ok () t) :
+    SymFrame (fun x => WSpan (dataPtr adp + AdpOff.ewmaPrice) 8 x ∨ inSpanNat ctx 64 x) s t ∧
+    s.stackSp.toNat ≤ t.stackSp.toNat + 56 := by
+  unfold crankStep at h
+  svm_symexec +split h
+  all_goals refine ⟨hframe.weaken (fun x hx => ?_), by unfold MathSpecs.StackStep at hstack; omega⟩
+  all_goals
+    have := x.toNat_lt
+    have := ctx.toNat_lt
+    unfold WSpan at hx
+    unfold WSpan inSpanNat
+    simp only [UInt64.toNat_add, UInt64.reduceToNat] at hx ⊢
+    omega
+
+
+
+/-- Where one Op 5 group writes: the Op 27 record, metas and infos area, the context, hash and digest
+    areas, the slot's own seed tag, bump and adapter key words, and three adapter words. -/
+def GroupFoot (buf : UInt64) (adp : UInt64) (j : Nat) (x : UInt64) : Prop :=
+  WSpan (dataPtr adp + AdpOff.ewmaPrice) 8 x ∨ WSpan (dataPtr adp + AdpOff.lastValidBaseSlot) 8 x ∨
+  WSpan (dataPtr adp + AdpOff.lastBaseId) 8 x ∨
+  (buf.toNat + 40 ≤ x.toNat ∧ x.toNat < buf.toNat + 1192) ∨
+  (buf.toNat + 1768 ≤ x.toNat ∧ x.toNat < buf.toNat + 2112) ∨
+  (buf.toNat + 1320 + 56 * j ≤ x.toNat ∧ x.toNat < buf.toNat + 1320 + 56 * j + 5) ∨
+  (buf.toNat + 1344 + 56 * j ≤ x.toNat ∧ x.toNat < buf.toNat + 1352 + 56 * j)
+
+theorem oa_sp_w64 (x : SvmState) (p v : UInt64) : (x.writeU64 p v).stackSp = x.stackSp := rfl
+theorem oa_sp_w32 (x : SvmState) (p : UInt64) (v : UInt32) : (x.writeU32 p v).stackSp = x.stackSp := rfl
+theorem oa_sp_w8 (x : SvmState) (p : UInt64) (v : UInt8) : (x.writeU8 p v).stackSp = x.stackSp := rfl
+theorem oa_sha_frame (v n r : UInt64) (s t : SvmState) (h : sysSha256 v n r s = .ok 0 t)
+    (hnw : r.toNat + 32 ≤ 2 ^ 64) : SymFrame (inSpanNat r 32) s t ∧ t.stackSp = s.stackSp := by
+  unfold sysSha256 at h
+  split at h
+  · cases h
+  · simp only [SvmStep.ok.injEq, true_and] at h
+    subst h
+    have hl := Sha256.hash_length (s.readSliceVec v n.toNat)
+    refine ⟨SymFrame.of_memEqOutside (R := inSpanNat r 32) (fun x hx => ?_) (fun x hx => Or.inr hx) ?_ ?_, rfl⟩
+    · exact SvmState.writeBytes_mem_outside s r _ x (by rw [hl]; exact hnw) (by
+        rw [hl]; unfold inSpanNat at hx
+        have : (32 : UInt64).toNat = 32 := rfl
+        omega)
+    · exact Nat.le_refl _
+    · rfl
+theorem oa_ws_nat (a : UInt64) (n : Nat) (x : UInt64) (hno : a.toNat + n ≤ 2 ^ 64) (h : WSpan a n x) :
+    a.toNat ≤ x.toNat ∧ x.toNat < a.toNat + n := by
+  unfold WSpan at h
+  have := x.toNat_lt
+  have := a.toNat_lt
+  omega
+
+theorem oa_foot_sub (buf adp i : UInt64) (hNW : buf.toNat + 2112 ≤ 2 ^ 64) (x : UInt64)
+    (hx : ((((WSpan (dataPtr adp + AdpOff.ewmaPrice) 8 x ∨ inSpanNat (buf + CM_CTX) 64 x) ∨ (((((((((((((((((((WSpan (buf + CM_DATA + 1 + 17 * (i &&& 7) + 0) 8 x ∨ WSpan (buf + CM_DATA + 1 + 17 * (i &&& 7) + 8) 1 x) ∨ WSpan (buf + CM_DATA + 1 + 17 * (i &&& 7) + 9) 8 x) ∨ inSpanNat (buf + CM_METAS + 32 * (i &&& 7)) 16 x) ∨ inSpanNat (buf + CM_METAS + 32 * (i &&& 7) + 16) 16 x) ∨ inSpanNat (buf + CM_INFOS + 112 * (i &&& 7)) 56 x) ∨ inSpanNat (buf + CM_INFOS + 112 * (i &&& 7) + 56) 56 x) ∨ WSpan (buf + CM_SEEDS + 56 * (i &&& 7) + 0) 4 x) ∨ WSpan (buf + CM_SEEDS + 56 * (i &&& 7) + 4) 1 x) ∨ WSpan (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) 8 x) ∨ WSpan (buf + CM_HASHV + 0) 8 x) ∨ WSpan (buf + CM_HASHV + 8) 8 x) ∨ WSpan (buf + CM_HASHV + 16) 8 x) ∨ WSpan (buf + CM_HASHV + 24) 8 x) ∨ WSpan (buf + CM_HASHV + 32) 8 x) ∨ WSpan (buf + CM_HASHV + 40) 8 x) ∨ WSpan (buf + CM_HASHV + 48) 8 x) ∨ WSpan (buf + CM_HASHV + 56) 8 x) ∨ WSpan (buf + CM_HASHV + 64) 8 x) ∨ WSpan (buf + CM_HASHV + 72) 8 x)) ∨
+      inSpanNat (buf + CM_DIGEST) 32 x) ∨
+      (WSpan (dataPtr adp + AdpOff.lastValidBaseSlot) 8 x ∨ WSpan (dataPtr adp + AdpOff.lastBaseId) 8 x))) :
+    GroupFoot buf adp (i &&& 7).toNat x := by
+  have cM : CM_METAS.toNat = 40 := rfl
+  have cI : CM_INFOS.toNat = 296 := rfl
+  have cC : CM_CTX.toNat = 1912 := rfl
+  have cS : CM_SEEDS.toNat = 1320 := rfl
+  have cD : CM_DATA.toNat = 1768 := rfl
+  have cH : CM_HASHV.toNat = 1976 := rfl
+  have cG : CM_DIGEST.toNat = 2080 := rfl
+  have jn : (i &&& 7).toNat ≤ 7 := by
+    have := Nat.and_le_right (n := i.toNat) (m := 7)
+    rw [UInt64.toNat_and]; simpa using this
+  have := x.toNat_lt
+  have := buf.toNat_lt
+  rcases hx with ((((hE | hC) | hP) | hD) | (hL | hB))
+  · exact Or.inl hE
+  · unfold inSpanNat at hC
+    simp (disch := omega) only [UInt64.toNat_add, cC, UInt64.reduceToNat, Nat.mod_eq_of_lt] at hC
+    simp only [GroupFoot]; omega
+  · rcases hP with (((((((((((((((((((h0 | h1) | h2) | h3) | h4) | h5) | h6) | h7) | h8) | h9) | h10) | h11) | h12) | h13) | h14) | h15) | h16) | h17) | h18) | h19)
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h0
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h1
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h2
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · unfold inSpanNat at h3
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at h3
+      simp only [GroupFoot]; omega
+    · unfold inSpanNat at h4
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at h4
+      simp only [GroupFoot]; omega
+    · unfold inSpanNat at h5
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at h5
+      simp only [GroupFoot]; omega
+    · unfold inSpanNat at h6
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at h6
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h7
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h8
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h9
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h10
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h11
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h12
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h13
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h14
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h15
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h16
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h17
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h18
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+    · have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) h19
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cC, cS, cD, cH, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at this
+      simp only [GroupFoot]; omega
+  · unfold inSpanNat at hD
+    simp (disch := omega) only [UInt64.toNat_add, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt] at hD
+    simp only [GroupFoot]; omega
+  · exact Or.inr (Or.inl hL)
+  · exact Or.inr (Or.inr (Or.inl hB))
+
+theorem oa_crankGroup_frame (percProg : AccountView)
+    (progId rem adp buf i nxt sz : UInt64) (s s' : SvmState) (hNW : buf.toNat + 2112 ≤ 2 ^ 64)
+    (hroom : 64 ≤ s.stackSp.toNat)
+    (h : crankGroup percProg progId rem adp buf i s = .ok (nxt, sz) s') :
+    SymFrame (GroupFoot buf adp (i &&& 7).toNat) s s' ∧ s.stackSp.toNat ≤ s'.stackSp.toNat + 56 := by
+  have cM : CM_METAS.toNat = 40 := rfl
+  have cI : CM_INFOS.toNat = 296 := rfl
+  have cC : CM_CTX.toNat = 1912 := rfl
+  have cS : CM_SEEDS.toNat = 1320 := rfl
+  have cD : CM_DATA.toNat = 1768 := rfl
+  have cH : CM_HASHV.toNat = 1976 := rfl
+  have cG : CM_DIGEST.toNat = 2080 := rfl
+  unfold crankGroup at h
+  svm_symexec h
+  obtain ⟨pr, tC, hP, hrest⟩ := step_bind h
+  have hF := oa_crankStep_frame _ _ _ _ _ _ _ hroom (by
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]; omega) hP
+  clear h hP
+  have jn : (i &&& 7).toNat ≤ 7 := by
+    have := Nat.and_le_right (n := i.toNat) (m := 7)
+    rw [UInt64.toNat_and]; simpa using this
+  svm_symexec +split hrest
+  all_goals first | (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) | skip
+  have hPre := hframe
+  have sp1 : tC₃.stackSp = tC.stackSp := by simp only [htC₃, htC₂, htC₁, oa_sp_w64, oa_sp_w8, oa_sp_w32]
+  obtain ⟨e4, -⟩ := writeMeta_ok_spec _ _ _ _ _ _ (by
+    simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) hwriteMeta
+  obtain ⟨e5, -⟩ := writeMeta_ok_spec _ _ _ _ _ _ (by
+    simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) hwriteMeta_1
+  obtain ⟨e6, -⟩ := writeAccountInfo_ok_spec _ _ _ _ (by
+    simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) hwriteAccountInfo
+  obtain ⟨e7, -⟩ := writeAccountInfo_ok_spec _ _ _ _ (by
+    simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) hwriteAccountInfo_1
+  have sp20 : tC₂₀.stackSp = tC.stackSp := by
+    simp only [htC₂₀, htC₁₉, htC₁₈, htC₁₇, htC₁₆, htC₁₅, htC₁₄, htC₁₃, htC₁₂, htC₁₁, htC₁₀, htC₉, htC₈, oa_sp_w64, oa_sp_w8, oa_sp_w32]
+    rw [e7, e6, e5, e4, sp1]
+  obtain ⟨hrc, sd, hsha, hr1⟩ := step_bind hrest
+  obtain ⟨hrc0, hr2⟩ := step_require hr1
+  obtain ⟨b, sp, hpk, hr3⟩ := step_bind hr2
+  obtain ⟨hb, hsp⟩ := (pubkeyEq_ok_iff ..).mp hpk
+  subst hsp
+  obtain ⟨hbt, hr4⟩ := step_require hr3
+  have hrc' : hrc = 0 := by simpa using hrc0
+  subst hrc'
+  obtain ⟨hS, hSsp⟩ := oa_sha_frame _ _ _ _ _ hsha (by
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]; omega)
+  clear hrest hr1 hr2 hr3
+  have hs20 := sp20
+  have hFF := hF
+  svm_symexec +split hr4 using [commitBasePublication]
+  all_goals
+    have hC : SymFrame (fun x => WSpan (dataPtr adp + AdpOff.lastValidBaseSlot) 8 x ∨ WSpan (dataPtr adp + AdpOff.lastBaseId) 8 x) sp s' := by
+      first | exact hframe | exact SymFrame.of_eq hpost _
+    have hCsp : sp.stackSp.toNat ≤ s'.stackSp.toNat := by
+      first | (unfold MathSpecs.StackStep at hstack; omega) | (rw [hpost]; exact Nat.le_refl _)
+    have e1 := congrArg UInt64.toNat hSsp
+    have e2 := congrArg UInt64.toNat hs20
+    refine ⟨(((hFF.1.trans hPre).trans hS).trans hC).weaken (fun x hx => ?_), by omega⟩
+    exact oa_foot_sub buf adp i hNW x hx
+end OpFrame
+
 /-- The per-group PDA binding a successful Op 5 group has checked, at its entry state `s`: `orac` is the
     group's third cursor step (`feed` + stride), and at some states `sh`, `t` inside the group
     `sysSha256` over the five slice descriptors at `buf + CM_HASHV` returned `.ok 0 t`, and the 32 bytes
@@ -379,7 +665,9 @@ private theorem keep64 {y z : SvmState} {a b : UInt64} {len : Nat}
     descriptors at `sh`. The descriptors at the hash input state `sh` are pinned (`sb` is the group's
     seed scratch `buf + CM_SEEDS + 56 * (i &&& 7)`): slice 0 is `sb` (4 bytes, holding `TAG_ORAC_AUTH`),
     slice 1 is the adapter's key (32 bytes), slice 2 is `sb + 4` (1 byte: the bump, which is the adapter's
-    `pdaBump` byte read at some state `sB` of the group, not tied to the entry state), slice 3 is the
+    `pdaBump` byte at the group's entry state `s`: when `64 ≤ sp` (room for `crankStep`'s scratch), `sp ≤ buf`
+    and the adapter data lies above the buffer (`AdpAbove`), neither `crankStep` nor the slot stores before the
+    read touch that byte), slice 3 is the
     running program id (32 bytes), slice 4 is the `"ProgramDerivedAddress"` marker (21 bytes, at
     `buf + CM_PDAM`). What the marker bytes hold is a fact of the handler, not of one group. The group's
     CPI metas slot `buf + CM_METAS + 32 * (i &&& 7)` at `sh` holds the keys of `mkt` (word 0) and `orac`
@@ -404,7 +692,8 @@ def GroupPdaBind (adp buf progId i : UInt64) (s : SvmState) : Prop :=
      sh.readU64 (buf + CM_HASHV + 64) = buf + CM_PDAM ∧
      sh.readU64 (buf + CM_HASHV + 72) = 21) ∧
     sh.readU32 (buf + CM_SEEDS + 56 * (i &&& 7)) = TAG_ORAC_AUTH ∧
-    ∃ sB : SvmState, sh.readU8 (buf + CM_SEEDS + 56 * (i &&& 7) + 4) = sB.readU8 (dataPtr adp + AdpOff.pdaBump)
+    (64 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ buf.toNat → AdpAbove buf adp →
+      sh.readU8 (buf + CM_SEEDS + 56 * (i &&& 7) + 4) = s.readU8 (dataPtr adp + AdpOff.pdaBump))
 
 /-- Premise (honest): `hNW : buf.toNat + 2112 ≤ 2 ^ 64`, the batch buffer does not wrap (the handler
     derives it from its stack allocation); it is used only for the descriptor readback. -/
@@ -422,8 +711,18 @@ theorem oracleAdapter_crankGroup_respects_pin_and_auth (percProg : AccountView)
   rw [hcursor_1] at hc2
   cases hc2
   obtain ⟨⟨⟨d1, d2⟩, d3⟩, d4⟩ := hreq_1
+  have hFr := fun (hroom : 64 ≤ s.stackSp.toNat) (hctx : (buf + CM_CTX).toNat + 64 ≤ 2 ^ 64) =>
+    oa_crankStep_frame _ _ _ _ _ s tC hroom hctx hP
   clear h hP
-  iterate 9 obtain ⟨_, _, _, hrest⟩ := step_bind hrest
+  obtain ⟨_, z1, hz1, hrest⟩ := step_bind hrest
+  obtain ⟨_, z2, hz2, hrest⟩ := step_bind hrest
+  obtain ⟨_, z3, hz3, hrest⟩ := step_bind hrest
+  obtain ⟨_, z4, hz4, hrest⟩ := step_bind hrest
+  obtain ⟨_, z5, hz5, hrest⟩ := step_bind hrest
+  obtain ⟨_, z6, hz6, hrest⟩ := step_bind hrest
+  obtain ⟨_, z7, hz7, hrest⟩ := step_bind hrest
+  obtain ⟨_, z8, hz8, hrest⟩ := step_bind hrest
+  obtain ⟨_, z9, hz9, hrest⟩ := step_bind hrest
   obtain ⟨_, y1, hm1, hrest⟩ := step_bind hrest
   obtain ⟨_, y2, hm2, hrest⟩ := step_bind hrest
   obtain ⟨_, y3, hi1, hrest⟩ := step_bind hrest
@@ -488,10 +787,49 @@ theorem oracleAdapter_crankGroup_respects_pin_and_auth (percProg : AccountView)
   have kB : y4.readU64 ((buf + CM_METAS + 32 * (i &&& 7)) + 16) = keyPtr oracAuthPda := by
     rw [keep64 (a := (buf + CM_METAS + 32 * (i &&& 7)) + 16) hf4 (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega), keep64 (a := (buf + CM_METAS + 32 * (i &&& 7)) + 16) hf3 (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]
     exact hk2
+  have bumpEq : 64 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ buf.toNat → AdpAbove buf adp →
+      x1.readU8 (dataPtr adp + AdpOff.pdaBump) = s.readU8 (dataPtr adp + AdpOff.pdaBump) := by
+    intro hroom hsp hA
+    obtain ⟨hA1, hA2⟩ := hA
+    have cB : AdpOff.pdaBump.toNat = 4 := rfl
+    have cE : AdpOff.ewmaPrice.toNat = 296 := rfl
+    have cC : CM_CTX.toNat = 1912 := rfl
+    have cD : CM_DATA.toNat = 1768 := rfl
+    have haN : (dataPtr adp + AdpOff.pdaBump).toNat = (dataPtr adp).toNat + 4 := by
+      rw [UInt64.toNat_add, cB, Nat.mod_eq_of_lt (by omega)]
+    have hF := hFr hroom (by rw [UInt64.toNat_add, cC, Nat.mod_eq_of_lt (by omega)]; omega)
+    have h0 : tC.readU8 (dataPtr adp + AdpOff.pdaBump) = s.readU8 (dataPtr adp + AdpOff.pdaBump) := by
+      refine hF.1.mem (dataPtr adp + AdpOff.pdaBump) ?_
+      rintro (hl | hw | hc)
+      · omega
+      · unfold WSpan at hw
+        simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at hw
+        omega
+      · unfold inSpanNat at hc
+        simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at hc
+        omega
+    have k8 : ∀ {y z : SvmState} {b : UInt64} {len : Nat}, (∀ x, ¬ inSpanNat b len x → z.mem x = y.mem x) →
+        ¬ inSpanNat (b) len (dataPtr adp + AdpOff.pdaBump) → z.readU8 (dataPtr adp + AdpOff.pdaBump) =
+          y.readU8 (dataPtr adp + AdpOff.pdaBump) := fun hf hn => hf _ hn
+    obtain ⟨-, e1⟩ := (loadU64_ok_iff ..).mp hz1
+    obtain ⟨-, e2⟩ := (loadU64_ok_iff ..).mp hz2
+    obtain ⟨-, e3⟩ := (loadU8_ok_iff ..).mp hz3
+    obtain ⟨-, e4⟩ := (loadU64_ok_iff ..).mp hz4
+    obtain ⟨-, e5⟩ := (loadU64_ok_iff ..).mp hz5
+    obtain ⟨-, e6⟩ := (loadU8_ok_iff ..).mp hz6
+    have e7 := (storeU64_ok_iff ..).mp hz7
+    have e8 := (storeU8_ok_iff ..).mp hz8
+    have e9 := (storeU64_ok_iff ..).mp hz9
+    rw [hw1, r8_w32 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega),
+      k8 hf4 (by unfold inSpanNat; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega), k8 hf3 (by unfold inSpanNat; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega),
+      k8 hf2 (by unfold inSpanNat; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega), k8 hf1 (by unfold inSpanNat; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega),
+      e9, r8_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega), e8, r8_w8 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega),
+      e7, r8_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cM, cI, cS, cD, cC, cB, cE, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega), e6, e5, e4, e3, e2, e1]
+    exact h0
   subst hw2 hw3 hv0 hv1 hv2 hv3 hv4 hv5 hv6 hv7 hv8 hv9
   refine ⟨⟨_, _, _, hreq, hcursor, hcursor_1, hcursor_2, d1, d2, d3, d4, hreq_2, hreq_4, hreq_5, hreq_6, hpin⟩,
     _, _, _, ⟨_, _, hcursor, hcursor_1, hcursor_2, ?_, ?_⟩, hsha, hkey, hdig, ⟨q0, q1, q2, q3, q4, q5, q6, q7, q8, q9⟩,
-    ?_, x1, ?_⟩
+    ?_, fun h1 h2 h3 => ?_⟩
   · iterate 11 rw [r64_w64]
     rw [r64_w8]
     rw [hw1, r64_w32]
@@ -510,7 +848,7 @@ theorem oracleAdapter_crankGroup_respects_pin_and_auth (percProg : AccountView)
     · exact readU32_writeU32_same _ _ _
     all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cH, UInt64.reduceToNat,
       Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
-  · rw [← hbump]
+  · rw [← bumpEq h1 h2 h3, ← hbump]
     iterate 11 rw [r8_w64]
     · exact readU8_writeU8_same _ _ _
     all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cH, UInt64.reduceToNat,
