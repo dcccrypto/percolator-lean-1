@@ -973,6 +973,17 @@ def CM_PDAM    : UInt64 := 2056
 def CM_DIGEST  : UInt64 := 2080
 def CM_SIZE    : UInt64 := 2112
 
+/-- Slot `j`'s signer descriptor except the adapter key pointer (written by `crankGroup`): seeds
+    `[sb[0,4), adp key, sb[4,5)]` and signer `j` = that array of 3. Written after the group loop at constant
+    offsets so lean-svm can resolve every stack pointer the CPI reads (lean-svm#48). -/
+@[inline] def writeSeedPtrs (buf j : UInt64) : SolanaM Unit := do
+  let sb := buf + CM_SEEDS + 56 * j
+  storeU64 sb 8 sb;        storeU64 sb 16 4
+  storeU64 sb 32 32
+  storeU64 sb 40 (sb + 4); storeU64 sb 48 1
+  storeU64 (buf + CM_SIGNERS + 16 * j) 0 (sb + 8)
+  storeU64 (buf + CM_SIGNERS + 16 * j) 8 3
+
 /-- Op 5 per-adapter body: exactly Op 1's checks and price/funding step for the group
     `[adp, mkt, feed, oracAuthPda(, qFeed)]` at `adp` writing its Op 27
     record, CPI metas/infos and PDA signer into batch slot `i` of `buf`. Returns the next cursor and group size. -/
@@ -1017,11 +1028,7 @@ def crankGroup (percProg : AccountView) (progId rem adp buf i : UInt64) :
   let seedsArr := sb + 8
   storeU32 sb 0 TAG_ORAC_AUTH
   storeU8  sb 4 (← loadU8 aData AdpOff.pdaBump)
-  storeU64 seedsArr 0  sb;                      storeU64 seedsArr 8  4
-  storeU64 seedsArr 16 (AccountView.keyPtr adp); storeU64 seedsArr 24 32
-  storeU64 seedsArr 32 (sb + 4);                storeU64 seedsArr 40 1
-  storeU64 (buf + CM_SIGNERS + 16 * j) 0 seedsArr
-  storeU64 (buf + CM_SIGNERS + 16 * j) 8 3
+  storeU64 seedsArr 16 (AccountView.keyPtr adp)
   -- Bind this group's PDA to this group's adapter: all k PDAs sign the one CPI, so without this check
   -- group j could pass another group's PDA (Op 1 gets the binding from its single signer).
   -- `oracAuthPda == sha256("orac" ‖ adp ‖ bump ‖ progId ‖ "ProgramDerivedAddress")`, i.e. exactly the
@@ -1076,6 +1083,14 @@ def handleCrankMany (input : Ptr) : SolanaM Unit := do
   storeU64 (buf + CM_PDAM) 16 0x7373657264
   let first ← AccountView.nextCursor percProg
   crankManyLoop percProg progId (n - 1) first buf 0 k
+  writeSeedPtrs buf 0
+  writeSeedPtrs buf 1
+  writeSeedPtrs buf 2
+  writeSeedPtrs buf 3
+  writeSeedPtrs buf 4
+  writeSeedPtrs buf 5
+  writeSeedPtrs buf 6
+  writeSeedPtrs buf 7
   storeU8 (buf + CM_DATA) 0 27
   -- `kk = k` (1 ≤ k ≤ 8 checked above); the mask makes every CPI byte range compiler-boundable.
   let kk := ((k - 1) &&& 7) + 1
