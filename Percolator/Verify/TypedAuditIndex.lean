@@ -319,6 +319,8 @@ audit_alias oracle_base_commit_config := TypedCompanionFixes.commitBasePublicati
 audit_alias oracle_crank_group_pin_auth := TypedOracleAdapterSpecs.oracleAdapter_crankGroup_respects_pin_and_auth
 /-- Every group of a successful Op 5 run satisfies those checks at its own entry state. -/
 audit_alias oracle_crank_many_pin_auth := TypedOracleAdapterSpecs.oracleAdapter_crankMany_respects_pin_and_auth
+/-- Op 5 end to end: from the handler's prefix state through every group (checks, PDA descriptors, metas pairing) to the one CPI. -/
+audit_alias oracle_crank_many_chain_to_cpi := TypedOracleAdapterSpecs.oracleAdapter_crankMany_chain_to_cpi
 /-- Op 5 issues one CPI to percProg with data byte 0 equal to 27 and 2k accounts. -/
 audit_alias oracle_crank_many_cpi := TypedOracleAdapterSpecs.oracleAdapter_crankMany_cpi_target_and_shape
 /-- The adapter dispatcher succeeds only on opcodes 0, 1 and 5. -/
