@@ -307,6 +307,37 @@ theorem refreshTrailLoop_spec {curSlot : UInt64} {p k : Nat} (hp : p = 2 ∨ p =
       · exact hMk' j (by omega) hjk
 end Loop
 
+theorem nat_bit_ne_zero (x n : Nat) : ((x >>> n) &&& 1 ≠ 0) ↔ x.testBit n = true := by
+  rw [Nat.and_one_is_mod]
+  have : (x >>> n).testBit 0 = x.testBit n := by rw [Nat.testBit_shiftRight]; simp
+  rw [← this, Nat.testBit_zero]
+  simp only [decide_eq_true_eq]
+  omega
+
+theorem u64_bit_ne_zero (m i : UInt64) : ((m >>> i) &&& 1 ≠ 0) ↔ m.toNat.testBit (i.toNat % 64) = true := by
+  rw [← nat_bit_ne_zero]
+  have key : ((m >>> i) &&& 1).toNat = (m.toNat >>> (i.toNat % 64)) &&& 1 := by
+    simp [UInt64.toNat_and, UInt64.toNat_shiftRight]
+  constructor
+  · intro h h0; apply h; apply UInt64.toNat_inj.mp; rw [key, h0]; rfl
+  · intro h h0; apply h; rw [← key, h0]; rfl
+
+theorem bit_or_shl (m i j : UInt64) (hi : i.toNat < 8) (hj : j.toNat < 8) :
+    ((m ||| 1 <<< j) >>> i &&& 1 ≠ 0) → (m >>> i &&& 1 ≠ 0) ∨ i = j := by
+  rw [u64_bit_ne_zero, u64_bit_ne_zero]
+  intro h
+  simp only [UInt64.toNat_or, UInt64.toNat_shiftLeft, Nat.testBit_or, Bool.or_eq_true] at h
+  rcases h with h | h
+  · exact Or.inl h
+  · right
+    have h1 : (1 : UInt64).toNat = 1 := rfl
+    have hjm : j.toNat % 64 = j.toNat := Nat.mod_eq_of_lt (by omega)
+    have him : i.toNat % 64 = i.toNat := Nat.mod_eq_of_lt (by omega)
+    have hlt : 2 ^ j.toNat < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+    rw [h1, Nat.one_shiftLeft, hjm, Nat.mod_eq_of_lt hlt, Nat.testBit_two_pow, him] at h
+    simp only [decide_eq_true_eq] at h
+    exact UInt64.toNat_inj.mp (by omega)
+
 section Mask
 /-- The mask requirement scan only reads: a successful run leaves the state unchanged. -/
 theorem requireMaskedLegsLoop_pure (pflData tmid mask : UInt64) :
@@ -331,7 +362,151 @@ theorem requireMaskedLegsLoop_pure (pflData tmid mask : UInt64) :
       rw [UInt64.toNat_add, h1]; exact Nat.mod_eq_of_lt (by omega)
     svm_symexec +split h
     all_goals exact ih (idx + 1) s s' (by omega) (by omega) h
+
+/-- **Soundness of the mask requirement scan**: if it succeeds, every active, non-flat leg outside the traded
+market has its slot bit set in `mask`. -/
+theorem requireMaskedLegsLoop_sound (pfl tmid mask : UInt64) {s s' : SvmState}
+    (h : requireMaskedLegsLoop pfl tmid mask 0 s = .ok () s') :
+    ∀ i : UInt64, i.toNat < 8 → s.readU8 (legPtrAt pfl i + Leg.activeOff) ≠ 0 →
+      s.readU8 (legPtrAt pfl i + Leg.sideOff) ≠ SIDE_FLAT →
+      s.readU64 (legPtrAt pfl i + Leg.marketIdOff) ≠ tmid → (mask >>> i) &&& 1 ≠ 0 := by
+  have h8 : MAX_LEGS.toNat = 8 := rfl
+  have key : ∀ (n : Nat) (idx : UInt64) (s s' : SvmState), idx.toNat ≤ 8 → 8 - idx.toNat = n →
+      requireMaskedLegsLoop pfl tmid mask idx s = .ok () s' →
+      ∀ i : UInt64, idx.toNat ≤ i.toNat → i.toNat < 8 → s.readU8 (legPtrAt pfl i + Leg.activeOff) ≠ 0 →
+        s.readU8 (legPtrAt pfl i + Leg.sideOff) ≠ SIDE_FLAT →
+        s.readU64 (legPtrAt pfl i + Leg.marketIdOff) ≠ tmid → (mask >>> i) &&& 1 ≠ 0 := by
+    intro n
+    induction n with
+    | zero =>
+      intro idx s s' hle hn h i hi1 hi2
+      omega
+    | succ n ih =>
+      intro idx s s' hle hn h
+      have hlt : ¬ (idx >= MAX_LEGS) := fun hge => by have := UInt64.le_iff_toNat_le.mp hge; omega
+      rw [requireMaskedLegsLoop, dite_eq_right hlt] at h
+      have hlt' : idx.toNat < 8 :=
+        Nat.lt_of_not_le (fun hh => hlt (UInt64.le_iff_toNat_le.mpr (by omega)))
+      have h1 : (1 : UInt64).toNat = 1 := rfl
+      have hadd : (idx + 1).toNat = idx.toNat + 1 := by
+        rw [UInt64.toNat_add, h1]; exact Nat.mod_eq_of_lt (by omega)
+      svm_symexec +split h
+      all_goals
+        intro i hi1 hi2 ha hs hm
+        by_cases hii : i = idx
+        · subst hii
+          first
+            | exact hreq
+            | exact absurd ha hc
+            | exact absurd hs hc_1
+            | exact absurd hm hc_2
+        · exact ih (idx + 1) s s' (by omega) (by omega) h i (by
+            have : i.toNat ≠ idx.toNat := fun e => hii (UInt64.toNat_inj.mp e)
+            omega) hi2 ha hs hm
+  intro i hi
+  exact key 8 0 s s' (by decide) (by decide) h i (Nat.zero_le _) hi
+
 end Mask
+
+section Sound
+
+/-- Guards and reads of one loop iteration at trailing account `cur`, up to the leg lookup and cursor step. -/
+structure TrailHead (fData progId : UInt64) (cur : Ptr) (s : SvmState) (slotIdx : UInt64) (nxt : Ptr) : Prop where
+  req : s.readU8 cur = ABI.nonDupMarker
+  owned : accOwner s cur = readPubkey s progId
+  ownedLen : s.readU64 (cur + ABI.accDataLenOffset) = Market.size
+  ownedMag : s.readU32 (cur + ABI.accDataOffset) = MAGIC_MARKET
+  find : findLegLoop fData (s.readU64 (AccountView.dataPtr cur + Market.marketIdOff)) 0 s = .ok slotIdx s
+  cursor : AccountView.nextCursor cur s = .ok nxt s
+
+/-- The extra guards of the found branch: writable, same DEX, live status, and the leg's stored market key is the account's key. -/
+structure TrailFoundG (dKey fData : UInt64) (cur : Ptr) (s : SvmState) (slotIdx : UInt64) : Prop where
+  lt : slotIdx < MAX_LEGS
+  writable : s.readU8 (cur + ABI.accIsWritableOffset) ≠ 0
+  dex : readPubkey s (AccountView.dataPtr cur + Market.dexOff) = readPubkey s dKey
+  status : s.readU8 (AccountView.dataPtr cur + Market.statusOff) = STATUS_ACTIVE ∨
+    s.readU8 (AccountView.dataPtr cur + Market.statusOff) = STATUS_WINDDOWN
+  legKey : readPubkey s (legPtrAt fData slotIdx + Leg.marketOff) = readPubkey s (AccountView.keyPtr cur)
+
+/-- One whole iteration of the loop, from the state `s` at account `cur` to the state `s3` at `nxt`. -/
+inductive TrailStep (dData dKey fData progId curSlot : UInt64) :
+    Ptr → SvmState → Ptr → UInt64 → UInt64 → SvmState → Prop
+  | skip {cur s nxt m slotIdx} (hd : TrailHead fData progId cur s slotIdx nxt) (hnot : ¬ slotIdx < MAX_LEGS) :
+      TrailStep dData dKey fData progId curSlot cur s nxt m m s
+  | found {cur s nxt m slotIdx rr s2 s3} (hd : TrailHead fData progId cur s slotIdx nxt)
+      (g : TrailFoundG dKey fData cur s slotIdx)
+      (hset : settleAndRefreshLeg dData (AccountView.dataPtr cur) fData slotIdx curSlot false s = .ok rr s2)
+      (hfree : freeLegIfEmpty fData slotIdx s2 = .ok () s3) :
+      TrailStep dData dKey fData progId curSlot cur s nxt m (m ||| 1 <<< slotIdx) s3
+
+/-- The loop run from `(cur, rem, m, s)` to `(r, sEnd)` reaches, through whole iterations, the iteration at
+account `acc` in state `sIter`, which found leg `i` (`findLegLoop` returned `i`), passed the market guards,
+ran `settleAndRefreshLeg dData (dataPtr acc) fData i curSlot false` and then `freeLegIfEmpty`; the rest of the
+run from there ends at `(r, sEnd)`. -/
+inductive TrailHit (dData dKey fData progId curSlot i r : UInt64) (sEnd : SvmState) :
+    Ptr → UInt64 → UInt64 → SvmState → Ptr → SvmState → Prop
+  | here {cur rem m s nxt rr s2 s3} (hrem : rem > 0) (hd : TrailHead fData progId cur s i nxt)
+      (g : TrailFoundG dKey fData cur s i)
+      (hset : settleAndRefreshLeg dData (AccountView.dataPtr cur) fData i curSlot false s = .ok rr s2)
+      (hfree : freeLegIfEmpty fData i s2 = .ok () s3)
+      (htail : refreshTrailMaskLoop dData dKey fData progId curSlot nxt (rem - 1) (m ||| 1 <<< i) s3 = .ok r sEnd) :
+      TrailHit dData dKey fData progId curSlot i r sEnd cur rem m s cur s
+  | later {cur rem m s nxt m' s3 acc sIter} (hrem : rem > 0)
+      (st : TrailStep dData dKey fData progId curSlot cur s nxt m m' s3)
+      (rest : TrailHit dData dKey fData progId curSlot i r sEnd nxt (rem - 1) m' s3 acc sIter) :
+      TrailHit dData dKey fData progId curSlot i r sEnd cur rem m s acc sIter
+
+/-- **Soundness of the mask bits**: every bit `i` set in the loop's result mask (starting from a mask without it)
+comes from an iteration of this very run that refreshed leg `i` from the trailing account reached at `acc`. -/
+theorem refreshTrailMaskLoop_bits_sound (dData dKey fData progId curSlot : UInt64) :
+    ∀ (n : Nat) (cur : Ptr) (rem mask r : UInt64) (s sEnd : SvmState), rem.toNat = n →
+      refreshTrailMaskLoop dData dKey fData progId curSlot cur rem mask s = .ok r sEnd →
+      ∀ i : UInt64, i.toNat < 8 → (r >>> i) &&& 1 ≠ 0 → (mask >>> i) &&& 1 = 0 →
+        ∃ acc sIter, TrailHit dData dKey fData progId curSlot i r sEnd cur rem mask s acc sIter := by
+  intro n
+  induction n with
+  | zero =>
+    intro cur rem mask r s sEnd hn hOk i hi hr hm
+    have hrem0 : ¬ rem > 0 := by
+      rw [gt_iff_lt, UInt64.lt_iff_toNat_lt]; change ¬ 0 < rem.toNat; omega
+    rw [refreshTrailMaskLoop, dite_eq_right hrem0] at hOk
+    obtain ⟨hrm, rfl⟩ := (pure_ok_iff _ _ _ _).mp hOk
+    subst hrm
+    exact absurd hm hr
+  | succ n ih =>
+    intro cur rem mask r s sEnd hn hOk i hi hr hm
+    have hrem0 : rem > 0 := by
+      rw [gt_iff_lt, UInt64.lt_iff_toNat_lt]; change 0 < rem.toNat; omega
+    have hRem' : (rem - 1).toNat = n := by
+      have h1 : (1 : UInt64).toNat = 1 := rfl
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), h1]; omega
+    rw [refreshTrailMaskLoop, dite_eq_left hrem0] at hOk
+    svm_symexec +split hOk using [@checkOwnedMagic, @checkMagic, findLegLoop_spec]
+    · subst hs₁
+      obtain ⟨rr, s₂, hSet, hOk⟩ := (bind_ok_iff ..).mp hOk
+      obtain ⟨u, s₃, hFree, hRec⟩ := (bind_ok_iff ..).mp hOk
+      have hd : TrailHead fData progId cur s₁ slotIdx nxt :=
+        ⟨hreq, howned, howned_1, howned_2, hfindLegLoop, hcursor⟩
+      have g : TrailFoundG dKey fData cur s₁ slotIdx := ⟨hc, hwritable, hkey, hreq_1, hkey_1⟩
+      by_cases hji : slotIdx = i
+      · subst hji
+        exact ⟨cur, s₁, TrailHit.here hrem0 hd g hSet hFree hRec⟩
+      · have hsl : slotIdx.toNat < 8 := UInt64.lt_iff_toNat_lt.mp hc
+        have hm' : ((mask ||| 1 <<< slotIdx) >>> i) &&& 1 = 0 := by
+          by_cases hz : ((mask ||| 1 <<< slotIdx) >>> i) &&& 1 = 0
+          · exact hz
+          · rcases bit_or_shl mask i slotIdx hi hsl hz with h | h
+            · exact absurd hm h
+            · exact absurd h.symm hji
+        obtain ⟨acc, sIter, hit⟩ := ih nxt (rem - 1) _ r s₃ sEnd hRem' hRec i hi hr hm'
+        exact ⟨acc, sIter, TrailHit.later hrem0 (TrailStep.found hd g hSet hFree) hit⟩
+    · subst hs₁
+      have hd : TrailHead fData progId cur s₁ slotIdx nxt :=
+        ⟨hreq, howned, howned_1, howned_2, hfindLegLoop, hcursor⟩
+      obtain ⟨acc, sIter, hit⟩ := ih nxt (rem - 1) mask r s₁ sEnd hRem' hOk i hi hr hm
+      exact ⟨acc, sIter, TrailHit.later hrem0 (TrailStep.skip hd hc) hit⟩
+
+end Sound
 
 section Tail
 /-- The argument block and trade core call of Op 28 are a `TradeStep` on the four accounts. -/
@@ -412,6 +587,51 @@ def freshTail (dData dKey mData fLData fSData progId mKey : UInt64) (mode : UInt
   storeU64 args 32 0
   if (mode == 4) = true then tradeNettedCore dData mData fLData fSData args
     else tradeCore dData mData fLData fSData args
+
+theorem zero_bit (i : UInt64) : ((0 : UInt64) >>> i) &&& 1 = 0 := by
+  by_cases h : ((0 : UInt64) >>> i) &&& 1 = 0
+  · exact h
+  · exfalso
+    have h' : ((0 : UInt64) >>> i) &&& 1 ≠ 0 := h
+    rw [u64_bit_ne_zero] at h'
+    simp at h'
+
+/-- **Core-level every-other-leg theorem.** In a successful `freshTail`, every leg of the long (short) portfolio
+that is active, non-flat and not in the traded market, at the state where the mask requirements run, was refreshed
+by `settleAndRefreshLeg` from the trailing market account whose key is its stored market key, in the first (second)
+refresh loop of this very run. -/
+theorem freshTail_every_other_leg_refreshed (dData dKey mData fLData fSData progId mKey : UInt64) (mode : UInt8)
+    (qty px : UInt64) (trailStart : Ptr) (trailCnt : UInt64) {s sPost : SvmState}
+    (hRun : freshTail dData dKey mData fLData fSData progId mKey mode qty px trailStart trailCnt s = .ok () sPost) :
+    ∃ (curSlot : UInt64) (sC sL sS : SvmState) (maskL maskS : UInt64),
+      refreshTrailMaskLoop dData dKey fLData progId curSlot trailStart trailCnt 0 sC = .ok maskL sL ∧
+      refreshTrailMaskLoop dData dKey fSData progId curSlot trailStart trailCnt 0 sL = .ok maskS sS ∧
+      (∀ i : UInt64, i.toNat < 8 → sS.readU8 (legPtrAt fLData i + Leg.activeOff) ≠ 0 →
+        sS.readU8 (legPtrAt fLData i + Leg.sideOff) ≠ SIDE_FLAT →
+        sS.readU64 (legPtrAt fLData i + Leg.marketIdOff) ≠ sS.readU64 (mData + Market.marketIdOff) →
+        ∃ acc sIter, TrailHit dData dKey fLData progId curSlot i maskL sL trailStart trailCnt 0 sC acc sIter) ∧
+      (∀ i : UInt64, i.toNat < 8 → sS.readU8 (legPtrAt fSData i + Leg.activeOff) ≠ 0 →
+        sS.readU8 (legPtrAt fSData i + Leg.sideOff) ≠ SIDE_FLAT →
+        sS.readU64 (legPtrAt fSData i + Leg.marketIdOff) ≠ sS.readU64 (mData + Market.marketIdOff) →
+        ∃ acc sIter, TrailHit dData dKey fSData progId curSlot i maskS sS trailStart trailCnt 0 sL acc sIter) := by
+  unfold freshTail at hRun
+  obtain ⟨curSlot, sC, hClk, hRun⟩ := (bind_ok_iff ..).mp hRun
+  obtain ⟨maskL, sL, hL1, hRun⟩ := (bind_ok_iff ..).mp hRun
+  obtain ⟨maskS, sS, hL2, hRun⟩ := (bind_ok_iff ..).mp hRun
+  svm_symexec hRun 1
+  obtain ⟨u1, s5, hRq1, hRun⟩ := (bind_ok_iff ..).mp hRun
+  have e1 := requireMaskedLegsLoop_pure _ _ _ 8 0 sS s5 (by decide) (by decide) hRq1
+  rw [e1] at hRun
+  obtain ⟨u2, s6, hRq2, hRun⟩ := (bind_ok_iff ..).mp hRun
+  refine ⟨curSlot, sC, sL, sS, maskL, maskS, hL1, hL2, ?_, ?_⟩
+  · intro i hi ha hs hm
+    have hbit := requireMaskedLegsLoop_sound _ _ _ hRq1 i hi ha hs hm
+    exact refreshTrailMaskLoop_bits_sound dData dKey fLData progId curSlot _ trailStart trailCnt 0 maskL sC sL rfl hL1
+      i hi hbit (zero_bit i)
+  · intro i hi ha hs hm
+    have hbit := requireMaskedLegsLoop_sound _ _ _ hRq2 i hi ha hs hm
+    exact refreshTrailMaskLoop_bits_sound dData dKey fSData progId curSlot _ trailStart trailCnt 0 maskS sL sS rfl hL2
+      i hi hbit (zero_bit i)
 
 theorem stackRoom_init (c : AccountDb) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray)
     (pid : Pubkey) (hCpi : VerifyCpiHandler) {k : Nat} (hk : k ≤ 65536) :
@@ -585,6 +805,99 @@ theorem tradeFresh_core (hCpi : VerifyCpiHandler) {sPost : SvmState} (hInv : w.I
   obtain ⟨a1, a2, a3, a4⟩ := key
   exact ⟨a1, a2, a3, fun _ => a4 rfl⟩
 end Main
+
+section Handler
+variable {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray}
+  (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey)
+local notation "FB" => fullBundle hB progId
+include hB
+
+/-- **Op 28 every-other-leg theorem.** On success of `handleTradeFresh`, for each of the two portfolios every leg
+that is active, non-flat and outside the traded market (read at the state where the mask requirements run) was
+refreshed in this instruction by `settleAndRefreshLeg` from the trailing market account whose key is the leg's
+stored market key, in that portfolio's own refresh loop; the trailing list is the transaction's accounts from
+slot 6. -/
+theorem handleTradeFresh_every_other_leg_refreshed (hCpi : VerifyCpiHandler) {sPost : SvmState}
+    (hRun : handleTradeFresh ACC_MEM_LO (serializeTxWithCpi c metas signers ix progId hCpi) = .ok () sPost) :
+    ∃ (trailStart : Ptr) (trailCnt : UInt64) (curSlot : UInt64) (sC sL sS : SvmState) (maskL maskS : UInt64),
+      (6 < metas.length → trailStart = (FB).slotPtr 6 ∧ trailCnt.toNat = metas.length - 6) ∧
+      (metas.length = 6 → trailCnt = 0) ∧
+      refreshTrailMaskLoop ((FB).dataPtr 0) (AccountView.keyPtr ((FB).slotPtr 0)) ((FB).dataPtr 2) (FB).progIdPtr
+        curSlot trailStart trailCnt 0 sC = .ok maskL sL ∧
+      refreshTrailMaskLoop ((FB).dataPtr 0) (AccountView.keyPtr ((FB).slotPtr 0)) ((FB).dataPtr 4) (FB).progIdPtr
+        curSlot trailStart trailCnt 0 sL = .ok maskS sS ∧
+      (∀ i : UInt64, i.toNat < 8 → sS.readU8 (legPtrAt ((FB).dataPtr 2) i + Leg.activeOff) ≠ 0 →
+        sS.readU8 (legPtrAt ((FB).dataPtr 2) i + Leg.sideOff) ≠ SIDE_FLAT →
+        sS.readU64 (legPtrAt ((FB).dataPtr 2) i + Leg.marketIdOff) ≠
+          sS.readU64 ((FB).dataPtr 1 + Market.marketIdOff) →
+        ∃ acc sIter, TrailHit ((FB).dataPtr 0) (AccountView.keyPtr ((FB).slotPtr 0)) ((FB).dataPtr 2)
+          (FB).progIdPtr curSlot i maskL sL trailStart trailCnt 0 sC acc sIter) ∧
+      (∀ i : UInt64, i.toNat < 8 → sS.readU8 (legPtrAt ((FB).dataPtr 4) i + Leg.activeOff) ≠ 0 →
+        sS.readU8 (legPtrAt ((FB).dataPtr 4) i + Leg.sideOff) ≠ SIDE_FLAT →
+        sS.readU64 (legPtrAt ((FB).dataPtr 4) i + Leg.marketIdOff) ≠
+          sS.readU64 ((FB).dataPtr 1 + Market.marketIdOff) →
+        ∃ acc sIter, TrailHit ((FB).dataPtr 0) (AccountView.keyPtr ((FB).slotPtr 0)) ((FB).dataPtr 4)
+          (FB).progIdPtr curSlot i maskS sS trailStart trailCnt 0 sL acc sIter) := by
+  let b := fullBundle hB progId
+  suffices H : ∃ (ts : Ptr) (tc : UInt64) (mode : UInt8) (qty px : UInt64),
+      (6 < metas.length → ts = (FB).slotPtr 6 ∧ tc.toNat = metas.length - 6) ∧ (metas.length = 6 → tc = 0) ∧
+      freshTail ((FB).dataPtr 0) (AccountView.keyPtr ((FB).slotPtr 0)) ((FB).dataPtr 1) ((FB).dataPtr 2)
+        ((FB).dataPtr 4) (FB).progIdPtr (AccountView.keyPtr ((FB).slotPtr 1)) mode qty px ts tc
+        (serializeTxWithCpi c metas signers ix progId hCpi) = .ok () sPost by
+    obtain ⟨ts, tc, mode, qty, px, hts, hz, hF⟩ := H
+    obtain ⟨curSlot, sC, sL, sS, mL, mS, h1, h2, h3, h4⟩ := freshTail_every_other_leg_refreshed _ _ _ _ _ _ _ _ _ _ _ _ hF
+    exact ⟨ts, tc, curSlot, sC, sL, sS, mL, mS, hts, hz, h1, h2, h3, h4⟩
+  change handleTradeFresh ACC_MEM_LO (b.sPreCpi hCpi) = .ok () sPost at hRun
+  unfold handleTradeFresh at hRun
+  obtain ⟨accs, _, unpack, hRun⟩ := (bind_ok_iff ..).mp hRun
+  unfold TradePrefixAccs.unpack at unpack
+  obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, parse, unpack⟩ := (bind_ok_iff ..).mp unpack
+  obtain ⟨rfl, len, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := (b.validInputWithCpi hCpi).parse6_ok parse
+  rw [show b.specs.length = metas.length from txAccSpecs_length c metas signers] at len
+  svm_symexec unpack 15 using [@AccountView.requireNonDup, @LeanSVM.requireNonDup]
+  obtain ⟨_, _, dup, unpack⟩ := (bind_ok_iff ..).mp unpack
+  obtain ⟨rfl, -⟩ := (AccountView.resolveDup_ok_iff ..).mp dup
+  obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp unpack
+  svm_symexec hRun 12
+  svm_peel_body hRun with guards
+  obtain ⟨execPrice, hRun⟩ := pure_ite_bind hRun
+  svm_symexec hRun 3
+  have hNA : (b.sPreCpi hCpi).readU64 ACC_MEM_LO = UInt64.ofNat metas.length := by
+    have := (b.validInputWithCpi hCpi).numAccsEq
+    rw [show b.specs.length = metas.length from txAccSpecs_length c metas signers] at this
+    exact this
+  rw [hNA] at hRun
+  have hv := b.validInputWithCpi hCpi
+  have hSpLen : b.specs.length = metas.length := txAccSpecs_length c metas signers
+  have hLen255 : metas.length ≤ 255 := hB.1
+  have hOfNat : (UInt64.ofNat metas.length).toNat = metas.length := by
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+  by_cases hgt : 6 < metas.length
+  · have hc1 : UInt64.ofNat metas.length > 6 := by
+      rw [gt_iff_lt, UInt64.lt_iff_toNat_lt, hOfNat]; change 6 < metas.length; exact hgt
+    have h6 : (6 : UInt64).toNat = 6 := rfl
+    have hsub : (UInt64.ofNat metas.length - 6).toNat = metas.length - 6 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hOfNat, h6]
+    have hc2 : UInt64.ofNat metas.length - 6 > 0 := by
+      rw [gt_iff_lt, UInt64.lt_iff_toNat_lt, hsub]; change 0 < metas.length - 6; omega
+    rw [if_pos hc1, if_pos hc2] at hRun
+    obtain ⟨osr, sA, hC1, hRun⟩ := (bind_ok_iff ..).mp hRun
+    rw [hv.nextCursor_at (k := 4) (by omega)] at hC1
+    cases hC1
+    obtain ⟨ts, sB, hC2, hRun⟩ := (bind_ok_iff ..).mp hRun
+    rw [hv.nextCursor_at (k := 5) (by omega)] at hC2
+    cases hC2
+    exact ⟨accPtr ACC_MEM_LO b.specs (5 + 1), UInt64.ofNat metas.length - 6, _, _, _,
+      fun _ => ⟨rfl, hsub⟩, fun h => absurd h (by omega), hRun⟩
+  · have hlen6 : metas.length = 6 := by omega
+    have hc1 : ¬ (UInt64.ofNat metas.length > 6) := by
+      rw [gt_iff_lt, UInt64.lt_iff_toNat_lt, hOfNat]; intro h; change 6 < metas.length at h; omega
+    rw [if_neg hc1] at hRun
+    rw [if_neg (by decide)] at hRun
+    obtain ⟨ts, sB, hC2, hRun⟩ := (bind_ok_iff ..).mp hRun
+    obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp hC2
+    exact ⟨0, 0, _, _, _, fun h => absurd h (by omega), fun _ => rfl, hRun⟩
+end Handler
 
 theorem handleTradeFresh_pres (w : TypedWorld) : HandlerPres w .tradeFresh := by
   intro c metas signers ix hCpi sPost hB hInv _ _ hRun _

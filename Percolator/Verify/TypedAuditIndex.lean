@@ -187,6 +187,14 @@ audit_alias update_oracle_one_matches_op4 := TypedUpdateOraclesWire.updateOracle
 audit_alias update_oracles_reach_step := TypedUpdateOraclesWire.handleUpdateOracles_markets_reach_step
 /-- Op 27: a successful batched oracle update preserves the chain invariant. -/
 audit_alias update_oracles_pres := TypedUpdateOraclesWire.handleUpdateOracles_pres
+/-- Op 28: a successful mask scan means every active, non-flat leg outside the traded market has its slot bit set. -/
+audit_alias require_masked_legs_sound := TypedTradeFreshWire.requireMaskedLegsLoop_sound
+/-- Op 28: every set bit of a refresh loop's mask comes from an iteration of that run that refreshed the leg from its trailing market. -/
+audit_alias refresh_trail_bits_sound := TypedTradeFreshWire.refreshTrailMaskLoop_bits_sound
+/-- Op 28: on success every active, non-flat leg outside the traded market of each portfolio was settled and refreshed in this instruction from its own market account. -/
+audit_alias trade_fresh_every_other_leg_refreshed := TypedTradeFreshWire.handleTradeFresh_every_other_leg_refreshed
+/-- Op 28: a successful fused refresh and trade preserves the chain invariant. -/
+audit_alias trade_fresh_pres := TypedTradeFreshWire.handleTradeFresh_pres
 /-- Matcher headers satisfy the magic, status and sequence checks. -/
 audit_alias matcher_header := TypedTradeAndLiqSpecs.matcherHeader_valid
 /-- Matcher legs satisfy the quantity and price checks for their side. -/
