@@ -600,7 +600,9 @@ theorem oa_crankGroup_frame (percProg : AccountView)
     (progId rem adp buf i nxt sz : UInt64) (s s' : SvmState) (hNW : buf.toNat + 2112 ≤ 2 ^ 64)
     (hroom : 64 ≤ s.stackSp.toNat)
     (h : crankGroup percProg progId rem adp buf i s = .ok (nxt, sz) s') :
-    SymFrame (GroupFoot buf adp (i &&& 7).toNat) s s' ∧ s.stackSp.toNat ≤ s'.stackSp.toNat + 56 := by
+    SymFrame (GroupFoot buf adp (i &&& 7).toNat) s s' ∧ s.stackSp.toNat ≤ s'.stackSp.toNat + 56 ∧
+    (s.stackSp.toNat ≤ buf.toNat → AdpAbove buf adp →
+      s'.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) = keyPtr adp) := by
   have cM : CM_METAS.toNat = 40 := rfl
   have cI : CM_INFOS.toNat = 296 := rfl
   have cC : CM_CTX.toNat = 1912 := rfl
@@ -653,8 +655,90 @@ theorem oa_crankGroup_frame (percProg : AccountView)
       first | (unfold MathSpecs.StackStep at hstack; omega) | (rw [hpost]; exact Nat.le_refl _)
     have e1 := congrArg UInt64.toNat hSsp
     have e2 := congrArg UInt64.toNat hs20
-    refine ⟨(((hFF.1.trans hPre).trans hS).trans hC).weaken (fun x hx => ?_), by omega⟩
-    exact oa_foot_sub buf adp i hNW x hx
+    refine ⟨(((hFF.1.trans hPre).trans hS).trans hC).weaken (fun x hx => ?_), by omega, fun hsp hA => ?_⟩
+    · exact oa_foot_sub buf adp i hNW x hx
+    · obtain ⟨hA1, hA2⟩ := hA
+      have cLV : AdpOff.lastValidBaseSlot.toNat = 312 := rfl
+      have cLB : AdpOff.lastBaseId.toNat = 320 := rfl
+      have c8 : (8 : UInt64).toNat = 8 := rfl
+      have hspF := hFF.1.spLe
+      have qN : (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16).toNat = buf.toNat + 1344 + 56 * (i &&& 7).toNat := by
+        simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cH, cG, cLV, cLB, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]
+        omega
+      have r1 : tC₁₀.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) = keyPtr adp := by
+        rw [htC₁₀]; exact SvmState.readU64_writeU64_same _ _ _
+      have r2 : tC₂₀.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) =
+          tC₁₀.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) := by
+        rw [htC₂₀, htC₁₉, htC₁₈, htC₁₇, htC₁₆, htC₁₅, htC₁₄, htC₁₃, htC₁₂, htC₁₁]
+        iterate 10 rw [r64_w64]
+        all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cH, cG, cLV, cLB, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+      have r3 : sp.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) =
+          tC₂₀.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) :=
+        hS.readU64_preserved (by omega) (by omega) (fun x hx hd => by
+          unfold inSpan at hx; unfold inSpanNat at hd
+          rw [c8] at hx; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cH, cG, cLV, cLB, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at hd; omega)
+      have r4 : s'.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) =
+          sp.readU64 (buf + CM_SEEDS + 56 * (i &&& 7) + 8 + 16) :=
+        hC.readU64_preserved (by omega) (by omega) (fun x hx hw => by
+          unfold inSpan at hx; rw [c8] at hx
+          rcases hw with hw | hw
+          · unfold WSpan at hw; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cH, cG, cLV, cLB, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at hw; omega
+          · unfold WSpan at hw; simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cH, cG, cLV, cLB, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at hw; omega)
+      rw [r4, r3, r2, r1]
+
+/-- Where `writeSeedPtrs buf m` writes: slot `m`'s words at `+8, +16` and `+32 .. +56` (not `+24`, the adapter
+    key word written by `crankGroup`) and its signer descriptor `16 * m` (16 bytes). -/
+def SeedFoot (buf : UInt64) (m : Nat) (a : UInt64) : Prop :=
+  (buf.toNat + 1328 + 56 * m ≤ a.toNat ∧ a.toNat < buf.toNat + 1344 + 56 * m) ∨
+  (buf.toNat + 1352 + 56 * m ≤ a.toNat ∧ a.toNat < buf.toNat + 1376 + 56 * m) ∨
+  (buf.toNat + 1192 + 16 * m ≤ a.toNat ∧ a.toNat < buf.toNat + 1208 + 16 * m)
+
+/-- What `writeSeedPtrs buf j` leaves: slot `j`'s seed words `sb+8 = sb`, `sb+16 = 4`, `sb+32 = 32`,
+    `sb+40 = sb+4`, `sb+48 = 1` (`sb = buf + CM_SEEDS + 56 * j`) and its signer descriptor
+    `(sb + 8, 3)`, with the write footprint `SeedFoot`. -/
+theorem oa_seedPtrs_spec (buf j : UInt64) (x t : SvmState) (hNW : buf.toNat + 2112 ≤ 2 ^ 64)
+    (hj : j.toNat ≤ 7) (h : writeSeedPtrs buf j x = .ok () t) :
+    t.readU64 (buf + CM_SEEDS + 56 * j + 8) = buf + CM_SEEDS + 56 * j ∧
+    t.readU64 (buf + CM_SEEDS + 56 * j + 16) = 4 ∧
+    t.readU64 (buf + CM_SEEDS + 56 * j + 32) = 32 ∧
+    t.readU64 (buf + CM_SEEDS + 56 * j + 40) = buf + CM_SEEDS + 56 * j + 4 ∧
+    t.readU64 (buf + CM_SEEDS + 56 * j + 48) = 1 ∧
+    t.readU64 (buf + CM_SIGNERS + 16 * j) = buf + CM_SEEDS + 56 * j + 8 ∧
+    t.readU64 (buf + CM_SIGNERS + 16 * j + 8) = 3 ∧
+    SymFrame (SeedFoot buf j.toNat) x t := by
+  have cS : CM_SEEDS.toNat = 1320 := rfl
+  have cG : CM_SIGNERS.toNat = 1192 := rfl
+  unfold writeSeedPtrs at h
+  svm_symexec h
+  have hf : SymFrame (SeedFoot buf j.toNat) x t := by
+    refine hframe.weaken (fun a ha => ?_)
+    have := a.toNat_lt
+    rcases ha with (((((h1 | h1) | h1) | h1) | h1) | h1) | h1
+    all_goals first
+      | (have := oa_ws_nat _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) h1
+         simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at this; unfold SeedFoot; omega)
+  subst hx₁ hx₂ hx₃ hx₄ hx₅ hx₆ hx₇
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hf⟩
+  · iterate 6 rw [r64_w64]
+    · exact SvmState.readU64_writeU64_same _ _ _
+    all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+  · iterate 5 rw [r64_w64]
+    · exact SvmState.readU64_writeU64_same _ _ _
+    all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+  · iterate 4 rw [r64_w64]
+    · exact SvmState.readU64_writeU64_same _ _ _
+    all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+  · iterate 3 rw [r64_w64]
+    · exact SvmState.readU64_writeU64_same _ _ _
+    all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+  · iterate 2 rw [r64_w64]
+    · exact SvmState.readU64_writeU64_same _ _ _
+    all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+  · rw [r64_w64]
+    · rw [UInt64.add_zero]
+      exact SvmState.readU64_writeU64_same _ _ _
+    all_goals (simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega)
+  · exact SvmState.readU64_writeU64_same _ _ _
 end OpFrame
 
 /-- The per-group PDA binding a successful Op 5 group has checked, at its entry state `s`: `orac` is the
@@ -955,6 +1039,211 @@ def SeedPtrsWritten (buf : UInt64) (s sw : SvmState) : Prop :=
     writeSeedPtrs buf 4 w4 = .ok () w5 ∧ writeSeedPtrs buf 5 w5 = .ok () w6 ∧
     writeSeedPtrs buf 6 w6 = .ok () w7 ∧ writeSeedPtrs buf 7 w7 = .ok () sw
 
+/-- Slot `j`'s signer descriptor and seed words as the CPI reads them: the descriptor points at the seed array
+    `sb + 8` and has length `3`, and the array holds `(sb, 4, key, 32, sb + 4, 1)` with `sb = buf + CM_SEEDS +
+    56 * j` and `key` the adapter key pointer. -/
+def SeedSlot (buf key j : UInt64) (r : SvmState) : Prop :=
+  r.readU64 (buf + CM_SIGNERS + 16 * j) = buf + CM_SEEDS + 56 * j + 8 ∧
+  r.readU64 (buf + CM_SIGNERS + 16 * j + 8) = 3 ∧
+  r.readU64 (buf + CM_SEEDS + 56 * j + 8) = buf + CM_SEEDS + 56 * j ∧
+  r.readU64 (buf + CM_SEEDS + 56 * j + 16) = 4 ∧
+  r.readU64 (buf + CM_SEEDS + 56 * j + 8 + 16) = key ∧
+  r.readU64 (buf + CM_SEEDS + 56 * j + 32) = 32 ∧
+  r.readU64 (buf + CM_SEEDS + 56 * j + 40) = buf + CM_SEEDS + 56 * j + 4 ∧
+  r.readU64 (buf + CM_SEEDS + 56 * j + 48) = 1
+
+private theorem oa_keep64 {W : UInt64 → Prop} {s t : SvmState} (h : SymFrame W s t) (a : UInt64)
+    (hsp : s.stackSp.toNat ≤ a.toNat) (hnw : a.toNat + 8 ≤ 2 ^ 64)
+    (hav : ∀ x : UInt64, a.toNat ≤ x.toNat → x.toNat < a.toNat + 8 → ¬ W x) : t.readU64 a = s.readU64 a :=
+  h.readU64_preserved hsp hnw (fun x hx => hav x hx.1 (by have := hx.2; rwa [lit_toNat8] at this))
+
+/-- The eight `writeSeedPtrs` calls, as an indexed chain `w 0 → ... → w 8` from a state whose stack pointer is
+    at or below `buf`: the adapter-key word `sb + 8 + 16` of every slot is untouched, and every other word of
+    slot `j` ends as `writeSeedPtrs buf j` left it. -/
+theorem oa_seedChain (buf : UInt64) (hNW : buf.toNat + 2112 ≤ 2 ^ 64) (w : Nat → SvmState)
+    (hw : ∀ m, m < 8 → writeSeedPtrs buf (UInt64.ofNat m) (w m) = .ok () (w (m + 1)))
+    (hsp : (w 0).stackSp.toNat ≤ buf.toNat) :
+    ∀ j, j < 8 → ∀ key, (w 0).readU64 (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16) = key →
+      SeedSlot buf key (UInt64.ofNat j) (w 8) := by
+  have cS : CM_SEEDS.toNat = 1320 := rfl
+  have cG : CM_SIGNERS.toNat = 1192 := rfl
+  have hofN : ∀ m, m < 8 → (UInt64.ofNat m).toNat = m := fun m hm => by
+    rw [UInt64.toNat_ofNat']; omega
+  have spec : ∀ m, m < 8 → _ := fun m hm => oa_seedPtrs_spec buf (UInt64.ofNat m) (w m) (w (m + 1)) hNW
+    (by rw [hofN m hm]; omega) (hw m hm)
+  have spmono : ∀ N, N ≤ 8 → (w N).stackSp.toNat ≤ buf.toNat := by
+    intro N
+    induction N with
+    | zero => intro _; exact hsp
+    | succ N ih =>
+      intro hN
+      have := (spec N (by omega)).2.2.2.2.2.2.2.spLe
+      have := ih (by omega)
+      omega
+  intro j hj key hkey
+  have hjN := hofN j hj
+  have cJ : (UInt64.ofNat j).toNat = j := hjN
+  -- the key word is outside every slot's write footprint
+  have keyKeep : ∀ N, N ≤ 8 → (w N).readU64 (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16) =
+      (w 0).readU64 (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16) := by
+    intro N
+    induction N with
+    | zero => intro _; rfl
+    | succ N ih =>
+      intro hN
+      rw [← ih (by omega)]
+      refine oa_keep64 (spec N (by omega)).2.2.2.2.2.2.2 _ (by
+          have := spmono N (by omega)
+          simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]
+          omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (fun x hx1 hx2 hX => ?_)
+      have hN8 : N < 8 := by omega
+      have hm := hofN N hN8
+      unfold SeedFoot at hX
+      rw [hm] at hX
+      simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero] at hx1 hx2
+      omega
+  -- the other words of slot `j` are not rewritten by later calls
+  have wordKeep : ∀ a : UInt64, a.toNat + 8 ≤ 2 ^ 64 →
+      ((buf.toNat + 1328 + 56 * j ≤ a.toNat ∧ a.toNat + 8 ≤ buf.toNat + 1376 + 56 * j) ∨
+       (buf.toNat + 1192 + 16 * j ≤ a.toNat ∧ a.toNat + 8 ≤ buf.toNat + 1208 + 16 * j)) →
+      ∀ N, j + 1 ≤ N → N ≤ 8 → (w N).readU64 a = (w (j + 1)).readU64 a := by
+    intro a ha hslot N
+    induction N with
+    | zero => intro h; omega
+    | succ N ih =>
+      intro h1 h2
+      by_cases hN : j + 1 ≤ N
+      · rw [← ih hN (by omega)]
+        refine oa_keep64 (spec N (by omega)).2.2.2.2.2.2.2 _ (by
+            have := spmono N (by omega)
+            have : buf.toNat ≤ a.toNat := by omega
+            omega) ha (fun x hx1 hx2 hX => ?_)
+        have hm := hofN N (by omega)
+        unfold SeedFoot at hX
+        rw [hm] at hX
+        have hne : N ≠ j := by omega
+        omega
+      · have : N = j := by omega
+        subst this
+        rfl
+  obtain ⟨s1, s2, s3, s4, s5, s6, s7, -⟩ := spec j hj
+  have e1 := wordKeep (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have e2 := wordKeep (buf + CM_SEEDS + 56 * UInt64.ofNat j + 16) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have e3 := wordKeep (buf + CM_SEEDS + 56 * UInt64.ofNat j + 32) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have e4 := wordKeep (buf + CM_SEEDS + 56 * UInt64.ofNat j + 40) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have e5 := wordKeep (buf + CM_SEEDS + 56 * UInt64.ofNat j + 48) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have e6 := wordKeep (buf + CM_SIGNERS + 16 * UInt64.ofNat j) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have e7 := wordKeep (buf + CM_SIGNERS + 16 * UInt64.ofNat j + 8) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, UInt64.reduceToNat, Nat.mod_eq_of_lt, UInt64.add_zero]; omega) 8 (by omega) (Nat.le_refl _)
+  have ek := keyKeep 8 (Nat.le_refl _)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [e6]; exact s6
+  · rw [e7]; exact s7
+  · rw [e1]; exact s1
+  · rw [e2]; exact s2
+  · rw [ek]; exact hkey
+  · rw [e3]; exact s3
+  · rw [e4]; exact s4
+  · rw [e5]; exact s5
+
+/-- A group at slot `N` never writes slot `j ≠ N`'s adapter-key word `[buf + 1344 + 56 j, + 8)`. -/
+theorem oa_foot_avoid (buf adp : UInt64) (hA : AdpAbove buf adp) (N j : Nat) (hN : N ≤ 7) (hj : j ≤ 7)
+    (hne : N ≠ j) (x : UInt64) (h : GroupFoot buf adp N x) (hx1 : buf.toNat + 1344 + 56 * j ≤ x.toNat)
+    (hx2 : x.toNat < buf.toNat + 1352 + 56 * j) : False := by
+  obtain ⟨hA1, hA2⟩ := hA
+  have cE : AdpOff.ewmaPrice.toNat = 296 := rfl
+  have cLV : AdpOff.lastValidBaseSlot.toNat = 312 := rfl
+  have cLB : AdpOff.lastBaseId.toNat = 320 := rfl
+  unfold GroupFoot at h
+  rcases h with h | h | h | h | h | h | h
+  · have := oa_ws_nat _ 8 x (by rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]; omega) h
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at this
+    omega
+  · have := oa_ws_nat _ 8 x (by rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]; omega) h
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at this
+    omega
+  · have := oa_ws_nat _ 8 x (by rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]; omega) h
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at this
+    omega
+  all_goals omega
+
+/-- **The Op 5 group chain keeps every slot's seed words.** For groups `0 .. k - 1` that are the successive
+    `crankGroup` runs of the loop (adapter data above the buffer, stack pointer of the first group state at most
+    `40` below `buf`, `496 ≤ buf`), and `SeedPtrsWritten` after them, slot `j`'s signer descriptor and seed words
+    at the end read `(sb + 8, 3)` and `(sb, 4, key of group j's adapter, 32, sb + 4, 1)`. -/
+theorem oa_chain_seed_slots (percProg : AccountView) (progId buf : UInt64) (k : Nat) (hk : k ≤ 8)
+    (cur rem : Nat → UInt64) (st : Nat → SvmState) (hNW : buf.toNat + 2112 ≤ 2 ^ 64) (hb : 496 ≤ buf.toNat)
+    (hst0 : (st 0).stackSp.toNat ≤ buf.toNat ∧ buf.toNat ≤ (st 0).stackSp.toNat + 40)
+    (hgr : ∀ j, j < k → crankGroup percProg progId (rem j) (cur j) buf (UInt64.ofNat j) (st j) =
+      .ok (cur (j + 1), rem j - rem (j + 1)) (st (j + 1)))
+    (hA : ∀ j, j < k → AdpAbove buf (cur j)) (sw : SvmState) (hsw : SeedPtrsWritten buf (st k) sw) :
+    ∀ j, j < k → SeedSlot buf (keyPtr (cur j)) (UInt64.ofNat j) sw := by
+  have cS : CM_SEEDS.toNat = 1320 := rfl
+  have hofN : ∀ m, m < 8 → (UInt64.ofNat m).toNat = m := fun m hm => by
+    rw [UInt64.toNat_ofNat']; omega
+  have hand : ∀ j, j < 8 → UInt64.ofNat j &&& 7 = UInt64.ofNat j := by decide
+  have inv : ∀ N, N ≤ k → (st N).stackSp.toNat ≤ buf.toNat ∧ buf.toNat ≤ (st N).stackSp.toNat + 40 + 56 * N := by
+    intro N
+    induction N with
+    | zero => intro _; omega
+    | succ N ih =>
+      intro hN
+      obtain ⟨i1, i2⟩ := ih (by omega)
+      have fr := oa_crankGroup_frame percProg progId (rem N) (cur N) buf (UInt64.ofNat N) _ _ (st N) (st (N + 1)) hNW
+        (by omega) (hgr N (by omega))
+      have := fr.1.spLe
+      have := fr.2.1
+      omega
+  have fr : ∀ N, N < k → _ := fun N hN => oa_crankGroup_frame percProg progId (rem N) (cur N) buf (UInt64.ofNat N) _ _
+    (st N) (st (N + 1)) hNW (by have := (inv N (by omega)).2; omega) (hgr N hN)
+  have keyW : ∀ j, j < k → (st (j + 1)).readU64 (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16) = keyPtr (cur j) := by
+    intro j hj
+    have := (fr j hj).2.2 (inv j (by omega)).1 (hA j hj)
+    rwa [hand j (by omega)] at this
+  have keep : ∀ j, j < k → ∀ N, j + 1 ≤ N → N ≤ k →
+      (st N).readU64 (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16) =
+      (st (j + 1)).readU64 (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16) := by
+    intro j hj N
+    induction N with
+    | zero => intro h; omega
+    | succ N ih =>
+      intro h1 h2
+      by_cases hN : j + 1 ≤ N
+      · rw [← ih hN (by omega)]
+        have hqN : (buf + CM_SEEDS + 56 * UInt64.ofNat j + 8 + 16).toNat = buf.toNat + 1344 + 56 * j := by
+          have := hofN j (by omega)
+          simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, this, UInt64.reduceToNat,
+            Nat.mod_eq_of_lt]
+          omega
+        refine oa_keep64 (fr N (by omega)).1 _ (by
+            have := (inv N (by omega)).1
+            omega) (by omega) (fun x hx1 hx2 hX => ?_)
+        have h8 := hand N (by omega)
+        rw [h8, hofN N (by omega)] at hX
+        exact oa_foot_avoid buf (cur N) (hA N (by omega)) N j (by omega) (by omega) (by omega) x hX
+          (by omega) (by omega)
+      · have : N = j := by omega
+        subst this
+        rfl
+  obtain ⟨w1, w2, w3, w4, w5, w6, w7, h0, h1, h2, h3, h4, h5, h6, h7⟩ := hsw
+  let w : Nat → SvmState := fun m => match m with
+    | 0 => st k | 1 => w1 | 2 => w2 | 3 => w3 | 4 => w4 | 5 => w5 | 6 => w6 | 7 => w7 | _ => sw
+  have hw : ∀ m, m < 8 → writeSeedPtrs buf (UInt64.ofNat m) (w m) = .ok () (w (m + 1)) := by
+    intro m hm
+    match m, hm with
+    | 0, _ => exact h0
+    | 1, _ => exact h1
+    | 2, _ => exact h2
+    | 3, _ => exact h3
+    | 4, _ => exact h4
+    | 5, _ => exact h5
+    | 6, _ => exact h6
+    | 7, _ => exact h7
+  intro j hj
+  exact oa_seedChain buf hNW w hw (inv k (Nat.le_refl _)).1 j (by omega) _ (by
+    show (st k).readU64 _ = _
+    rw [keep j hj k (by omega) (Nat.le_refl _)]
+    exact keyW j hj)
+
 /-- **Op 5 end to end.** Premise (honest): `hSp : 2112 ≤ s.stackSp.toNat`, i.e. the batch buffer
     (`CM_SIZE = 2112` bytes, already a multiple of 8, so also the rounded allocation) is allocated without the
     stack pointer wrapping; this gives `buf.toNat + 2112 ≤ 2 ^ 64`, which the descriptor readback needs.
@@ -995,7 +1284,9 @@ theorem oracleAdapter_crankMany_chain_to_cpi (input : Ptr) (s s' : SvmState)
       ready.readU64 buf = keyPtr percProg ∧ ready.readU64 (buf + 8) = buf + CM_METAS ∧
       ready.readU64 (buf + 16) = 2 * k ∧
       ready.readU64 (buf + 24) = buf + CM_DATA ∧ ready.readU64 (buf + 32) = 1 + 17 * k ∧
-      ready.readU8 (buf + CM_DATA) = 27 := by
+      ready.readU8 (buf + CM_DATA) = 27 ∧
+      (2700 ≤ s.stackSp.toNat → (∀ j, j < k.toNat → AdpAbove buf (cur j)) →
+        ∀ j, j < k.toNat → SeedSlot buf (keyPtr (cur j)) (UInt64.ofNat j) ready) := by
   unfold handleCrankMany at h
   obtain ⟨⟨n, percProg, ix, progId⟩, hParse, h⟩ := step_parseIxOnly h
   obtain ⟨hlen, h⟩ := step_require h
@@ -1057,9 +1348,64 @@ theorem oracleAdapter_crankMany_chain_to_cpi (input : Ptr) (s s' : SvmState)
       (storeU64_ok_iff ..).mp hc1, (storeU64_ok_iff ..).mp hc0]
   have cC : CM_CTX.toNat = 1912 := rfl
   have cP : CM_PDAM.toNat = 2056 := rfl
+  have hSP : SeedPtrsWritten buf (st (UInt64.toNat (sA.readU8 (ix.ptr + 1)).toUInt64)) q8 := by
+    rw [hend']; exact ⟨q1, q2, q3, q4, q5, q6, q7, hq0, hq1, hq2, hq3, hq4, hq5, hq6, hq7⟩
+  have hseed : 2700 ≤ sA.stackSp.toNat →
+      (∀ j, j < (UInt64.toNat (sA.readU8 (ix.ptr + 1)).toUInt64) → AdpAbove buf (c j)) →
+      ∀ j, j < (UInt64.toNat (sA.readU8 (ix.ptr + 1)).toUInt64) →
+        SeedSlot buf (keyPtr (c j)) (UInt64.ofNat j) s11 := by
+    intro hS27 hAd j hj
+    have hk8 : (UInt64.toNat (sA.readU8 (ix.ptr + 1)).toUInt64) ≤ 8 := by
+      have := UInt64.le_iff_toNat_le.mp hk.2
+      have h8 : (8 : UInt64).toNat = 8 := rfl
+      omega
+    have hb : buf.toNat + 2112 = sA.stackSp.toNat := by
+      have e : ((CM_SIZE + 7) &&& 0xFFFFFFFFFFFFFFF8) = 2112 := by decide
+      rw [e] at hbuf
+      have : (2112 : UInt64).toNat = 2112 := rfl
+      rw [hbuf, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
+      omega
+    have hs1sp : s1.stackSp = buf := by
+      have := ((stackAlloc_ok_iff ..).mp hal).2
+      rw [this]
+    have h41 : 41 ≤ s1.stackSp.toNat := by rw [hs1sp]; omega
+    have hcl := hclk
+    unfold getClockSlotAndTs at hcl
+    svm_symexec hcl
+    have hs0sp : (st 0).stackSp = s2.stackSp := by rw [hS]; rfl
+    unfold MathSpecs.StackStep at hstack
+    have hstk0 : (st 0).stackSp.toNat ≤ buf.toNat ∧ buf.toNat ≤ (st 0).stackSp.toNat + 40 := by
+      rw [hs0sp]; rw [hs1sp] at hstack; omega
+    have hsl := oa_chain_seed_slots percProg progId buf _ hk8 c r st hNW (by omega) hstk0
+      (fun j hj => by have := hall j hj; rwa [UInt64.zero_add] at this) hAd q8 hSP j hj
+    have e10 := (storeU8_ok_iff ..).mp hst
+    have cD : CM_DATA.toNat = 1768 := rfl
+    have keepR : ∀ a : UInt64, buf.toNat + 40 ≤ a.toNat → a.toNat + 8 ≤ buf.toNat + 1768 →
+        s11.readU64 a = q8.readU64 a := by
+      intro a h1 h2
+      have hA := a.toNat_lt
+      rw [hs10₅, r64_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega), hs10₄,
+        r64_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega), hs10₃,
+        r64_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega), hs10₂,
+        r64_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega), hs10₁,
+        r64_w64 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega), e10,
+        r64_w8 _ _ _ _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cD, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by omega)]
+    have cJ : (UInt64.ofNat j).toNat = j := by rw [UInt64.toNat_ofNat']; omega
+    have cS : CM_SEEDS.toNat = 1320 := rfl
+    have cG : CM_SIGNERS.toNat = 1192 := rfl
+    obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8⟩ := hsl
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t1
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t2
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t3
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t4
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t5
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t6
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t7
+    · rw [keepR _ (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega) (by simp (disch := omega) only [UInt64.toNat_add, UInt64.toNat_mul, cS, cG, cJ, UInt64.reduceToNat, Nat.mod_eq_of_lt]; omega)]; exact t8
   refine ⟨n, percProg, ix, progId, hParse, _, rfl, hk.1, hk.2, hn, buf, c, r, st, s11, hNW,
     ⟨s1, s2, cs, ct, hal, hclk, hS, ?_, ?_, ?_, ?_, ?_⟩, ?_, hr, fun j hj => ?_,
-    ⟨q8, s10, by rw [hend']; exact ⟨q1, q2, q3, q4, q5, q6, q7, hq0, hq1, hq2, hq3, hq4, hq5, hq6, hq7⟩, hst, hwi0⟩, call.run, call.trace, r1, r8, r2, r3, r4, r5⟩
+    ⟨q8, s10, by rw [hend']; exact ⟨q1, q2, q3, q4, q5, q6, q7, hq0, hq1, hq2, hq3, hq4, hq5, hq6, hq7⟩, hst, hwi0⟩, call.run, call.trace, r1, r8, r2, r3, r4, r5, hseed⟩
   rotate_left 5
   · rw [hst0, hc, hs8]; exact (nextCursor_ok_iff ..).mpr ⟨rfl, hfirst'⟩
   · have hg := hall j hj
@@ -1119,9 +1465,9 @@ theorem oracleAdapter_crankMany_cpi_target_and_shape (input : Ptr) (s s' : SvmSt
     ready.readU64 (buf + 16) = 2 * k ∧
     ready.readU64 (buf + 24) = buf + CM_DATA ∧ ready.readU64 (buf + 32) = 1 + 17 * k ∧
     ready.readU8 (buf + CM_DATA) = 27 := by
-  obtain ⟨n, percProg, ix, progId, hParse, k, hk, h1, h8, hn, buf, cur, rem, st, ready, _, _, _, _, _, _, hr⟩ :=
-    oracleAdapter_crankMany_chain_to_cpi input s s' hSp h
-  exact ⟨n, percProg, ix, progId, hParse, k, hk, h1, h8, buf, ready, hr⟩
+  obtain ⟨n, percProg, ix, progId, hParse, k, hk, h1, h8, hn, buf, cur, rem, st, ready, _, _, _, _, _, _, hr1, hr2,
+    hr3, hr4, hr5, hr6, hr7, hr8, _⟩ := oracleAdapter_crankMany_chain_to_cpi input s s' hSp h
+  exact ⟨n, percProg, ix, progId, hParse, k, hk, h1, h8, buf, ready, hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8⟩
 /-- The adapter dispatcher succeeds only on the live opcodes 0 (init), 1 (crank) and 5 (crank-many);
     retired ops 2, 3, 4 and every other byte fail. -/
 theorem oracleAdapter_dispatch_live_opcodes (input : Ptr) (s s' : SvmState)

@@ -321,6 +321,8 @@ audit_alias oracle_crank_group_pin_auth := TypedOracleAdapterSpecs.oracleAdapter
 audit_alias oracle_crank_many_pin_auth := TypedOracleAdapterSpecs.oracleAdapter_crankMany_respects_pin_and_auth
 /-- Op 5 end to end: from the handler's prefix state through every group (checks, PDA descriptors, metas pairing) to the one CPI. -/
 audit_alias oracle_crank_many_chain_to_cpi := TypedOracleAdapterSpecs.oracleAdapter_crankMany_chain_to_cpi
+/-- Op 5 signer seeds: after the group loop and the eight `writeSeedPtrs` calls, slot j's signer descriptor and seed words (including group j's adapter key pointer) read as the CPI needs. -/
+audit_alias oracle_crank_many_seed_slots := TypedOracleAdapterSpecs.oa_chain_seed_slots
 /-- Op 5 issues one CPI to percProg with data byte 0 equal to 27 and 2k accounts. -/
 audit_alias oracle_crank_many_cpi := TypedOracleAdapterSpecs.oracleAdapter_crankMany_cpi_target_and_shape
 /-- The adapter dispatcher succeeds only on opcodes 0, 1 and 5. -/
