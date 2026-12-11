@@ -18,7 +18,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
               └───────────────────────────┐  │  ┌───────────────────────────┘
                                           ▼  ▼  ▼  CPI-Out (`MRET`) · Op 23 TradeWithMatcher
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│     Core DEX: Percolator.Core.dispatch (percolator.so · 23 live ops · sBPF v3 · 0 heap)  │
+│     Core DEX: Percolator.Core.dispatch (percolator.so · 24 live ops · sBPF v3 · 0 heap)  │
 │ • Realizable 8-Leg Cross-Margin        • Per-Leg `lockedMm` Firewall                    │
 │ • 5-Bucket Exact C+I+R+F+B = V ≤ T     • Per-Market Bad-Debt `buffer` + `bufferAuth`    │
 │ • Bounded Insurance Fronting (`maxFrontBps`) + Senior Loser/Buffer Repayment            │
@@ -174,7 +174,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 
 ## 3. Core Instruction Opcodes (`IxOp` & `Core.dispatch`)
 
-[`Percolator.Core.dispatch`](Percolator/Core/Dispatch.lean#L12) supports **23 live opcodes** (`0, 2, 4..14, 16, 17, 19, 21..27`). All dead/unassigned opcodes (including removed `Op 18`) unconditionally fail with `PErr.invalidInstruction (123)`.
+[`Percolator.Core.dispatch`](Percolator/Core/Dispatch.lean#L12) supports **24 live opcodes** (`0, 2, 4..14, 16, 17, 19, 21..28`). All dead/unassigned opcodes (including removed `Op 18`) unconditionally fail with `PErr.invalidInstruction (123)`.
 
 | Op | `IxOp` Name | Signer / Access | Summary & Key Guards |
 |---:|---|---|---|
@@ -201,10 +201,11 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 | `25` | `withdrawBuffer` | `Mkt.bufferAuth` signer | Withdraws up to `Mkt.buffer` (`B_m`) to `destTok` (fails if `bufferAuth == 0`; does not trigger wind-down). |
 | `26` | `refreshLegs` | Permissionless | Accounts `[dex(W), pfl(W), mkt_1..mkt_k(W)]`, `1 ≤ k ≤ 8`; data `[26]` (trailing bytes ignored; no bankrupt probe). Refreshes `k` legs of one portfolio in one instruction; on success the post-state equals `k` × `Op 10` with `optFlag = 0`; duplicate markets are rejected; on inputs with several faults the first error code can differ from `Op 10`. dex/pfl checks (dex+pfl writable and magic, `pfl.dex` binding) run once; per market only the market checks (non-dup, writable, magic, `Market.require_dex`, status, leg lookup) repeat. |
 | `27` | `updateOracles` | each market's `oracleAuth` signer | Accounts `[mkt_1(W), auth_1(S), …, mkt_k(W), auth_k(S)]`, `1 ≤ k ≤ 8`; data `[27, k × (price u64, fundSign u8, fundE6 u64)]` (trailing bytes ignored). One account walk and one clock read; each pair runs exactly the `Op 4` checks and writes (`updateOracleOne`). Markets must be distinct; an authority slot may be a duplicate of `auth_1` (one keeper key, many markets). Per market, success gives the same post-state as `Op 4` (`oneRules_post_unique`); on inputs with several faults the first error code can differ from `Op 4`. |
+| `28` | `tradeFresh` | Signer (both owners) | Same accounts and data as `Op 11` (`[dex, mkt, pflL, ownerL, pflS, ownerS, mkt_1..mkt_k]`, data `[28, mode, qty[, execPrice]]`). Refreshes, in this instruction, every leg of `pflL` and `pflS` whose market is in the trailing list (markets where the portfolio has no leg are skipped), requires every active non-flat leg outside the traded market to have been refreshed here (else `122 stalePortfolioLeg`), then runs the trade core without `Op 11`'s live-market re-verify (sound because no other instruction can run between the refresh and the trade). Post-state equals `[Op 26(pflL), Op 26(pflS), Op 11]` over the non-traded leg markets (Suite 21). |
 
 ### Dead / Removed Opcodes
 
-- `1` (`updateCreateFee`), `3` (`updateMarketAuth`), `15` (`forceClosePair`, replaced by single-leg wind-down `Op 13 ClearDeadLeg`), `18` (`tombstoneMarket`, folded into direct `STATUS_RESOLVED` `Op 19 CloseAccount`), `20` (`sweepSurplus`), and any opcode `≥ 28` are deleted and unconditionally return `PErr.invalidInstruction (123)`.
+- `1` (`updateCreateFee`), `3` (`updateMarketAuth`), `15` (`forceClosePair`, replaced by single-leg wind-down `Op 13 ClearDeadLeg`), `18` (`tombstoneMarket`, folded into direct `STATUS_RESOLVED` `Op 19 CloseAccount`), `20` (`sweepSurplus`), and any opcode `≥ 29` are deleted and unconditionally return `PErr.invalidInstruction (123)`.
 
 ---
 
