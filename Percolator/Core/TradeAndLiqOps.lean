@@ -223,6 +223,125 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   else
     tradeCore dData mData fLData fSData args
 
+/-! ### Op 28 (`TradeFresh`): fused multi-leg refresh + trade (PROTOTYPE)
+
+Same accounts/data as Op 11. Refreshes, in one instruction, every leg of pflL/pflS whose market is in the
+trailing list (skipping trailing markets where the portfolio has no leg), requires every non-flat leg outside
+the traded market to have been refreshed here, then runs the trade core with `freshCtx = 0`
+(O(1) `lastRefreshSlot == curSlot` checks only). Legs in the traded market are refreshed by `tradeCore` itself. -/
+
+def refreshTrailMaskLoop (dData dKey fData progId curSlot cur rem mask : UInt64) : SolanaM UInt64 := do
+  if h : rem > 0 then
+    SolanaM.require ((← rawLoadU8 cur) == ABI.nonDupMarker) PErr.aliasedAccounts
+    checkOwnedMagic cur progId Market.size MAGIC_MARKET PErr.invalidMagic
+    let mData := AccountView.dataPtr cur
+    let mid ← Market.get_marketId mData
+    let slotIdx ← findLegLoop fData mid 0
+    let nxt ← AccountView.nextCursor cur
+    if slotIdx < MAX_LEGS then
+      AccountView.requireWritable cur
+      Market.require_dex mData dKey PErr.dexMismatch
+      let st ← Market.get_status mData
+      SolanaM.require (st == STATUS_ACTIVE || st == STATUS_WINDDOWN) PErr.invalidStatus
+      let lp := legPtrAt fData slotIdx
+      Leg.require_market lp (AccountView.keyPtr cur) PErr.marketMismatch
+      let _ ← settleAndRefreshLeg dData mData fData slotIdx curSlot false
+      freeLegIfEmpty fData slotIdx
+      refreshTrailMaskLoop dData dKey fData progId curSlot nxt (rem - 1) (mask ||| ((1 : UInt64) <<< slotIdx))
+    else
+      refreshTrailMaskLoop dData dKey fData progId curSlot nxt (rem - 1) mask
+  else
+    return mask
+termination_by rem.toNat
+decreasing_by
+  all_goals
+    have hpos : 0 < rem.toNat := UInt64.lt_iff_toNat_lt.mp h
+    have h1 : (1 : UInt64).toNat = 1 := rfl
+    change (rem - 1).toNat < rem.toNat
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), h1]
+    omega
+
+/-- Every active non-flat leg with `marketId != tradedMid` must have its slot bit set in `mask`. -/
+def requireMaskedLegsLoop (pflData tradedMid mask idx : UInt64) : SolanaM Unit := do
+  if h : idx >= MAX_LEGS then
+    return ()
+  else
+    let lp := legPtrAt pflData idx
+    let act ← Leg.get_active lp
+    if act != 0 then
+      let side ← Leg.get_side lp
+      if side != SIDE_FLAT then
+        let lmid ← Leg.get_marketId lp
+        if lmid != tradedMid then
+          SolanaM.require (((mask >>> idx) &&& 1) != 0) PErr.stalePortfolioLeg
+    requireMaskedLegsLoop pflData tradedMid mask (idx + 1)
+termination_by (MAX_LEGS - idx).toNat
+decreasing_by
+  have hlt : idx.toNat < MAX_LEGS.toNat := by
+    have : ¬ (idx >= MAX_LEGS) := h
+    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hmax : MAX_LEGS.toNat = 8 := rfl
+  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
+    rw [UInt64.toNat_add, h1]; exact Nat.mod_eq_of_lt (by omega)
+  change (MAX_LEGS - (idx + 1)).toNat < (MAX_LEGS - idx).toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
+  omega
+
+def handleTradeFresh (input : Ptr) : SolanaM Unit := do
+  let (dex, mkt, pflL, ownerL, pflS, ownerS, ix, progId) ← TradePrefixAccs.unpack input
+  SolanaM.require (ix.len >= 10) Err.invalidInstructionData
+  requireSigner ownerL
+  requireSigner ownerS
+  requireWritable dex
+  requireWritable mkt
+  requireWritable pflL
+  requireWritable pflS
+  requireKeyNe (AccountView.keyPtr pflL) (AccountView.keyPtr pflS) PErr.aliasedAccounts
+  checkOwnedMagic dex progId Dex.size MAGIC_DEX PErr.invalidMagic
+  checkOwnedMagic mkt progId Market.size MAGIC_MARKET PErr.invalidMagic
+  checkOwnedMagic pflL progId PflOff.size MAGIC_PORTFOLIO PErr.invalidMagic
+  checkOwnedMagic pflS progId PflOff.size MAGIC_PORTFOLIO PErr.invalidMagic
+
+  let dData  := AccountView.dataPtr dex
+  let mData  := AccountView.dataPtr mkt
+  let fLData := AccountView.dataPtr pflL
+  let fSData := AccountView.dataPtr pflS
+  Market.require_dex mData (AccountView.keyPtr dex) PErr.dexMismatch
+  PortfolioHeader.require_dex fLData (AccountView.keyPtr dex) PErr.dexMismatch
+  PortfolioHeader.require_dex fSData (AccountView.keyPtr dex) PErr.dexMismatch
+  PortfolioHeader.require_owner fLData (AccountView.keyPtr ownerL) PErr.ownerMismatch
+  PortfolioHeader.require_owner fSData (AccountView.keyPtr ownerS) PErr.ownerMismatch
+
+  let mode      ← loadU8  ix.ptr 1
+  let qty       ← loadU64 ix.ptr 2
+  let execPrice ← if ix.len >= 18 then loadU64 ix.ptr 10 else pure 0
+  SolanaM.require (execPrice <= MAX_PRICE) PErr.invalidParams
+  let nAccs ← numAccounts input
+  let trailCnt := if nAccs > 6 then nAccs - 6 else 0
+  let trailStart ← if trailCnt > 0 then do
+      let ownerSRaw ← AccountView.nextCursor pflS
+      AccountView.nextCursor ownerSRaw
+    else pure 0
+  let curSlot ← getClockSlot
+  let maskL ← refreshTrailMaskLoop dData (AccountView.keyPtr dex) fLData progId curSlot trailStart trailCnt 0
+  let maskS ← refreshTrailMaskLoop dData (AccountView.keyPtr dex) fSData progId curSlot trailStart trailCnt 0
+  let tmid ← Market.get_marketId mData
+  requireMaskedLegsLoop fLData tmid maskL 0
+  requireMaskedLegsLoop fSData tmid maskS 0
+  let args ← stackAlloc 40
+  storeU64 args 0  (AccountView.keyPtr mkt)
+  storeU64 args 8  mode.toUInt64
+  storeU8  args 9  1
+  storeU64 args 16 qty
+  storeU64 args 24 execPrice
+  storeU64 args 32 0
+  if mode == 4 then
+    tradeNettedCore dData mData fLData fSData args
+  else
+    tradeCore dData mData fLData fSData args
+
 /-! ### Op 12 (`Liquidate`) & Op 13 (`ClearDeadLeg`): Shared Single-Leg Side Reduction -/
 
 /-- Fair, transparent $O(1)$ liquidation supporting:

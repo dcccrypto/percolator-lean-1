@@ -59,6 +59,8 @@ def dispatch (input : Ptr) : SolanaM Unit := do
     TradeAndLiqOps.handleRefreshLegs input
   else if op == IxOp.updateOracles then
     SimpleOps.handleUpdateOracles input
+  else if op == IxOp.tradeFresh then
+    TradeAndLiqOps.handleTradeFresh input
   else SolanaM.fail PErr.invalidInstruction
 
 /-- Run the Core program with the LeanSVM entrypoint ABI. -/
