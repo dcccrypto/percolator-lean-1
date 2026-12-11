@@ -986,7 +986,9 @@ def CM_SIZE    : UInt64 := 2112
 
 /-- Op 5 per-adapter body: exactly Op 1's checks and price/funding step for the group
     `[adp, mkt, feed, oracAuthPda(, qFeed)]` at `adp` writing its Op 27
-    record, CPI metas/infos and PDA signer into batch slot `i` of `buf`. Returns the next cursor and group size. -/
+    record, CPI metas/infos, and the signer's tag, bump and adapter key pointer into batch slot `i` of `buf`
+    (the slot's stack pointers and lengths are written by `writeSeedPtrs` after the loop). Returns the next
+    cursor and group size. -/
 def crankGroup (percProg : AccountView) (progId rem adp buf i : UInt64) :
     SolanaM (UInt64 × UInt64) := do
   SolanaM.require (rem >= 4) Err.notEnoughAccountKeys
