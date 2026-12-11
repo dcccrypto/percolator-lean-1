@@ -2073,6 +2073,22 @@ fn s18_price_round(
 }
 
 // ---------------------------------------------------------------------------
+// Suite 21 helpers: Op 28 `TradeFresh` (Op 11 accounts/data + writable trailing markets)
+// ---------------------------------------------------------------------------
+fn ix_trade_fresh(
+    prog: Address, dex: Address, mkt: Address,
+    pfl_l: Address, owner_l: Address, pfl_s: Address, owner_s: Address,
+    mode: u8, qty: u64, trailing: &[Address],
+) -> Instruction {
+    let mut ix = ix_trade(prog, dex, mkt, pfl_l, owner_l, pfl_s, owner_s, mode, qty);
+    ix.data[0] = 28;
+    for &m in trailing {
+        ix.accounts.push(AccountMeta::new(m, false));
+    }
+    ix
+}
+
+// ---------------------------------------------------------------------------
 // Suite 19 helpers: Op 27 `UpdateOracles` (batched UpdateOracle for 1..8 markets)
 // ---------------------------------------------------------------------------
 fn s19_new_market(
@@ -7295,7 +7311,269 @@ fn main() {
         );
     }
 
+    // =========================================================================
+    // SUITE 21: Op 28 `TradeFresh` — fused multi-leg refresh + trade (freshCtx = 0).
+    //   21A byte-for-byte equivalence vs [Op 26 (pflL), Op 26 (pflS), Op 11] (1, 4, 8+8 legs; modes 0 and 4)
+    //   21B rejections with exact codes + zero state change
+    //   21C CU table
+    // =========================================================================
+    {
+        let z_lp = Keypair::new();
+        svm.airdrop(&z_lp.pubkey(), 10_000_000_000).unwrap();
+        let z_lp_tok = create_tok_acc(&mut svm, &mint, &z_lp.pubkey(), 50_000 * POS_SCALE);
+        let z_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
+        let (z_vault, z_bump) = derive_dex_vault(&prog_id, &z_dex);
+        send_ok(
+            &mut svm,
+            ix_init_dex(prog_id, z_dex, dex_admin.pubkey(), mint, z_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, z_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+            &payer, &[&payer, &dex_admin],
+        );
+        let mut z_slot = get_slot(&svm) + 10;
+        set_slot(&mut svm, z_slot);
+        let z_orc = Keypair::new();
+        svm.airdrop(&z_orc.pubkey(), 10_000_000_000).unwrap();
+        let mut z_mkts: Vec<Address> = Vec::new();
+        for _ in 0..MAX_LEGS {
+            z_mkts.push(s18_new_market(&mut svm, prog_id, z_dex, mint, z_orc.pubkey(), &payer, &dex_admin, &z_lp, z_lp_tok, z_vault));
+        }
+        let z_m9 = s18_new_market(&mut svm, prog_id, z_dex, mint, z_orc.pubkey(), &payer, &dex_admin, &z_lp, z_lp_tok, z_vault); // no leg in any pair
+
+        // Three portfolio pairs: n legs per side (n = 1, 4, 8). User long on markets 0..3, short on 4..7 (qty 2), counterparty opposite.
+        struct Pair { n: usize, user: Keypair, cp: Keypair, upfl: Address, cpfl: Address }
+        let mut pairs: Vec<Pair> = Vec::new();
+        for &n in &[1usize, 4, 8] {
+            let user = Keypair::new();
+            let cp = Keypair::new();
+            for kp in [&user, &cp] { svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap(); }
+            let utok = create_tok_acc(&mut svm, &mint, &user.pubkey(), 50_000 * POS_SCALE);
+            let ctok = create_tok_acc(&mut svm, &mint, &cp.pubkey(), 50_000 * POS_SCALE);
+            let upfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+            let cpfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+            for (pfl, kp, tok) in [(upfl, &user, utok), (cpfl, &cp, ctok)] {
+                send_ok(&mut svm, ix_init_portfolio(prog_id, z_dex, pfl, kp.pubkey()), &payer, &[&payer, kp]);
+                send_ok(&mut svm, ix_deposit_collateral(prog_id, z_dex, pfl, kp.pubkey(), tok, mint, z_vault, TOKEN_PROGRAM_ID, 3_000 * POS_SCALE), &payer, &[&payer, kp]);
+            }
+            for i in 0..n {
+                if i < 4 {
+                    send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, z_dex, z_mkts[i], upfl, user.pubkey(), cpfl, cp.pubkey(), 0, 2 * POS_SCALE), &z_mkts[..i]),
+                        &payer, &[&payer, &user, &cp]);
+                } else {
+                    send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, z_dex, z_mkts[i], cpfl, cp.pubkey(), upfl, user.pubkey(), 0, 2 * POS_SCALE), &z_mkts[..i]),
+                        &payer, &[&payer, &cp, &user]);
+                }
+            }
+            assert_eq!(count_active_legs(&svm, &upfl) as usize, n, "Suite 21: user must hold {} legs", n);
+            assert_eq!(count_active_legs(&svm, &cpfl) as usize, n, "Suite 21: cp must hold {} legs", n);
+            pairs.push(Pair { n, user, cp, upfl, cpfl });
+        }
+
+        // Second dex (foreign market / portfolio) and malformed market look-alikes.
+        let w_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
+        let (w_vault, w_bump) = derive_dex_vault(&prog_id, &w_dex);
+        send_ok(
+            &mut svm,
+            ix_init_dex(prog_id, w_dex, dex_admin.pubkey(), mint, w_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, w_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+            &payer, &[&payer, &dex_admin],
+        );
+        let w_mkt = s18_new_market(&mut svm, prog_id, w_dex, mint, z_orc.pubkey(), &payer, &dex_admin, &z_lp, z_lp_tok, w_vault);
+        let w_owner = Keypair::new();
+        svm.airdrop(&w_owner.pubkey(), 10_000_000_000).unwrap();
+        let w_pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        send_ok(&mut svm, ix_init_portfolio(prog_id, w_dex, w_pfl, w_owner.pubkey()), &payer, &[&payer, &w_owner]);
+        let f_own = Keypair::new().pubkey();
+        {
+            let mut acc = svm.get_account(&z_mkts[1]).unwrap();
+            acc.owner = Keypair::new().pubkey();
+            svm.set_account(f_own, acc).unwrap();
+        }
+        let f_size = create_prog_acc(&mut svm, &prog_id, MKT_SIZE - 8);
+        let f_magic = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
+
+        let mut z_watch: Vec<Address> = vec![z_dex];
+        z_watch.extend(z_mkts.iter().cloned());
+        z_watch.push(z_m9);
+        for p in &pairs { z_watch.push(p.upfl); z_watch.push(p.cpfl); }
+        z_watch.extend([w_dex, w_mkt, w_pfl, f_own, f_size, f_magic]);
+
+        // ---------------- 21A: equivalence ----------------
+        // Op 28 trailing = leg markets other than the traded market (traded market is account #1 and is refreshed by the trade core).
+        let mut eq_checked = 0usize;
+        let mut cu_rows: Vec<(usize, u64, u64, u64, u64)> = Vec::new(); // (n, A cu, A wire, B cu, B wire) mode 0
+        for p in &pairs {
+            let legs: Vec<Address> = z_mkts[..p.n].to_vec();
+            let others: Vec<Address> = z_mkts[1..p.n].to_vec();
+            // mode 0: user(long) vs cp(short), more size. mode 4: roles swapped, bigger size -> netted flip of both sides.
+            for &(mode, qty, swap) in &[(0u8, POS_SCALE / 10, false), (0u8, 2 * POS_SCALE, false), (4u8, 3 * POS_SCALE, true), (4u8, POS_SCALE, false)] {
+                s18_price_round(&mut svm, prog_id, &z_mkts, &z_orc, &payer, &mut z_slot);
+                let (pl, ol, ps, os) = if swap { (p.cpfl, &p.cp, p.upfl, &p.user) } else { (p.upfl, &p.user, p.cpfl, &p.cp) };
+                let snap0 = s18_snap(&svm, &z_watch);
+                // Op 26 refreshes every leg market except the traded one: Op 11 refreshes the traded market's legs itself
+                // (refreshing it first via Op 26 changes dex capital/residual split, so it is not the reference for Op 11 either).
+                let mut a_ixs = Vec::new();
+                if !others.is_empty() {
+                    a_ixs.push(ix_refresh_legs(prog_id, z_dex, pl, &others));
+                    a_ixs.push(ix_refresh_legs(prog_id, z_dex, ps, &others));
+                }
+                a_ixs.push(with_trailing_markets(ix_trade(prog_id, z_dex, z_mkts[0], pl, ol.pubkey(), ps, os.pubkey(), mode, qty), &legs));
+                let (cu_a, wa) = send_ixs_ok_measured(&mut svm, &a_ixs, &payer, &[&payer, ol, os]);
+                let snap_a = s18_snap(&svm, &z_watch);
+                assert!(snap_a[1].data != snap0[1].data, "Suite 21A: path A did not change the traded market!");
+                let pi = z_watch.iter().position(|a| *a == pl).unwrap();
+                assert!(snap_a[pi].data != snap0[pi].data, "Suite 21A: path A did not change the portfolio!");
+                s18_restore(&mut svm, &z_watch, &snap0);
+                let (cu_b, wb) = send_ixs_ok_measured(&mut svm, &[ix_trade_fresh(prog_id, z_dex, z_mkts[0], pl, ol.pubkey(), ps, os.pubkey(), mode, qty, &others)], &payer, &[&payer, ol, os]);
+                let snap_b = s18_snap(&svm, &z_watch);
+                for (i, a) in z_watch.iter().enumerate() {
+                    assert!(snap_a[i] == snap_b[i], "Suite 21A [n={} mode={} qty={}]: account {} (data/lamports/owner) differs between Op 28 and [Op26,Op26,Op11]!", p.n, mode, qty, a);
+                }
+                eq_checked += 1;
+                if mode == 0 && qty == POS_SCALE / 10 { cu_rows.push((p.n, cu_a, wa as u64, cu_b, wb as u64)); }
+                // Extra trailing market without a leg in either portfolio is skipped: Op 28 + [m9] == Op 28 (post-state of path A)
+                s18_restore(&mut svm, &z_watch, &snap0);
+                let mut with_m9 = others.clone();
+                with_m9.push(z_m9);
+                send_ixs_ok(&mut svm, &[ix_trade_fresh(prog_id, z_dex, z_mkts[0], pl, ol.pubkey(), ps, os.pubkey(), mode, qty, &with_m9)], &payer, &[&payer, ol, os]);
+                let snap_c = s18_snap(&svm, &z_watch);
+                for (i, a) in z_watch.iter().enumerate() {
+                    assert!(snap_a[i] == snap_c[i], "Suite 21A [n={} mode={}]: Op 28 with leg-less trailing market differs at account {}!", p.n, mode, a);
+                }
+                eq_checked += 1;
+            }
+        }
+        // Reordered trailing list (16-leg pair) is byte-identical too.
+        {
+            let p = &pairs[2];
+            s18_price_round(&mut svm, prog_id, &z_mkts, &z_orc, &payer, &mut z_slot);
+            let snap0 = s18_snap(&svm, &z_watch);
+            let ord: Vec<Address> = [5usize, 2, 7, 1, 6, 3, 4].iter().map(|&i| z_mkts[i]).collect();
+            let fwd: Vec<Address> = z_mkts[1..8].to_vec();
+            send_ok(&mut svm, ix_trade_fresh(prog_id, z_dex, z_mkts[0], p.upfl, p.user.pubkey(), p.cpfl, p.cp.pubkey(), 0, POS_SCALE / 10, &fwd), &payer, &[&payer, &p.user, &p.cp]);
+            let snap_a = s18_snap(&svm, &z_watch);
+            s18_restore(&mut svm, &z_watch, &snap0);
+            send_ok(&mut svm, ix_trade_fresh(prog_id, z_dex, z_mkts[0], p.upfl, p.user.pubkey(), p.cpfl, p.cp.pubkey(), 0, POS_SCALE / 10, &ord), &payer, &[&payer, &p.user, &p.cp]);
+            let snap_b = s18_snap(&svm, &z_watch);
+            for (i, a) in z_watch.iter().enumerate() {
+                assert!(snap_a[i] == snap_b[i], "Suite 21A: reordered trailing list differs at account {}!", a);
+            }
+            eq_checked += 1;
+        }
+
+        // ---------------- 21B: rejections ----------------
+        let p = &pairs[2]; // 8 legs per side
+        s18_price_round(&mut svm, prog_id, &z_mkts, &z_orc, &payer, &mut z_slot);
+        let rj_signers: [&Keypair; 3] = [&payer, &p.user, &p.cp];
+        let mut rj_count = 0usize;
+        macro_rules! rj {
+            ($ix:expr, $code:expr, $label:expr) => {{
+                s18_expect_err(&mut svm, &[$ix], &payer, &rj_signers, $code, &z_watch, $label);
+                rj_count += 1;
+            }};
+        }
+        let tf = |trail: &[Address]| ix_trade_fresh(prog_id, z_dex, z_mkts[0], p.upfl, p.user.pubkey(), p.cpfl, p.cp.pubkey(), 0, POS_SCALE / 10, trail);
+        let full: Vec<Address> = z_mkts[1..8].to_vec();
+        // stalePortfolioLeg (122): a non-flat leg outside the traded market was not refreshed in this instruction
+        let mut miss3 = full.clone(); miss3.retain(|m| *m != z_mkts[3]);
+        rj!(tf(&miss3), "Custom(122)", "leg market 3 missing from trailing list");
+        let mut miss7 = full.clone(); miss7.retain(|m| *m != z_mkts[7]);
+        rj!(tf(&miss7), "Custom(122)", "last leg market missing");
+        rj!(tf(&[]), "Custom(122)", "no trailing markets with 7 legs outside the traded market");
+        rj!(tf(&[z_m9]), "Custom(122)", "only a leg-less trailing market");
+        // The 1-leg pair needs no trailing list at all; with a second leg opened on market 1 it would. Check the 4-leg pair with a short list.
+        {
+            let q = &pairs[1];
+            let ix = ix_trade_fresh(prog_id, z_dex, z_mkts[0], q.upfl, q.user.pubkey(), q.cpfl, q.cp.pubkey(), 0, POS_SCALE / 10, &z_mkts[1..3]);
+            s18_expect_err(&mut svm, &[ix], &payer, &[&payer, &q.user, &q.cp], "Custom(122)", &z_watch, "4-leg pair, markets 1..2 only");
+            rj_count += 1;
+        }
+        // aliasedAccounts (109)
+        let mut dup_adj = full.clone(); dup_adj.insert(1, z_mkts[1]);
+        rj!(tf(&dup_adj), "Custom(109)", "duplicate trailing market (adjacent)");
+        let mut dup_far = full.clone(); dup_far.push(z_mkts[2]);
+        rj!(tf(&dup_far), "Custom(109)", "duplicate trailing market (non-adjacent)");
+        let mut with_traded = full.clone(); with_traded.push(z_mkts[0]);
+        rj!(tf(&with_traded), "Custom(109)", "trailing == traded market");
+        let mut with_dex = full.clone(); with_dex.push(z_dex);
+        rj!(tf(&with_dex), "Custom(109)", "trailing == dex");
+        let mut with_pfl = full.clone(); with_pfl.push(p.upfl);
+        rj!(tf(&with_pfl), "Custom(109)", "trailing == pflL");
+        rj!(ix_trade_fresh(prog_id, z_dex, z_mkts[0], p.upfl, p.user.pubkey(), p.upfl, p.cp.pubkey(), 0, POS_SCALE / 10, &full), "Custom(109)", "pflL == pflS");
+        // trailing account that is not a market of this dex
+        let mut bad = full.clone(); bad.push(f_magic);
+        rj!(tf(&bad), "Custom(100)", "trailing market with wrong magic");
+        let mut bad = full.clone(); bad.push(w_pfl);
+        rj!(tf(&bad), "InvalidAccountData", "trailing portfolio (wrong size)");
+        let mut bad = full.clone(); bad.push(f_size);
+        rj!(tf(&bad), "InvalidAccountData", "trailing market wrong size");
+        let mut bad = full.clone(); bad.push(f_own);
+        rj!(tf(&bad), "IllegalOwner", "trailing market owned by another program");
+        let mut bad = full.clone(); bad.push(w_mkt);
+        rj!(tf(&bad), "Custom(127)", "trailing market of another dex (same market id as a held leg)");
+        // owners
+        rj!(ix_trade_fresh(prog_id, z_dex, z_mkts[0], p.upfl, p.cp.pubkey(), p.cpfl, p.user.pubkey(), 0, POS_SCALE / 10, &full), "Custom(111)", "owners swapped (wrong owner signer)");
+        {
+            let ix = ix_trade_fresh(prog_id, z_dex, z_mkts[0], p.upfl, p.cp.pubkey(), p.cpfl, p.cp.pubkey(), 0, POS_SCALE / 10, &full);
+            s18_expect_err(&mut svm, &[ix], &payer, &[&payer, &p.cp], "Custom(111)", &z_watch, "pflL owner is not the signer (same signer both sides)");
+            rj_count += 1;
+        }
+        {
+            let mut ix = tf(&full);
+            ix.accounts[3].is_signer = false;
+            s18_expect_err(&mut svm, &[ix], &payer, &[&payer, &p.cp], "MissingRequiredSignature", &z_watch, "ownerL not a signer");
+            rj_count += 1;
+        }
+        // writable / data
+        for (idx, lbl) in [(0usize, "dex read-only"), (1, "traded market read-only"), (2, "pflL read-only"), (4, "pflS read-only")] {
+            let mut ix = tf(&full);
+            ix.accounts[idx].is_writable = false;
+            rj!(ix, "InvalidAccountData", lbl);
+        }
+        {
+            let mut ix = tf(&full);
+            ix.data.truncate(9);
+            rj!(ix, "InvalidInstructionData", "instruction data < 10 bytes");
+        }
+        // market with bad status among the trailing leg markets (RESOLVED = 2)
+        {
+            let snap0 = s18_snap(&svm, &z_watch);
+            let mut acc = svm.get_account(&z_mkts[2]).unwrap();
+            assert_eq!(acc.data[MKT_STATUS], 0, "Suite 21: market 2 must start ACTIVE");
+            acc.data[MKT_STATUS] = 2;
+            svm.set_account(z_mkts[2], acc).unwrap();
+            rj!(tf(&full), "Custom(101)", "trailing leg market in RESOLVED status");
+            s18_restore(&mut svm, &z_watch, &snap0);
+        }
+        // the unmodified instruction still succeeds on the same state (the rejections above are not artefacts)
+        send_ok(&mut svm, tf(&full), &payer, &rj_signers);
+
+        // ---------------- 21C: CU ----------------
+        println!("       Suite 21 CU table (mode 0, one tx each):");
+        println!("         legs/side | [Op26 x2 + Op11] CU | B | Op28 CU | B");
+        for &(n, ca, wa, cb, wb) in &cu_rows {
+            println!("         {:>9} | {:>19} | {:>3} | {:>7} | {:>3}", n, ca, wa, cb, wb);
+        }
+        let (n1, a1, _, b1, _) = cu_rows[0];
+        let _ = (n1, a1, b1);
+        // 1-leg: plain Op 11 vs Op 28 (no trailing list needed), on the 1-leg pair
+        let q = &pairs[0];
+        s18_price_round(&mut svm, prog_id, &z_mkts, &z_orc, &payer, &mut z_slot);
+        let snap0 = s18_snap(&svm, &z_watch);
+        let (cu_op11_1, w11) = send_ixs_ok_measured(&mut svm, &[ix_trade(prog_id, z_dex, z_mkts[0], q.upfl, q.user.pubkey(), q.cpfl, q.cp.pubkey(), 0, POS_SCALE / 10)], &payer, &[&payer, &q.user, &q.cp]);
+        let snap_a = s18_snap(&svm, &z_watch);
+        s18_restore(&mut svm, &z_watch, &snap0);
+        let (cu_op28_1, w28) = send_ixs_ok_measured(&mut svm, &[ix_trade_fresh(prog_id, z_dex, z_mkts[0], q.upfl, q.user.pubkey(), q.cpfl, q.cp.pubkey(), 0, POS_SCALE / 10, &[])], &payer, &[&payer, &q.user, &q.cp]);
+        let snap_b = s18_snap(&svm, &z_watch);
+        for (i, a) in z_watch.iter().enumerate() {
+            assert!(snap_a[i] == snap_b[i], "Suite 21C: 1-leg Op 11 vs Op 28 differ at account {}!", a);
+        }
+        eq_checked += 1;
+        let cu_str: Vec<String> = cu_rows.iter().map(|&(n, a, wa, b, wb)| format!("{} legs/side: [Op26x2+Op11]={} CU/{} B vs Op28={} CU/{} B", n, a, wa, b, wb)).collect();
+        println!(
+            "[PASS] Suite 21: TradeFresh (Op 28) — {} byte-for-byte equivalence runs (data+lamports+owner of dex/markets/portfolios) vs [Op26(pflL), Op26(pflS) over the non-traded leg markets, Op11] (plain Op11 for 1 leg) for 1/4/8-legs-per-side, modes 0 and 4 (netted flip), leg-less trailing market skipped, reordered trailing list, 1-leg vs plain Op 11; {} rejections with exact errors + zero state change (122 stale leg / 109 dup, traded, dex, pfl, pflL==pflS / 100,127,IllegalOwner,InvalidAccountData non-market trailing / 111 owners / 101 status / signer, writable, data length); CU [{}; 1-leg: Op11={} CU/{} B vs Op28={} CU/{} B]",
+            eq_checked, rj_count, cu_str.join("; "), cu_op11_1, w11, cu_op28_1, w28
+        );
+    }
+
     println!("==================================================================================");
-    println!("  ALL 20 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
+    println!("  ALL 21 PERCOLATOR-LEAN VERIFICATION + BORING EXCHANGE + 8-LEG + REWARD + PROPAMM + FLIP + PercolatorVault + RED-TEAM + MULTI-PROGRAM FUZZ SUITES PASSED 100%!");
     println!("==================================================================================");
 }
