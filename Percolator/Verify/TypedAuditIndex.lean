@@ -2,6 +2,7 @@ import Percolator.Verify.TypedKernelSpecs
 import Percolator.Verify.TypedTradeAndLiqSpecs
 import Percolator.Verify.TypedChainComposition
 import Percolator.Verify.TypedUpdateOraclesWire
+import Percolator.Verify.TypedTradeFreshWire
 import Percolator.Verify.TypedChainSums
 import Percolator.Verify.TypedCompanionFixes
 import Percolator.Verify.TypedOracleAdapterSpecs
@@ -130,10 +131,10 @@ audit_alias pure_loss_waterfall := PureKernels.pureSettleFirewallLoss_spec
 /-- Pure settlement and refresh specify the combined margin and accounting effects. -/
 audit_alias pure_settle_and_refresh := PureKernels.pureSettleAndRefreshLeg_spec
 
-/-! ## 3. The 23-op dispatcher, trade, liquidation and matcher handlers -/
+/-! ## 3. The 24-op dispatcher, trade, liquidation and matcher handlers -/
 
-/-- Successful compiled dispatch splits into the 23 live opcode and handler pairs. -/
-audit_alias dispatch_23_ops := TypedChainComposition.dispatch_cases
+/-- Successful compiled dispatch splits into the 24 live opcode and handler pairs. -/
+audit_alias dispatch_24_ops := TypedChainComposition.dispatch_cases
 /-- Dispatch routes the first opcode byte from the parsed instruction. -/
 audit_alias dispatch_route := TypedChainComposition.dispatch_eq_route
 /-- The dispatcher rejects retired and unrecognized opcodes. -/

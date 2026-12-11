@@ -21,7 +21,7 @@ inductive LiveOp where
   | refreshLeg | trade | liquidate | clearDeadLeg
   | startWindDown | resolveMarket | claimResolved | closeAccount
   | claimReward | setPortfolioMatcher | tradeWithMatcher | depositBuffer | withdrawBuffer
-  | refreshLegs | updateOracles
+  | refreshLegs | updateOracles | tradeFresh
   deriving DecidableEq
 
 def LiveOp.code : LiveOp → UInt8
@@ -36,7 +36,7 @@ def LiveOp.code : LiveOp → UInt8
   | .claimReward => IxOp.claimReward | .setPortfolioMatcher => IxOp.setPortfolioMatcher
   | .tradeWithMatcher => IxOp.tradeWithMatcher | .depositBuffer => IxOp.depositBuffer
   | .withdrawBuffer => IxOp.withdrawBuffer | .refreshLegs => IxOp.refreshLegs
-  | .updateOracles => IxOp.updateOracles
+  | .updateOracles => IxOp.updateOracles | .tradeFresh => IxOp.tradeFresh
 
 section Handlers
 open Percolator.Core
@@ -54,6 +54,7 @@ def LiveOp.handler : LiveOp → Ptr → SolanaM Unit
   | .tradeWithMatcher => TradeAndLiqOps.handleTradeWithMatcher
   | .depositBuffer => VaultOps.handleDepositBuffer | .withdrawBuffer => VaultOps.handleWithdrawBuffer
   | .refreshLegs => TradeAndLiqOps.handleRefreshLegs | .updateOracles => SimpleOps.handleUpdateOracles
+  | .tradeFresh => TradeAndLiqOps.handleTradeFresh
 
 /-- The route table of `Core.dispatch`, factored out as a pure function of the opcode byte. -/
 def route (o : UInt8) (input : Ptr) : SolanaM Unit :=
@@ -80,6 +81,7 @@ def route (o : UInt8) (input : Ptr) : SolanaM Unit :=
   else if o == IxOp.withdrawBuffer then VaultOps.handleWithdrawBuffer input
   else if o == IxOp.refreshLegs then TradeAndLiqOps.handleRefreshLegs input
   else if o == IxOp.updateOracles then SimpleOps.handleUpdateOracles input
+  else if o == IxOp.tradeFresh then TradeAndLiqOps.handleTradeFresh input
   else SolanaM.fail PErr.invalidInstruction
 
 private theorem route_step {o : UInt8} (op : LiveOp) {input : Ptr} {rest : SolanaM Unit} {s s' : SvmState}
@@ -101,20 +103,20 @@ theorem route_cases {o : UInt8} {input : Ptr} {s s' : SvmState}
     route_step .claimReward h fun h => route_step .setPortfolioMatcher h fun h =>
     route_step .tradeWithMatcher h fun h => route_step .depositBuffer h fun h =>
     route_step .withdrawBuffer h fun h => route_step .refreshLegs h fun h =>
-    route_step .updateOracles h fun h => absurd h (by simp)
+    route_step .updateOracles h fun h => route_step .tradeFresh h fun h => absurd h (by simp)
 
 private theorem bind_ok {α β : Type} {m : SolanaM α} {f : α → SolanaM β}
     {a : α} {s s1 : SvmState} (hm : m s = .ok a s1) : (m >>= f) s = f a s1 := by
   simp only [Bind.bind, SolanaM.bind, hm]
 
-/-- Deleted / unassigned instruction opcodes: `1`, `3`, `15`, `18`, `20`, and `op ≥ 28`. -/
-def isDeadOp (op : UInt8) : Prop := op = 1 ∨ op = 3 ∨ op = 15 ∨ op = 18 ∨ op = 20 ∨ 28 ≤ op.toNat
+/-- Deleted / unassigned instruction opcodes: `1`, `3`, `15`, `18`, `20`, and `op ≥ 29`. -/
+def isDeadOp (op : UInt8) : Prop := op = 1 ∨ op = 3 ∨ op = 15 ∨ op = 18 ∨ op = 20 ∨ 29 ≤ op.toNat
 
 /-- Exact P&L fixed-point denominator `POS_SCALE * K_SCALE = 10^10`. -/
 def chainPnlDenom : Nat := POS_SCALE.toNat * K_SCALE.toNat
 
 private theorem dead_beq_false (op c : UInt8) (hDead : isDeadOp op)
-    (hc : c ≠ 1 ∧ c ≠ 3 ∧ c ≠ 15 ∧ c ≠ 18 ∧ c ≠ 20 ∧ c.toNat < 28) : (op == c) = false := by
+    (hc : c ≠ 1 ∧ c ≠ 3 ∧ c ≠ 15 ∧ c ≠ 18 ∧ c ≠ 20 ∧ c.toNat < 29) : (op == c) = false := by
   unfold isDeadOp at hDead
   grind
 
@@ -195,7 +197,8 @@ theorem dispatch_cases :
       ∨ (s.readU8 ix.ptr = IxOp.depositBuffer ∧ VaultOps.handleDepositBuffer input s = .ok () s')
       ∨ (s.readU8 ix.ptr = IxOp.withdrawBuffer ∧ VaultOps.handleWithdrawBuffer input s = .ok () s')
       ∨ (s.readU8 ix.ptr = IxOp.refreshLegs ∧ TradeAndLiqOps.handleRefreshLegs input s = .ok () s')
-      ∨ (s.readU8 ix.ptr = IxOp.updateOracles ∧ SimpleOps.handleUpdateOracles input s = .ok () s')) := by
+      ∨ (s.readU8 ix.ptr = IxOp.updateOracles ∧ SimpleOps.handleUpdateOracles input s = .ok () s')
+      ∨ (s.readU8 ix.ptr = IxOp.tradeFresh ∧ TradeAndLiqOps.handleTradeFresh input s = .ok () s')) := by
   obtain ⟨op, n, acc0, ix, progId, s1, hP, hLen, hCode, hH⟩ := dispatch_ok_exists_op hOk
   cases PureM.parseIxOnly input s _ s1 hP
   refine ⟨n, acc0, ix, progId, hP, hLen, ?_⟩
@@ -473,6 +476,8 @@ structure WaveHandlers (w : TypedWorld) : Prop where
   trade : TradeOpsPres w
   /-- Op 27 batched oracle update (a `Core.SimpleOps` handler, proved in `TypedUpdateOraclesWire`). -/
   updateOracles : HandlerPres w .updateOracles
+  /-- Op 28 fused refresh + trade (a `Core.TradeAndLiqOps` handler, proved in `TypedTradeFreshWire`). -/
+  tradeFresh : HandlerPres w .tradeFresh
 
 theorem WaveHandlers.get {w : TypedWorld} (H : WaveHandlers w) (o : LiveOp) : HandlerPres w o :=
   match o with
@@ -488,6 +493,7 @@ theorem WaveHandlers.get {w : TypedWorld} (H : WaveHandlers w) (o : LiveOp) : Ha
   | .tradeWithMatcher => H.trade.tradeWithMatcher | .depositBuffer => H.vault.depositBuffer
   | .withdrawBuffer => H.vault.withdrawBuffer | .refreshLegs => H.trade.refreshLegs
   | .updateOracles => H.updateOracles
+  | .tradeFresh => H.tradeFresh
 
 /-! ## 4. Environment steps (`tick`, `externalTx`) preserve everything outright -/
 

@@ -23,6 +23,7 @@ import Percolator.Verify.TypedTradeWire2
 import Percolator.Verify.TypedTradeWire3
 import Percolator.Verify.TypedRefreshLegsWire
 import Percolator.Verify.TypedUpdateOraclesWire
+import Percolator.Verify.TypedTradeFreshWire
 import Percolator.Verify.TypedAdlSafety
 import Percolator.Verify.TypedPnlSolvent
 import Percolator.Verify.TypedProofBAndD
@@ -43,12 +44,13 @@ theorem tradeOpsPres (w : TypedWorld) : TradeOpsPres w :=
     tradeWithMatcher := TypedTradeWire3.handleTradeWithMatcher_pres w
     refreshLegs := TypedRefreshLegsWire.handleRefreshLegs_pres w }
 
-/-- All 23 compiled `Percolator.Core` handler obligations, with the scope carried by `HandlerPres`. -/
+/-- All 24 compiled `Percolator.Core` handler obligations, with the scope carried by `HandlerPres`. -/
 theorem waveHandlers (w : TypedWorld) : WaveHandlers w :=
   { simple := TypedSimpleWire.simpleOpsPres w
     vault := TypedVaultWire.vaultOpsPres w
     trade := tradeOpsPres w
-    updateOracles := TypedUpdateOraclesWire.handleUpdateOracles_pres w }
+    updateOracles := TypedUpdateOraclesWire.handleUpdateOracles_pres w
+    tradeFresh := TypedTradeFreshWire.handleTradeFresh_pres w }
 
 /-- Preservation over a `ProgramAgaveTrace` of compiled `Core.dispatch` with vault seed coverage.
     The invariant covers the five DEX counters, vault backing, `MktGlobalInv`, and `PflMmExact`. -/

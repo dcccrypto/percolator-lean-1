@@ -435,7 +435,7 @@ private theorem LegsActKeep.of_slot {p : Ptr} {s s' : SvmState} {i : UInt64}
   · rwa [hO j hj hji]
 /-- The accounts of a trade core run. The portfolios are indexed by `Bool` so that step rules can
 name the portfolio they leave untouched. -/
-private structure Quad where
+structure Quad where
   d : Ptr
   m : Ptr
   p : Bool → Ptr
@@ -444,7 +444,7 @@ private abbrev Quad.QF (Q : Quad) : Prop := QuadFrame Q.d Q.m (Q.p true) (Q.p fa
 /-- The memory footprint of `Q`. -/
 private abbrev Quad.W (Q : Quad) : Ptr → Prop := QuadWall Q.d Q.m (Q.p true) (Q.p false)
 /-- Account-level effect of a run on a `Quad`, with a descending stack pointer. -/
-private structure QR (Q : Quad) (s s' : SvmState) : Prop where
+structure QR (Q : Quad) (s s' : SvmState) : Prop where
   dex : DexPres (Dex.read s Q.d) (Dex.read s' Q.d)
   mkt : MktPres (Market.read s Q.m) (Market.read s' Q.m)
   pl : PflPres s s' (Q.p true)
@@ -889,19 +889,19 @@ private theorem tradeCore_quad (qf : Q.QF) (hSp : StackRoom s 1056)
   cases h
 end QuadCore
 /-- A trade preserves the four accounts and the caller's live stack. -/
-private structure TradeStep (d m l r : Ptr) (s t : SvmState) (k : Nat) : Prop where
+structure TradeStep (d m l r : Ptr) (s t : SvmState) (k : Nat) : Prop where
   effect : QR ⟨d, m, fun b => cond b l r⟩ s t
   frame : AccountFrameAuto.StepFrame (QuadWall d m l r) k s t
 
 section
 variable {d m l r : Ptr} {s t u : SvmState} {k n : Nat}
-private theorem TradeStep.trans (a : TradeStep d m l r s t k) (b : TradeStep d m l r t u n) :
+theorem TradeStep.trans (a : TradeStep d m l r s t k) (b : TradeStep d m l r t u n) :
     TradeStep d m l r s u (k + n) := ⟨a.effect.trans b.effect, a.frame.trans_same b.frame⟩
-private theorem TradeStep.relax (a : TradeStep d m l r s t k) (h : k ≤ n) : TradeStep d m l r s t n :=
+theorem TradeStep.relax (a : TradeStep d m l r s t k) (h : k ≤ n) : TradeStep d m l r s t n :=
   { a with frame := a.frame.relax h }
-private theorem TradeStep.swap (a : TradeStep d m l r s t k) : TradeStep d m r l s t k :=
+theorem TradeStep.swap (a : TradeStep d m l r s t k) : TradeStep d m r l s t k :=
   ⟨⟨a.effect.dex, a.effect.mkt, a.effect.ps, a.effect.pl, a.effect.descends⟩, a.frame.weaken fun _ => QuadWall_symm⟩
-private theorem TradeStep.ofStack (qf : QuadFrame d m l r) (hi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+theorem TradeStep.ofStack (qf : QuadFrame d m l r) (hi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (mem : MemBelowSpOr s t (fun _ => False)) (stack : StackStep s t k) (slot : t.slot = s.slot) :
     TradeStep d m l r s t k :=
   have ⟨hd, hm, _, _, _, _, hl, hr⟩ := MemBelowBoundOr.quad_unchanged qf hi mem
@@ -1129,7 +1129,7 @@ structure Owned {c metas signers ix pid n} (b : TxSlotBundle c metas signers ix 
   old : c.accts (b.key i) = some (b.acct i)
   is : (b.acct i).owner = pid ∧ (b.acct i).data.size = size.toNat ∧ byteArrayReadU32 (b.acct i).data 0 = magic
 
-private theorem Owned.of_checks {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n} {i : Fin n}
+theorem Owned.of_checks {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n} {i : Fin n}
     {size : UInt64} {magic : UInt32} {s : SvmState} (nd : b.nonDup i = true) (fit : 4 ≤ size.toNat)
     (wr : s.readU8 (b.slotPtr i.val + ABI.accIsWritableOffset) ≠ 0)
     (own : accOwner s (b.slotPtr i.val) = readPubkey s b.progIdPtr)
@@ -1256,14 +1256,14 @@ theorem commitTx_tradeOps_stepFacts {w : TypedWorld} {c : AccountDb}
         · exact hClash (·.data.size) (hMktSpec i hm).1.old hd'' (hMktSpec i hm).1.is.2.1 hIsD0.2.1 (by decide)
       exact ⟨d, v, hd', hIsD0, hVk, hBk, rfl, hv', hIsV, hMint, hOwn, hDel, hBack,
         Nat.le_refl _, fun _ => Nat.le_refl _⟩
-private theorem Owned.fits {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n} {i : Fin n}
+theorem Owned.fits {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n} {i : Fin n}
     {size : UInt64} {magic : UInt32} (o : Owned b i size magic) : size.toNat ≤ (b.acct i).data.size :=
   Nat.le_of_eq o.is.2.1.symm
-private theorem Owned.valid {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
+theorem Owned.valid {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
     {i : Fin n} {sz : UInt64} {magic : UInt32} (o : Owned b i sz magic) : SpanValid (b.dataPtr i.val) sz :=
   FrameAuto.slot_spanValid (FrameAuto.slot_data_span o.nd (Nat.le_add_right_of_le o.fits)) o.nd
 
-private theorem dataSlots_frame {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
+theorem dataSlots_frame {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
     {d m l r : Fin n} (dex : Owned b d Dex.size MAGIC_DEX) (mkt : Owned b m Market.size MAGIC_MARKET)
     (left : Owned b l PflOff.size MAGIC_PORTFOLIO) (right : Owned b r PflOff.size MAGIC_PORTFOLIO)
     (dm : d ≠ m) (dl : d ≠ l) (dr : d ≠ r) (ml : m ≠ l) (mr : m ≠ r) (lr : l ≠ r) :
@@ -1273,7 +1273,7 @@ private theorem dataSlots_frame {c metas signers ix pid n} {b : TxSlotBundle c m
   exact ⟨⟨dex.valid, mkt.valid, left.valid, disj dex mkt dm, disj dex left dl, disj mkt left ml⟩,
     ⟨dex.valid, mkt.valid, right.valid, disj dex mkt dm, disj dex right dr, disj mkt right mr⟩, disj left right lr⟩
 
-private theorem dataSlots_wall {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
+theorem dataSlots_wall {c metas signers ix pid n} {b : TxSlotBundle c metas signers ix pid n}
     {d m l r : Fin n} (dex : Owned b d Dex.size MAGIC_DEX) (mkt : Owned b m Market.size MAGIC_MARKET)
     (left : Owned b l PflOff.size MAGIC_PORTFOLIO) (right : Owned b r PflOff.size MAGIC_PORTFOLIO) :
     ∀ x, QuadWall (b.dataPtr d.val) (b.dataPtr m.val) (b.dataPtr l.val) (b.dataPtr r.val) x →
@@ -1283,15 +1283,15 @@ private theorem dataSlots_wall {c metas signers ix pid n} {b : TxSlotBundle c me
   unfold QuadWall
   svm_wall_sub
 /-- A pure two-way choice feeding a continuation: keep only the continuation. -/
-private theorem pure_ite_bind {α β : Type} {c : Prop} [Decidable c] {a b : SolanaM α} [SvmPeel.PureOp a]
+theorem pure_ite_bind {α β : Type} {c : Prop} [Decidable c] {a b : SolanaM α} [SvmPeel.PureOp a]
     [SvmPeel.PureOp b] {f : α → SolanaM β} {r : β} {s s' : SvmState}
     (h : (if c then a >>= f else b >>= f) s = .ok r s') : ∃ v, f v s = .ok r s' := by
   split at h <;> exact (SvmPeel.bind_pureM_ok h).imp fun _ => And.right
-private theorem tradeCore_trule {d m pL pS args : Ptr} {s s' : SvmState} (qf : QuadFrame d m pL pS)
+theorem tradeCore_trule {d m pL pS args : Ptr} {s s' : SvmState} (qf : QuadFrame d m pL pS)
     (hlo : 3368 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (h : tradeCore d m pL pS args s = .ok () s') : TradeStep d m pL pS s s' 3368 :=
   (tradeCore_spec qf ⟨by omega, hHi⟩ h).1.relax (by decide)
-private theorem tradeNetted_trule {d m pL pS args : Ptr} {s s' : SvmState} (qf : QuadFrame d m pL pS)
+theorem tradeNetted_trule {d m pL pS args : Ptr} {s s' : SvmState} (qf : QuadFrame d m pL pS)
     (hlo : 3368 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (h : tradeNettedCore d m pL pS args s = .ok () s') : TradeStep d m pL pS s s' 3368 :=
   (tradeNettedCore_spec qf ⟨hlo, hHi⟩ h).1
@@ -1303,7 +1303,7 @@ abbrev fullBundle {c metas signers ix}
 theorem ptr_add {b : UInt64} (o : UInt64) (n : Nat) (ho : o.toNat = n)
     (h : b.toNat + n < 2 ^ 64) : (b + o).toNat = b.toNat + n := by
   rw [toNat_add_eq (by omega), ho]
-private theorem nonDup_of_marker_above {c : Chain} {metas : List TxAccMeta}
+theorem nonDup_of_marker_above {c : Chain} {metas : List TxAccMeta}
     {signers : List Pubkey} {ix : ByteArray}
     (hB : AgaveTxBounds c metas signers ix) (progId : Pubkey) {j : Nat} (hj : j < metas.length)
     {s : SvmState} (hAbv : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat → s.mem x = (fullBundle hB progId).sPre.mem x)
