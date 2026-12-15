@@ -1,0 +1,92 @@
+=== CONTROL (no dust): Alice exits, then anyone reopens the AMM ===
+  OK   InitDex
+  OK   CreateMarket
+  OK   InitAdapter
+  OK   InitVault(0,0)
+  OK   InitOracleAmm(cooldown 100)
+  OK   SetVaultMatcher
+  OK   InitPortfolio(Bob)
+  OK   DepositCore(Bob, $50,000)
+  OK   DepositVault(Alice, $10,000)
+  OK   Crank(11)
+  OK   Bob TradeWithMatcher(100u long)
+  OK   Crank(12)
+  OK   Refresh(12)
+  ERR  Alice WithdrawVault(60%) gated @12 -> 510 (expected)
+  OK   Alice RequestWithdrawVault(60%)
+  OK   Alice RequestVaultAmmExit (12 -> 112)
+  CHECK exit armed 12 -> 112
+  OK   Crank(112)
+  OK   Refresh(112)
+  ERR  U1: Alice WithdrawVault(60%) @112 (unlocked, matured) before any reducing fill -> 510 (expected)
+  OK   reducing fill (Bob sells 100u, full unwind) admitted while unlocked
+  OK   Alice WithdrawVault(60%) after unwind
+  Alice paid 6008399399 atoms; totalPendingShares=0
+  ERR  new risk while exit unlocked -> 600 (expected)
+  OK   CancelVaultAmmExit (pending = 0) reopens the AMM
+  CHECK exit cleared
+  OK   new risk admitted again (Bob 10u long)
+
+=== C1: Bob keeps 1 share queued; the AMM never reopens ===
+  OK   InitDex
+  OK   CreateMarket
+  OK   InitAdapter
+  OK   InitVault(0,0)
+  OK   InitOracleAmm(cooldown 100)
+  OK   SetVaultMatcher
+  OK   InitPortfolio(Bob)
+  OK   DepositCore(Bob, $50,000)
+  OK   DepositVault(Alice, $10,000)
+  OK   DepositVault(Bob, $1)
+  OK   Crank(11)
+  OK   Bob TradeWithMatcher(100u long)
+  OK   Crank(12)
+  OK   Refresh(12)
+  OK   Bob RequestWithdrawVault(1 share)
+  ERR  Alice WithdrawVault(60%) gated @12 -> 510 (expected)
+  OK   Alice RequestWithdrawVault(60%)
+  OK   Alice RequestVaultAmmExit (12 -> 112)
+  CHECK exit armed 12 -> 112
+  OK   Crank(112)
+  OK   Refresh(112)
+  OK   reducing fill (Bob sells 100u, full unwind) admitted while unlocked
+  OK   Alice WithdrawVault(60%) after unwind
+  Alice paid 6008398559 atoms; totalPendingShares=1 (Bob's 1 share)
+  CHECK only Bob's 1 share pending
+  ERR  CancelVaultAmmExit @112 -> 515 (expected)
+  ERR  new risk @112 -> 600 (expected)
+  OK   Crank(100000)
+  ERR  CancelVaultAmmExit @100000 -> 515 (expected)
+  ERR  new risk @100000 -> 600 (expected)
+  CHECK exit still armed, pending still 1
+  Bob's vault stake: 1000000 shares; Bob token delta for the dust LP: deposit $1
+
+=== U1 (delayed vault, withdrawDelaySlots = 5, as ConcOp3Base.delay requires) ===
+  OK   InitDex
+  OK   CreateMarket
+  OK   InitAdapter
+  OK   InitVault(0,5)
+  OK   InitOracleAmm(cooldown 100)
+  OK   SetVaultMatcher
+  OK   InitPortfolio(Bob)
+  OK   DepositCore(Bob, $50,000)
+  OK   DepositVault(Alice, $10,000)
+  OK   Crank(11)
+  OK   Bob TradeWithMatcher(100u long)
+  OK   Crank(12)
+  OK   Refresh(12)
+  OK   Alice RequestWithdrawVault(60%)
+  OK   Alice RequestVaultAmmExit (12 -> 112)
+  CHECK exit armed 12 -> 112
+  OK   Crank(112)
+  OK   Refresh(112)
+  CHECK Alice's request matured (withdrawUnlockSlot 17 <= 112)
+  CHECK vault not flat: totalIm > 0
+  ERR  U1d: Alice WithdrawVault(60%) @112, matured, before any reducing fill -> 510 (expected)
+  OK   U1d: reducing fill by Bob (100u)
+  OK   U1d: Alice WithdrawVault(60%) after Bob's fill
+  U1d Alice paid 6005999399 atoms
+
+C1: ALL CHECKS PASSED
+$TC/bin/lean C1_DustPendingLock.lean  76.80s user 1.13s system 98% cpu 1:19.09 total
+rc=0

@@ -1,0 +1,5 @@
+'TolyNewproofs3.U1.u1_pending_forces_flat' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TolyNewproofs3.U1.u1_no_state_with_inventory' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TolyNewproofs3.U1.u1_coalition_never_gains' depends on axioms: [propext, Quot.sound]
+$TC/bin/lean W_U1_SovereignExit.lean  0.48s user 1.14s system 62% cpu 2.584 total
+rc=0
