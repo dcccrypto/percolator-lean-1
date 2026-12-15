@@ -305,14 +305,86 @@ private def locateFindings (nsPrefix report : String) : MetaM String := do
     lines := lines.push diagnostic
   return String.intercalate "\n" lines.toList
 
+/-- Split the theorems under `Percolator.Verify.` into `k` bins of audit prefixes.
+A theorem `Percolator.Verify.C.…` belongs to the group `Percolator.Verify.C.`; a theorem
+directly under `Percolator.Verify.` is its own group. Every theorem matched by the single prefix
+`Percolator.Verify.` therefore matches exactly one prefix of exactly one bin. Returns the bins and
+the number of theorems the single prefix matches. -/
+private def verifyBins (k : Nat) : MetaM (Array (List String) × Nat) := do
+  let env := (← getEnv).setExporting false
+  let mut counts : Std.HashMap String Nat := {}
+  let mut total := 0
+  for (name, info) in env.constants do
+    if let .thmInfo _ := info then
+      let userName := (privateToUserName? name).getD name
+      if userName.toString.startsWith "Percolator.Verify." then
+        total := total + 1
+        let comps := userName.components
+        let key := if comps.length > 3
+          then String.intercalate "." ((comps.take 3).map toString) ++ "."
+          else userName.toString
+        counts := counts.insert key (counts.getD key 0 + 1)
+  let groups := counts.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)
+  let mut bins : Array (List String) := Array.replicate k []
+  let mut load : Array Nat := Array.replicate k 0
+  for (key, n) in groups do
+    let mut best := 0
+    for i in [1:k] do
+      if load[i]! < load[best]! then best := i
+    bins := bins.modify best (key :: ·)
+    load := load.modify best (· + n)
+  return (bins.filter (!·.isEmpty), total)
+
+/-- Run one bin's audit on its own thread; capture the audit's `[… PASSED]` lines. -/
+private def auditBin (prefixes : List String) (cctx : Core.Context) (cst : Core.State) :
+    BaseIO (Task (Except IO.Error String)) :=
+  IO.asTask (prio := .dedicated) do
+    let (out, _) ← IO.FS.withIsolatedStreams (isolateStderr := false) do
+      (LeanSVM.Verify.Hygiene.auditNamespaces prefixes).toIO cctx cst
+    return out
+
+/-- Audit `Percolator.Verify.` in `k` parallel shards. The pinned audit is run unchanged on a
+partition of the same theorem set; the shard counts are summed and must equal the single-prefix
+count, then the one summary line the sequential audit prints is printed. If any shard fails, the
+sequential audit is re-run so the failure report is the unchanged one. -/
+private def auditVerifyParallel (k : Nat) : MetaM Unit := do
+  let (bins, total) ← verifyBins k
+  if total == 0 then
+    throwError "Statement hygiene audit: 0 theorems matched prefix `Percolator.Verify.`"
+  let cctx ← readThe Core.Context
+  let cst ← getThe Core.State
+  let tasks ← bins.mapM fun ps => auditBin ps cctx cst
+  let mut checked := 0
+  let mut failures : Array String := #[]
+  for t in tasks do
+    match ← IO.wait t with
+    | .ok out =>
+      for line in out.splitOn "\n" do
+        if line.startsWith "[Hygiene & Axiom Audit PASSED] " then
+          checked := checked + ((line.splitOn " theorems under").head!.splitOn " ").getLast!.toNat!
+    | .error e => failures := failures.push (toString e)
+  unless failures.isEmpty do
+    -- A shard stops at its first failing prefix. Re-run the sequential audit so the build log
+    -- carries the complete, unchanged report; fall back to the shard errors if it somehow passes.
+    LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify."
+    throwError (String.intercalate "\n" failures.toList)
+  if checked != total then
+    throwError s!"parallel hygiene audit covered {checked} of {total} theorems under `Percolator.Verify.`"
+  IO.println (s!"[Hygiene & Axiom Audit PASSED] {total} theorems under `Percolator.Verify.`: " ++
+    "0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].")
+
 -- Log each failed audit as a build error and continue so all namespaces are checked.
 #eval show CommandElabM Unit from liftTermElabM do
+  let shards := ((← IO.getEnv "PERCOLATOR_HYGIENE_SHARDS").bind String.toNat?).getD 8
   for nsPrefix in [
     "Percolator.Core.Kernels.Specs.",
     "Percolator.Verify."
   ] do
     try
-      LeanSVM.Verify.Hygiene.auditNamespace nsPrefix
+      if nsPrefix == "Percolator.Verify." && shards > 1 then
+        auditVerifyParallel shards
+      else
+        LeanSVM.Verify.Hygiene.auditNamespace nsPrefix
     catch ex =>
       let report ← ex.toMessageData.toString
       let located ← locateFindings nsPrefix report
