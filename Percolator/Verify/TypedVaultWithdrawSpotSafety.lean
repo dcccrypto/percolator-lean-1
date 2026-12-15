@@ -883,26 +883,23 @@ private theorem terminal_handler_run (status : UInt8)
     all_goals decide +kernel
   · exact (terminal_checked status terminal).1
 
-/-- Concrete open wind-down execution includes framed safety and exact positive settlement accounting. -/
-theorem handleWithdrawVault_winddown_without_live_feed_exists :
-    ∃ t, Percolator.Verify.TypedVaultWithdrawFull.WithdrawSafety terminalWithdrawalAccs [17179984744] 14
-        (terminalWithdrawalFixture STATUS_WINDDOWN) ∧
-      handleWithdrawVault 17179869184 (terminalWithdrawalFixture STATUS_WINDDOWN) = .ok () t ∧
-      Percolator.Verify.TypedVaultWithdrawFull.WithdrawPostFull terminalWithdrawalAccs ⟨17180018216, 9⟩
-        (terminalWithdrawalFixture STATUS_WINDDOWN) t (fun _ => True) ∧
-      (Percolator.Verify.TypedVaultWithdrawFull.payoutOfFull terminalWithdrawalAccs ⟨17180018216, 9⟩
-        (terminalWithdrawalFixture STATUS_WINDDOWN)).toNat = 1 := by
-  obtain ⟨hts, htp, htr, htd, htv, hti, htc, htl⟩ := terminal_ledger STATUS_WINDDOWN (Or.inl rfl)
-  have hpay : Percolator.Verify.TypedVaultWithdrawFull.payoutOfFull terminalWithdrawalAccs
-      ⟨17180018216, 9⟩ (terminalWithdrawalFixture STATUS_WINDDOWN) = 1 := by decide +kernel
-  refine ⟨terminalWithdrawalPost STATUS_WINDDOWN, withdrawSafety_winddown_dead_feed,
-    terminal_handler_run _ (Or.inl rfl), ⟨fun _ hp => False.elim (hp (Or.inr trivial)), ?_⟩,
-    congrArg UInt64.toNat hpay⟩
-  have hi : (let s := terminalWithdrawalFixture STATUS_WINDDOWN
-      s.readU64 17180018217 = 1 ∧ s.readU64 17179869432 = 1001 ∧ s.readU64 17179869576 = 0 ∧
-      s.readU64 17179879992 = 2 ∧ s.readU64 17179880008 = 0 ∧
-      s.readU64 17179900808 = 0 ∧ s.readU64 17179953720 = 1000) := by decide +kernel
-  obtain ⟨hb, hs, hp, hr, hq, hd, hv⟩ := hi
+/-- Post-state accounting of the wind-down withdrawal for arbitrary pre/post states `s`, `t`.
+Stating it over variables keeps the kernel from re-reducing the closed fixture and dispatch
+terms while checking the arithmetic. -/
+private theorem winddown_post_full (s t : SvmState)
+    (hts : t.readU64 17179869432 = 1000) (htp : t.readU64 17179869576 = 0)
+    (htr : t.readU64 17179879992 = 1) (htd : t.readU64 17179900808 = 1)
+    (htv : t.readU64 17179953720 = 999) (hti : t.readU64 17179921688 = 1)
+    (htc : t.readU64 17179921672 = 1001) (htl : t.readU64 17179921600 = 0)
+    (hpay : Percolator.Verify.TypedVaultWithdrawFull.payoutOfFull terminalWithdrawalAccs
+      ⟨17180018216, 9⟩ s = 1)
+    (hb : s.readU64 17180018217 = 1) (hs : s.readU64 17179869432 = 1001)
+    (hp : s.readU64 17179869576 = 0) (hr : s.readU64 17179879992 = 2)
+    (hq : s.readU64 17179880008 = 0) (hd : s.readU64 17179900808 = 0)
+    (hv : s.readU64 17179953720 = 1000) :
+    Percolator.Verify.TypedVaultWithdrawFull.WithdrawPostFull terminalWithdrawalAccs ⟨17180018216, 9⟩
+      s t (fun _ => True) := by
+  refine ⟨fun _ hp => False.elim (hp (Or.inr trivial)), ?_⟩
   unfold Percolator.Verify.TypedVaultWithdrawFull.RecQueueFacts
     Percolator.Verify.TypedVaultWithdrawExists.RecFactsV
     Percolator.Verify.TypedVaultWithdrawCpi.GateWords
@@ -915,6 +912,28 @@ theorem handleWithdrawVault_winddown_without_live_feed_exists :
     PortfolioHeader.totalImOff, PortfolioHeader.capitalOff, PortfolioHeader.totalLockedMmOff,
     ABI.accLamportsOffset, ABI.accDataOffset, UInt64.reduceAdd]
   simp [hb, hs, hp, hr, hq, hd, hv, hts, htp, htr, htd, htv, hti, htc, htl]
+
+/-- Concrete open wind-down execution includes framed safety and exact positive settlement accounting. -/
+theorem handleWithdrawVault_winddown_without_live_feed_exists :
+    ∃ t, Percolator.Verify.TypedVaultWithdrawFull.WithdrawSafety terminalWithdrawalAccs [17179984744] 14
+        (terminalWithdrawalFixture STATUS_WINDDOWN) ∧
+      handleWithdrawVault 17179869184 (terminalWithdrawalFixture STATUS_WINDDOWN) = .ok () t ∧
+      Percolator.Verify.TypedVaultWithdrawFull.WithdrawPostFull terminalWithdrawalAccs ⟨17180018216, 9⟩
+        (terminalWithdrawalFixture STATUS_WINDDOWN) t (fun _ => True) ∧
+      (Percolator.Verify.TypedVaultWithdrawFull.payoutOfFull terminalWithdrawalAccs ⟨17180018216, 9⟩
+        (terminalWithdrawalFixture STATUS_WINDDOWN)).toNat = 1 := by
+  obtain ⟨hts, htp, htr, htd, htv, hti, htc, htl⟩ := terminal_ledger STATUS_WINDDOWN (Or.inl rfl)
+  have hpay : Percolator.Verify.TypedVaultWithdrawFull.payoutOfFull terminalWithdrawalAccs
+      ⟨17180018216, 9⟩ (terminalWithdrawalFixture STATUS_WINDDOWN) = 1 := by decide +kernel
+  have hi : (let s := terminalWithdrawalFixture STATUS_WINDDOWN
+      s.readU64 17180018217 = 1 ∧ s.readU64 17179869432 = 1001 ∧ s.readU64 17179869576 = 0 ∧
+      s.readU64 17179879992 = 2 ∧ s.readU64 17179880008 = 0 ∧
+      s.readU64 17179900808 = 0 ∧ s.readU64 17179953720 = 1000) := by decide +kernel
+  obtain ⟨hb, hs, hp, hr, hq, hd, hv⟩ := hi
+  exact ⟨terminalWithdrawalPost STATUS_WINDDOWN, withdrawSafety_winddown_dead_feed,
+    terminal_handler_run _ (Or.inl rfl),
+    winddown_post_full _ _ hts htp htr htd htv hti htc htl hpay hb hs hp hr hq hd hv,
+    congrArg UInt64.toNat hpay⟩
 
 private theorem terminal_spl_deltas {status : UInt8}
     (ht : status = STATUS_WINDDOWN ∨ status = STATUS_RESOLVED) :

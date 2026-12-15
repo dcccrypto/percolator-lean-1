@@ -1334,17 +1334,13 @@ private theorem insurance_strict_trace : InsCompiledTraceNoSelf (wk 203) insuran
     (rejectSelfCpi (wk 203) externalIdentityCpi) insurance_bounds
     (externalIdentityCpi_cpiAgaveStrict (by decide +kernel) (by decide +kernel)) (by decide +kernel))
 
-private theorem insurance_strict_live :
-    liveReceiptB insReceiptLayout (wk 203) (wk 201) insuranceStrictAfter (wk 202) = true := by
-  decide +kernel
-
-private theorem insurance_strict_total : insTotalShares insuranceStrictAfter (wk 201) = 100000 := by
-  decide +kernel
-
-private theorem insurance_strict_shares : insSharesOf insuranceStrictAfter (wk 202) = 99000 := by
-  decide +kernel
-
-private theorem insurance_strict_pending : insPendingOf insuranceStrictAfter (wk 202) = 0 := by
+/-- The four readbacks share one execution of `insuranceStrictAfter`; proving them as separate
+`decide +kernel` goals re-ran the compiled deposit four times. -/
+private theorem insurance_strict_readbacks :
+    liveReceiptB insReceiptLayout (wk 203) (wk 201) insuranceStrictAfter (wk 202) = true ∧
+    insTotalShares insuranceStrictAfter (wk 201) = 100000 ∧
+    insSharesOf insuranceStrictAfter (wk 202) = 99000 ∧
+    insPendingOf insuranceStrictAfter (wk 202) = 0 := by
   decide +kernel
 
 /-- A strict compiled trace starts from a valid virgin ledger and changes supply.
@@ -1359,9 +1355,9 @@ theorem ins_compiled_trace_state_changing_witness :
   have trace := insurance_strict_trace
   have initial := insurance_initial_ledger
   obtain ⟨ks, d, ledger, _⟩ := ins_compiled_trace_preserves_shareLedgerInv trace initial
+  obtain ⟨strictLive, strictTotal, strictShares, strictPending⟩ := insurance_strict_readbacks
   obtain ⟨exactDead, pendingSum⟩ := ins_bootstrap_readback_ledger ledger
-    (liveReceiptB_iff.mp insurance_strict_live)
-    insurance_strict_total insurance_strict_shares insurance_strict_pending
+    (liveReceiptB_iff.mp strictLive) strictTotal strictShares strictPending
   have minimum : DEAD_INS_SHARES.toNat = 1000 := by decide +kernel
   rw [exactDead] at ledger
   have zero : insTotalShares insuranceInitial (wk 201) = 0 := by decide +kernel

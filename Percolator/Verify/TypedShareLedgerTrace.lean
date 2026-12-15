@@ -975,13 +975,31 @@ private theorem vault_deposit_readbacks :
       vaultTotalPendingShares vaultAfter (wk 301) = 0 ∧ vaultPendingOf vaultAfter (wk 302) = 0 := by
   decide +kernel
 
+/-- The ledger arithmetic is proved for an arbitrary chain `c`, so the kernel never re-reduces the
+closed `insuranceAfter` term while checking the rewrites. -/
+private theorem ins_share_ledger_of_readbacks (c : Chain)
+    (ht : insTotalShares c (wk 201) = 100000) (hs : insSharesOf c (wk 202) = 99000)
+    (hp : insPendingOf c (wk 202) = 0) :
+    insTotalShares c (wk 201) = insSharesSum c [wk 202] + DEAD_INS_SHARES.toNat ∧
+      insPendingSum c [wk 202] = 0 := by
+  simp only [insSharesSum, insPendingSum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  rw [ht, hs, hp]
+  decide
+
 /-- Exact clean-first-deposit supply and pending readbacks, computed from the compiled insurance execution. -/
 theorem ins_share_ledger_witness :
     insTotalShares insuranceAfter (wk 201) = insSharesSum insuranceAfter [wk 202] + DEAD_INS_SHARES.toNat ∧
       insPendingSum insuranceAfter [wk 202] = 0 := by
   obtain ⟨ht, hs, hp⟩ := insurance_deposit_readbacks
-  simp only [insSharesSum, insPendingSum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-  rw [ht, hs, hp]
+  exact ins_share_ledger_of_readbacks insuranceAfter ht hs hp
+
+private theorem vault_share_ledger_of_readbacks (c : Chain)
+    (ht : vaultTotalShares c (wk 301) = 1000000) (hs : vaultSharesOf c (wk 302) = 999000)
+    (htp : vaultTotalPendingShares c (wk 301) = 0) (hp : vaultPendingOf c (wk 302) = 0) :
+    vaultTotalShares c (wk 301) = vaultSharesSum c [wk 302] + DEAD_PV_SHARES.toNat ∧
+      vaultTotalPendingShares c (wk 301) = vaultPendingSum c [wk 302] := by
+  simp only [vaultSharesSum, vaultPendingSum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  rw [ht, hs, htp, hp]
   decide
 
 /-- Exact clean-first-deposit supply and stored pending sum from the compiled vault execution. -/
@@ -989,9 +1007,7 @@ theorem vault_share_ledger_witness :
     vaultTotalShares vaultAfter (wk 301) = vaultSharesSum vaultAfter [wk 302] + DEAD_PV_SHARES.toNat ∧
       vaultTotalPendingShares vaultAfter (wk 301) = vaultPendingSum vaultAfter [wk 302] := by
   obtain ⟨ht, hs, htp, hp⟩ := vault_deposit_readbacks
-  simp only [vaultSharesSum, vaultPendingSum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-  rw [ht, hs, htp, hp]
-  decide
+  exact vault_share_ledger_of_readbacks vaultAfter ht hs htp hp
 
 end Percolator.Verify.TypedShareLedgerTrace
 

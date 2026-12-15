@@ -612,16 +612,6 @@ private theorem invEq : invocation = inv := by
   rw [CpiInvocation.mk.injEq]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
   all_goals decide +kernel
-private theorem metasEq : decodeCpiMetas staged.mem inv.metasPtr inv.metasLen.toNat =
-    expectedCpiMetasList (depositEntries dex vaultPfl depositor token mint dexVault tokProg) := by
-  decide +kernel
-private theorem resolveEq : resolveCpiInfos staged.mem inv = some infos := by
-  decide +kernel
-private theorem marshalBound : cpiCalleeMarshalBoundsBool staged.mem inv = true := by
-  unfold cpiCalleeMarshalBoundsBool
-  rw [resolveEq]
-  decide +kernel
-
 private def cSpecs : List SerializedAccSpec :=
   [{ key := ⟨5, 0, 0, 0⟩, owner := percKey, lamports := 1, dataLen := 136, isWritable := 1 },
    { key := ⟨6, 0, 0, 0⟩, owner := percKey, lamports := 1, dataLen := 976, isWritable := 1 },
@@ -630,10 +620,21 @@ private def cSpecs : List SerializedAccSpec :=
    { key := ⟨7, 0, 0, 0⟩, owner := splTokenProgId, lamports := 1, dataLen := 82 },
    { key := ⟨8, 0, 0, 0⟩, owner := splTokenProgId, lamports := 1, dataLen := 165, isWritable := 1 },
    { key := splTokenProgId, lamports := 1 }]
-private theorem specsEq : cpiCalleeAccSpecs staged.mem inv = cSpecs := by
-  unfold cpiCalleeAccSpecs
-  rw [resolveEq]
+/-- The four CPI marshalling facts read the same staged memory; one kernel goal evaluates each memory
+byte once instead of four times. -/
+private theorem cpiFacts :
+    decodeCpiMetas staged.mem inv.metasPtr inv.metasLen.toNat =
+      expectedCpiMetasList (depositEntries dex vaultPfl depositor token mint dexVault tokProg) ∧
+    resolveCpiInfos staged.mem inv = some infos ∧
+    cpiCalleeMarshalBoundsBool staged.mem inv = true ∧
+    cpiCalleeAccSpecs staged.mem inv = cSpecs := by
   decide +kernel
+private theorem metasEq : decodeCpiMetas staged.mem inv.metasPtr inv.metasLen.toNat =
+    expectedCpiMetasList (depositEntries dex vaultPfl depositor token mint dexVault tokProg) :=
+  cpiFacts.1
+private theorem resolveEq : resolveCpiInfos staged.mem inv = some infos := cpiFacts.2.1
+private theorem marshalBound : cpiCalleeMarshalBoundsBool staged.mem inv = true := cpiFacts.2.2.1
+private theorem specsEq : cpiCalleeAccSpecs staged.mem inv = cSpecs := cpiFacts.2.2.2
 
 private def calleeMem (m : Ptr → UInt8) : Ptr → UInt8 :=
   let pairs := infos.zip cSpecs

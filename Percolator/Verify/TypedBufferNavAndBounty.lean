@@ -784,18 +784,36 @@ private theorem pure_step_eq {α : Type} {m : SolanaM α} {s : SvmState} {v : α
   rw [beq_iff_eq.mp hpred] at hr
   exact hr
 
-private theorem witCore_run : Core.dispatch ACC_MEM_LO witCoreState = .ok () witCorePost := by
-  obtain ⟨post, hp⟩ := WitnessAuto.of_stepOk (by decide +kernel :
-    WitnessAuto.stepOk (Core.dispatch ACC_MEM_LO witCoreState) = true)
-  simp only [witCorePost, hp]
+private def witCoreAfterOk (post : SvmState) : Bool :=
+  decide (Market.read post (AccountView.dataPtr (ACC_MEM_LO + 10480)) =
+    mktOf (witBufAcct Pubkey.zero 10000 1000 100 5000 STATUS_ACTIVE))
+
+private theorem witCore_exec_check :
+    WitnessAuto.stepOkPred (Core.dispatch ACC_MEM_LO witCoreState) (fun _ post => witCoreAfterOk post) =
+      true := by
+  decide +kernel
+
+/-- One kernel execution of `Core.dispatch` yields both the successful run and the post-state
+market readback; separate `decide +kernel` goals re-ran the dispatch for each. -/
+private theorem witCore_run_after :
+    Core.dispatch ACC_MEM_LO witCoreState = .ok () witCorePost ∧
+    Market.read witCorePost (AccountView.dataPtr (ACC_MEM_LO + 10480)) =
+      mktOf (witBufAcct Pubkey.zero 10000 1000 100 5000 STATUS_ACTIVE) := by
+  obtain ⟨u, post, hp, hpred⟩ := WitnessAuto.of_stepOkPred witCore_exec_check
+  have e : witCorePost = post := by simp only [witCorePost, hp]
+  cases u
+  exact ⟨by rw [e]; exact hp, by rw [e]; exact of_decide_eq_true hpred⟩
+
+private theorem witCore_run : Core.dispatch ACC_MEM_LO witCoreState = .ok () witCorePost :=
+  witCore_run_after.1
 
 private theorem witCore_before : Market.read witCoreState (AccountView.dataPtr (ACC_MEM_LO + 10480)) =
     mktOf (witBufAcct Pubkey.zero 7000 1000 100 5000 STATUS_ACTIVE) := by
   decide +kernel
 
 private theorem witCore_after : Market.read witCorePost (AccountView.dataPtr (ACC_MEM_LO + 10480)) =
-    mktOf (witBufAcct Pubkey.zero 10000 1000 100 5000 STATUS_ACTIVE) := by
-  decide +kernel
+    mktOf (witBufAcct Pubkey.zero 10000 1000 100 5000 STATUS_ACTIVE) :=
+  witCore_run_after.2
 
 private theorem witCore_execution : CoreBufExecution .depositBuffer
     (witBufAcct Pubkey.zero 7000 1000 100 5000 STATUS_ACTIVE)
