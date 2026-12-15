@@ -1,0 +1,55 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[20:46:31 +1s] [1] ELF gate vs TypedCertified* pins at b3f23a9
+  OK   percolator          113504 B sha256 f42021c413162f96… == TypedCertifiedCore pin at checked SHA
+  OK   oracle_adapter      25152 B sha256 2b4c1e5a6cffe486… == TypedCertifiedOracleAdapter pin at checked SHA
+  OK   reward_module       38280 B sha256 90d26feb8c8fe1aa… == TypedCertifiedRewardModule pin at checked SHA
+  OK   insurance_module    28056 B sha256 6602dad35552568a… == TypedCertifiedInsuranceModule pin at checked SHA
+  OK   oracle_amm_matcher  35472 B sha256 763e3465f58fa70b… == TypedCertifiedOracleAmmMatcher pin at checked SHA
+  FAIL percolator_vault    63656 B sha256 9c1b3cec992cd3fa… != pin 593c60c71659f3d5
+  WAIVED percolator_vault (not under test; ELF taken from another lane at an older SHA)
+[20:46:31 +1s] [2] simnet :19841
+[20:46:32 +2s] [3] Toly deploy runbook
+[20:47:11 +41s]     deploy rc 0: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/toly-dustlock-verify/evidence/out-base2/manifest.json
+[20:47:11 +41s] [4] core-dust-lock-e2e.ts
+core dust-lock e2e (NO RiskController): RPC http://127.0.0.1:19841 core 8FJqPuJo8zs3z3DjQLfRQfZfJNPk9zZBj5qsDoZMnebp dex 4GG7mXTrLiGdxMfbVDRYvDgoZsPBSCb7RvUoSvEbmp86
+ok   C0.core-hash: on-chain Core sha256 f42021c413162f96… == certified f42021c413162f96… (pin gate: TypedCertifiedCore at b3f23a9)
+ok   S1.alice-short-80-vs-lena: Alice sells 80 units to Lena (Core OPEN): Lena long 80, Alice short 80: landed
+ok   S1b.bea-short-20-vs-lena: Bea sells 20 units to Lena (Core OPEN): Lena long 100: landed
+ok   S2.lena-hedges-down: Carol buys 100 units - 400 atoms from Lena (NETTED -> hand-off): Lena keeps a 400-atom long: landed
+ok   S3.dan-long-300: Dan buys 300 atoms from Eve (Core OPEN): landed
+ok   S3b.gina-long-1000: Gina buys 1000 atoms (= ADL_ONE/ADL_MIN raw) from Eve2 (Core OPEN): landed
+info S4.pre: Lena long raw 400 cap 400; Alice short raw 80000000 cap 80000000; Carol long raw 99999600 cap 99999600; Dan long raw 300 cap 300; Eve short raw 300 cap 300
+ok   O1.outsider-pair: outsider P2P pair 40000.000000 (mL long / mS short): landed
+info O1b.thin: mS withdrew 95999.000000 down to Core IM + 1 USDC
+info O2.oracle: mark 100000000 -> 106000000 in 58 clamp-legal oracle updates (a natural move; the outsider signs none)
+info O3.liq+refill-one-tx: ONE tx [Liquidate mS mode 0 (bankrupt -> ADL), outsider OPEN 49899.998700]: landed
+ok   O4.state: status 0 (0 = ACTIVE); oiLong 50000000000 oiShort 50000000000 maxOi 50000000000; long ratio oi/raw 0.002493797924141333; Lena long raw 400 cap 0; Dan long raw 300 cap 0; Alice short raw 80000000 cap 80000000; Carol long raw 99999600 cap 249378; mark 106000000
+ok   A1.alice-buys-all-from-lena: Alice buys back her whole short from Lena (NETTED): mode 1 part is 0 (Lena cap 0), mode 3 hand-off into Lena's LONG leg (K:1082): refused 121 (want 121)
+ok   A2.alice-buys-1-from-lena: Alice buys 1 atom from Lena (NETTED): refused 121 (want 121)
+ok   A3.close-mode1-1: Core CLOSE (mode 1) Lena/Alice 1 atom: qty <= Lena's close cap 0 fails (K:893): refused 103 (want 103)
+ok   A4.lena-cannot-sell-to-anyone: a fresh trader Frank buys 1 atom from Lena: mode 0 needs Lena flat/short (K:964): Lena can no longer sell at all: refused 121 (want 121)
+ok   A5.clear-dead-leg-lena: Core ClearDeadLeg on Lena's dust leg (ACTIVE needs side oi 0, K:499): refused 118 (want 118)
+ok   A6.liquidate-lena: Core Liquidate Lena (healthy): refused 116 (want 116)
+ok   A7.start-wind-down: Core StartWindDown (oracle fresh): refused 105 (want 105)
+ok   A8.alice-opens-hedge: Alice opens a 1-atom long in her own second portfolio against her short (OPEN): maxOi (K:977): refused 114 (want 114)
+info A9.alice-moves-1-atom-to-own-second: Alice hands 1 atom of her short to her own second portfolio (NETTED -> mode 3): landed; Alice2 now short raw 1 cap 1: exposure moved, not closed
+ok   A10.lena-wants-to-buy-cure: Lena herself tries to grow her long by 1000 atoms against Frank (OPEN): maxOi (K:977): refused 114 (want 114)
+ok   D1.dan-sells-all-to-eve: Dan sells his 300 atoms back to Eve (short): mode 1 part 0 (Dan cap 0), mode 3 hand-off of Eve's short into Dan's LONG (K:1082): refused 121 (want 121)
+ok   D2.dan-close-mode1: Core CLOSE (mode 1) Dan/Eve 1 atom (K:893): refused 103 (want 103)
+ok   D3.dan-sells-to-fresh: Dan sells 1 atom to Frank (flat): mode 0 needs Dan flat/short (K:964): refused 121 (want 121)
+ok   D4.dan-grows: Dan buys 1000 more atoms to make the leg closeable (OPEN): maxOi (K:977): refused 114 (want 114)
+ok   D5.clear-dead-leg-dan: Core ClearDeadLeg on Dan's leg (K:499): refused 118 (want 118)
+ok   D6.liquidate-dan: Core Liquidate Dan (healthy): refused 116 (want 116)
+ok   D7.dan-collateral-locked: Dan withdrew the max 98.999970; left in Core: capital 0.001800 lockedMm 1.000000 totalIm 1.000000 totalMm 1.000000; his leg long raw 300 cap 0 (effective <= 1 atom = 0.000106 USDC of notional) keeps minMm 1.000000 as margin, with no Core op to release it while the side has OI
+ok   B1.bea-exits-into-same-side-book: Bea (short 20.000000, counterparty Lena is dust) hands her whole short (qty = close cap) into Lena's FLAT short book (NETTED -> mode 3, OI-invariant): landed
+ok   B1b.bea-flat-oi-unchanged: Bea flat; oiLong 50000000000 -> 50000000000 (maxOi 50000000000); Lena's short book short raw 20000000 cap 20000000 (capital 944.880000 lockedMm 53.000000 totalIm 106.000000 totalMm 53.000000)
+info B2.netting-books: Lena nets her long book (dust) against her short book (CLOSE 1 atom): refused 103 (harmless: the dust is < 1 atom; the books carry the hedge gross)
+ok   B3.gina-1000-raw-not-dust: Gina's 1000-raw long after the same ADL: long raw 1000 cap 2 (Dan's 300-raw long: long raw 300 cap 0); ADL floor raw <= 1000*oi (TypedAdlSafety:49) => cap >= floor(raw/1000)
+ok   B4.gina-exits-into-long-book: Gina hands her whole long (cap 2) into a flat long book (NETTED -> mode 2): landed
+ok   B4b.gina-flat: Gina flat; long book long raw 1000 cap 2
+info K1.control-cooperating-long-holder: outsider mA (non-dust long) agrees to a bilateral CLOSE of 1 unit with Alice: landed (needs mA's signature)
+info K2.control-third-party-cure: Carol (non-dust long) hands 1 atom into Lena's long (NETTED -> mode 2, OI unchanged): landed; Lena now long raw 801 cap 1
+ok   K3.alice-exits-after-cure: after Carol's 1-atom cure, Alice buys back her whole short from Lena (mode 1 + mode 3, OI does not grow): landed
+
+CORE DUST LOCK E2E: 30 ok / 0 FAIL / 8 info
+[20:47:44 +74s] RESULT rc=0 evidence /Users/khubair/leanmig/lanes/toly-dustlock-verify/evidence/out-base2
