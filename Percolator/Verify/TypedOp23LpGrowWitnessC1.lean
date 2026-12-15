@@ -1,4 +1,5 @@
 import Percolator.Verify.TypedOp23LpGrowWitnessC2
+import Percolator.Verify.TypedOp23LpGrowWitnessC1Leaves
 
 /-!
 Tx 1 (`mode = 1`, `takerIsLong = 1`, `maxQty = 200_000`) prefix check, REAL compiled
@@ -23,38 +24,6 @@ open Percolator.Verify.TypedOp23LpGrowTwoTxFlip
 open Percolator.Verify.TypedOp23LpGrowWitnessFixture Percolator.Verify.TypedOp23LpGrowWitnessCommon
 open Percolator.Verify.TypedOp23LpGrowWitnessStep Percolator.Verify.TypedOp23LpGrowWitnessAmm
 open Percolator.Verify.TypedOp23LpGrowWitnessCSteps Percolator.Verify.TypedOp23LpGrowWitnessC2
-
-theorem gC1_prefix :
-    gPrefixProp gStateCaseC1 gC1Offer 999000 200000 gC1M0 gC1HT gC1HL gC1LT gC1LL := by
-  unfold gPrefixProp gPrefixPropAux
-  decide +kernel
-
-theorem gC1_amm : gAmmEntryProp gStateCaseC1 999000 200000 := by
-  unfold gAmmEntryProp
-  decide +kernel
-
-theorem gC1_modeRead :
-    (gStateCoreOf gStateCaseC1 gC1Offer 999000 200000).readU8 (gArgsBufV + TradeArgs.modeOff) = 1 := by
-  decide +kernel
-
-def gC1ZeroTkAux (sK : SvmState) : Prop :=
-  Leg.read sK (legPtrAt gTakerDataV 2) = zeroLeg ∧ Leg.read sK (legPtrAt gTakerDataV 3) = zeroLeg ∧
-  Leg.read sK (legPtrAt gTakerDataV 4) = zeroLeg ∧ Leg.read sK (legPtrAt gTakerDataV 5) = zeroLeg ∧
-  Leg.read sK (legPtrAt gTakerDataV 6) = zeroLeg ∧ Leg.read sK (legPtrAt gTakerDataV 7) = zeroLeg
-
-theorem gC1_zeroTk : gC1ZeroTkAux (gStateCoreOf gStateCaseC1 gC1Offer 999000 200000) := by
-  unfold gC1ZeroTkAux
-  decide +kernel
-
-def gC1ZeroLpAux (sK : SvmState) : Prop :=
-  Leg.read sK (legPtrAt gLpDataV 1) = zeroLeg ∧ Leg.read sK (legPtrAt gLpDataV 2) = zeroLeg ∧
-  Leg.read sK (legPtrAt gLpDataV 3) = zeroLeg ∧ Leg.read sK (legPtrAt gLpDataV 4) = zeroLeg ∧
-  Leg.read sK (legPtrAt gLpDataV 5) = zeroLeg ∧ Leg.read sK (legPtrAt gLpDataV 6) = zeroLeg ∧
-  Leg.read sK (legPtrAt gLpDataV 7) = zeroLeg
-
-theorem gC1_zeroLp : gC1ZeroLpAux (gStateCoreOf gStateCaseC1 gC1Offer 999000 200000) := by
-  unfold gC1ZeroLpAux
-  decide +kernel
 
 theorem tail_zero_c1 {f : UInt64 → Leg}
     (h : f 2 = zeroLeg ∧ f 3 = zeroLeg ∧ f 4 = zeroLeg ∧ f 5 = zeroLeg ∧ f 6 = zeroLeg ∧ f 7 = zeroLeg)

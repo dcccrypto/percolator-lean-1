@@ -1,4 +1,6 @@
-import Percolator.Verify.TypedOp23LpGrowWitnessCSteps
+import Percolator.Verify.TypedOp23LpGrowWitnessC2PreSM
+import Percolator.Verify.TypedOp23LpGrowWitnessC2PreCpi
+import Percolator.Verify.TypedOp23LpGrowWitnessC2PreAmm
 
 /-!
 Pre-Core operational extraction for Issue #157 Witness C Tx 2 (`gStateCaseC2Canon`, propagating
@@ -16,20 +18,6 @@ open Percolator.Verify.TypedMatcherBatchLoop Percolator.Verify.TypedOp23LpGrowMo
 open Percolator.Verify.TypedOp23LpGrowWitnessFixture Percolator.Verify.TypedOp23LpGrowWitnessCommon
 open Percolator.Verify.TypedOp23LpGrowWitnessStep Percolator.Verify.TypedOp23LpGrowWitnessAmm
 open Percolator.Verify.TypedOp23LpGrowWitnessCSteps
-
-theorem gC2_sM : gC2PreMProp := by
-  unfold gC2PreMProp
-  decide +kernel
-
-theorem gC2_cpi :
-    (match sysInvokeSignedC (gFrontOf gStateCaseC2Canon).wire.1 (gFrontOf gStateCaseC2Canon).wire.2.1
-        (gFrontOf gStateCaseC2Canon).wire.2.2 0 0 (gStateMOf gStateCaseC2Canon) with
-      | .ok rc _ => rc == 0 | _ => false) = true := by
-  decide +kernel
-
-theorem gC2_amm : gAmmEntryProp gStateCaseC2Canon 996900 200000 := by
-  unfold gAmmEntryProp
-  decide +kernel
 
 private theorem tail_eq_c2 {α : Type} {v : α} {f : UInt64 → α}
     (h : f 2 = v ∧ f 3 = v ∧ f 4 = v ∧ f 5 = v ∧ f 6 = v ∧ f 7 = v)
