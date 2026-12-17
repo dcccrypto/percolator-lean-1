@@ -1,0 +1,16 @@
+diff --git a/lakefile.toml b/lakefile.toml
+index ebfd243..79b00c0 100644
+--- a/lakefile.toml
++++ b/lakefile.toml
+@@ -9,3 +9,11 @@ rev = "69cb22de46f2245cc365b9e4e102429b82ca9467"
+ 
+ [[lean_lib]]
+ name = "Percolator"
++
++[[lean_exe]]
++name = "diff-model"
++root = "DiffModel"
++
++[[lean_exe]]
++name = "diff-v3"
++root = "DiffV3"
