@@ -1,0 +1,8 @@
+'TolyNewproofs6.refines_false_of_unchanged' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TolyNewproofs6.refines_multi_false_of_unchanged' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TolyNewproofs6.p6_vQueued_drop_needs_burn' depends on axioms: [propext, Quot.sound]
+'TolyNewproofs6.p6_iQueued_drop_needs_burn' depends on axioms: [propext, Quot.sound]
+'TolyNewproofs6.compiled_vault_cancel_not_simulated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TolyNewproofs6.coreworld_owner_refresh_takes_insurance' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TolyNewproofs6.p6_vNav_only_vault_moves' depends on axioms: [propext, Quot.sound]
+LEAN_RC=0

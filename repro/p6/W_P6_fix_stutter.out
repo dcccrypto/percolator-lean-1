@@ -1,0 +1,3 @@
+'relyOf_refl' depends on axioms: [propext, Quot.sound]
+'stutter_compose' depends on axioms: [propext, Classical.choice, Quot.sound]
+LEAN_RC=0
