@@ -1,0 +1,19 @@
+[litesvm-mainnet-26oct] mkt=Reaped Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[litesvm-mainnet-26oct] mkt=Reaped RequestWithdraw: OK | pending=500
+[litesvm-mainnet-26oct] mkt=EmptySystem Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[litesvm-mainnet-26oct] mkt=EmptySystem RequestWithdraw: OK | pending=500
+[litesvm-mainnet-26oct] mkt=Tombstoned Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[litesvm-mainnet-26oct] mkt=Tombstoned RequestWithdraw: OK | pending=500
+[live-mainnet-minus-0460-dm] mkt=Reaped Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[live-mainnet-minus-0460-dm] mkt=Reaped RequestWithdraw: OK | pending=500
+[live-mainnet-minus-0460-dm] mkt=EmptySystem Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[live-mainnet-minus-0460-dm] mkt=EmptySystem RequestWithdraw: OK | pending=500
+[live-mainnet-minus-0460-dm] mkt=Tombstoned Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[live-mainnet-minus-0460-dm] mkt=Tombstoned RequestWithdraw: OK | pending=500
+[live-mainnet] mkt=Reaped Withdraw: FAIL InstructionError(0, AccountDataTooSmall) | logs: ["Program CPjngwyogQhBqkrdzQJKEVviLgGcEUM3VdG5sYQdc3FR invoke [1]", "Program CPjngwyogQhBqkrdzQJKEVviLgGcEUM3VdG5sYQdc3FR failed: account data too small for instruction"] | receipt.shares=500 | CloseReceipt: skipped
+[live-mainnet] mkt=Reaped RequestWithdraw: FAIL InstructionError(0, AccountDataTooSmall) | logs: ["Program s3hqVPRoHUDFjVJaewfKq2zDBu6PrvNWEofG4zJvyix invoke [1]", "Program s3hqVPRoHUDFjVJaewfKq2zDBu6PrvNWEofG4zJvyix failed: account data too small for instruction"] | pending=0
+[live-mainnet] mkt=EmptySystem Withdraw: FAIL InstructionError(0, AccountDataTooSmall) | logs: ["Program F9S9HQbKY6N9qNKGwsPyS19ubFRrKu4PNUDm35joGbw9 invoke [1]", "Program F9S9HQbKY6N9qNKGwsPyS19ubFRrKu4PNUDm35joGbw9 failed: account data too small for instruction"] | receipt.shares=500 | CloseReceipt: skipped
+[live-mainnet] mkt=EmptySystem RequestWithdraw: FAIL InstructionError(0, AccountDataTooSmall) | logs: ["Program Fy5qRuaed2XGW3rtTMBdtBRP318eiZ5xYoAfxyqLCp4N invoke [1]", "Program Fy5qRuaed2XGW3rtTMBdtBRP318eiZ5xYoAfxyqLCp4N failed: account data too small for instruction"] | pending=0
+[live-mainnet] mkt=Tombstoned Withdraw: OK | receipt.shares=0 | CloseReceipt: ok
+[live-mainnet] mkt=Tombstoned RequestWithdraw: OK | pending=500
+request_failures=2
