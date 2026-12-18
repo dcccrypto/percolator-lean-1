@@ -187,6 +187,60 @@ pub fn test_h221_reward_rollover_frozen_by_recreated_market(elf: &[u8], reward_e
             }
         }
     }
+    // ---- Escape attempts on the frozen state (attack only). Every one must fail and change nothing.
+    if recreate {
+        fn esc(e: &mut BoringEnv, label: &str, ix: Instruction, sg: &[&Keypair]) {
+            match try_send(e, ix, sg) {
+                Ok(()) => panic!("ESCAPE SUCCEEDED: {label}"),
+                Err(err) => println!("[ESCAPE] {label}: rejected ({err})"),
+            }
+        }
+        let payer = e.payer.insecure_clone();
+        let (pid, dx, dvt, mnt) = (e.prog_id, e.dex, e.dex_vault, e.mint);
+        let qv_before = token_amount(&e.svm, &rew_qv);
+        let roll_before = read_u64(&e.svm, &rew_cfg, 368);
+        let mkt_before = e.svm.get_account(&mkt).unwrap().data;
+        // Core ClaimReward signed by anyone who can sign: only mkt.rewardRecipient may.
+        for (who, kp) in [("mallory (creator/admin)", &mallory), ("keeper", &keeper)] {
+            esc(&mut e, &format!("Core ClaimReward signed by {who}"),
+                ix_claim_reward(pid, dx, mkt, kp.pubkey(), mnt, dvt, rew_qv, TOKEN_PROGRAM_ID, 0),
+                &[&payer, kp]);
+        }
+        // Op 19 CloseAccount by creator / keeper (needs rewardAccrued == 0).
+        esc(&mut e, "Op 19 CloseAccount by mallory", ix_close_account(pid, mkt, mallory.pubkey(), mallory.pubkey()), &[&payer, &mallory]);
+        esc(&mut e, "Op 19 CloseAccount by keeper", ix_close_account(pid, mkt, keeper.pubkey(), keeper.pubkey()), &[&payer, &keeper]);
+        // Op 18 (removed tombstone op).
+        esc(&mut e, "Op 18 tombstoneMarket", ix_tombstone_market(pid, mkt), &[&payer]);
+        // Re-creating / re-initialising the market again.
+        esc(&mut e, "CreateMarket again on same key",
+            ix_create_market_full_buf(pid, dx, mkt, mnt, mallory.pubkey(), mallory.pubkey(),
+                POS_SCALE, 1000, 500, 50, 10, 50, 1_000_000 * POS_SCALE, 10, 1, 1, Some(rew_pda), 0, None, None, None),
+            &[&payer, &mallory]);
+        esc(&mut e, "System CreateAccount on live market key",
+            ix_sys_create_account(mallory.pubkey(), mkt, mkt_rent, MKT_SIZE as u64, pid), &[&payer, &mallory, &mkt_kp]);
+        // RewardModule ops.
+        esc(&mut e, "RewardModule InitReward again on same cfg",
+            ix_init_reward(rew_prog, rew_cfg, mallory.pubkey(), pid, dx, mkt, rew_pda, mnt, rew_qv, TOKEN_PROGRAM_ID,
+                t_mint, rew_esc, TOKEN_PROGRAM_ID, None, rew_bump, 0, 32, 10 * POS_SCALE, POS_SCALE),
+            &[&payer, &rew_cfg_kp]);
+        let ep_x = create_prog_acc(&mut e.svm, &rew_prog, EPOCH_SIZE);
+        esc(&mut e, "StartEpoch passing another account as market",
+            ix_start_epoch(rew_prog, rew_cfg, ep_x, dx, carol.pubkey(), rew_pda, mnt, dvt, rew_qv, TOKEN_PROGRAM_ID, pid),
+            &[&payer]);
+        esc(&mut e, "StartEpoch (genuine accounts) again",
+            ix_start_epoch(rew_prog, rew_cfg, ep_x, dx, mkt, rew_pda, mnt, dvt, rew_qv, TOKEN_PROGRAM_ID, pid),
+            &[&payer]);
+        let rec2 = create_prog_acc_kp(&mut e.svm, &rew_prog, BID_SIZE);
+        esc(&mut e, "SubmitBid into settled epoch",
+            ix_submit_bid_fresh(rew_prog, rew_cfg, ep1, rec2.pubkey(), carol.pubkey(), carol_t, rew_esc, t_mint, TOKEN_PROGRAM_ID, POS_SCALE),
+            &[&payer, &carol, &rec2]);
+        esc(&mut e, "SettleEpoch on settled epoch",
+            ix_settle_epoch(rew_prog, rew_cfg, ep1, rew_pda, rew_esc, t_mint, TOKEN_PROGRAM_ID, None), &[&payer]);
+        assert_eq!(token_amount(&e.svm, &rew_qv), qv_before, "quoteVault unchanged by escape attempts");
+        assert_eq!(read_u64(&e.svm, &rew_cfg, 368), roll_before, "rolloverQuote unchanged by escape attempts");
+        assert_eq!(e.svm.get_account(&mkt).unwrap().data, mkt_before, "market data (incl. rewardRecipient/rewardAccrued) unchanged");
+        println!("[ESCAPE] all attempts failed; quoteVault={} rolloverQuote={} rewardAccrued={}", qv_before, roll_before, read_u64(&e.svm, &mkt, MKT_REWARD_ACCRUED));
+    }
     let out = H221Outcome {
         quote_vault_after: token_amount(&e.svm, &rew_qv),
         rollover_after: read_u64(&e.svm, &rew_cfg, 368),

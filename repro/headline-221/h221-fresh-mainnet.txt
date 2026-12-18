@@ -1,0 +1,43 @@
+
+running 3 tests
+test boring_tests::headline221::t::h221_attack_recreated_market_freezes_rollover ... [ATTACK] fees accrued to reward = 100000000 atoms ($100.00)
+[ATTACK] E1 opened: quoteVault = 100000000 (Q_e = 100000000, B_virt = 100000000)
+[ATTACK] re-created M at same pubkey: marketId 1 -> 2, rewardRecipient = 539swvstnkFGv3KgNVG8aeLKbxy3SdiwsY8kZ7FsMALT
+[ATTACK] after E1: Carol paid 33333333 ; rolloverQuote = 66666667 ; quoteVault = 66666667
+[ATTACK] StartEpoch #2 at slot 205: ERR InstructionError(0, Custom(102))
+[ATTACK] StartEpoch #3 at slot 1205: ERR InstructionError(0, Custom(102))
+[ATTACK] StartEpoch #4 at slot 217205: ERR InstructionError(0, Custom(102))
+[ATTACK] StartEpoch #5 at slot 10217205: ERR InstructionError(0, Custom(102))
+[ESCAPE] Core ClaimReward signed by mallory (creator/admin): rejected (InstructionError(0, Custom(102)))
+[ESCAPE] Core ClaimReward signed by keeper: rejected (InstructionError(0, Custom(102)))
+[ESCAPE] Op 19 CloseAccount by mallory: rejected (InstructionError(0, Custom(119)))
+[ESCAPE] Op 19 CloseAccount by keeper: rejected (InstructionError(0, Custom(119)))
+[ESCAPE] Op 18 tombstoneMarket: rejected (InstructionError(0, Custom(123)))
+[ESCAPE] CreateMarket again on same key: rejected (InstructionError(0, AccountAlreadyInitialized))
+[ESCAPE] System CreateAccount on live market key: rejected (InstructionError(0, Custom(0)))
+[ESCAPE] RewardModule InitReward again on same cfg: rejected (InstructionError(0, AccountAlreadyInitialized))
+[ESCAPE] StartEpoch passing another account as market: rejected (InstructionError(0, Custom(402)))
+[ESCAPE] StartEpoch (genuine accounts) again: rejected (InstructionError(0, Custom(102)))
+[ESCAPE] SubmitBid into settled epoch: rejected (InstructionError(0, Custom(409)))
+[ESCAPE] SettleEpoch on settled epoch: rejected (InstructionError(0, Custom(409)))
+[ESCAPE] all attempts failed; quoteVault=66666667 rolloverQuote=66666667 rewardAccrued=1
+[ATTACK] FINAL quoteVault = 66666667 ; rolloverQuote = 66666667 ; paid to later bidders = 0
+ok
+test boring_tests::headline221::t::h221_control_closed_market_rollover_drains ... [CONTROL] fees accrued to reward = 100000000 atoms ($100.00)
+[CONTROL] E1 opened: quoteVault = 100000000 (Q_e = 100000000, B_virt = 100000000)
+[CONTROL] after E1: Carol paid 33333333 ; rolloverQuote = 66666667 ; quoteVault = 66666667
+[CONTROL] StartEpoch #2 at slot 202: OK, Q_e = 66666667, B_virt = 66666667
+[CONTROL]   Dave paid 40000000 ; rolloverQuote now 26666667
+[CONTROL] StartEpoch #3 at slot 1242: OK, Q_e = 26666667, B_virt = 39999974
+[CONTROL]   Dave paid 19047622 ; rolloverQuote now 7619045
+[CONTROL] StartEpoch #4 at slot 217282: OK, Q_e = 7619045, B_virt = 0
+[CONTROL]   Dave paid 7619045 ; rolloverQuote now 0
+[CONTROL] FINAL quoteVault = 0 ; rolloverQuote = 0 ; paid to later bidders = 66666667
+ok
+test boring_tests::headline221::t::h221_same_tx_revival_is_a_dead_tombstone ... [REVIVE] owner_is_core=true lamports=1524400 len=464 magic=0x44454144 rest_zero=true
+[REVIVE] CreateMarket on revived tombstone: InstructionError(0, AccountAlreadyInitialized)
+[REVIVE] second Op 19 on tombstone: InstructionError(0, Custom(100))
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 0.01s
+
