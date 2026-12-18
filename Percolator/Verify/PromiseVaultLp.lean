@@ -1,6 +1,8 @@
 import Percolator.Verify.AbstractWorld
 import Percolator.Verify.AbstractCompanionSuite
 import Percolator.Verify.PromiseLpExitGame
+import LeanSVM.Verify.SharePool
+import LeanSVM.Verify.SharePoolAuto
 
 /-!
 # PercolatorVault LP user promises

@@ -6,7 +6,22 @@
 
   Single unified codebase: zero engine/program separation.
 -/
-import LeanSVM
+import LeanSVM.CPI
+import LeanSVM.Input
+import LeanSVM.Runtime
+import LeanSVM.Types
+import LeanSVM.Verify.ChainExt
+import LeanSVM.Verify.Footprint
+import LeanSVM.Verify.HandlerScaffolding
+import LeanSVM.Verify.Layout
+import LeanSVM.Verify.Memory
+import LeanSVM.Verify.Pure
+import LeanSVM.Verify.StructFrame
+import LeanSVM.Verify.TxUnpack
+import LeanSVM.Verify.TypedArray
+import LeanSVM.Verify.TypedProgram
+import LeanSVM.Verify.TypedStruct
+import LeanSVM.Verify.World
 
 namespace Percolator
 

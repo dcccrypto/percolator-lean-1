@@ -12,7 +12,9 @@
     attackMode 6: Exceed core `maxMoveBps` clamp (`execPrice = markP * 2`, with `limitPrice = 0`)
     attackMode 7: Attempt to write to readonly `extraAcc` (fails VM write-protection!)
 -/
-import LeanSVM
+import LeanSVM.Input
+import LeanSVM.Runtime
+import LeanSVM.Types
 import Percolator.Layout
 
 namespace Percolator.EvilMatcher

@@ -5,6 +5,8 @@
 import Percolator.Core.Dispatch
 import Percolator.Verify.TypedToken2022Guard
 import LeanSVM.Verify.Hygiene
+import LeanSVM.Verify.ScopedPda
+import LeanSVM.Verify.TypedMath
 namespace Percolator.Verify.TypedChainComposition
 open LeanSVM LeanSVM.Verify LeanSVM.Input LeanSVM.Verify.MathAuto Percolator
 open LeanSVM.Verify.ScopedPda Percolator.Verify.TypedToken2022Guard

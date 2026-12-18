@@ -1,4 +1,5 @@
 import Percolator.Verify.AbstractGovernanceSpecsCore
+import LeanSVM.Verify.TxCpiWallAuto
 open LeanSVM.AccountView (dataPtr keyPtr ownerPtr nextCursor)
 open LeanSVM LeanSVM.Input LeanSVM.CPI LeanSVM.Verify LeanSVM.Verify.DoStep LeanSVM.Verify.SvmPeel
 open Percolator Percolator.GovernanceModule

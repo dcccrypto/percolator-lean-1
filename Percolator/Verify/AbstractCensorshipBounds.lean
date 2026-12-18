@@ -3,6 +3,7 @@ import Percolator.Verify.TypedOracleAdapterSpecs
 import Percolator.Verify.TypedAdlSafety
 import LeanSVM.Verify.UInt64ArithAuto
 import LeanSVM.Verify.Hygiene
+import LeanSVM.Verify.SharePool
 open LeanSVM.AccountView (dataPtr)
 namespace Percolator.Verify.AbstractCensorshipBounds
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.MathAuto Percolator

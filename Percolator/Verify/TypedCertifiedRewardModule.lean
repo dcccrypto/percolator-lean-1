@@ -1,5 +1,6 @@
 import Percolator.Verify.TypedCertifiedElfBridge
 import Percolator.Verify.TypedRewardModuleSpecs
+import LeanSVM.Verify.SplTransport
 
 /-!
 Certified-ELF composition leaf for `Percolator.RewardModule` (Issues #105, #169).

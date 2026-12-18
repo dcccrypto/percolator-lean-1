@@ -20,6 +20,8 @@
 -/
 import Percolator.Verify.PromiseCoreKernelFwd
 import Percolator.Verify.PromiseCoreWindDownFwd
+import LeanSVM.Verify.ConstructiveExitAuto
+import LeanSVM.Verify.WitnessAuto
 
 namespace Percolator.Verify.PromiseCoreKernelFwd
 

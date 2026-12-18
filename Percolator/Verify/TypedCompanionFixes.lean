@@ -7,6 +7,7 @@ import Percolator.EwmaOracle
 import LeanSVM.Verify.Token2022Specs
 import Percolator.LimitMatcher
 import LeanSVM.Verify.UInt64ArithAuto
+import LeanSVM.Verify.SharePoolMath
 open LeanSVM.AccountView (dataPtr keyPtr ownerPtr nextCursor)
 namespace Percolator.Verify.TypedCompanionFixes
 open LeanSVM LeanSVM.Input LeanSVM.Verify LeanSVM.Verify.DoStep

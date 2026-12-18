@@ -1,4 +1,5 @@
 import Percolator.Verify.AbstractTradeAndLiqSpecs
+import LeanSVM.Verify.SlotFrameAuto
 namespace Percolator.Verify.AbstractToken2022VaultCpi
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.SplTokenSpecs LeanSVM.Verify.SplTransferAuto
 open TypedArrayAuto WireAuto.CpiBufAuto Percolator.Core.VaultOps

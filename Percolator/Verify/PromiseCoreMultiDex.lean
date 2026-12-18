@@ -20,6 +20,7 @@
 -/
 import Percolator.Verify.AbstractRelyGuarantee
 import Percolator.Verify.PromiseCoreWaveHandlersLiq
+import LeanSVM.Verify.WitnessAuto
 
 namespace Percolator.Verify.PromiseCoreMultiDex
 

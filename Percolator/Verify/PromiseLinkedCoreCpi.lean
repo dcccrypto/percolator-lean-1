@@ -1,5 +1,7 @@
 import Percolator.Verify.AbstractCompanionSuite
 import Percolator.Verify.AbstractInsuranceSpecsModel
+import LeanSVM.Verify.CalleeLinkDepth
+import LeanSVM.Verify.CpiCommitAuto
 
 /-!
 # Linked CPI into the compiled Core program (issue 176)

@@ -1,6 +1,17 @@
 /- Compiled insurance-handler contracts and their refinement into insurance pool traces. -/
 import Percolator.Verify.TypedInsCpiForward
 import Percolator.Verify.TypedToken2022Guard
+import LeanSVM.Verify.AccountFrameAuto
+import LeanSVM.Verify.CpiCallerTransport
+import LeanSVM.Verify.CpiInvokeAuto
+import LeanSVM.Verify.CpiLoopSpecs
+import LeanSVM.Verify.CpiStaging
+import LeanSVM.Verify.DispatchFrameTactic
+import LeanSVM.Verify.LinkedCpiAuto
+import LeanSVM.Verify.SharePool
+import LeanSVM.Verify.SharePoolAuto
+import LeanSVM.Verify.TxCpiFrameAuto
+import LeanSVM.Verify.UInt64ArithAuto
 open LeanSVM hiding addU64At subU64At requireNonDup requireSigner requireWritable requireKeyEq requireKeyNe getClockSlot
 open LeanSVM.Verify LeanSVM.Verify.DoStep LeanSVM.Verify.MathSpecs LeanSVM.Input Percolator Percolator.InsuranceModule
 open LeanSVM.Verify.CpiInvokeAuto (signedCall_of_checked resolveMeta)

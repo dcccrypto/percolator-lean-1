@@ -1,4 +1,9 @@
 import Percolator.Verify.AbstractToken2022VaultCpiTypes
+import LeanSVM.Verify.AccountHeaderTactic
+import LeanSVM.Verify.CpiCallerFrame
+import LeanSVM.Verify.CpiCallerTransport
+import LeanSVM.Verify.CpiInvokeAuto
+import LeanSVM.Verify.SlotFrameAuto
 namespace Percolator.Verify.AbstractToken2022VaultCpi
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.SplTokenSpecs LeanSVM.Verify.SplTransferAuto
 open TypedArrayAuto WireAuto.CpiBufAuto Percolator.Core.VaultOps Percolator.Verify.TypedToken2022Guard

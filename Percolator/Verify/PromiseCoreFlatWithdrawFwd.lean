@@ -21,6 +21,8 @@
 -/
 import Percolator.Verify.PromiseGovIncRewardFwdKit
 import Percolator.Verify.PromiseCoreWindDownFwd
+import LeanSVM.Verify.ConstructivePdaTransferAuto
+import LeanSVM.Verify.WitnessAuto
 
 namespace Percolator.Verify.PromiseCoreFlatWithdrawFwd
 

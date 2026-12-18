@@ -22,6 +22,8 @@
   `Op 10`, `Op 13`, `Op 17` (`PromiseCoreCranksFwd`) and the crank chain are NOT proved in this file.
 -/
 import Percolator.Verify.AbstractSimpleSpecs
+import LeanSVM.Verify.ConstructiveExitAuto
+import LeanSVM.Verify.WitnessAuto
 namespace Percolator.Verify.PromiseCoreWindDownCranksFwd
 
 open LeanSVM LeanSVM.Verify TxForward ConstructiveChainAuto TxCommitFrame Percolator Percolator.TypedAccounts

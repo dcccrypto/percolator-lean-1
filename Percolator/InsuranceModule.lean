@@ -39,7 +39,11 @@
      unlocks `CloseReceipt` rent reclaim). A resolved market closed via Core `Op 19` and re-created at the
      SAME pubkey gets a fresh `marketId` from `Dex.nextMarketId`, so it can never inherit an old pool PDA.
 -/
-import LeanSVM
+import LeanSVM.CPI
+import LeanSVM.Input
+import LeanSVM.Math
+import LeanSVM.Runtime
+import LeanSVM.Types
 import LeanSVM.Token2022
 import Percolator.Layout
 

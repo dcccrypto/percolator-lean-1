@@ -12,7 +12,11 @@
     buyers (`open Long` / `reduce Short`) always receive Ask (`≥ markP`),
     sellers (`open Short` / `reduce Long`) always receive Bid (`≤ markP`).
 -/
-import LeanSVM
+import LeanSVM.CPI
+import LeanSVM.Input
+import LeanSVM.Math
+import LeanSVM.Runtime
+import LeanSVM.Types
 import Percolator.Core.Kernels
 
 namespace Percolator.Matcher

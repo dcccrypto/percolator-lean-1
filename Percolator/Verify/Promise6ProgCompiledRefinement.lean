@@ -11,6 +11,7 @@ import Percolator.Verify.Promise6ProgRg
 import Percolator.Verify.PromiseCoreWaveHandlersLiq
 import Percolator.Verify.PromiseCoreMktInsLaw
 import Percolator.Verify.PromiseCoreFlatWithdrawFwd
+import LeanSVM.Verify.WitnessAuto
 set_option autoImplicit false
 namespace Percolator.Verify.Promise6ProgCompiledRefinement
 open LeanSVM LeanSVM.Verify Percolator.Verify.TypedChainComposition Percolator.Verify.TypedToken2022Guard

@@ -32,7 +32,11 @@
   6. `ClaimQuote` (Op 4, O(1)): Claims `floor(Q_e * b_i / (B_e + B_virt))` from `quoteVault`
      (overlapping epochs OK), closing `bidReceipt` and sweeping final-claim dust to `rolloverQuote`.
 -/
-import LeanSVM
+import LeanSVM.CPI
+import LeanSVM.Input
+import LeanSVM.Math
+import LeanSVM.Runtime
+import LeanSVM.Types
 import LeanSVM.Token2022
 import Percolator.Layout
 

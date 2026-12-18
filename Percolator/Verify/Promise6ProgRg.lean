@@ -51,6 +51,7 @@ import Percolator.IncentivesModule
 import Percolator.RewardModule
 import Percolator.Verify.PromiseCoreWaveHandlersLiq
 import Percolator.Verify.PromiseToken2022Trace
+import LeanSVM.Verify.WitnessAuto
 namespace Percolator.Verify.Promise6ProgRg
 
 open LeanSVM LeanSVM.Verify Percolator.Verify.PromiseCompanionFootprints

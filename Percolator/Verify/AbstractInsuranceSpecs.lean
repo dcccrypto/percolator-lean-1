@@ -1,5 +1,6 @@
 import Percolator.Verify.AbstractInsuranceSpecsModel
 import Percolator.Verify.AbstractKernelSpecsCtx
+import LeanSVM.Verify.CpiInvokeAuto
 open LeanSVM hiding addU64At subU64At requireNonDup requireSigner requireWritable requireKeyEq requireKeyNe getClockSlot
 open LeanSVM.Verify LeanSVM.Verify.DoStep LeanSVM.Verify.MathSpecs LeanSVM.Input
 open Percolator Percolator.InsuranceModule
