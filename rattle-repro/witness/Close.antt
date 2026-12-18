@@ -1,0 +1,21 @@
+-- W5: the conclusion of Ins `close-promise` is a predicate of (ix, db) only: the handler's own
+-- post state db' does not occur in it, so Lean `compiled_closeReceipt_auth`'s
+-- `s'.magic = MAGIC_CLOSED` (the tombstone a later instruction of the same transaction sees) does
+-- not follow; nor do `receipt owned by this program` and `magic = MAGIC_INS_RECPT`.
+from Prim.Native.Nat use ℕ, ◌+◌
+from std.Bool use true
+from std.Path use ◌≡◌
+from svm.Account use Db, Ix, key, fld, mem, ok, runTx, empty
+from perc.Ins.Layout use R_owner, R_shares
+from perc.Ins.Module use closeReceipt
+from perc.Ins.Promises use close-promise
+
+abbrev pub CloseConcl : Ix → Db → Type 0
+CloseConcl ix db =
+    (mem (fld 32 db (key ix 0) R_owner) ix.signers ≡ true) × (fld 8 db (key ix 0) R_shares ≡ 0)
+  × (runTx closeReceipt ix db (key ix 0) ≡ empty)
+  × ((runTx closeReceipt ix db (key ix 1)).lamports ≡ (db (key ix 1)).lamports + (db (key ix 0)).lamports)
+
+-- pin: the theorem's conclusion is exactly CloseConcl ix db, whatever db' is
+pub close-concl-is : (ix : Ix) (db db' : Db) → closeReceipt ix db ≡ ok db' → CloseConcl ix db
+close-concl-is ix db db' h = close-promise ix db db' h

@@ -1,0 +1,24 @@
+-- FIX for W1: the missing Lean conjuncts DO hold of the model; `request-promise` just does not state them.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.Bool use eqb
+from std.Bool use cond, true, false
+from std.Path use refl, sym, ◌≡◌
+from svm.Bytes use rd
+from svm.Account use Db, Ix, key, fld, ok, allOk
+from svm.Contract use step-ok, fld-apply-miss
+from perc.Ins.Layout use R_shares, R_pool, P_market
+from perc.Ins.Module use requestWithdraw, requestChecks, requestEffects, kindOf
+
+pub request-binds-and-keeps : (ix : Ix) (db db' : Db) → requestWithdraw ix db ≡ ok db' →
+    (0 < rd 8 ix.ixd 1) × (rd 8 ix.ixd 1 ≤ fld 8 db (key ix 1) R_shares)
+  × (fld 32 db (key ix 1) R_pool ≡ key ix 0) × (key ix 3 ≡ fld 32 db (key ix 0) P_market)
+  × (fld 8 db' (key ix 1) R_shares ≡ fld 8 db (key ix 1) R_shares)
+unfolding requestWithdraw
+request-binds-and-keeps ix db db' h =
+  let q = step-ok _ _ db db' h in
+  let c : (0 < rd 8 ix.ixd 1) × (rd 8 ix.ixd 1 ≤ fld 8 db (key ix 1) R_shares)
+        × (eqb (fld 32 db (key ix 1) R_pool) (key ix 0) ≡ true) × (eqb (key ix 3) (fld 32 db (key ix 0) P_market) ≡ true)
+        = unfold requestChecks perc.Ins.Module.poolChecks perc.Ins.Module.receiptChecks perc.Ins.Module.nonDup allOk perc.Ins.Module.mulDivOk perc.Ins.Module.len in grind_qf q.0 in
+  ( c.0, c.1, (native.Bool.eqb-eq-true_iff _ _).0 c.2, (native.Bool.eqb-eq-true_iff _ _).0 c.3
+  , rw (← q.1) (fld-apply-miss _ db (key ix 1) R_shares 8
+      (unfold requestEffects svm.Contract.missesAll svm.Contract.misses in grind_qf)) )

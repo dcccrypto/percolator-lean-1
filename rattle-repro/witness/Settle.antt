@@ -1,0 +1,72 @@
+-- W4: Vault `settle-promise` ("paying ... into a token account ... OWNED BY THE RECEIPT'S OWNER",
+-- COMPARISON row "paid into a token account ...") holds of a settle that pays nothing: with a Core
+-- that accepts the op-7 CPI and moves nothing (the fixture's own `coreNop`), Op 9 succeeds with
+-- payout sPay > 0, burns the queued shares, and the destination token account is unchanged.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, ltb
+from std.Bool use Bool, true, false, cond
+from std.Path use refl, ◌≡◌
+from std.List use List, [], ◌∷◌
+from svm.Account use Db, Ix, key, fld, ok, err, Res
+from svm.Cpi use invoke
+from perc.Vault.Layout use VR_pending, V_totalShares
+from perc.Vault.Module use VaultEnv, settle, sPay
+from perc.Vault.Promises use settle-promise
+from wit.Fix use ixPvSettle, dbPvMatured
+
+abbrev pub coreNop : Ix → Db → Res Db
+coreNop cix d = ok d
+
+abbrev pub env0 : VaultEnv
+env0 = record { settleNav = λ i d. ok 40000; requestNav = λ i d. ok 40000; trail = λ i d. [] }
+
+unfoldable pub tokAmt : Res Db → ℕ → ℕ
+tokAmt (ok d) k = fld 8 d k 64
+tokAmt (err e) k = 0
+
+unfoldable pub fieldOf : Res Db → ℕ → ℕ → ℕ
+fieldOf (ok d) k o = fld 8 d k o
+fieldOf (err e) k o = 0
+
+unfoldable pub isOk : Res Db → Bool
+isOk (ok d) = true
+isOk (err e) = false
+
+unfolding K = (tokAmt, fieldOf, isOk,
+  svm.Account.key, svm.Account.isSigner, svm.Account.isWritable, svm.Account.isDup, svm.Account.mem, svm.Account.fld,
+  svm.Account.put, svm.Account.setData, svm.Account.upd, svm.Bytes.rd, svm.Bytes.wr, svm.Bytes.byte, svm.Account.guard,
+  svm.Account.allOk, svm.Contract.step, svm.Contract.apply, svm.Contract.apply1, svm.Contract.closeEffs,
+  svm.Cpi.invoke, svm.Cpi.okAll, svm.Cpi.okChange, svm.Cpi.beqL, svm.Cpi.restrict, native.List.replicate,
+  perc.Ins.Module.len, perc.Ins.Module.nonDup, perc.Ins.Module.mulDivOk, perc.Ins.Module.tokProgOk,
+  perc.Vault.Module.vq, perc.Vault.Module.satAdd, perc.Vault.Module.satMul, perc.Vault.Module.accrue,
+  perc.Vault.Module.vaultChecks, perc.Vault.Module.vrecChecks, perc.Vault.Module.vCapPay,
+  perc.Vault.Module.settleChecks1, perc.Vault.Module.sLive, sPay, perc.Vault.Module.settleChecks2,
+  perc.Vault.Module.settleEffects, perc.Vault.Module.settleCpi, perc.Vault.Module.exitGate, perc.Vault.Module.settlePay,
+  perc.Vault.Module.settleTail, perc.Vault.Module.settleAfterNav, settle)
+
+-- Op 9 succeeds ...
+pub w4-ok : isOk (settle env0 coreNop ixPvSettle dbPvMatured) ≡ true
+unfolding K
+w4-ok = refl
+
+-- ... with a positive payout ...
+pub w4-pays : ltb 0 (sPay ixPvSettle dbPvMatured 40000) ≡ true
+unfolding K
+w4-pays = refl
+
+-- ... burning the queued shares from the vault supply ...
+pub w4-burns : (fieldOf (settle env0 coreNop ixPvSettle dbPvMatured) 21 VR_pending ≡ 0)
+  × (eqb (fieldOf (settle env0 coreNop ixPvSettle dbPvMatured) 20 V_totalShares) (fld 8 dbPvMatured 20 V_totalShares) ≡ false)
+unfolding K
+w4-burns = (refl, refl)
+
+-- ... while the receipt owner's destination token account (key 3 = 23) gets nothing
+pub w4-dest-unpaid : tokAmt (settle env0 coreNop ixPvSettle dbPvMatured) 23 ≡ fld 8 dbPvMatured 23 64
+unfolding K
+w4-dest-unpaid = refl
+
+-- and settle-promise's premise holds for this run (Core = key 10 = 102, the vault program is 101),
+-- so every conjunct of settle-promise is true of it
+pub w4-premise : eqb (key ixPvSettle 10) ixPvSettle.prog ≡ false
+unfolding K
+w4-premise = refl

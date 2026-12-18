@@ -1,0 +1,106 @@
+-- W2: Ins `cancel-promise` does not entail Lean `compiled_cancelWithdraw_resets_start_slot`'s
+--     `receipt.shares unchanged`.
+-- W3: Vault `cancel-promise` does not entail Lean `pvCancel_requires_owner_signer`'s
+--     `receipt.vault = vault` (nor receipt owned by the program / magic): the vault whose pending
+--     counter it decrements need not be the receipt's vault.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb
+from std.Bool use Bool, true, false, cond
+from std.Path use refl, sym, ◌≡◌, ◌∙◌
+from svm.Account use Db, Ix, key, fld, put, put-other, mem, ok, err, Res
+from perc.Ins.Layout use R_owner, R_shares, R_pending, R_unlock, R_requestSlot, R_exitCap, R_startSlot
+from perc.Ins.Module use cancel
+from perc.Ins.Promises use cancel-promise
+from perc.Vault.Layout use V_totalPendingShares, VR_vault, VR_owner, VR_pending, VR_unlock, VR_requestSlot, VR_exitCap, VR_startSlot
+from perc.Vault.Module use cancelW
+from wit.Fix use ixCancel, dbCancel, ixPvCancel, dbPv
+
+unfoldable pub codeOf : Res Db → ℕ
+codeOf (ok d) = 0
+codeOf (err e) = e
+
+-- ---- W2 (Ins)
+abbrev pub InsCancelConcl : Ix → Db → Db → Type 0
+InsCancelConcl ix db db' =
+  (mem (fld 32 db (key ix 0) R_owner) ix.signers ≡ true)
+  × (fld 8 db' (key ix 0) R_pending ≡ 0) × (fld 8 db' (key ix 0) R_unlock ≡ 0)
+  × (fld 8 db' (key ix 0) R_exitCap ≡ 0) × (fld 8 db' (key ix 0) R_requestSlot ≡ 0)
+  × (fld 8 db' (key ix 0) R_startSlot ≡ ix.slot)
+  × ((k : ℕ) → (k ≡ key ix 0 → ⊥) → db' k ≡ db k)
+
+pub ins-cancel-concl-is : (ix : Ix) (db db' : Db) → cancel ix db ≡ ok db' → InsCancelConcl ix db db'
+ins-cancel-concl-is ix db db' h = cancel-promise ix db db' h
+
+abbrev pub c1 : Db
+c1 = put 8 dbCancel 1 R_pending 0
+abbrev pub c2 : Db
+c2 = put 8 c1 1 R_unlock 0
+abbrev pub c3 : Db
+c3 = put 8 c2 1 R_exitCap 0
+abbrev pub c4 : Db
+c4 = put 8 c3 1 R_requestSlot 0
+abbrev pub c5 : Db
+c5 = put 8 c4 1 R_startSlot 123
+-- ... and the receipt's shares wiped
+abbrev pub c6 : Db
+c6 = put 8 c5 1 R_shares 0
+
+unfolding W = (svm.Account.key, svm.Account.mem, svm.Account.fld, svm.Account.put, svm.Account.setData, svm.Account.upd,
+  svm.Bytes.rd, svm.Bytes.wr, svm.Bytes.byte, codeOf)
+
+pub w2-holds : InsCancelConcl ixCancel dbCancel c6
+unfolding W
+w2-holds = (refl, refl, refl, refl, refl, refl,
+  λ k n. put-other 8 c5 1 R_shares 0 k n ∙ put-other 8 c4 1 R_startSlot 123 k n ∙ put-other 8 c3 1 R_requestSlot 0 k n
+    ∙ put-other 8 c2 1 R_exitCap 0 k n ∙ put-other 8 c1 1 R_unlock 0 k n ∙ put-other 8 dbCancel 1 R_pending 0 k n)
+
+pub w2-shares-wiped : (eqb (fld 8 dbCancel 1 R_shares) 0 ≡ false) × (fld 8 c6 1 R_shares ≡ 0)
+unfolding W
+w2-shares-wiped = (refl, refl)
+
+-- ---- W3 (Vault)
+abbrev pub VCancelConcl : Ix → Db → Db → Type 0
+VCancelConcl ix db db' =
+  let v = key ix 0 in let r = key ix 1 in
+    (mem (fld 32 db r VR_owner) ix.signers ≡ true)
+  × (fld 8 db' r VR_pending ≡ 0) × (fld 8 db' r VR_unlock ≡ 0) × (fld 8 db' r VR_exitCap ≡ 0) × (fld 8 db' r VR_requestSlot ≡ 0)
+  × (fld 8 db' r VR_startSlot ≡ ix.slot)
+  × (fld 8 db' v V_totalPendingShares + fld 8 db r VR_pending ≡ fld 8 db v V_totalPendingShares)
+  × ((k : ℕ) → (k ≡ v → ⊥) → (k ≡ r → ⊥) → db' k ≡ db k)
+
+pub v-cancel-concl-is : (ix : Ix) (db db' : Db) → cancelW ix db ≡ ok db' → VCancelConcl ix db db'
+v-cancel-concl-is ix db db' h = perc.Vault.Promises.cancel-promise ix db db' h
+
+-- receipt 21 now records a DIFFERENT vault (key 999), yet it is cancelled against vault 20
+abbrev pub e0 : Db
+e0 = put 32 dbPv 21 VR_vault 999
+abbrev pub pv : ℕ
+pv = fld 8 e0 20 V_totalPendingShares - fld 8 e0 21 VR_pending
+abbrev pub e1 : Db
+e1 = put 8 e0 20 V_totalPendingShares pv
+abbrev pub e2 : Db
+e2 = put 8 e1 21 VR_pending 0
+abbrev pub e3 : Db
+e3 = put 8 e2 21 VR_unlock 0
+abbrev pub e4 : Db
+e4 = put 8 e3 21 VR_exitCap 0
+abbrev pub e5 : Db
+e5 = put 8 e4 21 VR_requestSlot 0
+abbrev pub e6 : Db
+e6 = put 8 e5 21 VR_startSlot 123
+
+pub w3-holds : VCancelConcl ixPvCancel e0 e6
+unfolding W
+w3-holds = (refl, refl, refl, refl, refl, refl, refl,
+  λ k n0 n1. put-other 8 e5 21 VR_startSlot 123 k n1 ∙ put-other 8 e4 21 VR_requestSlot 0 k n1 ∙ put-other 8 e3 21 VR_exitCap 0 k n1
+    ∙ put-other 8 e2 21 VR_unlock 0 k n1 ∙ put-other 8 e1 21 VR_pending 0 k n1 ∙ put-other 8 e0 20 V_totalPendingShares pv k n0)
+
+-- the receipt is not this vault's ...
+pub w3-foreign-receipt : eqb (fld 32 e0 21 VR_vault) (key ixPvCancel 0) ≡ false
+unfolding W
+w3-foreign-receipt = refl
+
+-- ... and the MODEL does refuse it (VErr.vaultMismatch = 506): the check exists, the promise omits it
+pub w3-model-refuses : codeOf (cancelW ixPvCancel e0) ≡ 506
+unfolding W perc.Vault.Module.cancelChecks perc.Vault.Module.vaultChecks perc.Vault.Module.vrecChecks perc.Ins.Module.nonDup perc.Ins.Module.len svm.Account.guard svm.Contract.step svm.Account.isDup svm.Account.isSigner svm.Account.isWritable cancelW
+w3-model-refuses = refl

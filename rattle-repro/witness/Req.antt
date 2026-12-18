@@ -1,0 +1,71 @@
+-- W1: the conclusion of Ins `request-promise` does not entail the Lean
+-- `compiled_requestWithdraw_locks_timer` / `ins_request_locks_cap_compiled` conjuncts
+-- `0 < req ≤ receipt.shares` and `receipt.shares unchanged` ("shares are NOT burned").
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from native.Bool use leb, ltb, eqb, ltb-eq-true_iff
+from std.Bool use Bool, true, false, cond
+from std.List use List, [], ◌∷◌
+from std.Path use refl, sym, ◌≡◌, ◌∙◌
+from svm.Bytes use rd
+from svm.Account use Db, Ix, key, fld, put, put-other, mem, ok
+from perc.Ins.Layout use P_withdrawDelaySlots, P_totalShares, R_owner, R_shares, R_pending, R_unlock, R_requestSlot, R_exitCap
+from perc.Ins.Module use requestWithdraw, reqNav, kindOf
+from perc.Ins.Promises use request-promise
+from wit.Fix use ixRequest, dbRequest
+
+-- the conclusion of `request-promise`, verbatim
+abbrev pub ReqConcl : Ix → Db → Db → Type 0
+ReqConcl ix db db' =
+    (mem (fld 32 db (key ix 1) R_owner) ix.signers ≡ true)
+  × (0 < fld 8 db (key ix 0) P_withdrawDelaySlots) × (fld 8 db (key ix 1) R_pending ≡ 0)
+  × (fld 8 db' (key ix 1) R_pending ≡ rd 8 ix.ixd 1)
+  × (fld 8 db' (key ix 1) R_requestSlot ≡ ix.slot)
+  × (fld 8 db' (key ix 1) R_unlock ≡ ix.slot + fld 8 db (key ix 0) P_withdrawDelaySlots)
+  × (fld 8 db' (key ix 1) R_exitCap ≡ rd 8 ix.ixd 1 * reqNav (kindOf ix db) ix db / fld 8 db (key ix 0) P_totalShares)
+  × ((k : ℕ) → (k ≡ key ix 1 → ⊥) → db' k ≡ db k)
+
+-- pin: ReqConcl IS the theorem's conclusion (this only type-checks if they agree)
+pub req-concl-is : (ix : Ix) (db db' : Db) → requestWithdraw ix db ≡ ok db' → ReqConcl ix db db'
+req-concl-is ix db db' h = request-promise ix db db' h
+
+-- the fixture's receipt with only 5 shares (the request asks for 600)
+abbrev pub db0 : Db
+db0 = put 8 dbRequest 1 R_shares 5
+
+abbrev pub ix0 : Ix
+ix0 = ixRequest
+
+-- a post state meeting every conjunct of the conclusion, with the receipt's shares zeroed
+abbrev pub d1 : Db
+d1 = put 8 db0 1 R_pending (rd 8 ix0.ixd 1)
+abbrev pub d2 : Db
+d2 = put 8 d1 1 R_requestSlot ix0.slot
+abbrev pub unlV : ℕ
+unlV = ix0.slot + fld 8 db0 (key ix0 0) P_withdrawDelaySlots
+abbrev pub capV : ℕ
+capV = rd 8 ix0.ixd 1 * reqNav (kindOf ix0 db0) ix0 db0 / fld 8 db0 (key ix0 0) P_totalShares
+abbrev pub d3 : Db
+d3 = put 8 d2 1 R_unlock unlV
+abbrev pub d4 : Db
+d4 = put 8 d3 1 R_exitCap capV
+abbrev pub db1 : Db
+db1 = put 8 d4 1 R_shares 0
+
+unfolding W = (svm.Account.key, svm.Account.mem, svm.Account.fld, svm.Account.put, svm.Account.setData, svm.Account.upd,
+  svm.Bytes.rd, svm.Bytes.wr, svm.Bytes.byte, perc.Ins.Module.len, perc.Ins.Module.kindOf, perc.Ins.Module.reqNav,
+  perc.Ins.Module.liveMkt, perc.Ins.Module.dNav)
+
+pub w1-holds : ReqConcl ix0 db0 db1
+unfolding W
+w1-holds = (refl, (ltb-eq-true_iff _ _).0 refl, refl, refl, refl, refl, refl,
+  λ k n. put-other 8 d4 1 R_shares 0 k n ∙ put-other 8 d3 1 R_exitCap capV k n ∙ put-other 8 d2 1 R_unlock unlV k n
+    ∙ put-other 8 d1 1 R_requestSlot ix0.slot k n ∙ put-other 8 db0 1 R_pending (rd 8 ix0.ixd 1) k n)
+
+-- ... while the Lean conjuncts fail: req > shares, and the shares changed (5 -> 0)
+pub w1-req-exceeds : ltb (fld 8 db0 1 R_shares) (rd 8 ix0.ixd 1) ≡ true
+unfolding W
+w1-req-exceeds = refl
+
+pub w1-shares-burned : (fld 8 db0 1 R_shares ≡ 5) × (fld 8 db1 1 R_shares ≡ 0)
+unfolding W
+w1-shares-burned = (refl, refl)
