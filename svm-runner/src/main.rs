@@ -2119,6 +2119,21 @@ fn assert_sbpf_v3_elf(name: &str, elf: &[u8]) {
     }
 }
 
+/// Mainnet-faithful LiteSVM: MN_RENT_LPB=lamports_per_byte (mainnet min(165)=754475 -> 2575), MN_TOKEN_ELF=path to mainnet Tokenkeg ELF.
+pub(crate) fn mn_svm() -> LiteSVM {
+    let mut svm = LiteSVM::new();
+    if let Ok(l) = std::env::var("MN_RENT_LPB") {
+        let mut r = svm.get_sysvar::<solana_rent::Rent>();
+        r.lamports_per_byte = l.parse().expect("MN_RENT_LPB");
+        svm.set_sysvar(&r);
+    }
+    if let Ok(p) = std::env::var("MN_TOKEN_ELF") {
+        let e = std::fs::read(&p).expect("MN_TOKEN_ELF");
+        svm.add_program(Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"), &e).expect("token override");
+    }
+    svm
+}
+
 pub(crate) fn repo_root() -> std::path::PathBuf {
     let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR")
         .map(std::path::PathBuf::from)
@@ -2152,7 +2167,7 @@ fn main() {
     println!("  Binary: {} ({} bytes, sBPF v3 e_flags=3, 0 relocs, 0 heap)", so_path, elf.len());
     println!("==================================================================================");
 
-    let mut svm = LiteSVM::new();
+    let mut svm = crate::mn_svm();
     let prog_id = Keypair::new().pubkey();
     svm.add_program(prog_id, &elf).expect("ELF load failed");
     set_slot(&mut svm, 100);

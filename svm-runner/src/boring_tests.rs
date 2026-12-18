@@ -54,7 +54,7 @@ fn find_leg(e: &BoringEnv, pfl: Address, mkt: Address) -> (u8, u64) {
 
 impl BoringEnv {
     fn new(elf: &[u8]) -> Self {
-        let mut svm = LiteSVM::new();
+        let mut svm = crate::mn_svm();
         let prog_id = Keypair::new().pubkey();
         svm.add_program(prog_id, elf).expect("ELF load failed");
         let slot = 100u64;
@@ -16168,7 +16168,7 @@ fn test_78_genesis_deadlock_fix(gov_elf: &[u8], inc_elf: &[u8]) {
     const INC_TARGET_MAGIC: u32 = 0x54434E49;
     const GOV_REALM_MAGIC: u32 = 0x4C525647;
 
-    let mut svm = LiteSVM::new();
+    let mut svm = crate::mn_svm();
     let payer = Keypair::new();
     svm.airdrop(&payer.pubkey(), 100_000_000_000).unwrap();
 
@@ -16589,7 +16589,7 @@ fn test_78_genesis_deadlock_fix(gov_elf: &[u8], inc_elf: &[u8]) {
 
 // Owner authorization and zero-delta preservation for a one-share receipt.
 fn test_86_incentives_submit_watermark_protection(incentives: &[u8]) {
-    let mut svm = LiteSVM::new();
+    let mut svm = crate::mn_svm();
     let payer = Keypair::new();
     let owner = Keypair::new();
     svm.airdrop(&payer.pubkey(), 100_000_000_000).unwrap();
@@ -16986,7 +16986,7 @@ fn test_79_governance_veto_pending_activation(gov_elf: &[u8], inc_elf: &[u8]) {
     const INC_TARGET_MAGIC: u32 = 0x54434E49;
     const SYSTEM_PROGRAM_ID: Address = Address::new_from_array([0u8; 32]);
 
-    let mut svm = LiteSVM::new();
+    let mut svm = crate::mn_svm();
     let payer = Keypair::new();
     svm.airdrop(&payer.pubkey(), 100_000_000_000).unwrap();
 
@@ -19067,7 +19067,7 @@ pub fn test_93_token2022_kyc_stable_collateral(
     rew_elf: &[u8],
     amm_elf: &[u8],
 ) {
-    let mut svm = LiteSVM::new();
+    let mut svm = crate::mn_svm();
     let prog_id = Keypair::new().pubkey();
     let pv_prog = Keypair::new().pubkey();
     let ins_prog = Keypair::new().pubkey();
@@ -19928,7 +19928,7 @@ mod tests {
     #[test]
     fn boring_85_create_proposal_requires_prop_signer() {
         const GOV_PROP_MAGIC: u32 = 0x50525647;
-        let mut svm = LiteSVM::new();
+        let mut svm = crate::mn_svm();
         let payer = Keypair::new();
         svm.airdrop(&payer.pubkey(), 100_000_000_000).unwrap();
         let gov_id = Keypair::new().pubkey();
@@ -20247,3 +20247,6 @@ mod tests {
         test_96_issue192_cap0_dust_clear_at_max_oi(&e);
     }
 }
+
+#[path = "headline221.rs"]
+mod headline221;
