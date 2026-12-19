@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+agave-feature-set = "4.3.2"
 litesvm = "0.18.2"
 sha2 = "0.10.9"
 solana-account = "4"

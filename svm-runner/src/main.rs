@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 mod boring_tests;
 
-use litesvm::LiteSVM;
+mod livesvm;
+use livesvm::LiteSVM;
 use solana_account::Account;
 use solana_address::Address;
 use solana_clock::Clock;
