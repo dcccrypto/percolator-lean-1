@@ -1,0 +1,33 @@
+diff --git a/Percolator/InsuranceModule.lean b/Percolator/InsuranceModule.lean
+index 3e01ab7..4d26d9d 100644
+--- a/Percolator/InsuranceModule.lean
++++ b/Percolator/InsuranceModule.lean
+@@ -482,7 +482,7 @@ def handleInitPool (input : Ptr) : SolanaM Unit := do
+   if kind == 0 then
+     let ins     ← loadU64 mData MktOff.insurance
+     let fronted ← loadU64 mData MktOff.insFronted
+-    let nav     ← checkedAdd64 ins fronted
++    let nav := if ins > 0xFFFFFFFFFFFFFFFF - fronted then 0xFFFFFFFFFFFFFFFF else ins + fronted
+     let maxFrontBps ← loadU16 mData MktOff.maxFrontBps
+     let maxF ← mulDiv64 nav maxFrontBps.toUInt64 BPS_DEN
+     SolanaM.require (fronted <= maxF) PErr.invalidParams
+@@ -801,12 +801,17 @@ open LeanSVM.Verify (Query)
+ open Pos LeanSVM.Verify.Query in
+ @[inline] def navQuote (kind : UInt8) : Query Pos 9 UInt64 :=
+   branch (kind == 0)
+-    (do add (← word mkt MktOff.insurance) (← word mkt MktOff.insFronted))
++    (do let i ← word mkt MktOff.insurance
++        let f ← word mkt MktOff.insFronted
++        Pure.pure (if i > 0xFFFFFFFFFFFFFFFF - f then 0xFFFFFFFFFFFFFFFF else i + f))
+     (word mkt MktOff.buffer)
+ 
+ /-- Live cash NAV a queued exit is priced at: `I + F` for an insurance pool, `B` for a buffer pool. -/
+ @[noinline] def requestNav (kind : UInt8) (mData : Ptr) : SolanaM UInt64 := do
+-  if kind == 0 then checkedAdd64 (← loadU64 mData MktOff.insurance) (← loadU64 mData MktOff.insFronted)
++  if kind == 0 then do
++    let i ← loadU64 mData MktOff.insurance
++    let f ← loadU64 mData MktOff.insFronted
++    pure (if i > 0xFFFFFFFFFFFFFFFF - f then 0xFFFFFFFFFFFFFFFF else i + f)
+   else loadU64 mData MktOff.buffer
+ 
+ open Pos LeanSVM.Verify.Query in
