@@ -62,7 +62,7 @@ private def verifySubPrefix (userString : String) : Option String :=
   | _ => none
 
 private def collectVerifyBins (env : Environment) (numShards : Nat) :
-    Except String (Nat × Array (Nat × Array String)) := do
+    Except String (Nat × Array (Nat × Array String) × Array (String × Nat)) := do
   let verifyPfx := "Percolator.Verify."
   let mut counts : Std.HashMap String Nat := {}
   let mut expectedTotal := 0
@@ -95,7 +95,7 @@ private def collectVerifyBins (env : Environment) (numShards : Nat) :
         bestIdx := i
         bestLoad := load
     bins := bins.modify bestIdx fun (load, pfxs) => (load + cnt, pfxs.push sub)
-  return (expectedTotal, bins)
+  return (expectedTotal, bins, sorted)
 
 private def parsePassedCounts (stdout : String) : Except String (Nat × Nat) := do
   let passedPfx := "[Hygiene & Axiom Audit PASSED] "
@@ -134,6 +134,26 @@ private def spawnAuditTask (prefixes : List String)
         coreCtx coreState metaCtx {}
       pure ()
 
+/-- A worker takes the next unaudited prefix from the shared queue until it is empty. Prefix audits
+cost very unevenly (the heaviest is about 15% of the total), so a static split into shards leaves most
+workers idle while one finishes; the queue is ordered heaviest first. -/
+private def spawnAuditWorker (units : Array String) (next : IO.Ref Nat)
+    (coreCtx : Core.Context) (coreState : Core.State) (metaCtx : Meta.Context) :
+    IO (Task (Except IO.Error (Array (Nat × String)))) :=
+  IO.asTask do
+    let mut done : Array (Nat × String) := #[]
+    repeat
+      let i ← next.modifyGet fun n => (n, n + 1)
+      if h : i < units.size then
+        let (out, ()) ← IO.FS.withIsolatedStreams (isolateStderr := false) do
+          let ((), _, _) ← (LeanSVM.Verify.Hygiene.auditNamespaces [units[i]]).toIO
+            coreCtx coreState metaCtx {}
+          pure ()
+        done := done.push (i, out)
+      else
+        break
+    return done
+
 -- Log each failed audit as a build error and continue so all namespaces are checked.
 #eval show CommandElabM Unit from liftTermElabM do
   let shards ← parseHygieneShards
@@ -145,17 +165,18 @@ private def spawnAuditTask (prefixes : List String)
       let _ ← runSequentialAudit nsPrefix
   else
     let env := (← getEnv).setExporting false
-    let (expectedTotal, bins) ← IO.ofExcept <| (collectVerifyBins env shards).mapError IO.userError
+    let (expectedTotal, bins, sortedPfxs) ← IO.ofExcept <| (collectVerifyBins env shards).mapError IO.userError
     let coreCtx ← readThe Core.Context
     let coreState ← getThe Core.State
     let cleanCoreState : Core.State :=
       { coreState with messages := {}, traceState := {}, cache := {}, infoState := {} }
     let metaCtx ← readThe Meta.Context
     let coreTask ← spawnAuditTask ["Percolator.Core.Kernels.Specs."] coreCtx cleanCoreState metaCtx
-    let mut shardTasks := #[]
-    for (expectedLoad, pfxs) in bins do
-      let t ← spawnAuditTask pfxs.toList coreCtx cleanCoreState metaCtx
-      shardTasks := shardTasks.push (expectedLoad, pfxs.size, t)
+    let units := sortedPfxs.map (·.1)
+    let next ← IO.mkRef 0
+    let mut workers := #[]
+    for _ in [0:bins.size] do
+      workers := workers.push (← spawnAuditWorker units next coreCtx cleanCoreState metaCtx)
     let coreRes ← IO.wait coreTask
     match coreRes with
     | .ok (coreOut, ()) =>
@@ -169,22 +190,31 @@ private def spawnAuditTask (prefixes : List String)
     let mut firstErr : Option IO.Error := none
     let mut auditedTotal := 0
     let mut countErr : Option String := none
-    for (expectedLoad, pfxCount, t) in shardTasks do
+    let mut outs : Array String := Array.replicate units.size ""
+    for t in workers do
       match ← IO.wait t with
-      | .ok (shardOut, ()) =>
+      | .ok done =>
+        for (i, out) in done do
+          outs := outs.set! i out
+      | .error err =>
+        firstErr := firstErr.orElse fun _ => some err
+    if firstErr.isNone then
+      for (expectedLoad, pfxs) in bins do
+        let mut shardOut := ""
+        for p in pfxs do
+          if let some i := units.findIdx? (· == p) then
+            shardOut := shardOut ++ outs[i]!
         match parsePassedCounts shardOut with
         | .ok (lineCount, thmSum) =>
-          if lineCount != pfxCount then
+          if lineCount != pfxs.size then
             countErr := countErr.orElse fun _ =>
-              some s!"Shard line count mismatch: expected {pfxCount}, got {lineCount}"
+              some s!"Shard line count mismatch: expected {pfxs.size}, got {lineCount}"
           else if thmSum != expectedLoad then
             countErr := countErr.orElse fun _ =>
               some s!"Shard theorem count mismatch: audited {thmSum} != expected {expectedLoad}"
           auditedTotal := auditedTotal + thmSum
         | .error msg =>
           countErr := countErr.orElse fun _ => some msg
-      | .error err =>
-        firstErr := firstErr.orElse fun _ => some err
     if let some err := firstErr then
       let ok ← runSequentialAudit "Percolator.Verify."
       if ok then
