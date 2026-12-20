@@ -15,4 +15,5 @@ import Percolator.Core.Check
 import Percolator.Vault.Audit.VaultAll
 import Percolator.Vault.Abi.Vault
 import Percolator.Vault.Proofs.VaultWitnessOp29
+import Percolator.Reward.Check
 import Percolator.Verify.HygieneCheck
