@@ -12,6 +12,11 @@ lake build Percolator Percolator.Core.Dispatch Percolator.Matcher Percolator.Ora
   Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule \
   Examples.Noop Percolator.Core.Check Percolator.Verify.TypedCompanionFixes Percolator.Verify.TypedHygieneCheck
 lake env lean -DwarningAsError=true Percolator/Core/Check.lean
+
+echo "=== 1a. Replay every declaration through the kernel (lake build does not re-check imported oleans) ==="
+# --fresh replays the whole import closure, so a Proofs theorem added with debug.skipKernelTC or
+# addDecl-without-check is rejected even though #audit_check and the hygiene audit accept it.
+lake env leanchecker --fresh Percolator.Core.Check
 lake env lean -DwarningAsError=true scripts/DispatchStatements.lean
 lake build lean-svm:lean-svm
 
