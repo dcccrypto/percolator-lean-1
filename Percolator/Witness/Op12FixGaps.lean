@@ -250,3 +250,54 @@ theorem taker_leg_entryK_free (tl0 tl1 l0 : Leg) (closeQty e : UInt64) :
 #print axioms taker_leg_entryK_free
 
 end Percolator.Witness.Op12Fix
+
+namespace Percolator.Witness.Op12Fix
+
+open LeanSVM LeanSVM.Verify
+open Percolator Percolator.Core Percolator.Core.Impl Percolator.Core.Audit
+
+/-! ### 5. Market post-state: K, mark, oracle slot and PnL pools are never constrained -/
+
+/-- Every clause of the Mode 1 conclusion that reads the post-state market `m1` (`:178-181`). -/
+def Mode1MktClauses (m0 m1 : Market) : Prop :=
+  m1.oiLong = m0.oiLong ∧ m1.oiShort = m0.oiShort ∧
+  m1.rawBasisLong = m0.rawBasisLong ∧ m1.rawBasisShort = m0.rawBasisShort ∧
+  m1.adlLong = m0.adlLong ∧ m1.adlShort = m0.adlShort ∧ mktRulesFrozen m0 m1
+
+/-- Every clause of the Mode 0 conclusion that reads `m1` and not the victim leg (`:121-127`, `:142-145`). -/
+def Mode0MktClauses (m0 m1 : Market) (sfNat : Nat) : Prop :=
+  (m1.status = STATUS_ACTIVE ∨ m1.status = STATUS_WINDDOWN) ∧
+  (m1.status = STATUS_ACTIVE → 0 < m1.oiLong ∧ 0 < m1.oiShort →
+    ADL_MIN ≤ m1.adlLong ∧ ADL_MIN ≤ m1.adlShort) ∧
+  (m0.oiLong ≤ m0.rawBasisLong ∧ m0.oiShort ≤ m0.rawBasisShort →
+    m1.oiLong ≤ m1.rawBasisLong ∧ m1.oiShort ≤ m1.rawBasisShort) ∧
+  mktRulesFrozen m0 m1 ∧
+  m1.buffer.toNat = m0.buffer.toNat - Nat.min sfNat m0.buffer.toNat ∧
+  m0.insurance ≤ m1.insurance ∧ (m0.insFronted = 0 → m1.insurance = m0.insurance)
+
+/-- Op 12 Mode 1 may move both K indices, the mark, the oracle slot and the PnL pools. -/
+theorem mode1_market_K_mark_free (m0 m1 : Market) (kL kS mark slot tot pool bad : UInt64) :
+    Mode1MktClauses m0 m1 ↔
+    Mode1MktClauses m0 { m1 with
+      kLong := kL, kShort := kS, markPrice := mark,
+      lastOracleSlot := slot, totalPosPnl := tot, realizedPool := pool, cumBadDebtPaid := bad } :=
+  Iff.rfl
+
+/-- Op 12 Mode 0 may additionally leave `rawBasisLong` / `oiLong` where they were (the closed
+    victim leg's basis is never removed from the side totals) and move K / mark. -/
+theorem mode0_market_K_mark_free (m0 m1 : Market) (sfNat : Nat) (kL kS mark slot : UInt64) :
+    Mode0MktClauses m0 m1 sfNat ↔
+    Mode0MktClauses m0 { m1 with
+      kLong := kL, kShort := kS, markPrice := mark, lastOracleSlot := slot } sfNat :=
+  Iff.rfl
+
+/-- Concrete: a Mode 1 market post-state that doubles `kLong` satisfies every market clause. -/
+theorem mode1_kLong_doubled (m0 : Market) :
+    Mode1MktClauses m0 { m0 with kLong := m0.kLong + m0.kLong } := by
+  simp [Mode1MktClauses, mktRulesFrozen]
+
+#print axioms mode1_market_K_mark_free
+#print axioms mode0_market_K_mark_free
+#print axioms mode1_kLong_doubled
+
+end Percolator.Witness.Op12Fix
