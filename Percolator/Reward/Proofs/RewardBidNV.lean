@@ -931,37 +931,47 @@ private theorem bid60_ok_good :
       .ok () s2 := rfl
   rw [hPreStep hSt1, hPreStep hSt2]
 
-theorem submitBidTransfersEscrowAndCreditsReceiptNV_proved :
+private theorem mk_submitBid_nv {c : Chain} {pid cfgK epK recK bidK srcK escK tMintK : Pubkey}
+    {ep0 rec0 src0 esc0 : ChainAcct} {amt : UInt64}
+    (hS : LocalTxSetup c (submitBidMetas cfgK epK recK bidK srcK escK tMintK splTokenProgId) [bidK] (submitBidIx amt) pid)
+    (hLive : RewardSplLive c (submitBidMetas cfgK epK recK bidK srcK escK tMintK splTokenProgId))
+    (hNe : pid ≠ splToken2022ProgId) (hPos : 0 < (submitBidIx amt).size)
+    (hOp : byteArrayRead (submitBidIx amt) 0 = 2) (hAmtPos : 0 < amt)
+    (hAmtEq : byteArrayReadU64 (submitBidIx amt) 1 = amt)
+    (hEp0 : c.accts epK = some ep0) (hRec0 : c.accts recK = some rec0)
+    (hSrc0 : c.accts srcK = some src0) (hEsc0 : c.accts escK = some esc0)
+    (hRecMagNe : bidMagic rec0.data ≠ 0)
+    (hOk : rewardOk c pid (submitBidMetas cfgK epK recK bidK srcK escK tMintK splTokenProgId) [bidK] (submitBidIx amt) = true) :
     SubmitBidTransfersEscrowAndCreditsReceiptNV := by
-  have hU := submitBidTransfersEscrowAndCreditsReceipt_proved bidChain60 rewPid submitBidMetasAbi
-    [rewBidderKey] (submitBidIx 300) bid60_setup_good bid60_live (by decide) (by decide) (by decide) bid60_ok_good
+  let ms := submitBidMetas cfgK epK recK bidK srcK escK tMintK splTokenProgId
+  have hU := submitBidTransfersEscrowAndCreditsReceipt_proved c pid ms [bidK] (submitBidIx amt)
+    hS hLive hNe hPos hOp hOk
   rcases hU with ⟨cfg, ep, rec, bidder, srcTok, escrow, tMint, tTok, rest, ep', rec',
     hMs, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     ⟨src', hSrcLk, _, hSrcAmt⟩, ⟨esc', hEscLk, _, hEscAmt⟩,
     hEpLk, hRecLk, hTotEq, _, _, _, _, _, _, hRecAmt, _, _⟩
-  cases hMs
-  have hEp0 : bidChain60.accts rewEpochKey = some bidEp0 := rfl
-  have hRec0 : bidChain60.accts rewReceiptKey = some bidRec0 := rfl
-  have hSrc0 : bidChain60.accts rewBidderTargetTokKey = some bidSrc0 := rfl
-  have hEsc0 : bidChain60.accts rewTargetEscrowKey = some bidEsc0 := rfl
-  have hRecMagNe : bidMagic bidRec0.data ≠ 0 := by decide +kernel
-  have hA1 : bidChain60.acctOrEmpty rewEpochKey = bidEp0 := acctOrEmpty_of_lookup hEp0
-  have hA2 : bidChain60.acctOrEmpty rewReceiptKey = bidRec0 := acctOrEmpty_of_lookup hRec0
-  have hA4 : bidChain60.acctOrEmpty rewBidderTargetTokKey = bidSrc0 := acctOrEmpty_of_lookup hSrc0
-  have hA5 : bidChain60.acctOrEmpty rewTargetEscrowKey = bidEsc0 := acctOrEmpty_of_lookup hEsc0
-  have hAmt300 : byteArrayReadU64 (submitBidIx 300) 1 = 300 := by decide +kernel
+  simp only [ms, submitBidMetas, List.cons.injEq] at hMs
+  rcases hMs with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hA1 := acctOrEmpty_of_lookup hEp0
+  have hA2 := acctOrEmpty_of_lookup hRec0
+  have hA4 := acctOrEmpty_of_lookup hSrc0
+  have hA5 := acctOrEmpty_of_lookup hEsc0
   dsimp only at hTotEq hRecAmt hSrcAmt hEscAmt
-  rw [hA1, hAmt300] at hTotEq
-  rw [hA2, hAmt300] at hRecAmt
-  rw [hA4, hAmt300] at hSrcAmt
-  rw [hA5, hAmt300] at hEscAmt
+  rw [hA1, hAmtEq] at hTotEq
+  rw [hA2, hAmtEq] at hRecAmt
+  rw [hA4, hAmtEq] at hSrcAmt
+  rw [hA5, hAmtEq] at hEscAmt
   simp only [hRecMagNe, ↓reduceIte] at hRecAmt
-  exact ⟨bidChain60, rewPid, rewCfgKey, rewEpochKey, rewReceiptKey, rewBidderKey,
-    rewBidderTargetTokKey, rewTargetEscrowKey, rewTargetMintKey, 300,
-    bidEp0, bidRec0, bidSrc0, bidEsc0, ep', rec', src', esc',
-    bid60_setup_good, bid60_live, by decide, by decide, by decide, by decide,
-    hEp0, hRec0, hSrc0, hEsc0, bid60_ok_good,
+  exact ⟨c, pid, cfgK, epK, recK, bidK, srcK, escK, tMintK, amt,
+    ep0, rec0, src0, esc0, ep', rec', src', esc',
+    hS, hLive, hNe, hPos, hOp, hAmtPos,
+    hEp0, hRec0, hSrc0, hEsc0, hOk,
     hEpLk, hRecLk, hSrcLk, hEscLk, hTotEq, hRecAmt, hSrcAmt, hEscAmt⟩
+
+theorem submitBidTransfersEscrowAndCreditsReceiptNV_proved :
+    SubmitBidTransfersEscrowAndCreditsReceiptNV :=
+  mk_submitBid_nv bid60_setup_good bid60_live (by decide) (by decide) (by decide) (by decide)
+    (by decide +kernel) rfl rfl rfl rfl (by decide +kernel) bid60_ok_good
 
 theorem submitBidRejectsBadAuthClosedOrAliasedNV_proved :
     SubmitBidRejectsBadAuthClosedOrAliasedNV := by

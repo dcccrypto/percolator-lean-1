@@ -1017,40 +1017,52 @@ private theorem claim160_ok :
     hCB_S4 (hStU64 _ _ _ s4) hCQ_S5 hQP_S5 (hStU64 _ _ _ s5) hPend_S6 (hStU64 _ _ _ s6)
     hCQ_Eff hQP_Eff hDec_Eff hBump_Eff hTcs hLog⟩
 
-theorem claimQuotePayoutAndReceiptCloseNV_proved : ClaimQuotePayoutAndReceiptCloseNV := by
-  have hOk := claim160_ok
-  have hP := claimQuotePayoutAndReceiptClose_proved claimChain160 rewPid claimQuoteMetasAbi
-    [rewBidderKey] claimQuoteIx claim160_setup claim160_live (by decide) (by decide) (by decide) hOk
+private theorem mk_claimQuote_nv {c : Chain} {pid cfgK epK recK bidK authK qvK dstK qmK : Pubkey}
+    {cfg0 ep0 rec0 bid0 qv0 dst0 : ChainAcct}
+    (hS : LocalTxSetup c (claimQuoteMetas cfgK epK recK bidK authK qvK dstK qmK splTokenProgId) [bidK] claimQuoteIx pid)
+    (hLive : RewardSplLive c (claimQuoteMetas cfgK epK recK bidK authK qvK dstK qmK splTokenProgId))
+    (hNe : pid ≠ splToken2022ProgId) (hPos : 0 < claimQuoteIx.size) (hOp : byteArrayRead claimQuoteIx 0 = 4)
+    (hL0 : c.accts cfgK = some cfg0) (hL1 : c.accts epK = some ep0)
+    (hL2 : c.accts recK = some rec0) (hL3 : c.accts bidK = some bid0)
+    (hL5 : c.accts qvK = some qv0) (hL6 : c.accts dstK = some dst0)
+    (hPot : epQuotePot ep0.data = 100) (hAmt : bidAmount rec0.data = 30)
+    (hTot : epTotalBids ep0.data = 30) (hVirt : epVirtBids ep0.data = 10)
+    (hQvAmt : qv0.splAmount = 100) (hDstAmt : dst0.splAmount = 0)
+    (hOk : rewardOk c pid (claimQuoteMetas cfgK epK recK bidK authK qvK dstK qmK splTokenProgId) [bidK] claimQuoteIx = true) :
+    ClaimQuotePayoutAndReceiptCloseNV := by
+  let ms := claimQuoteMetas cfgK epK recK bidK authK qvK dstK qmK splTokenProgId
+  have hP := claimQuotePayoutAndReceiptClose_proved c pid ms [bidK] claimQuoteIx hS hLive hNe hPos hOp hOk
   rcases hP with ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, rest, cfg', ep', bid', hMs,
     _, _, _, _, _, _, _, _, _, hReap, hBid, hLam, _, hCfg', hEp', _, _, _, _, _, _, _, _, hSpl, _⟩
-  simp only [claimQuoteMetasAbi, claimQuoteMetas, List.cons.injEq] at hMs
+  simp only [ms, claimQuoteMetas, List.cons.injEq] at hMs
   rcases hMs with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hPay : batchPayoutNat (epQuotePot (claimChain160.acctOrEmpty rewEpochKey).data).toNat
-      (bidAmount (claimChain160.acctOrEmpty rewReceiptKey).data).toNat
-      (epTotalBids (claimChain160.acctOrEmpty rewEpochKey).data).toNat
-      (epVirtBids (claimChain160.acctOrEmpty rewEpochKey).data).toNat = 75 := by
-    rw [acctOrEmpty_of_lookup claim160_lookups.2.1, acctOrEmpty_of_lookup claim160_lookups.2.2.1,
-      claim_props_ep.2.2.2.2.2.2.1, claim_props_rec.2.2.2.2.2.2.2.2,
-      claim_props_ep.2.2.2.2.2.2.2.2.1, claim_props_ep.2.2.2.2.2.2.2.1]
+  have hPay : batchPayoutNat (epQuotePot (c.acctOrEmpty epK).data).toNat
+      (bidAmount (c.acctOrEmpty recK).data).toNat
+      (epTotalBids (c.acctOrEmpty epK).data).toNat
+      (epVirtBids (c.acctOrEmpty epK).data).toNat = 75 := by
+    rw [acctOrEmpty_of_lookup hL1, acctOrEmpty_of_lookup hL2, hPot, hAmt, hTot, hVirt]
     decide
-  rcases hSpl rfl (by
-        rw [hPay]
-        decide) with ⟨⟨v', hV', _, hVSub⟩, ⟨dst', hDst', _, hDstAdd⟩⟩
-  refine ⟨claimChain160, rewPid, rewCfgKey, rewEpochKey, rewReceiptKey, rewBidderKey, rewAuthKey,
-    rewQuoteVaultKey, rewBidderQuoteTokKey, rewQuoteMintKey,
-    claimCfg0, claimEp0, claimRec0, claimBid0, claimQV0, claimDst0, cfg', ep', bid', v', dst',
-    claim160_setup, claim160_live, by decide, by decide, by decide,
-    claim160_lookups.1, claim160_lookups.2.1, claim160_lookups.2.2.1, claim160_lookups.2.2.2.1,
-    claim160_lookups.2.2.2.2.1, claim160_lookups.2.2.2.2.2.1,
+  rcases hSpl rfl (by rw [hPay]; decide) with ⟨⟨v', hV', _, hVSub⟩, ⟨dst', hDst', _, hDstAdd⟩⟩
+  refine ⟨c, pid, cfgK, epK, recK, bidK, authK, qvK, dstK, qmK,
+    cfg0, ep0, rec0, bid0, qv0, dst0, cfg', ep', bid', v', dst',
+    hS, hLive, hNe, hPos, hOp, hL0, hL1, hL2, hL3, hL5, hL6,
     hOk, hReap, hBid, ?_, hCfg', hEp', hV', hDst', ?_, ?_⟩
-  · rw [acctOrEmpty_of_lookup claim160_lookups.2.2.2.1, acctOrEmpty_of_lookup claim160_lookups.2.2.1] at hLam
+  · rw [acctOrEmpty_of_lookup hL3, acctOrEmpty_of_lookup hL2] at hLam
     exact hLam
-  · rw [hVSub, hPay, acctOrEmpty_of_lookup claim160_lookups.2.2.2.2.1,
-      claim_props_spl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+  · rw [hVSub, hPay, acctOrEmpty_of_lookup hL5, hQvAmt]
     decide
-  · rw [hDstAdd, hPay, acctOrEmpty_of_lookup claim160_lookups.2.2.2.2.2.1,
-      claim_props_spl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+  · rw [hDstAdd, hPay, acctOrEmpty_of_lookup hL6, hDstAmt]
     decide
+
+theorem claimQuotePayoutAndReceiptCloseNV_proved : ClaimQuotePayoutAndReceiptCloseNV :=
+  mk_claimQuote_nv claim160_setup claim160_live (by decide) (by decide) (by decide)
+    claim160_lookups.1 claim160_lookups.2.1 claim160_lookups.2.2.1 claim160_lookups.2.2.2.1
+    claim160_lookups.2.2.2.2.1 claim160_lookups.2.2.2.2.2.1
+    claim_props_ep.2.2.2.2.2.2.1 claim_props_rec.2.2.2.2.2.2.2.2
+    claim_props_ep.2.2.2.2.2.2.2.2.1 claim_props_ep.2.2.2.2.2.2.2.1
+    claim_props_spl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    claim_props_spl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    claim160_ok
 
 theorem claimQuoteRejectsUnauthorizedOrUnsettledNV_proved : ClaimQuoteRejectsUnauthorizedOrUnsettledNV := by
   have hFail := claimQuoteRejectsUnauthorizedOrUnsettled_proved.1 claimChain160 rewPid

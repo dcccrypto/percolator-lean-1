@@ -724,6 +724,20 @@ private def initPoolWithExistingAccts : List ChainAcct :=
 private def initPoolWithExistingChain : Chain :=
   mkInsChain 10 initPoolWithExistingAccts
 
+private theorem mk_insOwnedTyped_nv {c : Chain} {pid : Pubkey} {ms : List TxAccMeta}
+    {sg : List Pubkey} {ix : ByteArray}
+    (hS : LocalTxSetup c ms sg ix pid) (hL : InsLive c ms)
+    (hNe : pid ≠ Pubkey.zero) (hPos : 0 < ix.size) (hOp : byteArrayRead ix 0 = 0)
+    (hNoOwn : ∀ k a, c.accts k = some a → a.owner ≠ pid)
+    (hOk : insOk c pid ms sg ix = true) :
+    InsOwnedTypedGenesisNV := by
+  have hTypedPre : InsOwnedTyped c pid := ins_owned_typed_genesis.1 c pid hNoOwn
+  have hTypedPost : InsOwnedTyped (runIns c pid ms sg ix) pid :=
+    ins_owned_typed_genesis.2.2 c pid ms sg ix defaultCpiHandler hS hL
+      hNe (fun _ hNe0 => absurd hOp hNe0) (fun _ _ => rfl) hTypedPre
+  exact ⟨c, pid, ms, sg, ix, hS, hL, hNe, hPos, hOp,
+    hNoOwn, hOk, hTypedPost, ins_owned_typed_genesis.2.1 _ _ hTypedPost⟩
+
 theorem ins_owned_typed_genesis_nv : InsOwnedTypedGenesisNV := by
   let c := mkInsChain 10 initPoolPreFundedAccts
   let ms := initPoolMetas insPoolKey insPayerKey insMktKey insDexKey insMintKey insCoreProgKey
@@ -747,12 +761,7 @@ theorem ins_owned_typed_genesis_nv : InsOwnedTypedGenesisNV := by
     simp only [initPoolPreFundedAccts, List.mem_cons, List.not_mem_nil, or_false] at hMem
     rcases hMem with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals decide
-  have hTypedPre : InsOwnedTyped c insPid := ins_owned_typed_genesis.1 c insPid hNoOwn
-  have hTypedPost : InsOwnedTyped (runIns c insPid ms [insPayerKey] ix) insPid :=
-    ins_owned_typed_genesis.2.2 c insPid ms [insPayerKey] ix defaultCpiHandler hS hL
-      (by decide) (fun _ hNe => absurd (by decide) hNe) (fun _ _ => rfl) hTypedPre
-  exact ⟨c, insPid, ms, [insPayerKey], ix, hS, hL, by decide, by decide, by decide,
-    hNoOwn, initPool_genesis_ok, hTypedPost, ins_owned_typed_genesis.2.1 _ _ hTypedPost⟩
+  exact mk_insOwnedTyped_nv hS hL (by decide) (by decide) (by decide) hNoOwn initPool_genesis_ok
 
 theorem share_ledger_genesis_nv : ShareLedgerGenesisNV := by
   refine ⟨?_, ?_, ?_⟩
