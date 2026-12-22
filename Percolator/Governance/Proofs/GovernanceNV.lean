@@ -314,6 +314,33 @@ theorem unlockVoteCoinsForwardNV_proved : UnlockVoteCoinsForwardNV := by
     abiMintKey, abiVaultKey, abiEscAuthKey, 200, e',
     unlockSig_bounds, by decide, hOk, hAt, hAmt, hV, hT⟩
 
+private theorem mk_lockVote_nv {c : Chain} {pid realmK escrowK ownerK ownTokK mintK vaultK : Pubkey}
+    {amt : UInt64}
+    (hB : GovTxBounds c (lockVoteMetas realmK escrowK ownerK ownTokK mintK vaultK) [ownerK]
+      (lockVoteIx amt))
+    (hLive : LiveKeys c [escrowK, ownTokK, vaultK])
+    (hAmtPos : 0 < amt) (hIxPos : 0 < (lockVoteIx amt).size)
+    (hIxOp : byteArrayRead (lockVoteIx amt) 0 = 1)
+    (hIxAmt : byteArrayReadU64 (lockVoteIx amt) 1 = amt)
+    (hMagNe : (VoteEscrow.readBytes (c.acctOrEmpty escrowK).data).magic ≠ 0)
+    (hEscLam : (c.acctOrEmpty escrowK).lamports ≠ 0)
+    (hTokNat : (c.acctOrEmpty ownTokK).splIsNative = 0)
+    (hTokLam : (c.acctOrEmpty ownTokK).lamports ≠ 0)
+    (hVaultLam : (c.acctOrEmpty vaultK).lamports ≠ 0)
+    (hOk : govOk c pid (lockVoteMetas realmK escrowK ownerK ownTokK mintK vaultK) [ownerK]
+      (lockVoteIx amt) = true) :
+    LockVoteCoinsExactCreditNV := by
+  have hLock := lockVoteCoinsExactCredit_proved c pid
+    ⟨realmK, false⟩ ⟨escrowK, true⟩ ⟨ownerK, false⟩ ⟨ownTokK, true⟩
+    ⟨mintK, false⟩ ⟨vaultK, true⟩ ⟨splTokenProgId, false⟩ [] [ownerK]
+    (lockVoteIx amt) hB hLive hIxPos hIxOp hOk
+  obtain ⟨_, _, _, _, _, _, _, hEsc, _, _, _, hVt, hVault, _⟩ := hLock
+  obtain ⟨e', hAt, _, _, _, _, _, _, hAmt⟩ := hEsc hEscLam
+  simp only [hMagNe, ↓reduceIte] at hAmt
+  rw [hIxAmt] at hAmt hVt hVault
+  exact ⟨c, pid, realmK, escrowK, ownerK, ownTokK, mintK, vaultK, amt, e',
+    hB, hAmtPos, hOk, hAt, hAmt, hVt hTokNat hTokLam, hVault hVaultLam⟩
+
 theorem lockVoteCoinsExactCreditNV_proved : LockVoteCoinsExactCreditNV := by
   have hLive : LiveKeys lockPassChain [abiEscrowKey, abiOwnTokKey, abiVaultKey] := by
     intro k hk a ha
@@ -333,21 +360,8 @@ theorem lockVoteCoinsExactCreditNV_proved : LockVoteCoinsExactCreditNV := by
       rw [hEq] at ha
       cases ha
       decide
-  have hLock := lockVoteCoinsExactCredit_proved lockPassChain abiGovPid
-    ⟨abiRealmKey, false⟩ ⟨abiEscrowKey, true⟩ ⟨abiOwnerKey, false⟩ ⟨abiOwnTokKey, true⟩
-    ⟨abiMintKey, false⟩ ⟨abiVaultKey, true⟩ ⟨splTokenProgId, false⟩ [] [abiOwnerKey]
-    (lockVoteIx 100) lockSig_bounds hLive (by decide) (by decide) lockSig_ok
-  obtain ⟨_, _, _, _, _, _, _, hEsc, _, _, _, hVt, hVault, _⟩ := hLock
-  obtain ⟨e', hAt, _, _, _, _, _, _, hAmt⟩ := hEsc (by decide)
-  have hMagNe : (VoteEscrow.readBytes (lockPassChain.acctOrEmpty abiEscrowKey).data).magic ≠ 0 := by
-    decide +kernel
-  simp only [hMagNe, ↓reduceIte] at hAmt
-  have hIxAmt : byteArrayReadU64 (lockVoteIx 100) 1 = 100 := by decide +kernel
-  rw [hIxAmt] at hAmt hVt hVault
-  exact ⟨lockPassChain, abiGovPid, abiRealmKey, abiEscrowKey, abiOwnerKey, abiOwnTokKey,
-    abiMintKey, abiVaultKey, 100, e',
-    lockSig_bounds, by decide, lockSig_ok, hAt, hAmt,
-    hVt (by decide +kernel) (by decide), hVault (by decide)⟩
+  exact mk_lockVote_nv lockSig_bounds hLive (by decide) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide) (by decide +kernel) (by decide) (by decide) lockSig_ok
 
 /-! ### 3. Master Audited Theorem (`audit_complete`) & Strict Hygiene/Axiom Audits -/
 

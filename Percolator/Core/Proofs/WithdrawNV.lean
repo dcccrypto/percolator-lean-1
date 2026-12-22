@@ -758,23 +758,37 @@ theorem withdrawCollateralIMAtCurrentMarksNV_proved : WithdrawCollateralIMAtCurr
       decide)
     open_dispatch_ok
 
-theorem withdrawCollateralRejectsUnsignedNV_proved : WithdrawCollateralRejectsUnsignedNV := by
-  let ms := openMetas
-  have hS : LocalTxSetup openChain ms [] (withdrawIx 40_000) witPid7 :=
-    ⟨by decide +kernel, by decide, by decide, by decide +kernel⟩
-  have hPos : 0 < (withdrawIx 40_000).size := by decide
-  have hOp : byteArrayRead (withdrawIx 40_000) 0 = IxOp.withdrawCollateral := by decide
-  obtain ⟨hFail, hKeep⟩ := withdrawCollateralRejectsUnsigned_proved openChain witPid7
-    ⟨witDex7, true⟩ ⟨witPfl7, true⟩ ⟨witOwner7, false⟩ ⟨witDest7, true⟩
-    ⟨witMint7, false⟩ ⟨witVault7, true⟩ ⟨splTokenProgId, false⟩ [⟨witMkt7, false⟩] [] (withdrawIx 40_000)
+private theorem coreOk_of_exists_ok {c : Chain} {pid : Pubkey} {ms : List TxAccMeta}
+    {sg : List Pubkey} {ix : ByteArray}
+    (h : ∃ t, Percolator.Core.dispatch ACC_MEM_LO (serializeTx c ms sg ix pid) = .ok () t) :
+    coreOk c pid ms sg ix = true := by
+  obtain ⟨t, hEq⟩ := h
+  unfold coreOk Contract.succeeded
+  rw [hEq]
+
+private theorem mk_rej_unsigned_nv {c : Chain} {pid dex pfl owner destTok mint vault mkt : Pubkey}
+    {p0 : ChainAcct} {amt : UInt64}
+    (hS : LocalTxSetup c (Impl.withdrawMetas dex pfl owner destTok mint vault splTokenProgId [mkt])
+      [] (withdrawIx amt) pid)
+    (hPos : 0 < (withdrawIx amt).size)
+    (hOp : byteArrayRead (withdrawIx amt) 0 = IxOp.withdrawCollateral)
+    (hLp : c.accts pfl = some p0)
+    (hOwn : (PortfolioHeader.readBytes p0.data).owner = owner)
+    (hSignedOk : coreOk c pid (Impl.withdrawMetas dex pfl owner destTok mint vault splTokenProgId [mkt])
+      [owner] (withdrawIx amt) = true) :
+    WithdrawCollateralRejectsUnsignedNV := by
+  obtain ⟨hFail, hKeep⟩ := withdrawCollateralRejectsUnsigned_proved c pid
+    ⟨dex, true⟩ ⟨pfl, true⟩ ⟨owner, false⟩ ⟨destTok, true⟩
+    ⟨mint, false⟩ ⟨vault, true⟩ ⟨splTokenProgId, false⟩ [⟨mkt, false⟩] [] (withdrawIx amt)
     hS hPos hOp (Or.inl (by simp))
-  have hSignedOk : coreOk openChain witPid7 ms [witOwner7] (withdrawIx 40_000) = true := by
-    obtain ⟨t, hEq⟩ := open_dispatch_ok
-    unfold coreOk Contract.succeeded
-    rw [hEq]
-  exact ⟨openChain, witPid7, witDex7, witPfl7, witOwner7, witDest7, witMint7, witVault7, witMkt7,
-    openPflAcct, 40_000, hS, hPos, hOp, open_lookups.2.1, open_data_props.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hFail, hKeep, hSignedOk⟩
+  exact ⟨c, pid, dex, pfl, owner, destTok, mint, vault, mkt, p0, amt,
+    hS, hPos, hOp, hLp, hOwn, hFail, hKeep, hSignedOk⟩
+
+theorem withdrawCollateralRejectsUnsignedNV_proved : WithdrawCollateralRejectsUnsignedNV :=
+  mk_rej_unsigned_nv
+    ⟨by decide +kernel, by decide, by decide, by decide +kernel⟩
+    (by decide) (by decide) open_lookups.2.1 open_data_props.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (coreOk_of_exists_ok open_dispatch_ok)
 
 private theorem mk_books_nv {c : Chain} {pid dex pfl owner destTok mint vault : Pubkey}
     {d0 p0 v0 dst0 : ChainAcct} {amt : UInt64}
@@ -915,7 +929,13 @@ private theorem openChain_inv : concreteTypedWorld.Inv openChain := by
     Instantiates the trace-level unconditional Op 7 Withdraw IM theorem directly on
     `concreteTypedWorld.Inv openChain`, `TypedChainTrace.refl`, and `open_dispatch_ok`
     (with an active 1-leg portfolio at `cachedIm = totalIm = 500_000` and `amt = 40_000`). -/
-theorem core_compiled_trace_withdraw_im_concrete_witness :
+private theorem mk_trace_withdraw_im_witness {w : TypedWorld} {c : Chain}
+    {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray}
+    (hInv : w.Inv c) (hS : LocalTxSetup c ms sg ix w.progId) (hL : VaultLive c ms)
+    (hPos : 0 < ix.size) (hOp : byteArrayRead ix 0 = IxOp.withdrawCollateral)
+    (hOk : coreOk c w.progId ms sg ix = true)
+    (hDex : ∀ dex rest, ms = dex :: rest → dex.key = w.dexKey)
+    (hAmtPos : 0 < byteArrayReadU64 ix 1) :
     ∃ (w : TypedWorld) (log : List StepRec) (c0 cN : Chain)
       (ms : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray)
       (dex pfl owner destTok mint vault tok : TxAccMeta) (rest : List TxAccMeta) (pAcct : ChainAcct),
@@ -939,23 +959,41 @@ theorem core_compiled_trace_withdraw_im_concrete_witness :
         (legAt pAcct.data j).cachedIm.toNat =
           legExpIm (legAt pAcct.data j) (Market.readBytes (cN.acctOrEmpty (legAt pAcct.data j).market).data)) ∧
       sumOpenExpIm cN pAcct.data ≤ (p0.capital - amt).toNat + p0.totalLockedMm.toNat := by
-  have hOk : coreOk openChain concreteTypedWorld.progId openMetas [witOwner7] (withdrawIx 40_000) = true := by
-    obtain ⟨t, hEq⟩ := open_dispatch_ok
-    change coreOk openChain witPid7 openMetas [witOwner7] (withdrawIx 40_000) = true
-    unfold coreOk Contract.succeeded
-    rw [hEq]
-  have hDex : ∀ dex rest, openMetas = dex :: rest → dex.key = concreteTypedWorld.dexKey := by
-    intro dex rest h
-    cases h
-    rfl
   obtain ⟨dex, pfl, owner, destTok, mint, vault, tok, rest, pAcct, hMs, hLk,
     hIm, hMm, hLkMm, hFz, hEach, hBound⟩ :=
-    core_compiled_trace_withdraw_im_at_current_marks (TypedChainTrace.refl (w := concreteTypedWorld) openChain)
-      openChain_inv open_localSetup open_vaultLive (by decide) (by decide) hOk hDex
-  exact ⟨concreteTypedWorld, [], openChain, openChain, openMetas, [witOwner7], withdrawIx 40_000,
-    dex, pfl, owner, destTok, mint, vault, tok, rest, pAcct,
-    TypedChainTrace.refl (w := concreteTypedWorld) openChain, openChain_inv, open_localSetup, open_vaultLive,
-    by decide, by decide, hOk, hMs, hLk, by decide +kernel, hIm, hMm, hLkMm, hFz, hEach, hBound⟩
+    core_compiled_trace_withdraw_im_at_current_marks (TypedChainTrace.refl (w := w) c)
+      hInv hS hL hPos hOp hOk hDex
+  exact ⟨w, [], c, c, ms, sg, ix, dex, pfl, owner, destTok, mint, vault, tok, rest, pAcct,
+    TypedChainTrace.refl (w := w) c, hInv, hS, hL, hPos, hOp, hOk, hMs, hLk,
+    hAmtPos, hIm, hMm, hLkMm, hFz, hEach, hBound⟩
+
+theorem core_compiled_trace_withdraw_im_concrete_witness :
+    ∃ (w : TypedWorld) (log : List StepRec) (c0 cN : Chain)
+      (ms : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray)
+      (dex pfl owner destTok mint vault tok : TxAccMeta) (rest : List TxAccMeta) (pAcct : ChainAcct),
+      TypedChainTrace w log c0 cN ∧
+      w.Inv c0 ∧
+      LocalTxSetup cN ms sg ix w.progId ∧
+      VaultLive cN ms ∧
+      0 < ix.size ∧
+      byteArrayRead ix 0 = IxOp.withdrawCollateral ∧
+      coreOk cN w.progId ms sg ix = true ∧
+      ms = dex :: pfl :: owner :: destTok :: mint :: vault :: tok :: rest ∧
+      cN.accts pfl.key = some pAcct ∧
+      let amt := byteArrayReadU64 ix 1
+      let p0 := PortfolioHeader.readBytes pAcct.data
+      0 < amt ∧
+      p0.totalIm.toNat = legSum Leg.cachedIm pAcct ∧
+      p0.totalMm.toNat = legSum Leg.cachedMm pAcct ∧
+      p0.totalLockedMm.toNat = legSum Leg.lockedMm pAcct ∧
+      PflFlatZero pAcct ∧
+      (∀ j : Nat, j < MAX_LEGS.toNat → isOpenLeg (legAt pAcct.data j) = true →
+        (legAt pAcct.data j).cachedIm.toNat =
+          legExpIm (legAt pAcct.data j) (Market.readBytes (cN.acctOrEmpty (legAt pAcct.data j).market).data)) ∧
+      sumOpenExpIm cN pAcct.data ≤ (p0.capital - amt).toNat + p0.totalLockedMm.toNat :=
+  mk_trace_withdraw_im_witness openChain_inv open_localSetup open_vaultLive (by decide) (by decide)
+    (coreOk_of_exists_ok open_dispatch_ok)
+    (fun _ _ h => by cases h; rfl) (by decide +kernel)
 
 /-- Public concrete active-1-leg Op 7 witness bundle reused by C14 `PflMarginHeaderLedgerNV`. -/
 theorem openWithdraw_ledger_facts :
@@ -966,11 +1004,8 @@ theorem openWithdraw_ledger_facts :
     LocalTxSetup c ms [witOwner7] ix witPid7 ∧
     VaultLive c ms ∧
     coreOk c witPid7 ms [witOwner7] ix = true ∧
-    c.accts witPfl7 = some Core.Abi.openPflAcct := by
-  refine ⟨openChain_inv, open_localSetup, open_vaultLive, ?_, open_lookups.2.1⟩
-  obtain ⟨t, hEq⟩ := open_dispatch_ok
-  change coreOk openChain witPid7 openMetas [witOwner7] (withdrawIx 40_000) = true
-  unfold coreOk Contract.succeeded
-  rw [hEq]
+    c.accts witPfl7 = some Core.Abi.openPflAcct :=
+  ⟨openChain_inv, open_localSetup, open_vaultLive,
+    coreOk_of_exists_ok open_dispatch_ok, open_lookups.2.1⟩
 
 end Percolator.Core.Proofs

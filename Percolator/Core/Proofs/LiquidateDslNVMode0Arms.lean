@@ -456,55 +456,80 @@ private theorem liqF4_exec
     by rw [hMktPost]
        decide +kernel⟩
 
-theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafetyNV := by
-  obtain ⟨sPostA, hDispA, hMsoA, hStA, hOiLA, hOiSA⟩ := liqA_exec liqA_setup
-  obtain ⟨sPostF4, hDispF4, hMsoF4, hStF4, hOiLF4⟩ := liqF4_exec liqF4_setup
-  have hOkA : coreOk liqChainA liqPid liqMetasA [] (liquidateIx 0 0) = true :=
+private theorem mk_liqMode0_nv {cA cF4 : Chain} {msA msF4 : List TxAccMeta}
+    (hmsA : msA = liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K])
+    (hmsF4 : msF4 = liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK)
+    (hSA : LocalTxSetup cA msA [] (liquidateIx 0 0) liqPid)
+    (hLA : VaultLive cA msA)
+    (hExecA : ∃ sPost, Percolator.Core.dispatch ACC_MEM_LO (serializeTx cA msA [] (liquidateIx 0 0) liqPid) = .ok () sPost ∧
+      MemStackOr hSA.slots.sPre sPost (hSA.slots.inDirtyDataSlots [0, 1, 2]) ∧
+      sPost.mem (hSA.slots.dataPtr 1 + 4) = STATUS_ACTIVE ∧
+      sPost.readU64 (hSA.slots.dataPtr 1 + 208) = 2_000_000 ∧
+      sPost.readU64 (hSA.slots.dataPtr 1 + 216) = 2_000_000)
+    (hA_d : cA.accts liqDexK = some liqDexA) (hA_m : cA.accts liqMktK = some liqMktA)
+    (hA_p : cA.accts liqPflK = some liqPflA) (hA_v : cA.accts liqVaultK = some liqVaultA)
+    (hA_l : cA.accts liqDestK = some liq0DestAcct)
+    (hA_mSz : (hSA.slots.acct ⟨1, by rw [hmsA]; decide⟩).data.size = Market.size.toNat)
+    (hSF4 : LocalTxSetup cF4 msF4 [] (liquidateIx 0 0) liqPid)
+    (hLF4 : VaultLive cF4 msF4)
+    (hExecF4 : ∃ sPost, Percolator.Core.dispatch ACC_MEM_LO (serializeTx cF4 msF4 [] (liquidateIx 0 0) liqPid) = .ok () sPost ∧
+      MemStackOr hSF4.slots.sPre sPost (hSF4.slots.inDirtyDataSlots [0, 1, 2]) ∧
+      sPost.mem (hSF4.slots.dataPtr 1 + 4) = STATUS_WINDDOWN ∧
+      sPost.readU64 (hSF4.slots.dataPtr 1 + 208) = 500_000)
+    (hF_m : cF4.accts liqMktK = some liqMktF4) (hF_p : cF4.accts liqPflK = some liqPflF4)
+    (hF_mSz : (hSF4.slots.acct ⟨1, by rw [hmsF4]; decide⟩).data.size = Market.size.toNat) :
+    LiquidateMode0BankruptcySafetyNV := by
+  subst hmsA
+  subst hmsF4
+  obtain ⟨sPostA, hDispA, hMsoA, hStA, hOiLA, hOiSA⟩ := hExecA
+  obtain ⟨sPostF4, hDispF4, hMsoF4, hStF4, hOiLF4⟩ := hExecF4
+  have hOkA : coreOk cA liqPid (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K]) [] (liquidateIx 0 0) = true :=
     coreOk_true_iff_op12.mpr ⟨sPostA, hDispA⟩
-  have hOkF4 : coreOk liqChainF4 liqPid liq0Metas [] (liquidateIx 0 0) = true :=
+  have hOkF4 : coreOk cF4 liqPid (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK) [] (liquidateIx 0 0) = true :=
     coreOk_true_iff_op12.mpr ⟨sPostF4, hDispF4⟩
-  have hComA : runCore liqChainA liqPid liqMetasA [] (liquidateIx 0 0) =
-      commitTx liqChainA liqMetasA [] sPostA := by
+  have hComA : runCore cA liqPid (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K]) [] (liquidateIx 0 0) =
+      commitTx cA (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K]) [] sPostA := by
     unfold runCore executeChainTxn
     dsimp only
     rw [hDispA]
-  have hComF4 : runCore liqChainF4 liqPid liq0Metas [] (liquidateIx 0 0) =
-      commitTx liqChainF4 liq0Metas [] sPostF4 := by
+  have hComF4 : runCore cF4 liqPid (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK) [] (liquidateIx 0 0) =
+      commitTx cF4 (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK) [] sPostF4 := by
     unfold runCore executeChainTxn
     dsimp only
     rw [hDispF4]
   have hFrA : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat →
-      ¬ liqA_setup.slots.inDirtyDataSlots [0, 1, 2] x →
-      ¬ liqA_setup.slots.inDirtySlots [5, 3] x → sPostA.mem x = liqA_setup.slots.sPre.mem x :=
+      ¬ hSA.slots.inDirtyDataSlots [0, 1, 2] x →
+      ¬ hSA.slots.inDirtySlots [5, 3] x → sPostA.mem x = hSA.slots.sPre.mem x :=
     fun x hLo hN _ => hMsoA x fun hW => hW.elim (fun hSt => by
       have : STACK_MEM_HI.toNat ≤ ACC_MEM_LO.toNat := by decide
       omega) hN
   have hFrF4 : ∀ x, ACC_MEM_LO.toNat ≤ x.toNat →
-      ¬ liqF4_setup.slots.inDirtyDataSlots [0, 1, 2] x →
-      ¬ liqF4_setup.slots.inDirtySlots [5, 3] x → sPostF4.mem x = liqF4_setup.slots.sPre.mem x :=
+      ¬ hSF4.slots.inDirtyDataSlots [0, 1, 2] x →
+      ¬ hSF4.slots.inDirtySlots [5, 3] x → sPostF4.mem x = hSF4.slots.sPre.mem x :=
     fun x hLo hN _ => hMsoF4 x fun hW => hW.elim (fun hSt => by
       have : STACK_MEM_HI.toNat ≤ ACC_MEM_LO.toNat := by decide
       omega) hN
   obtain ⟨mA'rb, hMA'rb, _, hMA'1, _, _, hMA'8, _⟩ :=
-    commit_slot_readback liqA_setup.slots (j := ⟨1, by decide⟩) rfl (by decide)
-      (liqA_setup.metaWritable ⟨1, by decide⟩ rfl) liqA_vaultLive.1 (by decide +kernel) hFrA
+    commit_slot_readback hSA.slots (j := ⟨1, by decide⟩) rfl (by decide)
+      (hSA.metaWritable ⟨1, by decide⟩ rfl) hLA.1 (by rw [hA_mSz]; decide) hFrA
   obtain ⟨mF4'rb, hMF4'rb, _, hMF4'1, _, _, hMF4'8, _⟩ :=
-    commit_slot_readback liqF4_setup.slots (j := ⟨1, by decide⟩) rfl (by decide)
-      (liqF4_setup.metaWritable ⟨1, by decide⟩ rfl) liqF4_vaultLive.1 (by decide +kernel) hFrF4
+    commit_slot_readback hSF4.slots (j := ⟨1, by decide⟩) rfl (by decide)
+      (hSF4.metaWritable ⟨1, by decide⟩ rfl) hLF4.1 (by rw [hF_mSz]; decide) hFrF4
   obtain ⟨dexA, mktA, pflA, liqTokA, mintA, vaultA, tokA, restA, dA', mA', pA',
     hMsA, _, _, hDA', hVBalA, hSplA, _, hMA', _, hAdlA, _, _, hPA', _,
     ⟨jA, hjA8, hL0ActA, hL0MidA, _, _, _, _, hBufA, _, hInsA, _, hCapA, hRawA, hActA, _, hOthA⟩, _⟩ :=
-    liquidateMode0BankruptcySafety_proved liqChainA liqPid liqMetasA [] (liquidateIx 0 0)
-      liqA_setup liqA_vaultLive (by decide) (by decide) (by decide) (Or.inr (by decide)) hOkA
+    liquidateMode0BankruptcySafety_proved cA liqPid
+      (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K]) [] (liquidateIx 0 0)
+      hSA hLA (by decide) (by decide) (by decide) (Or.inr (by decide)) hOkA
   have hEqA : dexA.key = liqDexK ∧ mktA.key = liqMktK ∧ pflA.key = liqPflK ∧
       liqTokA.key = liqDestK ∧ vaultA.key = liqVaultK := by
-    simp only [liqMetasA, liquidateMetas] at hMsA
+    simp only [liquidateMetas] at hMsA
     obtain ⟨rfl, rfl, rfl, rfl, _, rfl, _, _⟩ := hMsA
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hKA0, hKA1, hKA2, hKA3, hKA5⟩ := hEqA
-  have hDA0 : liqChainA.acctOrEmpty liqDexK = liqDexA := rfl
-  have hMA0 : liqChainA.acctOrEmpty liqMktK = liqMktA := rfl
-  have hPA0 : liqChainA.acctOrEmpty liqPflK = liqPflA := rfl
+  have hDA0 : cA.acctOrEmpty liqDexK = liqDexA := AgaveAuto.acctOrEmpty_eq_of_lookup hA_d
+  have hMA0 : cA.acctOrEmpty liqMktK = liqMktA := AgaveAuto.acctOrEmpty_eq_of_lookup hA_m
+  have hPA0 : cA.acctOrEmpty liqPflK = liqPflA := AgaveAuto.acctOrEmpty_eq_of_lookup hA_p
   rw [hKA0] at hDA' hVBalA hSplA
   rw [hDA0] at hVBalA hSplA
   rw [hKA1] at hMA' hL0MidA hBufA hInsA
@@ -516,25 +541,25 @@ theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafety
   have hStA' : (Market.readBytes mA'.data).status = STATUS_ACTIVE := by
     rw [hMAEq]
     change byteArrayRead mA'rb.data 4 = STATUS_ACTIVE
-    rw [hMA'1 4 (by decide +kernel)]
+    rw [hMA'1 4 (by rw [hA_mSz]; decide)]
     exact hStA
   have hOiLA' : (Market.readBytes mA'.data).oiLong = 2_000_000 := by
     rw [hMAEq]
     change byteArrayReadU64 mA'rb.data 208 = 2_000_000
-    rw [hMA'8 208 (by decide +kernel)]
+    rw [hMA'8 208 (by rw [hA_mSz]; decide)]
     exact hOiLA
   have hOiSA' : (Market.readBytes mA'.data).oiShort = 2_000_000 := by
     rw [hMAEq]
     change byteArrayReadU64 mA'rb.data 216 = 2_000_000
-    rw [hMA'8 216 (by decide +kernel)]
+    rw [hMA'8 216 (by rw [hA_mSz]; decide)]
     exact hOiSA
   have hFeeA0 : (Dex.readBytes liqDexA.data).vaultBalance - (Dex.readBytes dA'.data).vaultBalance = 0 := by
     have hV : (Dex.readBytes dA'.data).vaultBalance = (Dex.readBytes liqDexA.data).vaultBalance := hVBalA
     rw [hV, UInt64.sub_self]
-  have hVA' : (runCore liqChainA liqPid liqMetasA [] (liquidateIx 0 0)).accts liqVaultK = some liqVaultA :=
-    hSplA.2 hFeeA0 |>.1 liqVaultA rfl
-  have hLtA' : (runCore liqChainA liqPid liqMetasA [] (liquidateIx 0 0)).accts liqDestK = some liq0DestAcct :=
-    hSplA.2 hFeeA0 |>.2.1 liq0DestAcct rfl
+  have hVA' : (runCore cA liqPid (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K]) [] (liquidateIx 0 0)).accts liqVaultK = some liqVaultA :=
+    hSplA.2 hFeeA0 |>.1 liqVaultA hA_v
+  have hLtA' : (runCore cA liqPid (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK splTokenProgId none [liqMkt2K]) [] (liquidateIx 0 0)).accts liqDestK = some liq0DestAcct :=
+    hSplA.2 hFeeA0 |>.2.1 liq0DestAcct hA_l
   have hjA0 : jA = 0 := by
     have hML : MAX_LEGS.toNat = 8 := rfl
     have hCases : jA = 0 ∨ jA = 1 ∨ jA = 2 ∨ jA = 3 ∨ jA = 4 ∨ jA = 5 ∨ jA = 6 ∨ jA = 7 := by omega
@@ -571,15 +596,16 @@ theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafety
   obtain ⟨dexF, mktF, pflF, _, _, _, _, _, dF4', mF4', pF4',
     hMsF, _, _, hDF4', _, _, _, hMF4', _, _, _, _, hPF4', _,
     ⟨jF, hjF8, hL0ActF, _, _, _, _, _, hBufF, _, _, _, _, hRawF, _, _, _⟩, _⟩ :=
-    liquidateMode0BankruptcySafety_proved liqChainF4 liqPid liq0Metas [] (liquidateIx 0 0)
-      liqF4_setup liqF4_vaultLive (by decide) (by decide) (by decide) (Or.inr (by decide)) hOkF4
+    liquidateMode0BankruptcySafety_proved cF4 liqPid
+      (liquidateMetas liqDexK liqMktK liqPflK liqDestK liqMintK liqVaultK) [] (liquidateIx 0 0)
+      hSF4 hLF4 (by decide) (by decide) (by decide) (Or.inr (by decide)) hOkF4
   have hEqF : dexF.key = liqDexK ∧ mktF.key = liqMktK ∧ pflF.key = liqPflK := by
-    simp only [liq0Metas, liquidateMetas] at hMsF
+    simp only [liquidateMetas] at hMsF
     obtain ⟨rfl, rfl, rfl, _⟩ := hMsF
     exact ⟨rfl, rfl, rfl⟩
   obtain ⟨hKF0, hKF1, hKF2⟩ := hEqF
-  have hMF0 : liqChainF4.acctOrEmpty liqMktK = liqMktF4 := rfl
-  have hPF0 : liqChainF4.acctOrEmpty liqPflK = liqPflF4 := rfl
+  have hMF0 : cF4.acctOrEmpty liqMktK = liqMktF4 := AgaveAuto.acctOrEmpty_eq_of_lookup hF_m
+  have hPF0 : cF4.acctOrEmpty liqPflK = liqPflF4 := AgaveAuto.acctOrEmpty_eq_of_lookup hF_p
   rw [hKF0] at hDF4'
   rw [hKF1] at hMF4' hBufF
   rw [hMF0] at hBufF
@@ -589,12 +615,12 @@ theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafety
   have hStF4' : (Market.readBytes mF4'.data).status = STATUS_WINDDOWN := by
     rw [hMF4Eq]
     change byteArrayRead mF4'rb.data 4 = STATUS_WINDDOWN
-    rw [hMF4'1 4 (by decide +kernel)]
+    rw [hMF4'1 4 (by rw [hF_mSz]; decide)]
     exact hStF4
   have hOiLF4' : (Market.readBytes mF4'.data).oiLong = 500_000 := by
     rw [hMF4Eq]
     change byteArrayReadU64 mF4'rb.data 208 = 500_000
-    rw [hMF4'8 208 (by decide +kernel)]
+    rw [hMF4'8 208 (by rw [hF_mSz]; decide)]
     exact hOiLF4
   have hjF0 : jF = 0 := by
     have hML : MAX_LEGS.toNat = 8 := rfl
@@ -621,15 +647,22 @@ theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafety
   have hOiF4Lt : (Market.readBytes mF4'.data).oiLong < (Market.readBytes liqMktF4.data).oiLong := by
     rw [hOiLF4']
     decide +kernel
-  exact ⟨liqChainA, liqChainF4, liqPid, liqDexK, liqMktK, liqMkt2K, liqPflK, liqDestK, liqMintK,
+  exact ⟨cA, cF4, liqPid, liqDexK, liqMktK, liqMkt2K, liqPflK, liqDestK, liqMintK,
     liqVaultK, liqDexA, liqMktA, liqPflA, liqVaultA, liq0DestAcct, dA', mA', pA', liqVaultA,
     liq0DestAcct, liqMktF4, dF4', mF4', pF4',
-    liqA_setup, liqA_vaultLive, by decide, rfl, rfl, rfl, rfl, rfl, liqDexA_solvent,
+    hSA, hLA, by decide, hA_d, hA_m, hA_p, hA_v, hA_l, liqDexA_solvent,
     by decide +kernel, by decide +kernel, hOkA, hDA', hMA', hPA', hVA', hLtA', hVBalA, rfl, rfl,
     hStA', hOiALt, hBufALt, hInsAEq, hAdlABnd.1, hAdlABnd.2,
     hCapA, hRawA, hActA, hOthA 1 (by decide) (by decide),
-    liqF4_setup, liqF4_vaultLive, rfl, by decide +kernel, hOkF4, hDF4', hMF4', hPF4',
+    hSF4, hLF4, hF_m, by decide +kernel, hOkF4, hDF4', hMF4', hPF4',
     hStF4', hBufF4Pos, hOiF4Lt, hRawF⟩
+
+theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafetyNV :=
+  mk_liqMode0_nv (msA := liqMetasA) (msF4 := liq0Metas) rfl rfl
+    liqA_setup liqA_vaultLive (liqA_exec liqA_setup)
+    rfl rfl rfl rfl rfl (by decide +kernel)
+    liqF4_setup liqF4_vaultLive (liqF4_exec liqF4_setup)
+    rfl rfl (by decide +kernel)
 
 end Percolator.Core.Proofs
 

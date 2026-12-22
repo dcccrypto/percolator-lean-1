@@ -1033,41 +1033,45 @@ private theorem depIns_dispatch_ok :
         hP.2.2.2.2.2.2.1.symm, hP.2.2.2.2.2.2.2.1.symm, hP.2.2.2.2.2.2.2.2.1.symm⟩),
     by decide, by decide, by decide, by decide, rfl, rfl, rfl⟩
 
-theorem depositCollateralBooksAndOwnerNV_proved : DepositCollateralBooksAndOwnerNV := by
-  let S := depCol_localSetup [abiWOwnerKey]
-  obtain ⟨t, hEq⟩ := depCol_dispatch_ok
-  have hOk : coreOk depColChain abiVaultPid depColMetas [abiWOwnerKey] (depositCollateralIx 40_000) = true := by
-    unfold coreOk Contract.succeeded
-    rw [hEq]
-  have hNe22 : abiVaultPid ≠ splToken2022ProgId := by decide +kernel
-  have hPos : 0 < (depositCollateralIx 40_000).size := by decide
-  have hOp : byteArrayRead (depositCollateralIx 40_000) 0 = IxOp.depositCollateral := by decide
-  have hAmtRead : byteArrayReadU64 (depositCollateralIx 40_000) 1 = 40_000 := by decide +kernel
+private theorem coreOk_of_exists_ok {c : Chain} {pid : Pubkey} {ms : List TxAccMeta}
+    {sg : List Pubkey} {ix : ByteArray}
+    (h : ∃ t, Percolator.Core.dispatch ACC_MEM_LO (serializeTx c ms sg ix pid) = .ok () t) :
+    coreOk c pid ms sg ix = true := by
+  obtain ⟨t, hEq⟩ := h
+  unfold coreOk Contract.succeeded
+  rw [hEq]
+
+private theorem mk_depCol_nv {c : Chain} {pid dex pfl owner srcTok mint vault : Pubkey}
+    {d0 p0 src0 v0 : ChainAcct} {amt : UInt64}
+    (hS : LocalTxSetup c (depositCollateralMetas dex pfl owner srcTok mint vault) [owner]
+      (depositCollateralIx amt) pid)
+    (hLive : VaultLive c (depositCollateralMetas dex pfl owner srcTok mint vault))
+    (hNe22 : pid ≠ splToken2022ProgId) (hPos : 0 < (depositCollateralIx amt).size)
+    (hOp : byteArrayRead (depositCollateralIx amt) 0 = IxOp.depositCollateral) (hAmtPos : 0 < amt)
+    (hAmtRead : byteArrayReadU64 (depositCollateralIx amt) 1 = amt)
+    (hLd : c.accts dex = some d0) (hLp : c.accts pfl = some p0)
+    (hLsrc : c.accts srcTok = some src0) (hLv : c.accts vault = some v0)
+    (hSol0 : dexSolvent (Dex.readBytes d0.data))
+    (hOk : coreOk c pid (depositCollateralMetas dex pfl owner srcTok mint vault) [owner]
+      (depositCollateralIx amt) = true) :
+    DepositCollateralBooksAndOwnerNV := by
+  let ms := depositCollateralMetas dex pfl owner srcTok mint vault
   obtain ⟨dex', pfl', owner', srcTok', mint', vault', tok', rest', d', p', hMs,
     _, _, _, _, _, _, hdFound, hdRead, hSolImp, hpFound, ⟨hpRead, _⟩, _, hSpl⟩ :=
-    depositCollateralBooksAndOwner_proved depColChain abiVaultPid depColMetas [abiWOwnerKey]
-      (depositCollateralIx 40_000) S depCol_vaultLive hNe22 hPos hOp hOk
-  have hMsEq : depColMetas = ⟨abiDexKey, true⟩ :: ⟨abiWPflKey, true⟩ :: ⟨abiWOwnerKey, false⟩ ::
-      ⟨abiWDestKey, true⟩ :: ⟨abiWMintKey, false⟩ :: ⟨abiVaultKey, true⟩ :: ⟨splTokenProgId, false⟩ :: [] := rfl
+    depositCollateralBooksAndOwner_proved c pid ms [owner] (depositCollateralIx amt)
+      hS hLive hNe22 hPos hOp hOk
+  have hMsEq : ms = ⟨dex, true⟩ :: ⟨pfl, true⟩ :: ⟨owner, false⟩ ::
+      ⟨srcTok, true⟩ :: ⟨mint, false⟩ :: ⟨vault, true⟩ :: ⟨splTokenProgId, false⟩ :: [] := rfl
   rw [hMsEq] at hMs
   simp only [List.cons.injEq] at hMs
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hMs
   obtain ⟨_, ⟨⟨src', hSrcFound, _, hSrcAmt⟩, ⟨v', hVFound, _, hVAmt⟩⟩, _⟩ := hSpl rfl
-  have hDexEq : depColChain.acctOrEmpty abiDexKey = depDexAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depCol_lookups.1
-  have hPflEq : depColChain.acctOrEmpty abiWPflKey = depPflAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depCol_lookups.2.1
-  have hVaultEq : depColChain.acctOrEmpty abiVaultKey = depVaultAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depCol_lookups.2.2.1
-  have hSrcEq : depColChain.acctOrEmpty abiWDestKey = depSrcAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depCol_lookups.2.2.2.1
-  have hSol0 : dexSolvent (Dex.readBytes depDexAcct.data) := by
-    unfold dexSolvent
-    decide +kernel
-  refine ⟨depColChain, abiVaultPid, abiDexKey, abiWPflKey, abiWOwnerKey, abiWDestKey, abiWMintKey,
-    abiVaultKey, depDexAcct, depPflAcct, depSrcAcct, depVaultAcct, d', p', src', v', 40_000,
-    S, depCol_vaultLive, hNe22, hPos, hOp, by decide,
-    depCol_lookups.1, depCol_lookups.2.1, depCol_lookups.2.2.2.1, depCol_lookups.2.2.1, hSol0,
+  have hDexEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLd
+  have hPflEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLp
+  have hVaultEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLv
+  have hSrcEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLsrc
+  refine ⟨c, pid, dex, pfl, owner, srcTok, mint, vault, d0, p0, src0, v0, d', p', src', v', amt,
+    hS, hLive, hNe22, hPos, hOp, hAmtPos, hLd, hLp, hLsrc, hLv, hSol0,
     hOk, hdFound, hpFound, hSrcFound, hVFound, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [↓reduceIte] at hdRead ⊢
     rw [hdRead, hDexEq, hAmtRead]
@@ -1081,57 +1085,65 @@ theorem depositCollateralBooksAndOwnerNV_proved : DepositCollateralBooksAndOwner
     rw [hVAmt, hVaultEq, hAmtRead]
   · exact hSolImp (hDexEq.symm ▸ hSol0)
 
-theorem depositCollateralRejectsUnsignedNV_proved : DepositCollateralRejectsUnsignedNV := by
-  have hS := depCol_localSetup []
-  have hPos : 0 < (depositCollateralIx 40_000).size := by decide
-  have hOp : byteArrayRead (depositCollateralIx 40_000) 0 = IxOp.depositCollateral := by decide
-  obtain ⟨hFail, hKeep⟩ := depositCollateralRejectsUnsigned_proved depColChain abiVaultPid
-    ⟨abiDexKey, true⟩ ⟨abiWPflKey, true⟩ ⟨abiWOwnerKey, false⟩ ⟨abiWDestKey, true⟩
-    ⟨abiWMintKey, false⟩ ⟨abiVaultKey, true⟩ ⟨splTokenProgId, false⟩ [] [] (depositCollateralIx 40_000)
-    hS hPos hOp (Or.inl (by simp))
-  have hSignedOk : coreOk depColChain abiVaultPid depColMetas [abiWOwnerKey] (depositCollateralIx 40_000) = true := by
-    obtain ⟨t, hEq⟩ := depCol_dispatch_ok
-    unfold coreOk Contract.succeeded
-    rw [hEq]
-  exact ⟨depColChain, abiVaultPid, abiDexKey, abiWPflKey, abiWOwnerKey, abiWDestKey, abiWMintKey,
-    abiVaultKey, depPflAcct, 40_000, hS, hPos, hOp, depCol_lookups.2.1,
-    by decide +kernel, hFail, hKeep, hSignedOk⟩
+theorem depositCollateralBooksAndOwnerNV_proved : DepositCollateralBooksAndOwnerNV :=
+  mk_depCol_nv (depCol_localSetup [abiWOwnerKey]) depCol_vaultLive (by decide +kernel)
+    (by decide) (by decide) (by decide) (by decide +kernel)
+    depCol_lookups.1 depCol_lookups.2.1 depCol_lookups.2.2.2.1 depCol_lookups.2.2.1
+    (by unfold dexSolvent; decide +kernel) (coreOk_of_exists_ok depCol_dispatch_ok)
 
-theorem depositInsuranceBooksAndSolvencyNV_proved : DepositInsuranceBooksAndSolvencyNV := by
-  let S := depIns_localSetup [abiWOwnerKey]
-  obtain ⟨t, hEq⟩ := depIns_dispatch_ok
-  have hOk : coreOk depInsChain abiVaultPid depInsMetas [abiWOwnerKey] (depositInsuranceIx 40_000) = true := by
-    unfold coreOk Contract.succeeded
-    rw [hEq]
-  have hNe22 : abiVaultPid ≠ splToken2022ProgId := by decide +kernel
-  have hPos : 0 < (depositInsuranceIx 40_000).size := by decide
-  have hOp : byteArrayRead (depositInsuranceIx 40_000) 0 = IxOp.depositInsurance := by decide
-  have hAmtRead : byteArrayReadU64 (depositInsuranceIx 40_000) 1 = 40_000 := by decide +kernel
+private theorem mk_depCol_rej_nv {c : Chain} {pid dex pfl owner srcTok mint vault : Pubkey}
+    {p0 : ChainAcct} {amt : UInt64}
+    (hS : LocalTxSetup c (depositCollateralMetas dex pfl owner srcTok mint vault) []
+      (depositCollateralIx amt) pid)
+    (hPos : 0 < (depositCollateralIx amt).size)
+    (hOp : byteArrayRead (depositCollateralIx amt) 0 = IxOp.depositCollateral)
+    (hLp : c.accts pfl = some p0)
+    (hDex : (PortfolioHeader.readBytes p0.data).dex = dex)
+    (hSignedOk : coreOk c pid (depositCollateralMetas dex pfl owner srcTok mint vault) [owner]
+      (depositCollateralIx amt) = true) :
+    DepositCollateralRejectsUnsignedNV := by
+  obtain ⟨hFail, hKeep⟩ := depositCollateralRejectsUnsigned_proved c pid
+    ⟨dex, true⟩ ⟨pfl, true⟩ ⟨owner, false⟩ ⟨srcTok, true⟩
+    ⟨mint, false⟩ ⟨vault, true⟩ ⟨splTokenProgId, false⟩ [] [] (depositCollateralIx amt)
+    hS hPos hOp (Or.inl (by simp))
+  exact ⟨c, pid, dex, pfl, owner, srcTok, mint, vault, p0, amt,
+    hS, hPos, hOp, hLp, hDex, hFail, hKeep, hSignedOk⟩
+
+theorem depositCollateralRejectsUnsignedNV_proved : DepositCollateralRejectsUnsignedNV :=
+  mk_depCol_rej_nv (depCol_localSetup []) (by decide) (by decide) depCol_lookups.2.1
+    (by decide +kernel) (coreOk_of_exists_ok depCol_dispatch_ok)
+
+private theorem mk_depIns_nv {c : Chain} {pid dex mkt dep srcTok mint vault : Pubkey}
+    {d0 m0 src0 v0 : ChainAcct} {amt : UInt64}
+    (hS : LocalTxSetup c (depositInsuranceMetas dex mkt dep srcTok mint vault) [dep]
+      (depositInsuranceIx amt) pid)
+    (hLive : VaultLive c (depositInsuranceMetas dex mkt dep srcTok mint vault))
+    (hNe22 : pid ≠ splToken2022ProgId) (hPos : 0 < (depositInsuranceIx amt).size)
+    (hOp : byteArrayRead (depositInsuranceIx amt) 0 = IxOp.depositInsurance) (hAmtPos : 0 < amt)
+    (hAmtRead : byteArrayReadU64 (depositInsuranceIx amt) 1 = amt)
+    (hLd : c.accts dex = some d0) (hLm : c.accts mkt = some m0)
+    (hLsrc : c.accts srcTok = some src0) (hLv : c.accts vault = some v0)
+    (hSol0 : dexSolvent (Dex.readBytes d0.data))
+    (hOk : coreOk c pid (depositInsuranceMetas dex mkt dep srcTok mint vault) [dep]
+      (depositInsuranceIx amt) = true) :
+    DepositInsuranceBooksAndSolvencyNV := by
+  let ms := depositInsuranceMetas dex mkt dep srcTok mint vault
   obtain ⟨dex', mkt', dep', srcTok', mint', vault', tok', rest', d', m', hMs,
     _, _, _, _, _, _, hdFound, hdRead, hSolImp, hmFound, hmRead, _, hSpl⟩ :=
-    depositInsuranceBooksAndSolvency_proved depInsChain abiVaultPid depInsMetas [abiWOwnerKey]
-      (depositInsuranceIx 40_000) S depIns_vaultLive hNe22 hPos hOp hOk
-  have hMsEq : depInsMetas = ⟨abiDexKey, true⟩ :: ⟨abiWMktKey, true⟩ :: ⟨abiWOwnerKey, false⟩ ::
-      ⟨abiWDestKey, true⟩ :: ⟨abiWMintKey, false⟩ :: ⟨abiVaultKey, true⟩ :: ⟨splTokenProgId, false⟩ :: [] := rfl
+    depositInsuranceBooksAndSolvency_proved c pid ms [dep] (depositInsuranceIx amt)
+      hS hLive hNe22 hPos hOp hOk
+  have hMsEq : ms = ⟨dex, true⟩ :: ⟨mkt, true⟩ :: ⟨dep, false⟩ ::
+      ⟨srcTok, true⟩ :: ⟨mint, false⟩ :: ⟨vault, true⟩ :: ⟨splTokenProgId, false⟩ :: [] := rfl
   rw [hMsEq] at hMs
   simp only [List.cons.injEq] at hMs
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hMs
   obtain ⟨_, ⟨⟨src', hSrcFound, _, hSrcAmt⟩, ⟨v', hVFound, _, hVAmt⟩⟩, _⟩ := hSpl rfl
-  have hDexEq : depInsChain.acctOrEmpty abiDexKey = depDexAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depIns_lookups.1
-  have hMktEq : depInsChain.acctOrEmpty abiWMktKey = depMktAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depIns_lookups.2.1
-  have hVaultEq : depInsChain.acctOrEmpty abiVaultKey = depVaultAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depIns_lookups.2.2.1
-  have hSrcEq : depInsChain.acctOrEmpty abiWDestKey = depSrcAcct :=
-    AgaveAuto.acctOrEmpty_eq_of_lookup depIns_lookups.2.2.2.1
-  have hSol0 : dexSolvent (Dex.readBytes depDexAcct.data) := by
-    unfold dexSolvent
-    decide +kernel
-  refine ⟨depInsChain, abiVaultPid, abiDexKey, abiWMktKey, abiWOwnerKey, abiWDestKey, abiWMintKey,
-    abiVaultKey, depDexAcct, depMktAcct, depSrcAcct, depVaultAcct, d', m', src', v', 40_000,
-    S, depIns_vaultLive, hNe22, hPos, hOp, by decide,
-    depIns_lookups.1, depIns_lookups.2.1, depIns_lookups.2.2.2.1, depIns_lookups.2.2.1, hSol0,
+  have hDexEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLd
+  have hMktEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLm
+  have hVaultEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLv
+  have hSrcEq := AgaveAuto.acctOrEmpty_eq_of_lookup hLsrc
+  refine ⟨c, pid, dex, mkt, dep, srcTok, mint, vault, d0, m0, src0, v0, d', m', src', v', amt,
+    hS, hLive, hNe22, hPos, hOp, hAmtPos, hLd, hLm, hLsrc, hLv, hSol0,
     hOk, hdFound, hmFound, hSrcFound, hVFound, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [↓reduceIte] at hdRead ⊢
     rw [hdRead, hDexEq, hAmtRead]
@@ -1145,20 +1157,32 @@ theorem depositInsuranceBooksAndSolvencyNV_proved : DepositInsuranceBooksAndSolv
     rw [hVAmt, hVaultEq, hAmtRead]
   · exact hSolImp (hDexEq.symm ▸ hSol0)
 
-theorem depositInsuranceRejectsUnsignedNV_proved : DepositInsuranceRejectsUnsignedNV := by
-  have hS := depIns_localSetup []
-  have hPos : 0 < (depositInsuranceIx 40_000).size := by decide
-  have hOp : byteArrayRead (depositInsuranceIx 40_000) 0 = IxOp.depositInsurance := by decide
-  obtain ⟨hFail, hKeep⟩ := depositInsuranceRejectsUnsigned_proved depInsChain abiVaultPid
-    ⟨abiDexKey, true⟩ ⟨abiWMktKey, true⟩ ⟨abiWOwnerKey, false⟩ ⟨abiWDestKey, true⟩
-    ⟨abiWMintKey, false⟩ ⟨abiVaultKey, true⟩ ⟨splTokenProgId, false⟩ [] [] (depositInsuranceIx 40_000)
+theorem depositInsuranceBooksAndSolvencyNV_proved : DepositInsuranceBooksAndSolvencyNV :=
+  mk_depIns_nv (depIns_localSetup [abiWOwnerKey]) depIns_vaultLive (by decide +kernel)
+    (by decide) (by decide) (by decide) (by decide +kernel)
+    depIns_lookups.1 depIns_lookups.2.1 depIns_lookups.2.2.2.1 depIns_lookups.2.2.1
+    (by unfold dexSolvent; decide +kernel) (coreOk_of_exists_ok depIns_dispatch_ok)
+
+private theorem mk_depIns_rej_nv {c : Chain} {pid dex mkt dep srcTok mint vault : Pubkey}
+    {m0 : ChainAcct} {amt : UInt64}
+    (hS : LocalTxSetup c (depositInsuranceMetas dex mkt dep srcTok mint vault) []
+      (depositInsuranceIx amt) pid)
+    (hPos : 0 < (depositInsuranceIx amt).size)
+    (hOp : byteArrayRead (depositInsuranceIx amt) 0 = IxOp.depositInsurance)
+    (hLm : c.accts mkt = some m0)
+    (hDex : (Market.readBytes m0.data).dex = dex)
+    (hSignedOk : coreOk c pid (depositInsuranceMetas dex mkt dep srcTok mint vault) [dep]
+      (depositInsuranceIx amt) = true) :
+    DepositInsuranceRejectsUnsignedNV := by
+  obtain ⟨hFail, hKeep⟩ := depositInsuranceRejectsUnsigned_proved c pid
+    ⟨dex, true⟩ ⟨mkt, true⟩ ⟨dep, false⟩ ⟨srcTok, true⟩
+    ⟨mint, false⟩ ⟨vault, true⟩ ⟨splTokenProgId, false⟩ [] [] (depositInsuranceIx amt)
     hS hPos hOp (Or.inl (by simp))
-  have hSignedOk : coreOk depInsChain abiVaultPid depInsMetas [abiWOwnerKey] (depositInsuranceIx 40_000) = true := by
-    obtain ⟨t, hEq⟩ := depIns_dispatch_ok
-    unfold coreOk Contract.succeeded
-    rw [hEq]
-  exact ⟨depInsChain, abiVaultPid, abiDexKey, abiWMktKey, abiWOwnerKey, abiWDestKey, abiWMintKey,
-    abiVaultKey, depMktAcct, 40_000, hS, hPos, hOp, depIns_lookups.2.1,
-    by decide +kernel, hFail, hKeep, hSignedOk⟩
+  exact ⟨c, pid, dex, mkt, dep, srcTok, mint, vault, m0, amt,
+    hS, hPos, hOp, hLm, hDex, hFail, hKeep, hSignedOk⟩
+
+theorem depositInsuranceRejectsUnsignedNV_proved : DepositInsuranceRejectsUnsignedNV :=
+  mk_depIns_rej_nv (depIns_localSetup []) (by decide) (by decide) depIns_lookups.2.1
+    (by decide +kernel) (coreOk_of_exists_ok depIns_dispatch_ok)
 
 end Percolator.Core.Proofs
