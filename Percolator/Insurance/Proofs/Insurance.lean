@@ -3344,31 +3344,40 @@ private theorem initChain_live :
   rcases hMem with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals decide
 
-theorem initPoolCreatesBoundPoolNV_proved : InitPoolCreatesBoundPoolNV := by
-  let c := mkInsChain 10 initPoolPreFundedAccts
-  let ms := initPoolMetas insPoolKey insPayerKey insMktKey insDexKey insMintKey insCoreProgKey
-  let ix := initPoolIx insPoolBump insPoolCooldown insPoolRent insPoolDelay 0
-  have hS : LocalTxSetup c ms [insPayerKey] ix insPid := initChain_localSetup [insPayerKey]
-  have hL : InsLive c ms := initChain_live
-  have hOk : insOk c insPid ms [insPayerKey] ix = true := initPool_prefunded_insOk
+private theorem mk_initPool_nv {c : Chain} {pid poolK payerK mktK dexK mintK coreK : Pubkey}
+    {bump kind : UInt8} {cooldown rent delay : UInt64}
+    (hS : LocalTxSetup c (initPoolMetas poolK payerK mktK dexK mintK coreK) [payerK]
+      (initPoolIx bump cooldown rent delay kind) pid)
+    (hL : InsLive c (initPoolMetas poolK payerK mktK dexK mintK coreK))
+    (hPos : 0 < (initPoolIx bump cooldown rent delay kind).size)
+    (hOp : byteArrayRead (initPoolIx bump cooldown rent delay kind) 0 = 0)
+    (hOk : insOk c pid (initPoolMetas poolK payerK mktK dexK mintK coreK) [payerK]
+      (initPoolIx bump cooldown rent delay kind) = true) :
+    InitPoolCreatesBoundPoolNV := by
+  let ms := initPoolMetas poolK payerK mktK dexK mintK coreK
+  let ix := initPoolIx bump cooldown rent delay kind
   obtain ⟨pool, payer, mkt, dex, quoteMint, percProg, sysProg, rest, p',
     hMs, -, -, -, -, -, -, -, -, hPoolOwn, hPoolLen, -, -, -, -, -, -, -, -, -, -,
     hPCommit, hPOwn, hPSize, -, hPView, -⟩ :=
-    initPoolCreatesBoundPool_proved c insPid ms [insPayerKey] ix hS hL (by decide) (by decide) hOk
-  have hPoolEq : pool.key = insPoolKey := by
+    initPoolCreatesBoundPool_proved c pid ms [payerK] ix hS hL hPos hOp hOk
+  have hPoolEq : pool.key = poolK := by
     have := congrArg (fun l => l[0]?.map TxAccMeta.key) hMs
     simpa [ms, initPoolMetas] using this.symm
-  have hMktEq : mkt.key = insMktKey := by
+  have hMktEq : mkt.key = mktK := by
     have := congrArg (fun l => l[2]?.map TxAccMeta.key) hMs
     simpa [ms, initPoolMetas] using this.symm
   rw [hPoolEq] at hPCommit hPoolOwn hPoolLen
   rw [hMktEq] at hPView
-  refine ⟨c, insPid, insPoolKey, insPayerKey, insMktKey, insDexKey, insMintKey, insCoreProgKey,
-    insPoolBump, insPoolCooldown, insPoolRent, insPoolDelay, 0, p',
-    hS, hL, by decide, by decide, hPoolOwn, hPoolLen, hOk, hPCommit, hPOwn, hPSize, ?_, ?_, ?_⟩
+  refine ⟨c, pid, poolK, payerK, mktK, dexK, mintK, coreK,
+    bump, cooldown, rent, delay, kind, p',
+    hS, hL, hPos, hOp, hPoolOwn, hPoolLen, hOk, hPCommit, hPOwn, hPSize, ?_, ?_, ?_⟩
   · rw [hPView]
   · rw [hPView]
   · rw [hPView]
+
+theorem initPoolCreatesBoundPoolNV_proved : InitPoolCreatesBoundPoolNV :=
+  mk_initPool_nv (initChain_localSetup [insPayerKey]) initChain_live (by decide) (by decide)
+    initPool_prefunded_insOk
 
 theorem initPoolRejectsBadSetupNV_proved : InitPoolRejectsBadSetupNV := by
   let c := mkInsChain 10 initPoolPreFundedAccts

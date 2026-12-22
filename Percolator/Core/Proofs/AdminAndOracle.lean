@@ -550,28 +550,41 @@ private theorem initDex_handle_ok :
       (serializeTx initDexChain initDexMs [abiWOwnerKey] validInitDexIx abiVaultPid)) = true := by
   decide +kernel
 
-private theorem initDex_dispatch_ok :
-    coreOk initDexChain abiVaultPid initDexMs [abiWOwnerKey] validInitDexIx = true := by
-  have hEq := dispatch_initDex_eq (initDex_setup [abiWOwnerKey]) (by decide) (by decide)
+private theorem coreOk_of_initDex_ok {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey}
+    {ix : ByteArray} {pid : Pubkey} (S : LocalTxSetup c ms sg ix pid)
+    (hPos : 0 < ix.size) (hOp : byteArrayRead ix 0 = IxOp.initDex)
+    (hOk : Contract.succeeded (handleInitDex ACC_MEM_LO (serializeTx c ms sg ix pid)) = true) :
+    coreOk c pid ms sg ix = true := by
+  have hEq := dispatch_initDex_eq S hPos hOp
   unfold coreOk
   rw [hEq]
-  exact initDex_handle_ok
+  exact hOk
 
-theorem initDexGenesisAndVaultNV_proved : InitDexGenesisAndVaultNV := by
-  have hOk := initDex_dispatch_ok
-  obtain ⟨dex, admin, mint, vault, tokProg, sysProg, rest, d0, d', v', hMs,
+private theorem initDex_dispatch_ok :
+    coreOk initDexChain abiVaultPid initDexMs [abiWOwnerKey] validInitDexIx = true :=
+  coreOk_of_initDex_ok (initDex_setup [abiWOwnerKey]) (by decide) (by decide) initDex_handle_ok
+
+private theorem mk_initDex_nv {c : Chain} {pid dex admin mint vault : Pubkey} {ix : ByteArray}
+    (hS : LocalTxSetup c (initDexMetas dex admin mint vault splTokenProgId systemProgId) [admin] ix pid)
+    (hLive : Live c (initDexMetas dex admin mint vault splTokenProgId systemProgId))
+    (hPos : 0 < ix.size) (hOp : byteArrayRead ix 0 = IxOp.initDex)
+    (hNotNative : mint ≠ nativeMintPubkey)
+    (hOk : coreOk c pid (initDexMetas dex admin mint vault splTokenProgId systemProgId) [admin] ix = true) :
+    InitDexGenesisAndVaultNV := by
+  let ms := initDexMetas dex admin mint vault splTokenProgId systemProgId
+  obtain ⟨dex', admin', mint', vault', tokProg, sysProg, rest, d0, d', v', hMs,
     _, _, _, hd0, _, _, hd0Mag, hd', _, _, hMag, hMint, hVp, hMid, _, _, _, _, _, _, _, hSolv,
     _, hv', hvOwn, _, _, hvMint, hvSplOwn, _, hvDel, _, hvAmt, _⟩ :=
-    initDexGenesisAndVault_proved initDexChain abiVaultPid initDexMs [abiWOwnerKey] validInitDexIx
-      (initDex_setup [abiWOwnerKey]) initDex_live (by decide) (by decide) hOk
-  simp only [initDexMs, initDexMetas, List.cons.injEq] at hMs
+    initDexGenesisAndVault_proved c pid ms [admin] ix hS hLive hPos hOp hOk
+  simp only [ms, initDexMetas, List.cons.injEq] at hMs
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hMs
-  have hNotNative : abiWMintKey ≠ nativeMintPubkey := by decide
-  exact ⟨initDexChain, abiVaultPid, abiDexKey, abiWOwnerKey, abiWMintKey, abiVaultKey,
-    d0, d', v', validInitDexIx,
-    initDex_setup [abiWOwnerKey], initDex_live, by decide, by decide, hNotNative,
-    hd0, hd0Mag, hOk, hd', hv', hMag, hMint, hVp, hMid, hSolv,
-    hvOwn, hvMint, hvSplOwn, hvAmt hNotNative, hvDel⟩
+  exact ⟨c, pid, dex, admin, mint, vault, d0, d', v', ix,
+    hS, hLive, hPos, hOp, hNotNative, hd0, hd0Mag, hOk, hd', hv',
+    hMag, hMint, hVp, hMid, hSolv, hvOwn, hvMint, hvSplOwn, hvAmt hNotNative, hvDel⟩
+
+theorem initDexGenesisAndVaultNV_proved : InitDexGenesisAndVaultNV :=
+  mk_initDex_nv (initDex_setup [abiWOwnerKey]) initDex_live (by decide) (by decide) (by decide)
+    initDex_dispatch_ok
 
 theorem initDexRejectsAlreadyInitOrUnsignedNV_proved : InitDexRejectsAlreadyInitOrUnsignedNV := by
   have hS := initDex_setup []

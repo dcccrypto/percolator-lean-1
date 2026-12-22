@@ -288,26 +288,50 @@ private structure Step2State (c3 : Chain) (d1 v1 p2 d3 p3 u3 v3 : ChainAcct) : P
   hc3TokSz : ∀ aT, c3.accts splTokenProgId = some aT → aT.data.size = 0
   hInv3 : coreChainLedgerInv c3 abiVaultPid abiDexKey abiVaultKey
 
-private theorem nv_step0_run :
-    let c1 := runCore nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
-    coreOk nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0 = true ∧
+private theorem nv_step0_run_of {c0 : Chain}
+    (S0 : LocalTxSetup c0 nvMs0 [abiWOwnerKey] nvIx0 abiVaultPid)
+    (L0 : Live c0 nvMs0)
+    (hState : ∃ t0, Percolator.Core.dispatch ACC_MEM_LO (serializeTx c0 nvMs0 [abiWOwnerKey] nvIx0 abiVaultPid) = .ok () t0 ∧
+      Dex.read t0 (S0.slots.dataPtr 0) = { Dex.readBytes ByteArray.empty with
+        magic := MAGIC_DEX, vaultBump := 255, decimals := 6,
+        nextMarketId := 1, quoteMint := abiWMintKey, vaultPda := abiVaultKey } ∧
+      (readChainAcctFromSlot t0 abiDexKey (accPtr ACC_MEM_LO (txAccSpecs c0 nvMs0 [abiWOwnerKey]) 0)
+        (c0.acctOrEmpty abiDexKey).executable).lamports = 1 ∧
+      t0.readU32 (S0.slots.dataPtr 3 + 109) = 0 ∧
+      t0.readU64 (S0.slots.slotPtr 1 + ABI.accDataLenOffset) = 0 ∧
+      (readChainAcctFromSlot t0 abiWOwnerKey (accPtr ACC_MEM_LO (txAccSpecs c0 nvMs0 [abiWOwnerKey]) 1)
+        (c0.acctOrEmpty abiWOwnerKey).executable).owner = systemProgId)
+    (hLook0 : c0.accts abiDexKey = some nvFreshDex)
+    (hV0None : c0.accts abiVaultKey = none)
+    (hPfl0 : c0.accts abiWPflKey = some nvFreshPfl)
+    (hUsr0 : c0.accts abiWDestKey = some openUserTokAcct)
+    (hMnt0 : c0.accts abiWMintKey = some abiMintAcct)
+    (hTok0 : c0.accts splTokenProgId = none)
+    (hPreClean : ∀ k a, k ≠ abiDexKey → k ≠ abiWOwnerKey → k ≠ abiVaultKey → c0.accts k = some a →
+      a.owner = abiVaultPid →
+      ((a.data.size = Market.size.toNat ∧ (Market.readBytes a.data).magic = MAGIC_MARKET →
+          (Market.readBytes a.data).dex ≠ abiDexKey) ∧
+       (a.data.size = PflOff.size.toNat ∧ (PortfolioHeader.readBytes a.data).magic = MAGIC_PORTFOLIO →
+          (PortfolioHeader.readBytes a.data).dex ≠ abiDexKey))) :
+    let c1 := runCore c0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
+    coreOk c0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0 = true ∧
     ∃ d1 v1, dexBucketSum (Dex.readBytes d1.data) = 0 ∧ Step0State c1 d1 v1 := by
   intro c1
-  obtain ⟨t0, hDisp0, hD0Read, hLam0T, hNat0T, hAdmSz0T, hAdmOwn0T⟩ := nvStep0_ok_state
-  have hOk0 : coreOk nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0 = true := coreOk_of_ok hDisp0
-  have hC1Commit : c1 = commitTx nvC0 nvMs0 [abiWOwnerKey] t0 := runCore_of_dispatch_ok hDisp0
+  obtain ⟨t0, hDisp0, hD0Read, hLam0T, hNat0T, hAdmSz0T, hAdmOwn0T⟩ := hState
+  have hOk0 : coreOk c0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0 = true := coreOk_of_ok hDisp0
+  have hC1Commit : c1 = commitTx c0 nvMs0 [abiWOwnerKey] t0 := runCore_of_dispatch_ok hDisp0
   obtain ⟨dex0, admin0, mint0, vault0, tok0, sys0, rest0, d1, v1, hMs0,
     hd1, hv1, _, _, _, _, _, _, hSum1, _, _, hGenInv⟩ :=
-    coreBucketVaultLedger_proved.1 nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
-      nvS0 nvL0 (by decide) (by decide) hOk0
+    coreBucketVaultLedger_proved.1 c0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
+      S0 L0 (by decide) (by decide) hOk0
   simp only [nvMs0, initDexMetas, List.cons.injEq] at hMs0
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hMs0
   obtain ⟨dex0', admin0', mint0', vault0', tok0', sys0', rest0', _, d1', v1', hMs0',
     _, _, _, _, _, _, _, hd1', hD1Own, hD1Sz, _, _, _, _, _,
     _, _, _, _, _, _, _, _, hv1', hV1Own, hV1Sz, hV1Lam, hV1Mint, hV1SOwn, hV1St, _, _,
     hV1AmtFn, hFr0⟩ :=
-    initDexGenesisAndVault_proved nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
-      nvS0 nvL0 (by decide) (by decide) hOk0
+    initDexGenesisAndVault_proved c0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
+      S0 L0 (by decide) (by decide) hOk0
   simp only [nvMs0, initDexMetas, List.cons.injEq] at hMs0'
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hMs0'
   have hD1Eq : d1' = d1 := Option.some.inj (hd1'.symm.trans hd1)
@@ -316,29 +340,29 @@ private theorem nv_step0_run :
   subst v1'
   have hV1Amt0 : v1.splAmount = 0 := hV1AmtFn (by decide)
   have hD1Commit : d1 = readChainAcctFromSlot t0 abiDexKey
-      (accPtr ACC_MEM_LO (txAccSpecs nvC0 nvMs0 [abiWOwnerKey]) 0)
-      (nvC0.acctOrEmpty abiDexKey).executable := by
-    obtain ⟨j, hj, hkj, hndj, hCom⟩ := commitTx_writable_slot nvC0 nvMs0 [abiWOwnerKey] t0 (k := abiDexKey) (by decide)
+      (accPtr ACC_MEM_LO (txAccSpecs c0 nvMs0 [abiWOwnerKey]) 0)
+      (c0.acctOrEmpty abiDexKey).executable := by
+    obtain ⟨j, hj, hkj, hndj, hCom⟩ := commitTx_writable_slot c0 nvMs0 [abiWOwnerKey] t0 (k := abiDexKey) (by decide)
     have hjk : j = 0 := Classical.byContradiction fun hne =>
-      absurd hkj (txAccSpecs_nonDup_key_ne nvC0 nvMs0 [abiWOwnerKey] hj (by decide) hne hndj
-        (nvS0.slots.hNonDup ⟨0, by decide⟩ (nvS0.nonDup ⟨0, by decide⟩)))
+      absurd hkj (txAccSpecs_nonDup_key_ne c0 nvMs0 [abiWOwnerKey] hj (by decide) hne hndj
+        (S0.slots.hNonDup ⟨0, by decide⟩ (S0.nonDup ⟨0, by decide⟩)))
     subst hjk
-    have hd1c : (commitTx nvC0 nvMs0 [abiWOwnerKey] t0).accts abiDexKey = some d1 := hC1Commit ▸ hd1
+    have hd1c : (commitTx c0 nvMs0 [abiWOwnerKey] t0).accts abiDexKey = some d1 := hC1Commit ▸ hd1
     rw [hd1c] at hCom
     dsimp only at hCom
     split at hCom
     · cases hCom
     · exact Option.some.inj hCom
   have hV1Commit : v1 = readChainAcctFromSlot t0 abiVaultKey
-      (accPtr ACC_MEM_LO (txAccSpecs nvC0 nvMs0 [abiWOwnerKey]) 3)
-      (nvC0.acctOrEmpty abiVaultKey).executable := by
+      (accPtr ACC_MEM_LO (txAccSpecs c0 nvMs0 [abiWOwnerKey]) 3)
+      (c0.acctOrEmpty abiVaultKey).executable := by
     obtain ⟨j, hj, hkj, hndj, hCom⟩ :=
-      commitTx_writable_slot nvC0 nvMs0 [abiWOwnerKey] t0 (k := abiVaultKey) (by decide)
+      commitTx_writable_slot c0 nvMs0 [abiWOwnerKey] t0 (k := abiVaultKey) (by decide)
     have hjk : j = 3 := Classical.byContradiction fun hne =>
-      absurd hkj (txAccSpecs_nonDup_key_ne nvC0 nvMs0 [abiWOwnerKey] hj (by decide) hne hndj
-        (nvS0.slots.hNonDup ⟨3, by decide⟩ (nvS0.nonDup ⟨3, by decide⟩)))
+      absurd hkj (txAccSpecs_nonDup_key_ne c0 nvMs0 [abiWOwnerKey] hj (by decide) hne hndj
+        (S0.slots.hNonDup ⟨3, by decide⟩ (S0.nonDup ⟨3, by decide⟩)))
     subst hjk
-    have hv1c : (commitTx nvC0 nvMs0 [abiWOwnerKey] t0).accts abiVaultKey = some v1 := hC1Commit ▸ hv1
+    have hv1c : (commitTx c0 nvMs0 [abiWOwnerKey] t0).accts abiVaultKey = some v1 := hC1Commit ▸ hv1
     rw [hv1c] at hCom
     dsimp only at hCom
     split at hCom
@@ -350,100 +374,80 @@ private theorem nv_step0_run :
   have hD1Struct : Dex.readBytes d1.data = { Dex.readBytes ByteArray.empty with
       magic := MAGIC_DEX, vaultBump := 255, decimals := 6,
       nextMarketId := 1, quoteMint := abiWMintKey, vaultPda := abiVaultKey } := by
-    have hD1Data : d1.data = readByteArray t0 (nvS0.slots.dataPtr 0) Dex.size.toNat := by
-      have h0 : d1.data = readByteArray t0 (nvS0.slots.dataPtr 0)
-          (t0.readU64 (nvS0.slots.slotPtr 0 + ABI.accDataLenOffset)).toNat := by
+    have hD1Data : d1.data = readByteArray t0 (S0.slots.dataPtr 0) Dex.size.toNat := by
+      have h0 : d1.data = readByteArray t0 (S0.slots.dataPtr 0)
+          (t0.readU64 (S0.slots.slotPtr 0 + ABI.accDataLenOffset)).toNat := by
         rw [hD1Commit]
         rfl
-      have hL : (t0.readU64 (nvS0.slots.slotPtr 0 + ABI.accDataLenOffset)).toNat = Dex.size.toNat := by
+      have hL : (t0.readU64 (S0.slots.slotPtr 0 + ABI.accDataLenOffset)).toNat = Dex.size.toNat := by
         have hS := congrArg ByteArray.size h0
         rw [readByteArray_size] at hS
         exact hS.symm.trans hD1Sz
       rw [h0, hL]
-    have hD1Base := (nvS0.facts 0 (by decide)).dataSpan
-    have hPreSz0 : (nvS0.slots.acct ⟨0, by decide⟩).data.size = Dex.size.toNat := by
-      have hLook0 : nvC0.accts abiDexKey = some nvFreshDex := rfl
-      have hEq0 : nvC0.acctOrEmpty abiDexKey = nvFreshDex := AgaveAuto.acctOrEmpty_eq_of_lookup hLook0
-      change (nvC0.acctOrEmpty abiDexKey).data.size = Dex.size.toNat
+    have hD1Base := (S0.facts 0 (by decide)).dataSpan
+    have hPreSz0 : (S0.slots.acct ⟨0, by decide⟩).data.size = Dex.size.toNat := by
+      have hEq0 : c0.acctOrEmpty abiDexKey = nvFreshDex := AgaveAuto.acctOrEmpty_eq_of_lookup hLook0
+      change (c0.acctOrEmpty abiDexKey).data.size = Dex.size.toNat
       rw [hEq0]
       decide +kernel
-    have hNW0 : (nvS0.slots.dataPtr 0).toNat + Dex.size.toNat < UInt64.size := by
+    have hNW0 : (S0.slots.dataPtr 0).toNat + Dex.size.toNat < UInt64.size := by
       have h2 := hD1Base.2
       rw [hPreSz0] at h2
-      change (AccountView.dataPtr (nvS0.slots.slotPtr 0)).toNat + Dex.size.toNat < UInt64.size
+      change (AccountView.dataPtr (S0.slots.slotPtr 0)).toNat + Dex.size.toNat < UInt64.size
       have hSz1 : (UInt64.ofNat Dex.size.toNat).toNat = 136 := rfl
       have hSz2 : Dex.size.toNat = 136 := rfl
       have hU64 : UInt64.size = 18446744073709551616 := rfl
       omega
-    rw [hD1Data, dex_readBytes_readByteArray t0 (nvS0.slots.dataPtr 0) hNW0]
+    rw [hD1Data, dex_readBytes_readByteArray t0 (S0.slots.dataPtr 0) hNW0]
     exact hD0Read
   have hV1Nat : v1.splIsNative = 0 := by
-    have hV1Data : v1.data = readByteArray t0 (nvS0.slots.dataPtr 3) 165 := by
-      have h0 : v1.data = readByteArray t0 (nvS0.slots.dataPtr 3)
-          (t0.readU64 (nvS0.slots.slotPtr 3 + ABI.accDataLenOffset)).toNat := by
+    have hV1Data : v1.data = readByteArray t0 (S0.slots.dataPtr 3) 165 := by
+      have h0 : v1.data = readByteArray t0 (S0.slots.dataPtr 3)
+          (t0.readU64 (S0.slots.slotPtr 3 + ABI.accDataLenOffset)).toNat := by
         rw [hV1Commit]
         rfl
-      have hL : (t0.readU64 (nvS0.slots.slotPtr 3 + ABI.accDataLenOffset)).toNat = 165 := by
+      have hL : (t0.readU64 (S0.slots.slotPtr 3 + ABI.accDataLenOffset)).toNat = 165 := by
         have hS := congrArg ByteArray.size h0
         rw [readByteArray_size] at hS
         exact hS.symm.trans hV1Sz
       rw [h0, hL]
-    have hi3 := nvS0.slots.slot_info (nvS0.nonDup ⟨3, by decide⟩)
+    have hi3 := S0.slots.slot_info (S0.nonDup ⟨3, by decide⟩)
     dsimp only at hi3
     have hMaxI : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
-    have hD3ToNat : (nvS0.slots.dataPtr 3).toNat = (nvS0.slots.slotPtr 3).toNat + 88 :=
-      dataPtr_toNat_of_lt (a := nvS0.slots.slotPtr 3) (by omega)
+    have hD3ToNat : (S0.slots.dataPtr 3).toNat = (S0.slots.slotPtr 3).toNat + 88 :=
+      dataPtr_toNat_of_lt (a := S0.slots.slotPtr 3) (by omega)
     unfold ChainAcct.splIsNative
-    rw [hV1Data, byteArrayReadU32_readByteArray t0 (nvS0.slots.dataPtr 3) 165 109 (by decide) (by omega)]
+    rw [hV1Data, byteArrayReadU32_readByteArray t0 (S0.slots.dataPtr 3) 165 109 (by decide) (by omega)]
     exact hNat0T
   have hV1Exec : v1.executable = false := by
     rw [hV1Commit]
-    have hV0None : nvC0.accts abiVaultKey = none := rfl
-    change (nvC0.acctOrEmpty abiVaultKey).executable = false
+    change (c0.acctOrEmpty abiVaultKey).executable = false
     simp [Chain.acctOrEmpty, hV0None]
   have hAdmFacts : ∀ aA, c1.accts abiWOwnerKey = some aA → aA.data.size = 0 ∧ aA.owner = systemProgId := by
     intro aA haA
     obtain ⟨j, hj, hkj, hndj, hCom⟩ :=
-      commitTx_writable_slot nvC0 nvMs0 [abiWOwnerKey] t0 (k := abiWOwnerKey) (by decide)
+      commitTx_writable_slot c0 nvMs0 [abiWOwnerKey] t0 (k := abiWOwnerKey) (by decide)
     have hjk : j = 1 := Classical.byContradiction fun hne =>
-      absurd hkj (txAccSpecs_nonDup_key_ne nvC0 nvMs0 [abiWOwnerKey] hj (by decide) hne hndj
-        (nvS0.slots.hNonDup ⟨1, by decide⟩ (nvS0.nonDup ⟨1, by decide⟩)))
+      absurd hkj (txAccSpecs_nonDup_key_ne c0 nvMs0 [abiWOwnerKey] hj (by decide) hne hndj
+        (S0.slots.hNonDup ⟨1, by decide⟩ (S0.nonDup ⟨1, by decide⟩)))
     subst hjk
-    have haAc : (commitTx nvC0 nvMs0 [abiWOwnerKey] t0).accts abiWOwnerKey = some aA := hC1Commit ▸ haA
+    have haAc : (commitTx c0 nvMs0 [abiWOwnerKey] t0).accts abiWOwnerKey = some aA := hC1Commit ▸ haA
     rw [haAc] at hCom
     dsimp only at hCom
     have hAEq : aA = readChainAcctFromSlot t0 abiWOwnerKey
-        (accPtr ACC_MEM_LO (txAccSpecs nvC0 nvMs0 [abiWOwnerKey]) 1)
-        (nvC0.acctOrEmpty abiWOwnerKey).executable := by
+        (accPtr ACC_MEM_LO (txAccSpecs c0 nvMs0 [abiWOwnerKey]) 1)
+        (c0.acctOrEmpty abiWOwnerKey).executable := by
       split at hCom
       · cases hCom
       · exact Option.some.inj hCom
     rw [hAEq]
     refine ⟨?_, hAdmOwn0T⟩
-    change (readByteArray t0 (nvS0.slots.dataPtr 1)
-      (t0.readU64 (nvS0.slots.slotPtr 1 + ABI.accDataLenOffset)).toNat).size = 0
+    change (readByteArray t0 (S0.slots.dataPtr 1)
+      (t0.readU64 (S0.slots.slotPtr 1 + ABI.accDataLenOffset)).toNat).size = 0
     rw [readByteArray_size, hAdmSz0T]
     rfl
   have hInv1 : coreChainLedgerInv c1 abiVaultPid abiDexKey abiVaultKey := by
-    refine hGenInv ?_ ?_ ?_
-    · intro k a hkd hka hkv ha hOwn
-      have hKeyA : a.key = k := by
-        have hs := List.find?_some ha
-        simpa using hs
-      have hMem := List.mem_of_find?_eq_some ha
-      simp only [nvAccts0, List.mem_cons, List.not_mem_nil, or_false] at hMem
-      rcases hMem with rfl | rfl | rfl | rfl | rfl
-      · exact absurd hKeyA.symm hkd
-      · exact absurd hKeyA.symm hka
-      · exact absurd hOwn (by decide)
-      · refine ⟨fun ⟨hSz, _⟩ => ?_, fun ⟨_, hMag⟩ => ?_⟩
-        · have hS : nvFreshPfl.data.size = PflOff.size.toNat := by decide +kernel
-          rw [hS] at hSz
-          exact absurd hSz (by decide)
-        · have hM : (PortfolioHeader.readBytes nvFreshPfl.data).magic = 0 := by decide +kernel
-          rw [hM] at hMag
-          exact absurd hMag (by decide)
-      · exact absurd hOwn (by decide)
+    refine hGenInv hPreClean ?_ ?_
     · intro k hkd hka hkv _
       unfold nvMs0 initDexMetas metaIsWritable
       simp [Ne.symm hkd, Ne.symm hka, Ne.symm hkv]
@@ -456,15 +460,15 @@ private theorem nv_step0_run :
         rw [(hAdmFacts aA hA).2]
         decide
   have hc1Pfl : c1.accts abiWPflKey = some nvFreshPfl :=
-    (hFr0 abiWPflKey (by decide) (by decide) (by decide) (fun h => by cases h)).trans rfl
+    (hFr0 abiWPflKey (by decide) (by decide) (by decide) (fun h => by rw [hPfl0] at h; cases h)).trans hPfl0
   have hc1Usr : c1.accts abiWDestKey = some openUserTokAcct :=
-    (hFr0 abiWDestKey (by decide) (by decide) (by decide) (fun h => by cases h)).trans rfl
+    (hFr0 abiWDestKey (by decide) (by decide) (by decide) (fun h => by rw [hUsr0] at h; cases h)).trans hUsr0
   have hc1Mnt : c1.accts abiWMintKey = some abiMintAcct :=
-    (hFr0 abiWMintKey (by decide) (by decide) (by decide) (fun h => by cases h)).trans rfl
+    (hFr0 abiWMintKey (by decide) (by decide) (by decide) (fun h => by rw [hMnt0] at h; cases h)).trans hMnt0
   have hc1TokNone : c1.accts splTokenProgId = none :=
     (hFr0 splTokenProgId (by decide) (by decide) (by decide) (fun _ => by
       unfold nvMs0 initDexMetas metaIsWritable
-      decide)).trans rfl
+      decide)).trans hTok0
   have hV1LamNe : v1.lamports ≠ 0 := by
     intro hZ
     rw [hZ] at hV1Lam
@@ -473,6 +477,29 @@ private theorem nv_step0_run :
   exact ⟨hOk0, d1, v1, hSum1, ⟨hd1, hv1, hD1Own, hD1Sz, hD1Lam, hD1Struct,
     hV1Own, hV1Sz, hV1LamNe, hV1Mint, hV1SOwn, hV1St, hV1Nat, hV1Amt0, hV1Exec,
     hAdmFacts, hc1Pfl, hc1Usr, hc1Mnt, hc1TokNone, hInv1⟩⟩
+
+private theorem nv_step0_run :
+    let c1 := runCore nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0
+    coreOk nvC0 abiVaultPid nvMs0 [abiWOwnerKey] nvIx0 = true ∧
+    ∃ d1 v1, dexBucketSum (Dex.readBytes d1.data) = 0 ∧ Step0State c1 d1 v1 :=
+  nv_step0_run_of nvS0 nvL0 nvStep0_ok_state rfl rfl rfl rfl rfl rfl fun k a hkd hka hkv ha hOwn => by
+    have hKeyA : a.key = k := by
+      have hs := List.find?_some ha
+      simpa using hs
+    have hMem := List.mem_of_find?_eq_some ha
+    simp only [nvAccts0, List.mem_cons, List.not_mem_nil, or_false] at hMem
+    rcases hMem with rfl | rfl | rfl | rfl | rfl
+    · exact absurd hKeyA.symm hkd
+    · exact absurd hKeyA.symm hka
+    · exact absurd hOwn (by decide)
+    · refine ⟨fun ⟨hSz, _⟩ => ?_, fun ⟨_, hMag⟩ => ?_⟩
+      · have hS : nvFreshPfl.data.size = PflOff.size.toNat := by decide +kernel
+        rw [hS] at hSz
+        exact absurd hSz (by decide)
+      · have hM : (PortfolioHeader.readBytes nvFreshPfl.data).magic = 0 := by decide +kernel
+        rw [hM] at hMag
+        exact absurd hMag (by decide)
+    · exact absurd hOwn (by decide)
 
 private theorem nv_step1_run {c1 : Chain} {d1 v1 : ChainAcct} (st0 : Step0State c1 d1 v1) :
     let c2 := runCore c1 abiVaultPid nvMs1 [abiWOwnerKey] nvIx1
