@@ -643,16 +643,56 @@ decreasing_by
       UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
   omega
 
-/-- Opening-trade initial margin (Ops 11 / 23 only, `#342`): the strict `requirePortfolioIm` gates,
-    except that a shortfall of `totalCap` below `totalIm` may be covered by the funded pro-rata share of
-    sibling gains. Every open leg still needs `lockedMm >= cachedMm` from realized capital. -/
-@[noinline] def requireTradeIm (pflData freshCtx : Ptr) (curSlot mid : UInt64) : SolanaM Unit := do
+/-- PROTOTYPE of #381 option 2: move `min(need, funded share)` from the sibling market's pool into the
+    trader's capital; `R`, `P+` and the leg's `posPnl` all go down by the same amount. -/
+def drawFundedLoop (dData pflData freshCtx curSlot mid idx need : UInt64) : SolanaM UInt64 := do
+  if h : idx >= MAX_LEGS then
+    return need
+  else
+    let lp := legPtrAt pflData idx
+    let act ← Leg.get_active lp
+    let need' ←
+      if act != 0 && need > 0 then
+        let pnl ← Leg.get_posPnl lp
+        let lmid ← Leg.get_marketId lp
+        if pnl > 0 && lmid != mid then
+          let mFound ← resolveLegMkt lp freshCtx
+          let md := AccountView.dataPtr mFound
+          let c0 ← fundedLegPnl md pnl curSlot
+          let c := if c0 < need then c0 else need
+          if c > 0 then
+            let _ ← Market.sub_totalPosPnl md c
+            let _ ← Market.sub_realizedPool md c
+            let _ ← Dex.sub_totalResidual dData c
+            Leg.set_posPnl lp (pnl - c)
+            let _ ← PortfolioHeader.add_capital pflData c
+            let _ ← Dex.add_totalCapital dData c
+          pure (need - c)
+        else pure need
+      else pure need
+    drawFundedLoop dData pflData freshCtx curSlot mid (idx + 1) need'
+termination_by (MAX_LEGS - idx).toNat
+decreasing_by
+  have hlt : idx.toNat < MAX_LEGS.toNat := by
+    have : ¬ (idx >= MAX_LEGS) := h
+    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hmax : MAX_LEGS.toNat = 8 := rfl
+  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
+    rw [UInt64.toNat_add, h1]
+    exact Nat.mod_eq_of_lt (by omega)
+  change (MAX_LEGS - (idx + 1)).toNat < (MAX_LEGS - idx).toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
+  omega
+
+@[noinline] def requireTradeIm (dData pflData freshCtx : Ptr) (curSlot mid : UInt64) : SolanaM Unit := do
   checkAllLegsFreshLoop pflData freshCtx curSlot 0 true
   let totCap ← checkedAdd64 (← PortfolioHeader.get_capital pflData) (← PortfolioHeader.get_totalLockedMm pflData)
   let totIm ← PortfolioHeader.get_totalIm pflData
   if totCap >= totIm then return ()
-  let eq ← sumFundedPnlLoop pflData freshCtx curSlot mid 0 totCap
-  SolanaM.require (eq >= totIm) PErr.insufficientMargin
+  let left ← drawFundedLoop dData pflData freshCtx curSlot mid 0 (totIm - totCap)
+  SolanaM.require (left == 0) PErr.insufficientMargin
 
 def findOrAllocLegSlot (pflData mktKey : Ptr) (mid : UInt64) : SolanaM UInt64 := do
   let existing ← findLegLoop pflData mid 0
@@ -1274,8 +1314,8 @@ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS c
     creditLegRaw mData fSData slotS SIDE_SHORT rawAddS curSlot
 
     -- Enforce same-slot post-oracle freshness, `lockedMm >= cachedMm`, `totalCap + funded credit >= totalIm`!
-    requireTradeIm fLData freshCtx curSlot mid
-    requireTradeIm fSData freshCtx curSlot mid
+    requireTradeIm dData fLData freshCtx curSlot mid
+    requireTradeIm dData fSData freshCtx curSlot mid
   else if mode == 1 then
     -- Mode 1: Bilateral risk-reducing close (works in Active & WindDown, post-ADL proportional,
     -- AND even if the oracle is stale! Pure OI reduction never creates new risk, so consenting
@@ -1372,7 +1412,7 @@ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS c
     creditLegRaw mData fSData slotBuy targetSide rawXfer curSlot
 
     -- Buyer MUST satisfy full fresh/locked IM (funded sibling share may cover IM over locked MM)!
-    requireTradeIm fSData freshCtx curSlot mid
+    requireTradeIm dData fSData freshCtx curSlot mid
     -- If seller paid an `execPrice` spread, seller MUST satisfy full fresh/locked IM on remaining open legs
     -- (prevents stripping IM buffer below `totalIm` via partial hand-offs while keeping full close `totalIm = 0` always open!).
     if execPrice != 0 && execPrice != markP then

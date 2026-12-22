@@ -9,3 +9,10 @@ rev = "82b05a6123e7655fecdeae77a544747364f3cfad"
 
 [[lean_lib]]
 name = "Percolator"
+
+[[lean_lib]]
+name = "Replay"
+
+[[lean_exe]]
+name = "replay"
+root = "Replay.Main"
