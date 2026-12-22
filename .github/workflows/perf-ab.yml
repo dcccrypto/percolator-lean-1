@@ -1,0 +1,92 @@
+name: perf-ab
+# Manual A/B of build speed-ups on aeyakovenko/percolator-lean: for each variant, base and variant
+# are built cold, one after the other, on the SAME GitHub-hosted runner (one job per pair; order
+# swapped between pairs). Reports wall and CPU time for cold `lake build`, plus ELF SHA-256 identity
+# across all 12 certified programs + noop and all Python/Lean gate checks.
+on:
+  push:
+    branches: ['perf/ab-*']
+  workflow_dispatch:
+    inputs:
+      base:
+        description: base commit
+        default: 4b69e132cbdd525ede2737cd33ff0b54da24952d
+      jobs:
+        description: 'JSON list of {name, ref, certify, rep}; one A/B pair each'
+        default: ''
+env:
+  BASE_REF: ${{ inputs.base || '4b69e132cbdd525ede2737cd33ff0b54da24952d' }}
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(inputs.jobs || '[{"name":"full","ref":"origin/perf/build-speedup-1222","certify":1,"rep":1},{"name":"full","ref":"origin/perf/build-speedup-1222","certify":1,"rep":2},{"name":"full","ref":"origin/perf/build-speedup-1222","certify":1,"rep":3},{"name":"full","ref":"origin/perf/build-speedup-1222","certify":1,"rep":4},{"name":"full","ref":"origin/perf/build-speedup-1222","certify":1,"rep":5},{"name":"full","ref":"origin/perf/build-speedup-1222","certify":1,"rep":6},{"name":"hygiene-audit","ref":"origin/perf/hygiene-audit","certify":0,"rep":1},{"name":"hygiene-audit","ref":"origin/perf/hygiene-audit","certify":0,"rep":2},{"name":"hygiene-audit","ref":"origin/perf/hygiene-audit","certify":0,"rep":3},{"name":"hygiene-audit","ref":"origin/perf/hygiene-audit","certify":0,"rep":4},{"name":"hygiene-audit","ref":"origin/perf/hygiene-audit","certify":0,"rep":5},{"name":"hygiene-audit","ref":"origin/perf/hygiene-audit","certify":0,"rep":6},{"name":"nv-kernel-reexec","ref":"origin/perf/nv-kernel-reexec","certify":0,"rep":1},{"name":"nv-kernel-reexec","ref":"origin/perf/nv-kernel-reexec","certify":0,"rep":2},{"name":"nv-kernel-reexec","ref":"origin/perf/nv-kernel-reexec","certify":0,"rep":3},{"name":"nv-kernel-reexec","ref":"origin/perf/nv-kernel-reexec","certify":0,"rep":4},{"name":"nv-kernel-reexec","ref":"origin/perf/nv-kernel-reexec","certify":0,"rep":5},{"name":"nv-kernel-reexec","ref":"origin/perf/nv-kernel-reexec","certify":0,"rep":6}]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap (base build has 9-13 GB RSS spikes on 16 GB runners)
+        run: |
+          df -h
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then
+            MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9)
+          fi
+          ROOT_AVAIL=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then
+            SWAPFILE=/mnt/extra.swap; SWAPSIZE=24G
+          elif [ "${MNT_AVAIL:-0}" -ge 22 ]; then
+            SWAPFILE=/mnt/extra.swap; SWAPSIZE=16G
+          elif [ "${ROOT_AVAIL:-0}" -ge 18 ]; then
+            SWAPFILE=/extra.swap; SWAPSIZE=12G
+          else
+            SWAPFILE=/extra.swap; SWAPSIZE=8G
+          fi
+          sudo fallocate -l "$SWAPSIZE" "$SWAPFILE" && sudo chmod 600 "$SWAPFILE" && sudo mkswap "$SWAPFILE" && sudo swapon "$SWAPFILE"
+          free -g
+      - name: Install elan and the pinned toolchain
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          elan toolchain install "$(cat lean-toolchain)"
+          lean --version
+      - name: A/B pair
+        env:
+          VAR_REF: ${{ matrix.job.ref }}
+          VAR_NAME: ${{ matrix.job.name }}
+          VAR_CERT: ${{ matrix.job.certify }}
+          REP: ${{ matrix.job.rep }}
+        run: |
+          .github/perf-ab/pair.sh "$REP" \
+            "$(git rev-parse "$BASE_REF^{commit}")" \
+            "$(git rev-parse "$VAR_REF^{commit}")" \
+            "$PWD/out/$VAR_NAME-$REP" "$VAR_NAME" "$VAR_CERT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pair-${{ matrix.job.name }}-${{ matrix.job.rep }}
+          path: out/
+  summary:
+    needs: pair
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+      - name: Aggregate
+        run: |
+          python3 -I .github/perf-ab/aggregate.py res | tee -a "$GITHUB_STEP_SUMMARY"
+          cat res/*/*/runner.txt | sort | uniq -c | sort -rn | head -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
+          cat res/*/*/elf_identity.txt | sort | uniq -c | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: res/summary.*
