@@ -874,4 +874,4 @@ theorem handleClaimResolved_exact_payout {input : Ptr} {s post : SvmState}
   exact ⟨dex, mkt, pfl, slice, pid, parsed, i, hParse, hFind, hi, hRes, (hPay pf room).2⟩
 
 end Percolator.Verify.PromiseCoreBackwardSafety
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreBackwardSafety."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreBackwardSafety."

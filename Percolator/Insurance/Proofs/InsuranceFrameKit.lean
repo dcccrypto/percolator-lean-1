@@ -1018,4 +1018,4 @@ theorem accs7_stage_reads {s0 s1 s2 s3 s4 s5 s6 s7 : SvmState}
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

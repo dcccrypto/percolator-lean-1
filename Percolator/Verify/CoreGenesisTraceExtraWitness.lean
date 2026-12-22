@@ -595,4 +595,4 @@ theorem corePostGenesisTrace_token2022_witness :
 
 end Percolator.Verify.CoreGenesisTraceExtraWitness
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CoreGenesisTraceExtraWitness."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CoreGenesisTraceExtraWitness."

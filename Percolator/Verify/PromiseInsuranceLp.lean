@@ -277,4 +277,4 @@ end Percolator.Verify.PromiseInsuranceLp
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM do
-  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseInsuranceLp."
+  LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseInsuranceLp."

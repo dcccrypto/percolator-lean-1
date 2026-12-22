@@ -331,4 +331,4 @@ theorem settle_keeps_leg_meta {d m p : Ptr} (pf : PFrame d m p)
 
 end Percolator.Verify.ClearDeadLegFwdSpec
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.ClearDeadLegFwdSpec."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.ClearDeadLegFwdSpec."

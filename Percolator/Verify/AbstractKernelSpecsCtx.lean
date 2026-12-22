@@ -926,4 +926,4 @@ theorem checkAllLegsFreshLoop_spec {d m p : Ptr} (pf : PFrame d m p) (hV : Verif
             fun _ => by first | contradiction | exact ⟨_, _, hverifyLegMktFresh⟩⟩
 termination_by 8 - idx.toNat
 end Percolator.Core.Kernels.Specs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Kernels.Specs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Kernels.Specs."

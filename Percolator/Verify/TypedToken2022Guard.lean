@@ -616,4 +616,4 @@ theorem tokenInitializeAccount3_initVault_step
 
 end Percolator.Verify.TypedToken2022Guard
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedToken2022Guard."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedToken2022Guard."

@@ -945,4 +945,4 @@ end Percolator.Vault.Proofs.SpotNoDilution
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.SpotNoDilution.")
+  liftTermElabM (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.SpotNoDilution.")

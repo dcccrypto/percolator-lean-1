@@ -814,4 +814,4 @@ theorem op1_linked_typed {c : Chain} {pid core : Pubkey} {ms : List TxAccMeta}
   rw [hsLDef, hDispL0]
   exact hTransfer hTypedD
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

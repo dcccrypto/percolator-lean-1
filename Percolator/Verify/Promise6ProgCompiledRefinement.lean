@@ -1344,4 +1344,4 @@ theorem replace {cancel : ByteArray} {flags q : QueueShape} (startSafe : Safe w 
 
 end Insurance
 end Percolator.Verify.Promise6ProgCompiledRefinement
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Promise6ProgCompiledRefinement."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Promise6ProgCompiledRefinement."

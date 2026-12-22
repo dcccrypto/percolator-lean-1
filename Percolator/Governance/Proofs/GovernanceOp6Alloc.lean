@@ -1089,6 +1089,6 @@ theorem allocVoteRecord_step_facts {c : Chain} {pid : Pubkey}
         have hKeep := commitTx_readOnly_eq c ms sg sPost hNotWr
         rwa [hKeep] at hAt
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

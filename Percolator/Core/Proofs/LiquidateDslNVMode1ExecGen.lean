@@ -507,4 +507,4 @@ theorem liq1_full_arm_exec_gen {c : Chain} {ms : List TxAccMeta}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

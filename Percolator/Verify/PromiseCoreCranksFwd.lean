@@ -803,4 +803,4 @@ theorem claim_witness : ∃ t, Core.dispatch ACC_MEM_LO (serializeTx wDone
 
 end Percolator.Verify.PromiseCoreCranksFwd
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreCranksFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreCranksFwd."

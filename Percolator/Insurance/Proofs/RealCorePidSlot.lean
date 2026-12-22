@@ -599,6 +599,6 @@ theorem real_core_preserves_pid_acc_mem {pid core : Pubkey} {mem : UInt64 → UI
             have hWrF : cpiMetaAllowsWrite mem inv r0 = false := Bool.eq_false_iff.mpr hWr
             simpa [hWrF] using hCm
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."
 
 end Percolator.Insurance.Proofs

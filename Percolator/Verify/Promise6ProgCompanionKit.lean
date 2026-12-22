@@ -618,4 +618,4 @@ theorem coreRely_of_footLam {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : Li
       exact Nat.le_refl _
 
 end Percolator.Verify.Promise6ProgCompanionKit
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Promise6ProgCompanionKit."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Promise6ProgCompanionKit."

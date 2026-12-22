@@ -22,6 +22,6 @@ theorem lockSig_ok :
     govOk lockPassChain abiGovPid lockMs [abiOwnerKey] (lockVoteIx 100) = true := by
   decide +kernel
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

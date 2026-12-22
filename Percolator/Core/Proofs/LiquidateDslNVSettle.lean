@@ -668,4 +668,4 @@ theorem liq1_to_settle_stage {c : Chain} {ms : List TxAccMeta} {pAcct : ChainAcc
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

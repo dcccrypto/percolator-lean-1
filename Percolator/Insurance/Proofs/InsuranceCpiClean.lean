@@ -511,4 +511,4 @@ theorem cpi7_infos_clean {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey}
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

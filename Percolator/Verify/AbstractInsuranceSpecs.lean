@@ -1629,4 +1629,4 @@ theorem insuranceModule_requestWithdraw_mismatched_marketId_zero_cap {input : Pt
   exact ⟨pool, receipt, owner, mkt, ix, progId, hP, fun hR hNe =>
     Decidable.byContradiction fun hNZ => hNe (hNz hR hNZ).2.2.2⟩
 end Percolator.Verify.AbstractInsuranceSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractInsuranceSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractInsuranceSpecs."

@@ -826,4 +826,4 @@ theorem depIns_cpi_step_ok (c : Chain)
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

@@ -677,4 +677,4 @@ theorem Kit.peel_receipt_init {β : Type} {pool receipt owner : Ptr} {rMagic : U
       (hzs InsRecOff.minShares (by decide))⟩
   · exact ⟨s, .refl _ _, .refl _, fun h0 => absurd h0 hc, fun _ => ⟨.refl _ _, by simp [hc]⟩, h⟩
 end Percolator.Verify.AbstractInsuranceSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractInsuranceSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractInsuranceSpecs."

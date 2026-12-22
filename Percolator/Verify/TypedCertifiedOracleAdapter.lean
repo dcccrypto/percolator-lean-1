@@ -49,4 +49,4 @@ theorem certified_oracleAdapter_unknown_opcode_rejects
     (by simp [dispatch_eq_of_opcode hOp, selectOp, rows, hNe0, hNe1, SolanaM.fail]) (by decide)
 
 end Percolator.Verify.TypedCertifiedOracleAdapter
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedOracleAdapter."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedOracleAdapter."

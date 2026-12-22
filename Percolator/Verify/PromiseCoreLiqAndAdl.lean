@@ -304,4 +304,4 @@ theorem compiled_close_strictly_reduces_position {oi rMkt rLeg qty red : UInt64}
 
 end Percolator.Verify.PromiseCoreLiqAndAdl
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreLiqAndAdl."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreLiqAndAdl."

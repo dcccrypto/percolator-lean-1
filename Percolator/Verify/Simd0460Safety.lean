@@ -641,6 +641,6 @@ theorem simd0460_unguarded_faults_guarded_safe :
     ⟨hGuardPfl, strictDataReadSafe_of_programError hGuardPfl⟩,
     ⟨hFullOk, strictDataReadSafe_of_ok hFullOk⟩⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Simd0460Safety."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Simd0460Safety."
 
 end Percolator.Verify.Simd0460Safety

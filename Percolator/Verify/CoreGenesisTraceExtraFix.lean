@@ -193,4 +193,4 @@ theorem serializeTxWithCpi_congr {c1 c2 : Chain} {ms : List TxAccMeta} {sg : Lis
 
 end Percolator.Verify.CoreGenesisTraceExtraFix
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CoreGenesisTraceExtraFix."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CoreGenesisTraceExtraFix."

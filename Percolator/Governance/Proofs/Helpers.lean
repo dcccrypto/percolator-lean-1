@@ -798,6 +798,6 @@ theorem veto_model_eq {x : Query.Inputs (Fin 4)} {slot : UInt64}
   rfl
 
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

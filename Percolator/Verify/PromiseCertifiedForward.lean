@@ -365,6 +365,6 @@ theorem certified_core_trace_no_unauthorized_outflow (tr : CertifiedCoreTrace ar
 
 end CoreTrace
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCertifiedForward."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCertifiedForward."
 
 end Percolator.Verify.PromiseCertifiedForward

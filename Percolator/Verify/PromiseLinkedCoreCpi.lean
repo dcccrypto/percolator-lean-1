@@ -501,4 +501,4 @@ end Percolator.Verify.PromiseLinkedCoreCpi
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM do
-  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseLinkedCoreCpi."
+  LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseLinkedCoreCpi."

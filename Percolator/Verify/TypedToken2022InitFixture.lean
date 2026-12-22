@@ -140,5 +140,5 @@ theorem permanentDelegate_handleInitDex_rejected (t : SvmState) :
 
 end Percolator.Verify.Token2022InitFixture
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Token2022InitFixture."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Token2022InitFixture."
 

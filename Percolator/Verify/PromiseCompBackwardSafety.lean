@@ -433,4 +433,4 @@ theorem limitMatcher_cancelAll_requires_owner_signer {input : Ptr} {s t : SvmSta
   svm_peel_ext_all run
   exact ⟨book, owner, ix, prog, hp, ‹_›, ‹_›, ‹_›, ‹_›⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCompBackwardSafety."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCompBackwardSafety."

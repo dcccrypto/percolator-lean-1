@@ -1540,4 +1540,4 @@ theorem core_compiled_trace_no_unauthorized_outflow {w : TypedWorld} {log : List
       ∃ o : LiveOp, r.kind = .live o ∧ (o.code = 7 ∨ o.code = 9 ∨ o.code = 12 ∨ o.code = 21 ∨ o.code = 25) :=
   typedChainTrace_no_unauthorized_outflow (core_wave_handlers w) tr h0
 end Percolator.Verify.PromiseCoreWaveHandlersLiq
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersLiq."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersLiq."

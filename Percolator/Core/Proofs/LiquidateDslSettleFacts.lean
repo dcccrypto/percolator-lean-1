@@ -764,4 +764,4 @@ theorem settleAndRefreshLeg_liq_facts {d m p : Ptr} (pf : PFrame d m p)
           simp only [hNotLt, ↓reduceIte]
           exact Nat.le_trans (Nat.le_of_eq hSum) (Nat.le_add_right _ _)) hCapOr⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

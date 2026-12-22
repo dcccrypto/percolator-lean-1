@@ -615,6 +615,6 @@ theorem finalizeProposal_strictDataReadSafe {c : Chain} {ms : List TxAccMeta}
     finalizeProposalStrictRead rfl finalizeProposal_wf finalizeProposal_read_bounded
     b index full delta
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Simd0460Safety."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Simd0460Safety."
 
 end Percolator.Verify.Simd0460Safety

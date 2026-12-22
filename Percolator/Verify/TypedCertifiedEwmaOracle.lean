@@ -71,4 +71,4 @@ theorem certified_ewmaOracle_crank_sound
   exact hPost
 
 end Percolator.Verify.TypedCertifiedEwmaOracle
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedEwmaOracle."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedEwmaOracle."

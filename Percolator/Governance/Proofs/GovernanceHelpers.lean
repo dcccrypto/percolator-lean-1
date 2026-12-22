@@ -486,6 +486,6 @@ theorem commit_spl_post_size {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey
   rw [hLen]
   rfl
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

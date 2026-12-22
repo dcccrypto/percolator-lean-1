@@ -571,6 +571,6 @@ theorem decodedMaxFrontBps_toUInt16_le {ix : LeanSVM.ByteSlice} {s : SvmState}
   rw [mask16_toUInt16_toNat]
   exact UInt64.le_iff_toNat_le.mp h
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CreateMarketDslSpec."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CreateMarketDslSpec."
 
 end Percolator.Verify.CreateMarketDslSpec

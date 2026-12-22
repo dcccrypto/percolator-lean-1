@@ -1530,4 +1530,4 @@ theorem tradeWithMatcher_auth_spec {pid : Pubkey} {c : AccountDb} {ms : List TxA
   exact ⟨hSig, ⟨tA, htA, htO, htR⟩, ⟨lA, hlA, hlO, hlR, hNz⟩, ⟨mA, hmA, hmEx⟩, hNe, ⟨xA, hxA, hxO⟩⟩
 
 end Percolator.Verify.PromiseCoreWaveHandlersTradeMatcher
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersTradeMatcher."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersTradeMatcher."

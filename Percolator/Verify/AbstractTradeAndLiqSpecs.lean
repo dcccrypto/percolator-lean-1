@@ -1613,4 +1613,4 @@ theorem dispatch_tradeWithMatcher_auth_spec {c : Chain} {metas : List TxAccMeta}
   cases hParse.symm.trans hparse
   simpa (config := { decide := true }) only [u64_add_0, hOp, ↓reduceIte] using h
 end Percolator.Verify.AbstractTradeAndLiqSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractTradeAndLiqSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractTradeAndLiqSpecs."

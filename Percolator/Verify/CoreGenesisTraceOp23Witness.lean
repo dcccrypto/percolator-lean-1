@@ -424,4 +424,4 @@ theorem corePostGenesisTrace_op23_matcher_witness :
 
 end Percolator.Verify.CoreGenesisTraceOp23Witness
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CoreGenesisTraceOp23Witness."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CoreGenesisTraceOp23Witness."

@@ -836,4 +836,4 @@ theorem genesis_initDex_concrete_witness :
 
 end Percolator.Verify.PromiseCoreCompiledBridge
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreCompiledBridge."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreCompiledBridge."

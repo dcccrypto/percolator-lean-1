@@ -1273,6 +1273,6 @@ theorem unlock_step_facts {c : Chain} {pid : Pubkey}
       cases Option.some.inj hAt
       exact hCls.trans (hCpi.trans hMid)
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

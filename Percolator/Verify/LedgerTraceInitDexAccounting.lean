@@ -538,4 +538,4 @@ theorem initDex_accounting_nonNative {c : Chain} {ms : List TxAccMeta} {sg : Lis
 
 end Percolator.Verify.LedgerTraceInitDexAccounting
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.LedgerTraceInitDexAccounting."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.LedgerTraceInitDexAccounting."

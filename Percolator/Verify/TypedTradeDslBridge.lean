@@ -837,4 +837,4 @@ theorem handleTradeDsl_ok_imp_old {c : Chain} {ms : List TxAccMeta} {sg : List P
   (handleTradeDsl_iff_old hB hMem).mp h
 
 end Percolator.Verify.TypedTradeDslBridge
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedTradeDslBridge."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedTradeDslBridge."

@@ -593,4 +593,4 @@ theorem creditLegRaw_other_leg {d m p : Ptr} (pf : PFrame d m p)
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

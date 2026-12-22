@@ -425,4 +425,4 @@ theorem ledgerTrace_externalNonNativeSplTransfer
 
 end Percolator.Verify.LedgerTraceNonNative
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.LedgerTraceNonNative."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.LedgerTraceNonNative."

@@ -799,6 +799,6 @@ theorem initDexWrite_spec (dex admin mint vaultPda tokProg sysProg : AccountView
     (s.readU8 (ix.ptr + 2)) (s.readU8 (ix.ptr + 3))
     (readPubkey s (AccountView.keyPtr mint)) (readPubkey s (AccountView.keyPtr vaultPda)) s hv
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.InitDexDslSpec."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.InitDexDslSpec."
 
 end Percolator.Verify.InitDexDslSpec

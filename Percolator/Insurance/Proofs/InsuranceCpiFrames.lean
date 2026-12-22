@@ -941,4 +941,4 @@ theorem op1_slot_frame {c : Chain} {pid : Pubkey} {ms : List TxAccMeta}
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

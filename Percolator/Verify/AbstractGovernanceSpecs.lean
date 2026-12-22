@@ -1191,4 +1191,4 @@ story_theorem story_gov_majority_and_no_time_attack := gov_finalize_requires_str
   strictMajority_iff ∧ gov_castVote_no_double_vote_and_locks_past_end ∧
   gov_unlock_owner_only_and_disjoint_from_voting
 end Percolator.Verify.AbstractGovernanceSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractGovernanceSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractGovernanceSpecs."

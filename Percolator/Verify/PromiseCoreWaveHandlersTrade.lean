@@ -1513,4 +1513,4 @@ theorem clearDeadLeg_auth_spec (w : TypedWorld) {c metas signers ix hCpi sPost}
   (clearDeadLeg_both_and_auth w ⟨hB, hInv, live⟩ h).2
 end PromiseCoreWaveHandlersTrade
 end Percolator.Verify
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersTrade."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersTrade."

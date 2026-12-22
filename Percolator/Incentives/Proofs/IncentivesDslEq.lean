@@ -2461,4 +2461,4 @@ theorem handleSubmitReceipt_eq (input : Ptr) : handleSubmitReceipt input = (do
 
 end Percolator.IncentivesModule
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.IncentivesModule."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.IncentivesModule."

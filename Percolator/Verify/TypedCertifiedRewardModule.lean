@@ -66,4 +66,4 @@ theorem certified_rewardModule_claimQuote_sound (hOp : OpcodeInput 4 x.ptr s)
   .of_dispatch ((dispatch_eq_of_opcode hOp).trans hRun)
 
 end Percolator.Verify.TypedCertifiedRewardModule
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedRewardModule."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedRewardModule."

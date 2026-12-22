@@ -676,4 +676,4 @@ theorem freeLegIfEmpty_cap_lock_eq {fData slotIdx : UInt64} {s t : SvmState}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

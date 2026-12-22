@@ -325,4 +325,4 @@ theorem coreGenesisTrace_safety {w : TypedWorld} {c0 c1 cN : Chain} {log : List 
 
 end Percolator.Verify.CoreGenesisLedgerTrace
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CoreGenesisLedgerTrace."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CoreGenesisLedgerTrace."

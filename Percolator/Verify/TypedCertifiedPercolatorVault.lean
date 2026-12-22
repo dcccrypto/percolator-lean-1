@@ -39,4 +39,4 @@ theorem certified_percolatorVault_withdraw_sound (hOp : OpcodeInput 3 x.ptr s)
   .of_dispatch ((dispatch_eq_of_opcode hOp).trans hRun)
 
 end Percolator.Verify.TypedCertifiedPercolatorVault
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedPercolatorVault."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedPercolatorVault."

@@ -449,4 +449,4 @@ end Percolator.Vault.Proofs.SpotFrames
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.SpotFrames.")
+  liftTermElabM (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.SpotFrames.")

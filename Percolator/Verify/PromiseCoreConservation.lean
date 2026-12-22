@@ -216,4 +216,4 @@ theorem core_rules_and_authorities_frozen {w w' : CoreWorld} (hTr : CoreTrace w 
 
 end Percolator.Verify.PromiseCoreConservation
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreConservation."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreConservation."

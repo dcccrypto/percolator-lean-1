@@ -554,4 +554,4 @@ theorem ata170_cpiguard_and_memotransfer_reverts :
       (Token2022Cpi.ext171Inv 2)).1 = 1 :=
   ⟨token2022CpiHandler_cpiguard_rejects_owner_cpi, token2022CpiHandler_memotransfer_rejects_no_memo⟩
 end Percolator.Verify.PromiseToken2022Trace
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseToken2022Trace."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseToken2022Trace."

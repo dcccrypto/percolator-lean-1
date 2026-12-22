@@ -250,4 +250,4 @@ theorem tx_buffer_pool_withdraw_cpi_op25 {s' : SvmState} (hB : AgaveTxBounds c m
   ⟨(txWithdrawalRun hB rfl poolCashOff_one.symm poolWithdrawOp_one.symm poolTag_one.symm rfl hK h).1, by decide,
     tx_withdraw_timer_gate hK h⟩
 end Percolator.Verify.PromiseInsuranceTxSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseInsuranceTxSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseInsuranceTxSpecs."

@@ -137,4 +137,4 @@ theorem op14_startWindDown_constructive {P : AgavePolicy} (S : LocalTxSetup c Mâ
 
 end Op14
 end Percolator.Verify.PromiseCoreWindDownCranksFwd
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWindDownCranksFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWindDownCranksFwd."

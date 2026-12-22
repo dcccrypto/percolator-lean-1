@@ -168,6 +168,6 @@ story_theorem inc_registry_claim_conserved := incentives_target_indexed_global_i
   incentives_only_cpi_is_capped_mint ∧ incentives_applyGov_cpi_free_timelocked_and_schedule_immutable ∧
   incentives_applyGov_rejects_vetoed ∧ incentives_closeAppliedProposal_later_slots_cannot_reapply
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseGovernanceAndIncentives."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseGovernanceAndIncentives."
 
 end Percolator.Verify.PromiseGovernanceAndIncentives

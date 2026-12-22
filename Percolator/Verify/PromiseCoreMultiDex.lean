@@ -258,4 +258,4 @@ theorem loader_model_nondegenerate (k : Pubkey) (signers : List Pubkey) :
 
 end Percolator.Verify.PromiseCoreMultiDex
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreMultiDex."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreMultiDex."

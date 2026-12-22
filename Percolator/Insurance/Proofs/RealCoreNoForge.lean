@@ -1100,6 +1100,6 @@ theorem real_core_no_forge_pid : RealCoreNoForgePid := by
     rw [hEqOwn]
     exact hNotOwn
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."
 
 end Percolator.Insurance.Proofs

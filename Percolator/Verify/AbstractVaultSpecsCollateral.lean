@@ -1838,4 +1838,4 @@ theorem handleWithdrawCollateral_spec
   exact ⟨b, auth, link, owner, pos, funded, margin, fresh,
     fun hStd => facts.2 (auth.vaultOwner.symm.trans hStd.source.1)⟩
 end Percolator.Verify.AbstractVaultSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractVaultSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractVaultSpecs."

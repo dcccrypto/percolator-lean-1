@@ -709,4 +709,4 @@ theorem gw_step1_createMarket {c1 : Chain} {d1 v1 : ChainAcct}
 
 end Percolator.Verify.CoreGenesisTraceWitnessBase
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CoreGenesisTraceWitnessBase."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CoreGenesisTraceWitnessBase."

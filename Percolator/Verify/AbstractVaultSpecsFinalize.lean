@@ -695,4 +695,4 @@ structure MarketTransferSpecs (c : Chain) (metas : List TxAccMeta) (signers : Li
           (fun d => {d with vaultBalance := d.vaultBalance - amount, totalRewards := d.totalRewards - amount})
           (fun m => {m with rewardAccrued := m.rewardAccrued - amount}) hCpi post)
 end Percolator.Verify.AbstractVaultSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractVaultSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractVaultSpecs."

@@ -1221,6 +1221,6 @@ theorem op9_nav_spot
         simp only [hImF, Bool.false_eq_true, ↓reduceIte, hLCntEq]
         rfl⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.SettleClock."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.SettleClock."
 
 end Percolator.Vault.Proofs.SettleClock

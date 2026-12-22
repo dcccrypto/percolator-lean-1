@@ -902,4 +902,4 @@ theorem rewardModule_startEpoch_recreated_submin_clears (cfg epochAcc dex mkt re
   exact ⟨s', startEpochPullAndTail_mismatch cfg epochAcc dex mkt rewAuthPda quoteMint dexVault quoteVault quoteTokProg
     percProg hMismatch hTail, hV, by simpa using hQ, by simpa using hA, hR⟩
 end Percolator.Verify.TypedRewardModuleSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedRewardModuleSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedRewardModuleSpecs."

@@ -649,4 +649,4 @@ theorem slotPostInv_commit_non_pid {c : Chain} {ms : List TxAccMeta} {sg : List 
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

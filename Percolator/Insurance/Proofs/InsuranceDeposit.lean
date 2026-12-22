@@ -1065,4 +1065,4 @@ theorem dispatch_rejects_unknown_opcode : DispatchRejectsUnknownOpcode := by
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

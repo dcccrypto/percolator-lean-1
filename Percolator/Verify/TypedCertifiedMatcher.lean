@@ -147,4 +147,4 @@ theorem certified_matcher_quote_bounds
       (by omega) (by omega)).trans (hPMkts i hi)
 
 end Percolator.Verify.TypedCertifiedMatcher
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedMatcher."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedMatcher."

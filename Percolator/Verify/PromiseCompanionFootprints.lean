@@ -698,4 +698,4 @@ theorem oracleAmm_exec_foreign_kept {c : Chain} {metas : List TxAccMeta} {signer
   oracleAmm_dispatch_foot.exec (by decide) hB hPol
 
 end Percolator.Verify.PromiseCompanionFootprints
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCompanionFootprints."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCompanionFootprints."

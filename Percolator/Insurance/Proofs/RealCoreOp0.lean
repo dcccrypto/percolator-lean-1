@@ -1101,4 +1101,4 @@ theorem op0_linked_eq_direct {c : Chain} {pid core : Pubkey} {ms : List TxAccMet
     rw [show InsuranceModule.dispatch ACC_MEM_LO (serializeTx c ms sg ix pid) = .ok () sPostD from hDispD,
       commitTx_eq_of_mem_eq c ms sg hMemEq]
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

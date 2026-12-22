@@ -153,38 +153,44 @@ private def spawnAuditTask (prefixes : List String)
         coreCtx coreState metaCtx {}
       pure ()
 
-private def spawnWorkQueueTask (work : Array (String × Nat)) (nextIdx : IO.Ref Nat)
+private def binPackWork (work : Array (String × Nat)) (numBins : Nat) :
+    Array (Array (String × Nat)) := Id.run do
+  let k := Nat.max 1 (Nat.min numBins work.size)
+  let mut bins : Array (Array (String × Nat)) := Array.replicate k #[]
+  let mut loads : Array Nat := Array.replicate k 0
+  for item in work do
+    let mut bestIdx := 0
+    let mut bestLoad := loads[0]!
+    for i in [1:k] do
+      if loads[i]! < bestLoad then
+        bestIdx := i
+        bestLoad := loads[i]!
+    bins := bins.modify bestIdx (·.push item)
+    loads := loads.modify bestIdx (· + item.2)
+  return bins
+
+private def spawnBatchTask (batch : Array (String × Nat))
     (coreCtx : Core.Context) (coreState : Core.State) (metaCtx : Meta.Context) :
     IO (Task (Except IO.Error (Nat × Nat × Nat × Option String))) :=
   IO.asTask do
-    let mut auditedThms := 0
-    let mut expectedThms := 0
-    let mut auditedPfxs := 0
+    let prefixes := (batch.map Prod.fst).toList
+    let expectedThms := batch.foldl (fun acc (_, cnt) => acc + cnt) 0
+    let (out, ()) ← IO.FS.withIsolatedStreams (isolateStderr := false) do
+      let ((), _, _) ← (LeanSVM.Verify.Hygiene.auditNamespaces prefixes).toIO
+        coreCtx coreState metaCtx {}
+      pure ()
     let mut countErr : Option String := none
-    while true do
-      let idx ← nextIdx.modifyGet fun i => (i, i + 1)
-      if h : idx < work.size then
-        let (pfx, expectedCnt) := work[idx]
-        let (out, ()) ← IO.FS.withIsolatedStreams (isolateStderr := false) do
-          let ((), _, _) ← (LeanSVM.Verify.Hygiene.auditNamespaces [pfx]).toIO
-            coreCtx coreState metaCtx {}
-          pure ()
-        auditedPfxs := auditedPfxs + 1
-        expectedThms := expectedThms + expectedCnt
-        match parsePassedCounts out with
-        | .ok (lineCount, thmSum) =>
-          if lineCount != 1 then
-            countErr := countErr.orElse fun _ =>
-              some s!"Shard line count mismatch for `{pfx}`: expected 1, got {lineCount}"
-          else if thmSum != expectedCnt then
-            countErr := countErr.orElse fun _ =>
-              some s!"Shard theorem count mismatch for `{pfx}`: audited {thmSum} != expected {expectedCnt}"
-          auditedThms := auditedThms + thmSum
-        | .error msg =>
-          countErr := countErr.orElse fun _ => some msg
-      else
-        break
-    return (auditedThms, expectedThms, auditedPfxs, countErr)
+    let mut auditedThms := 0
+    match parsePassedCounts out with
+    | .ok (lineCount, thmSum) =>
+      if lineCount != batch.size then
+        countErr := some s!"Shard line count mismatch: expected {batch.size}, got {lineCount}"
+      else if thmSum != expectedThms then
+        countErr := some s!"Shard theorem count mismatch: audited {thmSum} != expected {expectedThms}"
+      auditedThms := thmSum
+    | .error msg =>
+      countErr := some msg
+    return (auditedThms, expectedThms, batch.size, countErr)
 
 -- Log each failed audit as a build error and continue so all namespaces are checked.
 #eval show CommandElabM Unit from liftTermElabM do
@@ -204,11 +210,11 @@ private def spawnWorkQueueTask (work : Array (String × Nat)) (nextIdx : IO.Ref 
       { coreState with messages := {}, traceState := {}, cache := {}, infoState := {} }
     let metaCtx ← readThe Meta.Context
     let coreTask ← spawnAuditTask ["Percolator.Core.Kernels.Specs."] coreCtx cleanCoreState metaCtx
-    let workerCount := Nat.min shards work.size
-    let nextIdx ← IO.mkRef 0
+    let batches := binPackWork work shards
+    let workerCount := batches.size
     let mut workerTasks := #[]
-    for _ in [0:workerCount] do
-      let t ← spawnWorkQueueTask work nextIdx coreCtx cleanCoreState metaCtx
+    for batch in batches do
+      let t ← spawnBatchTask batch coreCtx cleanCoreState metaCtx
       workerTasks := workerTasks.push t
     let coreRes ← IO.wait coreTask
     match coreRes with

@@ -129,4 +129,4 @@ theorem certified_evilMatcher_full_replay_chain_commit
   exact ⟨a, z, hExec, hExec.2.1.trans hSz, hExec.2.2.1.trans hHex, hHost, hCommit⟩
 
 end Percolator.Verify.TypedCertifiedEvilMatcher
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedEvilMatcher."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedEvilMatcher."

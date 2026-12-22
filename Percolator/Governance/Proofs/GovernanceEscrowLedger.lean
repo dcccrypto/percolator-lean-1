@@ -1124,6 +1124,6 @@ theorem vaultCloseAuth_preserved (c : Chain) (pid vaultKey escAuth : Pubkey) (ms
       exact absurd hS (by decide)
     exact closeKept (acct_eq_of_frame (hFr.2.2 vaultKey hNe0V hNe1V) hV hVLam) rfl
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

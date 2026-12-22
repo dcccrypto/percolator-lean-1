@@ -238,4 +238,4 @@ theorem transfer (bg : CpiScratchBudget s 1208 buf)
     simp
 
 end Percolator.Verify.TypedVaultCpiForward
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedVaultCpiForward."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedVaultCpiForward."

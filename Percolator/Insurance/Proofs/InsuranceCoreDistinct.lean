@@ -394,4 +394,4 @@ theorem ins_owned_typed_genesis : InsOwnedTypedGenesis := by
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

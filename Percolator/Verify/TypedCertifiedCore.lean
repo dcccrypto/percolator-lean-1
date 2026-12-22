@@ -193,4 +193,4 @@ theorem certified_core_chain_txn_commit : CursorChainCommit art Percolator.Core.
   lift_chain_txn_cursor_to_checked_elf art
 
 end Percolator.Verify.TypedCertifiedCore
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedCore."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedCore."

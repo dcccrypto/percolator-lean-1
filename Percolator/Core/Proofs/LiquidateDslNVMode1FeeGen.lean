@@ -445,4 +445,4 @@ theorem liq1_stage_fee_gen {c : Chain} {ms : List TxAccMeta}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."
