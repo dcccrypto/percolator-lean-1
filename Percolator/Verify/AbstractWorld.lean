@@ -311,4 +311,4 @@ end Percolator.Verify.AbstractWorld
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM do
-  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractWorld."
+  LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractWorld."

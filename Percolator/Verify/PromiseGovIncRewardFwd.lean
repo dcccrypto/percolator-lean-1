@@ -285,6 +285,6 @@ theorem gov_staked_voter_exits_after_lock (S : LocalTxSetup c M [owner] ix pid) 
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM
-  (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseGovIncRewardFwd.")
+  (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseGovIncRewardFwd.")
 
 end Percolator.Verify.PromiseGovIncRewardFwd

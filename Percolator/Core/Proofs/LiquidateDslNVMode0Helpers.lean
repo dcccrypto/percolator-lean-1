@@ -632,4 +632,4 @@ theorem wall_leg_ne0_eq {d m p : Ptr} (pf : PFrame d m p) {s0 s : SvmState}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

@@ -600,4 +600,4 @@ theorem liq1Eq_exec (S : LocalTxSetup liq1ChainEq liq1Metas [liqTakOwnK] (liquid
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

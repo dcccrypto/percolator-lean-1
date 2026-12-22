@@ -80,4 +80,4 @@ theorem bind_same_first {α β : Type} (m₁ m₂ : SolanaM α) (f : α → Sola
   rw [hEq]
 
 end Percolator.Verify.PromiseDelayedExitFwdKit
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseDelayedExitFwdKit."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseDelayedExitFwdKit."

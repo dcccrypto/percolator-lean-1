@@ -1217,4 +1217,4 @@ theorem requirePortfolioIm_im_le {p fc cur : UInt64} {s t : SvmState}
 
 end Percolator.Core.Proofs.LiqHelpers
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.LiqHelpers."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs.LiqHelpers."

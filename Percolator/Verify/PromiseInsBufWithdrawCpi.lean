@@ -2853,4 +2853,4 @@ theorem reaped_market_withdraw_close_trace
 end InsExitLifecycle
 
 end Percolator.Verify.PromiseInsBufWithdrawCpi
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseInsBufWithdrawCpi."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseInsBufWithdrawCpi."

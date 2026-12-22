@@ -121,4 +121,4 @@ structure CoreLedger (stack : List Pubkey) (linked : List (List UInt8)) (amount 
 
 end Ledger
 end Percolator.Verify.PromiseInsBufWithdrawFwd
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseInsBufWithdrawFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseInsBufWithdrawFwd."

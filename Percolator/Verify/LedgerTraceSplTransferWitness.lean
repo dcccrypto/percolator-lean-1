@@ -406,4 +406,4 @@ theorem corePostGenesisTrace_splTransfer_concrete_witness :
 
 end Percolator.Verify.LedgerTraceSplTransferWitness
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.LedgerTraceSplTransferWitness."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.LedgerTraceSplTransferWitness."

@@ -276,4 +276,4 @@ theorem genesis_deposit_trade_withdraw : ∃ w, CoreTrace GenesisCoreWorld w ∧
 
 end Percolator.Verify.PromiseCoreWorld
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWorld."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWorld."

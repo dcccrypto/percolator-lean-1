@@ -826,4 +826,4 @@ theorem ledgerTrace_handler_extended {w : TypedWorld} {log start c ms sg ix h po
 
 end Percolator.Verify.LedgerTraceOpAccounting
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.LedgerTraceOpAccounting."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.LedgerTraceOpAccounting."

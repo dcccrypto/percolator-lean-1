@@ -37,4 +37,4 @@ theorem certified_insuranceModule_withdraw_sound (hOp : OpcodeInput 2 x.ptr s)
   .of_dispatch ((dispatch_eq_of_opcode hOp).trans hRun)
 
 end Percolator.Verify.TypedCertifiedInsuranceModule
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedInsuranceModule."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedInsuranceModule."

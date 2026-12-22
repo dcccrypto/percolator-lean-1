@@ -218,4 +218,4 @@ theorem claim_epoch (h : Ready s i specs width) (len : 1 ≤ width.toNat)
     (show handleClaimEpoch i s = .ok () t from (bind_ok pre).trans (stageEq.trans run))
 
 end Percolator.Verify.PromiseIncentiveClaim
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseIncentiveClaim."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseIncentiveClaim."

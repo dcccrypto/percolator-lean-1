@@ -105,4 +105,4 @@ theorem certified_oracleAmm_unknown_opcode_rejects
     (by simp [dispatch_eq_of_opcode hOp, selectOp, rows, hNe0, hNe2, hNe3, hNe4, SolanaM.fail]) (by decide)
 
 end Percolator.Verify.TypedCertifiedOracleAmmMatcher
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedOracleAmmMatcher."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedOracleAmmMatcher."

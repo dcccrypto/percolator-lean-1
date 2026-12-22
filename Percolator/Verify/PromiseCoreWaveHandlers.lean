@@ -452,4 +452,4 @@ theorem slotKey_eq {c : AccountDb} {metas : List TxAccMeta} {signers : List Pubk
   rfl
 
 end Percolator.Verify.PromiseCoreWaveHandlers
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlers."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlers."

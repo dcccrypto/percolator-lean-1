@@ -1231,4 +1231,4 @@ theorem tokenTransferCheckedSigned_token2022_commit
       hA0 hA1 hA2 hA3 hExec)
 end
 end Percolator.Verify.AbstractToken2022VaultCpi
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractToken2022VaultCpi."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractToken2022VaultCpi."

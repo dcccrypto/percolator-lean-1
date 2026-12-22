@@ -1338,4 +1338,4 @@ end WithdrawEval
 end Withdraw
 
 end Percolator.Verify.PromiseInsBufDelayedExitFwd
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseInsBufDelayedExitFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseInsBufDelayedExitFwd."

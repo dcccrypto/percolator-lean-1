@@ -281,4 +281,4 @@ theorem handlePropAmmQuote_eq (input : Ptr) : handlePropAmmQuote input = (do
 
 end Percolator.Matcher
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Matcher."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Matcher."

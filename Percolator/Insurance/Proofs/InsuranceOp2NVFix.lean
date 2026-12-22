@@ -22,4 +22,4 @@ theorem wdFixture_check_ok :
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

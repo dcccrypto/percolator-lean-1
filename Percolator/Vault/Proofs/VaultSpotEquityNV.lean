@@ -163,4 +163,4 @@ end Percolator.Vault.Proofs.SpotEquityNV
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.SpotEquityNV.")
+  liftTermElabM (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.SpotEquityNV.")

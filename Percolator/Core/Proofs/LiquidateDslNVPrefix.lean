@@ -571,4 +571,4 @@ theorem liq_common_prefix_gen {c : Chain} {ms : List TxAccMeta} {sg : List Pubke
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

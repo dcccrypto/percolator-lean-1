@@ -901,6 +901,6 @@ theorem linked_cpi_preserves_insOwnedTyped {c : Chain} {pid core : Pubkey}
     rw [hComEq]
     exact hTypedD
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."
 
 end Percolator.Insurance.Proofs

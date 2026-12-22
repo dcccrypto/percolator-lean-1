@@ -821,6 +821,6 @@ theorem lockVoteCoinsExactCredit_proved : LockVoteCoinsExactCredit := by
     rw [hLk]
     exact hAmt
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

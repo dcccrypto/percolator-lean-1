@@ -1274,6 +1274,6 @@ theorem vaultCrossAudit_complete : VaultCrossAuditPromises :=
     withdrawVaultFullBurnOpenLegNV := withdrawVaultFullBurnOpenLegNV_proved
     settleMaturedWithdrawSettlesNV := settleMaturedWithdrawSettlesNV_proved }
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.ExitFwdNV."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.ExitFwdNV."
 
 end Percolator.Vault.Proofs.ExitFwdNV

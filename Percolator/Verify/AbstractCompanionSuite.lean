@@ -1286,4 +1286,4 @@ theorem core_outflow_ops_exhaustive {input : Ptr} {s t : SvmState} :
 end Core
 
 end Percolator.Verify.AbstractCompanionSuite
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCompanionSuite."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractCompanionSuite."

@@ -540,4 +540,4 @@ decreasing_by
     omega
 
 end Percolator.Core.Proofs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.settle_quotes_and_im"
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs.settle_quotes_and_im"

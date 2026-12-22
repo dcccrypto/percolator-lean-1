@@ -1025,6 +1025,6 @@ theorem closeProp_step_facts {c : Chain} {pid : Pubkey}
       rw [hCommit]
       exact hGen.2.2.2 k h1 h2⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

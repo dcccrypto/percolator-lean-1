@@ -52,4 +52,4 @@ theorem certified_governanceModule_castVote_sound (hOp : OpcodeInput 4 x.ptr s)
   .of_dispatch ((dispatch_eq_of_opcode hOp).trans hRun)
 
 end Percolator.Verify.TypedCertifiedGovernanceModule
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedGovernanceModule."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedGovernanceModule."

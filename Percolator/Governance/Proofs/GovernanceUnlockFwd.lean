@@ -710,6 +710,6 @@ theorem unlockVoteCoinsForward_proved : UnlockVoteCoinsForward := by
     (Nat.le_of_eq (unlockVoteIx_size amount).symm) (unlockVoteIx_amount amount)
     hDue hELam hVLam hTLam
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

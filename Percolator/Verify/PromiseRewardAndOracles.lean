@@ -336,6 +336,6 @@ theorem companion_kernels_witness :
     Matcher.notionalDiscountNat 100 3 10 = 15 ∧ Matcher.notionalDiscountNat 100 10 10 = 50 := by
   decide
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseRewardAndOracles."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseRewardAndOracles."
 
 end Percolator.Verify.PromiseRewardAndOracles

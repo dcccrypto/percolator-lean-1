@@ -382,10 +382,19 @@ private def isUserDecl (env : Environment) (instNames : PHashMap Name Meta.Insta
 private def collectDeadDecls (env : Environment) (pfx : Name) (dir : String)
     (reached : NameSet) (exclude : NameSet := {}) : Array Name := Id.run do
   let instNames := (Meta.instanceExtension.getState env).instanceNames
+  let mods := env.header.moduleNames
   let mut dead : Array Name := #[]
-  for (n, ci) in env.constants.toList do
-    if declSubDir env pfx n == some dir && isUserDecl env instNames n ci &&
-       !exclude.contains n && !reached.contains n then
+  for i in [0:mods.size] do
+    if subDirOf pfx mods[i]! == some dir then
+      let md := env.header.moduleData[i]!
+      for j in [0:md.constNames.size] do
+        let n := md.constNames[j]!
+        let ci := md.constants[j]!
+        if isUserDecl env instNames n ci && !exclude.contains n && !reached.contains n then
+          dead := dead.push ((privateToUserName? n).getD n)
+  for (n, ci) in env.constants.map₂.toList do
+    if subDirOf pfx ((privateToUserName? n).getD n) == some dir &&
+       isUserDecl env instNames n ci && !exclude.contains n && !reached.contains n then
       dead := dead.push ((privateToUserName? n).getD n)
   return dead.qsort fun a b => a.toString < b.toString
 
@@ -409,10 +418,13 @@ def collectAuditReport (pfx : Name) : CommandElabM (List String × Array Name ×
     | _ => pure ()
   -- (2) Reach walk from `<pfx>.Audit.*` AND `AllPromises`
   let allName := pfx ++ `Audit ++ `AllPromises
-  let auditConsts := env.constants.toList.filterMap fun (n, _) =>
-    match modOf env n with
-    | some m => if subDirOf pfx m == some "Audit" then some n else none
-    | none => none
+  let auditConsts := Id.run do
+    let mut acc : Array Name := #[]
+    for i in [0:mods.size] do
+      if subDirOf pfx mods[i]! == some "Audit" then
+        for n in env.header.moduleData[i]!.constNames do
+          acc := acc.push n
+    return acc.toList
   if auditConsts.isEmpty then
     errs := errs ++ [s!"REACH RULE [{pfx}]: no declarations found under {pfx}.Audit.*"]
   unless isAuditOrigin env pfx allName do

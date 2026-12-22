@@ -102,4 +102,4 @@ theorem combinedInsTrace_refines_insPoolTrace
     exact InsPoolTrace.trans ih
       (combinedInsStep_refines_insPoolTrace hSt (fun hR => insPoolTrace_res_implies_f_zero ih hPreResF hR))
 end Percolator.Verify.AbstractInsuranceSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractInsuranceSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractInsuranceSpecs."

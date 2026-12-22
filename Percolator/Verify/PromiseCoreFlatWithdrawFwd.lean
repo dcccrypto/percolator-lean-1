@@ -682,6 +682,6 @@ theorem op7_flat_withdraw_witness : ∃ t, Core.dispatch ACC_MEM_LO (serializeTx
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM
-  (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreFlatWithdrawFwd.")
+  (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreFlatWithdrawFwd.")
 
 end Percolator.Verify.PromiseCoreFlatWithdrawFwd

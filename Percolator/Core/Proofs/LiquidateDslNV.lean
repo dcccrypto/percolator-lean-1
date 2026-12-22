@@ -1034,4 +1034,5 @@ theorem liquidateDsl_complete : LiquidateDslPromises :=
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+set_option maxHeartbeats 800000 in
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

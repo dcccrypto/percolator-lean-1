@@ -159,4 +159,4 @@ theorem compiled_withdraw_guards_match_model {c : Chain} {metas : List TxAccMeta
 
 end Percolator.Verify.PromiseCoreFlatExit
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreFlatExit."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreFlatExit."

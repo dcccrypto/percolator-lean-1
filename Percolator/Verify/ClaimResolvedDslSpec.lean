@@ -977,4 +977,4 @@ theorem claimPayout_ctx {dex mkt pfl : AccountView} {ix : LeanSVM.ByteSlice} {pi
 
 end Percolator.Verify.ClaimResolvedDslSpec
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.ClaimResolvedDslSpec."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.ClaimResolvedDslSpec."

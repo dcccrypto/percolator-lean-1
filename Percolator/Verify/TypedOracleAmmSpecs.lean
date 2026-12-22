@@ -304,4 +304,4 @@ theorem oracleAmm_config_requires_authority {input : Ptr} {s s' : SvmState}
   · cases h
 
 end Percolator.Verify.TypedOracleAmmSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedOracleAmmSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedOracleAmmSpecs."

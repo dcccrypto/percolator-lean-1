@@ -767,4 +767,4 @@ theorem liq1_stage2b_taker_gen {c : Chain} {ms : List TxAccMeta}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

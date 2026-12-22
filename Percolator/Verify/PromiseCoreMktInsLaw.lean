@@ -432,4 +432,4 @@ theorem buf_lp_share_conservation_noBadDebt_core {w : TypedWorld} {poolKey : Pub
       have hB := (core_buf_trace_preserves tr hInv0).2 _ _ h0 hN
       exact ⟨hPos, ratio_trans hPos hLe (Nat.mul_le_mul_right _ hB)⟩
 end Percolator.Verify.PromiseCoreMktInsLaw
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreMktInsLaw."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreMktInsLaw."

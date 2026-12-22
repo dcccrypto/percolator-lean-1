@@ -296,4 +296,4 @@ theorem active_funding_overcharge_bounded {oi raw fundE6 dK r : UInt64} {s s' : 
     ← Nat.mul_div_mul_left (effQtyCeilNat rawB oi.toNat raw.toNat) 10000000 (by decide : 0 < 1000)]
   exact Nat.div_le_div_right (Nat.le_trans hB (rawB_le_thousand_eff rawB oi.toNat raw.toNat hraw hr1000))
 end Percolator.Verify.AbstractCensorshipBounds
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractCensorshipBounds."

@@ -369,4 +369,4 @@ theorem WritesOnly.escrow_kept {s s' : SvmState} {written : List (Ptr × UInt64)
     VoteEscrow.read s' e = VoteEscrow.read s e :=
   VoteEscrow.read_congr valid (only.kept valid apart)
 end Percolator.Verify.AbstractGovernanceSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractGovernanceSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractGovernanceSpecs."

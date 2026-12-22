@@ -1214,4 +1214,4 @@ theorem witness_236_adl_full_close {d m pL pS iL iS : UInt64} (q : QFrame d m pL
 
 end Percolator.Verify.PromiseCoreKernelFwd
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreKernelFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreKernelFwd."

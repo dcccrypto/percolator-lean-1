@@ -246,4 +246,4 @@ theorem withdraw_nav_mem_above {v mCtx a b : Ptr} {pfl perc : AccountView}
 
 end Percolator.Verify.PromiseVaultWithdrawStack
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseVaultWithdrawStack."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseVaultWithdrawStack."

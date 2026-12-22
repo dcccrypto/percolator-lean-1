@@ -850,4 +850,4 @@ theorem typedChainGlobalInvAt_v1_iff (p v : Pubkey) (c : AccountDb) (d : Pubkey)
 abbrev TypedToken2022GlobalInvAt := TypedChainGlobalInvAtFor splToken2022ProgId
 
 end Percolator.Verify.TypedChainComposition
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedChainComposition."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedChainComposition."

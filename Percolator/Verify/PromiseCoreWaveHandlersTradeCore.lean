@@ -943,4 +943,4 @@ theorem trade_auth_spec (w : TypedWorld) {c : AccountDb} {ms : List TxAccMeta} {
   (trade_both_and_auth w hB hInv funded hRun).2
 
 end Percolator.Verify.PromiseCoreWaveHandlersTradeCore
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersTradeCore."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersTradeCore."

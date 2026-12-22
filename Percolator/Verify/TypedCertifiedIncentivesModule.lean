@@ -34,4 +34,4 @@ theorem certified_incentivesModule_claimEpoch_sound
   .of_dispatch ((dispatch_eq_of_opcode hOp).trans hRun)
 
 end Percolator.Verify.TypedCertifiedIncentivesModule
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedIncentivesModule."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedIncentivesModule."

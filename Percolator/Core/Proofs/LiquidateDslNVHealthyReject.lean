@@ -572,4 +572,4 @@ theorem liquidateRejectsHealthyOrStaleNV_proved : LiquidateRejectsHealthyOrStale
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

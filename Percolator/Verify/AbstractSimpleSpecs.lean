@@ -3540,4 +3540,4 @@ theorem initDex_genesis_effect {c metas signers ix p t} (bounds : AgaveTxBounds 
     hMintEq.trans hVMint, hSplOwnEq.trans hVSplOwn, fun hNe => hBalEq.trans (hVBal0 hNe),
     hStEq.trans hVSt, hDelEq.trans hVDel, hCloseEq.trans hVClose, mem.trans_union tail, hHdr0⟩
 end Percolator.Verify.AbstractSimpleSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractSimpleSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractSimpleSpecs."

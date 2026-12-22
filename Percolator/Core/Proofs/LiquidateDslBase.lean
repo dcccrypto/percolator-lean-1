@@ -1232,4 +1232,4 @@ theorem step_fee_block {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

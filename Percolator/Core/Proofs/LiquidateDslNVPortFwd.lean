@@ -282,4 +282,4 @@ theorem sumPortfolioEqLoop_two_zeroPnl_fwd {p fc curSlot : Ptr} {s : SvmState}
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

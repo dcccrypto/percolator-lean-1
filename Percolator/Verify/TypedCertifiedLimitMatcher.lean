@@ -36,4 +36,4 @@ theorem certified_limitMatcher_cancel_clears_slot
       (handler_ok_of_entry (dispatch_eq_of_opcode hOp) hEntry)⟩
 
 end Percolator.Verify.TypedCertifiedLimitMatcher
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedLimitMatcher."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedLimitMatcher."

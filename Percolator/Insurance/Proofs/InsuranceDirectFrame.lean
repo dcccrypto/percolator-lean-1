@@ -821,4 +821,4 @@ theorem commitTx_slot_preserve_non_pid {c : Chain} {ms : List TxAccMeta} {sg : L
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

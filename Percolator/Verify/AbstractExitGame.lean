@@ -241,4 +241,4 @@ end Percolator.Verify.AbstractExitGame
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM do
-  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractExitGame."
+  LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractExitGame."

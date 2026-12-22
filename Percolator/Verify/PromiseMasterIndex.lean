@@ -98,6 +98,6 @@ theorem master_promise_layers_inhabited :
       exact ⟨sₙ, hTr, hSafe, h1, h3, h5, h9⟩,
     PromiseVaultLp.vault_ledger_witness⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseMasterIndex."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseMasterIndex."
 
 end Percolator.Verify.PromiseMasterIndex

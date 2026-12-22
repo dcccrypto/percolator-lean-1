@@ -642,6 +642,6 @@ theorem escrowBytesOnlyOwnerOrVoteLock_proved : EscrowBytesOnlyOwnerOrVoteLock :
         have hFr := (veto_step_frame hB hPos hOp hOk).2.2 k hNe0 hNe1
         exact .inl ⟨a, acct_eq_of_frame hFr hOld hLam, hOwn, rfl, hLam⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

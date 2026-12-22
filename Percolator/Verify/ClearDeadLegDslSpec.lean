@@ -782,4 +782,4 @@ theorem findLegLoop_of_ctx {s0 s : SvmState} {d m p slotIdx : UInt64}
 
 end Percolator.Verify.ClearDeadLegDslSpec
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.ClearDeadLegDslSpec."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.ClearDeadLegDslSpec."

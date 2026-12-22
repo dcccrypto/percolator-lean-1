@@ -231,4 +231,4 @@ theorem cursor_concrete_tx_halts_nonvacuous (progId : Pubkey) :
   ⟨by decide, StrictElfDischargeCursor.witness_cursor_concrete_tx_halts progId⟩
 
 end Percolator.Verify.TypedCertifiedElfNonVacuity
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedCertifiedElfNonVacuity."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedCertifiedElfNonVacuity."

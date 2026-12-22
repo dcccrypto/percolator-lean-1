@@ -1016,4 +1016,4 @@ theorem owner_only_receipt_frame_nv : OwnerOnlyReceiptFrameNV := by
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

@@ -394,4 +394,4 @@ theorem claimPayout_run_forward {dex mkt pfl : AccountView} {ix : LeanSVM.ByteSl
 
 end Percolator.Verify.ClaimResolvedFwdSpec
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.ClaimResolvedFwdSpec."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.ClaimResolvedFwdSpec."

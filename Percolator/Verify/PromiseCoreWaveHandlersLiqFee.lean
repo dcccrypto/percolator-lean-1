@@ -685,4 +685,4 @@ theorem liq_fee_commit {hCpi : VerifyCpiHandler} {sF sC sPost : SvmState} {fee :
 end Typed
 
 end Percolator.Verify.PromiseCoreWaveHandlersLiqFee
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersLiqFee."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersLiqFee."

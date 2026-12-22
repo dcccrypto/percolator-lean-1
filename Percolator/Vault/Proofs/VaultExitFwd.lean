@@ -1922,6 +1922,6 @@ theorem withdrawVaultSettles_proved : WithdrawVaultSettles := by
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.ExitFwd.")
+  liftTermElabM (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.ExitFwd.")
 
 end Percolator.Vault.Proofs.ExitFwd

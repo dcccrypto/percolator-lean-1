@@ -414,4 +414,4 @@ theorem vaultOps_spec (w : TypedWorld) (o : LiveOp) (ho : o.code ∈ tokenOpCode
   HandlerPost.map (vaultOpsBoth w o ho) fun _ _ _ _ _ hb => hb.2
 
 end Percolator.Verify.PromiseCoreWaveHandlersVault
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersVault."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersVault."

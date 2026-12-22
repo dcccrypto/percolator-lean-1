@@ -577,4 +577,4 @@ theorem withdrawCoreCheckCpi_noForge (pid core : Pubkey) (op : UInt8) (pay : UIn
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

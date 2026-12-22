@@ -553,4 +553,4 @@ theorem vault_op5_coreRely {w : TypedWorld} {pid : Pubkey} {c : Chain} {ms : Lis
   coreRely_of_foot vault_op5_foot (by decide) hNe hSys hSpl hB live
 
 end Percolator.Verify.Promise6ProgCompanionSteps
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Promise6ProgCompanionSteps."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Promise6ProgCompanionSteps."

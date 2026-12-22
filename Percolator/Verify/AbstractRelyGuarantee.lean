@@ -190,6 +190,6 @@ theorem rg_lifts_multi_compiled_stutter {α σ : Type} {n : Nat} {R : α → σ 
     (fun c c' s hR ⟨i, hCi⟩ => (hRef i c c' s hR hCi).imp fun _ h => ⟨h.1, h.2.imp id (.step i)⟩)
     (fun _ _ => rg_n_compose_step Ms hCompat) hR₀ hInv₀ hTr
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractRelyGuarantee."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractRelyGuarantee."
 
 end Percolator.Verify.AbstractRelyGuarantee

@@ -593,6 +593,6 @@ theorem castVote_step_facts {c : Chain} {pid : Pubkey}
         unfold SymExec.WSpan at hW
         exact hSlotDisj j 0 hj (by simp [ms]) hj0 y (by omega) (by omega) (by omega) (by omega)
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

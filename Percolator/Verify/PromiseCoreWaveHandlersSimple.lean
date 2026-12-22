@@ -1131,4 +1131,4 @@ theorem simple_auth_spec (w : TypedWorld) (o : LiveOp) (ho : isSimpleOp o = true
   all_goals exact ho.elim (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
 end
 end Percolator.Verify.PromiseCoreWaveHandlersSimple
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreWaveHandlersSimple."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreWaveHandlersSimple."

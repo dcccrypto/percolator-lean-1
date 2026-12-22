@@ -10243,5 +10243,5 @@ end WithdrawVaultCpi
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseVaultPayFwd.")
+  liftTermElabM (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseVaultPayFwd.")
 end Percolator.Verify.PromiseVaultPayFwd

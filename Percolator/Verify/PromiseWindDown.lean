@@ -276,4 +276,4 @@ theorem permissionless (ix : ByteArray) (hIx : 0 < ix.size)
   rfl
 
 end Percolator.Verify.WindDown
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.WindDown."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.WindDown."

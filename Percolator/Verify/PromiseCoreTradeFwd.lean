@@ -534,4 +534,4 @@ theorem partial_witness :
 
 end Percolator.Verify.PromiseCoreKernelFwd
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreKernelFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreKernelFwd."

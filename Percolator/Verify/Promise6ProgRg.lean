@@ -399,4 +399,4 @@ theorem witness_end (ps : List Prog) :
   ⟨h.1, h.2.2, v.1, v.2.1⟩
 
 end Percolator.Verify.Promise6ProgRg
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.Promise6ProgRg."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.Promise6ProgRg."

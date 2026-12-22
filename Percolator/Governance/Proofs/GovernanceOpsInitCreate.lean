@@ -862,6 +862,6 @@ theorem createProposal_step_facts {c : Chain} {pid : Pubkey}
         unfold inSpan at hIn
         exact hSlotDisj j 1 hj (by simp [ms]) hj1 y (by omega) (by omega) (by omega) (by omega)
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

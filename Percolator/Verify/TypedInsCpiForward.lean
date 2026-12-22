@@ -261,4 +261,4 @@ theorem cpiWithdrawInsurance_exists {s : SvmState}
 end Percolator.Verify.TypedInsCpiForward
 open Lean Elab Command in
 #eval show CommandElabM Unit from liftTermElabM do
-  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedInsCpiForward."
+  LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedInsCpiForward."

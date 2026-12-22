@@ -633,4 +633,4 @@ theorem liquidateMode0BankruptcySafetyNV_proved : LiquidateMode0BankruptcySafety
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

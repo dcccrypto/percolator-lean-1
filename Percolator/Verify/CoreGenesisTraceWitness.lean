@@ -717,4 +717,4 @@ theorem corePostGenesisTrace_active_leg_witness :
 
 end Percolator.Verify.CoreGenesisTraceWitness
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.CoreGenesisTraceWitness."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.CoreGenesisTraceWitness."

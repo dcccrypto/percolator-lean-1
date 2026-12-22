@@ -1894,4 +1894,4 @@ theorem handleRefreshLegDsl_ok_imp_old {c : Chain} {ms : List TxAccMeta} {sg : L
   exact ((handleRefreshLegDsl_iff_old hB hIx hMem hSp).mp h).1
 
 end Percolator.Verify.TypedRefreshDslBridge
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.TypedRefreshDslBridge."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.TypedRefreshDslBridge."

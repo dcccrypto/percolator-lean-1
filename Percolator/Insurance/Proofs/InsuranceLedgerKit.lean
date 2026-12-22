@@ -323,4 +323,4 @@ theorem op3_lamports_no_wrap {c : Chain} {pid : Pubkey} {ms : List TxAccMeta}
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

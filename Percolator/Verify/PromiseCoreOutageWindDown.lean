@@ -285,4 +285,4 @@ theorem exit_game_witness :
 
 end Percolator.Verify.PromiseCoreOutageWindDown
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreOutageWindDown."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreOutageWindDown."

@@ -427,4 +427,4 @@ theorem sw_cpi7_stage_linked {c : Chain} {pid core : Pubkey} {ms : List TxAccMet
         rw [hDpSd, hOpSd]
         exact hOpLiq) hTypedD
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

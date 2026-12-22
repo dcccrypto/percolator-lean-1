@@ -379,4 +379,4 @@ theorem settleFirewallLoss_buf_ins {d m p lp : Ptr} (f : Frame d m p lp)
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

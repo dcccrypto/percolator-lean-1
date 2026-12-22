@@ -1406,6 +1406,6 @@ theorem settleMaturedWithdrawSettles_proved : SettleMaturedWithdrawSettles := by
   · exact op9_full_burn hLenM hSz1856 hPre hDstSz hDexSz hFresh hCoreSpl _ wClk w0 sTot hP hFull
   · exact op9_partial_burn hLenM hSz1856 hPre hDstSz hDexSz hFresh hCoreSpl _ wClk w0 sTot hP hFull
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.SettleFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.SettleFwd."
 
 end Percolator.Vault.Proofs.SettleFwd

@@ -1126,6 +1126,6 @@ theorem veto_step_frame {c : Chain} {pid : Pubkey}
       simp only [Contract.apply]
       rw [apply_words_single_ne hNe1, apply_words_single_ne hNe0]
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Governance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Governance.Proofs."
 
 end Percolator.Governance.Proofs

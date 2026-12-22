@@ -1546,5 +1546,5 @@ end ArmedSnapshot
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseVaultDelayedExitFwd.")
+  liftTermElabM (LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseVaultDelayedExitFwd.")
 end Percolator.Verify.PromiseVaultDelayedExitFwd

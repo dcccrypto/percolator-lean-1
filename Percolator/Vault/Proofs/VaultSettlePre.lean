@@ -1526,6 +1526,6 @@ theorem settlePartialLocal_effects (c : Chain) (vault receipt : Pubkey)
     iterate 8 rw [ite_eq_left rfl]
     exact Contract.byteArrayReadU64_patch_u64 (hFitR _ (by decide) _ (by simp only [hSzP, hRSz]))
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Vault.Proofs.SettlePre."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Vault.Proofs.SettlePre."
 
 end Percolator.Vault.Proofs.SettlePre

@@ -575,4 +575,4 @@ theorem LiquidityLayout.transport {s t : SvmState} {pool receipt dex mkt core : 
 abbrev Kit.recInitShares (s : SvmState) (r : Ptr) : Nat :=
   if s.readU32 (r + InsRecOff.magic) = 0 then 0 else (s.readU64 (r + InsRecOff.shares)).toNat
 end Percolator.Verify.AbstractInsuranceSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractInsuranceSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractInsuranceSpecs."

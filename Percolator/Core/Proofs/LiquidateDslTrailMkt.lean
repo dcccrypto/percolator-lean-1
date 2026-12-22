@@ -547,4 +547,4 @@ theorem resolveLegMkt_credited_eq {c : Chain} {ms : List TxAccMeta} {sg : List P
 
 end Percolator.Core.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Core.Proofs."

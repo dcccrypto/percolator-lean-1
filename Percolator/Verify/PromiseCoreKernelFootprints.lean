@@ -555,4 +555,4 @@ termination_by 8 - i.toNat
 decreasing_by
   all_goals omega
 end Percolator.Verify.PromiseCoreKernelFootprints
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreKernelFootprints."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreKernelFootprints."

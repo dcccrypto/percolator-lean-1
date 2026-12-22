@@ -896,4 +896,4 @@ theorem withdraw_rejects_invalid_call : WithdrawRejectsInvalidCall := by
 
 end Percolator.Insurance.Proofs
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."

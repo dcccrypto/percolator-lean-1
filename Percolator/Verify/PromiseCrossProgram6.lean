@@ -318,6 +318,6 @@ theorem percolator6_trace_witness : ∃ sₙ, Star (MultiModuleStep (percolator6
     |>.step (.step 5 (.crank 1040 (by decide) (by decide) (by decide) (by decide) (by decide)))
   ⟨_, t, percolator6_global_safety genesis_safe t, by decide⟩
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCrossProgram6."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCrossProgram6."
 
 end Percolator.Verify.PromiseCrossProgram6

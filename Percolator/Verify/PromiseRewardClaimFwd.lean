@@ -445,4 +445,4 @@ theorem paying_claim (h : Ready s i specs width) :
   exact ⟨v, site, paid_of_transfer h site⟩
 
 end Percolator.Verify.PromiseRewardClaimFwd
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseRewardClaimFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseRewardClaimFwd."

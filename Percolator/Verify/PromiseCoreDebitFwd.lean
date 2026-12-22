@@ -2557,4 +2557,4 @@ theorem coreCollatContract_apply_nat_exact
 end CoreCollatContract
 
 end Percolator.Verify.PromiseCoreDebitFwd
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreDebitFwd."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreDebitFwd."

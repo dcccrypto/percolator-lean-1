@@ -366,4 +366,4 @@ theorem transferChecked_token2022_commit
     ⟨d, foundD, ownerD, sizeD, mintD, walletD, stateD, run.destinationDelegate d foundD,
       room, UInt64.toNat_inj.mp (by rw [balanceD, credit, u64_add_toNat_noWrap room]), magicD, closeD, tlvD⟩⟩
 end Percolator.Verify.AbstractToken2022VaultCpi
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractToken2022VaultCpi."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractToken2022VaultCpi."

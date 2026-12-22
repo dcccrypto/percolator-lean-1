@@ -1199,4 +1199,4 @@ theorem claimRun_eq_stage
 
 end Percolator.RewardModule
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.RewardModule."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.RewardModule."

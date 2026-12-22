@@ -49,4 +49,4 @@ theorem prep_slots {m : Nat} (b : TxSlotBundle c metas sg ix pid m) {s sP : SvmS
   exact r
 
 end Percolator.Verify.PromiseCoreMatcherFootprints
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreMatcherFootprints."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreMatcherFootprints."

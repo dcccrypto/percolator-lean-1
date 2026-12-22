@@ -1462,4 +1462,4 @@ theorem incentives_setWeight_registry_preserved (cfg target : AccountView) (prog
   have epoch : (IncentiveTarget.read s' (dataPtr target)).pendingActivateEpoch = activate := by svm_struct_update
   grind [TargetRegistryInv, sumBounds, scheduleBound, targetWeightBound, BPS_DEN]
 end Percolator.Verify.AbstractIncentivesSpecs
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractIncentivesSpecs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.AbstractIncentivesSpecs."

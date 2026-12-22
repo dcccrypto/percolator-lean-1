@@ -201,4 +201,4 @@ theorem hostile_sibling_cannot_touch_locked_mm {a : CoreAction} {w w' : CoreWorl
 
 end Percolator.Verify.PromiseCoreCustodyNi
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.PromiseCoreCustodyNi."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Verify.PromiseCoreCustodyNi."

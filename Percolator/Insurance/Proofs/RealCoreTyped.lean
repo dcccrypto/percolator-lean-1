@@ -588,4 +588,4 @@ theorem real_core_ins_owned_typed_preserved : RealCoreInsOwnedTypedPreserved := 
       rw [hD] at hOkL
       exact absurd rfl hOkL
 
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs."
+#eval LeanSVM.Verify.Hygiene.auditCurrentModule "Percolator.Insurance.Proofs."
