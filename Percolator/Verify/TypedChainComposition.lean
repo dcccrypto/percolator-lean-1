@@ -284,8 +284,30 @@ private theorem concreteVault_valid :
   createProgramAddress_isValidPda _ _ _ (by decide) (by decide)
 private def concreteBumpCheck (bump : UInt8) : Bool :=
   bump == 255 || LeanSVM.Verify.createProgramAddress (concreteVaultSeeds bump) concreteProg != concreteVault
+/-- A check over `List.range (C * N)` follows from the same check over `N` chunks of `C` consecutive numbers. -/
+private theorem all_range_of_chunks (f : Nat → Bool) (C N : Nat) (hC : 0 < C)
+    (h : ∀ k, k < N → (List.range C).all (fun i => f (C * k + i)) = true) :
+    (List.range (C * N)).all f = true := by
+  rw [List.all_eq_true]
+  intro n hn
+  have hn' := List.mem_range.mp hn
+  have h1 := List.all_eq_true.mp (h (n / C) (Nat.div_lt_of_lt_mul hn')) (n % C)
+    (List.mem_range.mpr (Nat.mod_lt n hC))
+  rwa [Nat.div_add_mod] at h1
+
+/-- `concreteBumps_checked` in 16 chunks of 16 bumps: one `decide +kernel` over all 256 SHA-256 runs keeps every
+    intermediate result of the declaration alive (7 GB peak); a chunk at a time stays near the module's base size. -/
+private def concreteChunk (k : Nat) : Bool :=
+  (List.range 16).all (fun i => concreteBumpCheck (UInt8.ofNat (16 * k + i)))
+
+private theorem concreteChunks_checked : ∀ k, k < 16 → concreteChunk k = true := by
+  intro k hk
+  have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 := by omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals decide +kernel
+
 private theorem concreteBumps_checked : (List.range 256).all (fun n => concreteBumpCheck (UInt8.ofNat n)) = true :=
-  by decide +kernel
+  all_range_of_chunks (fun n => concreteBumpCheck (UInt8.ofNat n)) 16 16 (by decide) concreteChunks_checked
 /-- The `ScopedPda` fixture's keys, with the domain extended to all 256 bumps of its DEX.
     The kernel checks the SHA-256 result for every bump in the domain. -/
 def concreteTypedWorld : TypedWorld where

@@ -280,26 +280,26 @@ writes. The per-opcode invariant-preservation interface `WaveHandlers` (§4.3) i
 
 [`TypedChainComposition`](Percolator/Verify/TypedChainComposition.lean) defines the trusted world record
 [`TypedWorld`](Percolator/Verify/TypedChainComposition.lean#L259), the compiled trace relation and the interface
-[`WaveHandlers`](Percolator/Verify/TypedChainComposition.lean#L385): one `HandlerPres w op` obligation for each of the
+[`WaveHandlers`](Percolator/Verify/TypedChainComposition.lean#L407): one `HandlerPres w op` obligation for each of the
 21 live opcodes, saying that a successful handler run preserves the global invariant `w.Inv`.
 
 Given `H : WaveHandlers w`, these hold for every compiled trace from an invariant state:
 
-- [`typedChainTrace_preserves_globalInv`](Percolator/Verify/TypedChainComposition.lean#L609): `w.Inv` and frozen
+- [`typedChainTrace_preserves_globalInv`](Percolator/Verify/TypedChainComposition.lean#L631): `w.Inv` and frozen
   authorities.
-- [`typedChainTrace_vault_never_insolvent`](Percolator/Verify/TypedChainComposition.lean#L619):
+- [`typedChainTrace_vault_never_insolvent`](Percolator/Verify/TypedChainComposition.lean#L641):
   `liabilities = vaultBal ≤ splBal`.
-- [`typedChainTrace_no_unauthorized_outflow`](Percolator/Verify/TypedChainComposition.lean#L624): the SPL vault balance
+- [`typedChainTrace_no_unauthorized_outflow`](Percolator/Verify/TypedChainComposition.lean#L646): the SPL vault balance
   falls only on opcodes `7, 9, 12, 21, 25`.
-- [`typedChainTrace_bounty_not_claimable`](Percolator/Verify/TypedChainComposition.lean#L659): the closed inflow/outflow
+- [`typedChainTrace_bounty_not_claimable`](Percolator/Verify/TypedChainComposition.lean#L681): the closed inflow/outflow
   ledger.
-- [`programAgaveTrace_preserves_globalInv`](Percolator/Verify/TypedChainComposition.lean#L613): the same for Agave
-  traces, additionally under [`VaultScopedTrace`](Percolator/Verify/TypedChainComposition.lean#L563). That predicate
+- [`programAgaveTrace_preserves_globalInv`](Percolator/Verify/TypedChainComposition.lean#L635): the same for Agave
+  traces, additionally under [`VaultScopedTrace`](Percolator/Verify/TypedChainComposition.lean#L585). That predicate
   asks for seed-domain coverage only on successful outflow dispatches, not on every step: tick and external steps
   carry no scope premise, and a program step's `TxVaultScope` binds only when the dispatch returns `.ok` on an outflow
   opcode (`TypedChainComposition.lean:340-348,536-547`). On a matcher step it also asks that the matcher's CPI
   handler satisfies `Token2022NoOwnerEscalation` (the `matcherTx` case of
-  [`VaultScopedStep`](Percolator/Verify/TypedChainComposition.lean#L538)).
+  [`VaultScopedStep`](Percolator/Verify/TypedChainComposition.lean#L560)).
 
 **`WaveHandlers w` is proved for every `TypedWorld`** by
 [`core_wave_handlers`](Percolator/Verify/PromiseCoreWaveHandlersLiq.lean#L1420) (§6.7), with no hypothesis: all 21
@@ -323,8 +323,8 @@ and `VaultSeedScope`, the trace relations carry those per step, and the fields o
 PDA, scoped seed uniqueness, signer policy) stay assumptions (§9).
 
 `TypedChainComposition` also keeps conditional no-saturation arithmetic
-([`typedChainTrace_noSatLoss_discharge`](Percolator/Verify/TypedChainComposition.lean#L829)) and a late-depositor
-insurance floor ([`typedChainTrace_late_depositor_ins_floor`](Percolator/Verify/TypedChainComposition.lean#L734)), both
+([`typedChainTrace_noSatLoss_discharge`](Percolator/Verify/TypedChainComposition.lean#L851)) and a late-depositor
+insurance floor ([`typedChainTrace_late_depositor_ins_floor`](Percolator/Verify/TypedChainComposition.lean#L756)), both
 under their own explicit premises. Those premises include the per-handler hypotheses `HandlerInsDeposit` and
 `HandlerKRate`, which are not discharged either.
 
@@ -479,7 +479,7 @@ and are listed after the table.
 
 | Statement | Change | Reason |
 |---|---|---|
-| [`TypedChainGlobalInvAt`](Percolator/Verify/TypedChainComposition.lean#L220), [`TypedChainGlobalInvAtFor`](Percolator/Verify/TypedChainComposition.lean#L846) | New clause `vA.splCloseAuthOpt = 0`: the vault token account has no close authority. | Upstream `AgaveExternalEffects` keeps an SPL account's mint, owner, delegate and close-authority fields across an external transaction, and keeps its balance **non-decreasing** (`a.splAmount ≤ a'.splAmount`; the balance is not preserved, so an unsolicited SPL transfer into the account is allowed), only if that transaction can sign for neither its owner, its delegate nor its close authority. [`stepFacts_of_external`](Percolator/Verify/TypedChainComposition.lean#L486) uses the clause and re-establishes it. The clause is part of `w.Inv`: the initial state must satisfy it and every `HandlerPres` obligation of `WaveHandlers` (gap **G1**) must preserve it. |
+| [`TypedChainGlobalInvAt`](Percolator/Verify/TypedChainComposition.lean#L220), [`TypedChainGlobalInvAtFor`](Percolator/Verify/TypedChainComposition.lean#L868) | New clause `vA.splCloseAuthOpt = 0`: the vault token account has no close authority. | Upstream `AgaveExternalEffects` keeps an SPL account's mint, owner, delegate and close-authority fields across an external transaction, and keeps its balance **non-decreasing** (`a.splAmount ≤ a'.splAmount`; the balance is not preserved, so an unsolicited SPL transfer into the account is allowed), only if that transaction can sign for neither its owner, its delegate nor its close authority. [`stepFacts_of_external`](Percolator/Verify/TypedChainComposition.lean#L508) uses the clause and re-establishes it. The clause is part of `w.Inv`: the initial state must satisfy it and every `HandlerPres` obligation of `WaveHandlers` (gap **G1**) must preserve it. |
 | [`compiled_insWithdraw_refines_gen`](Percolator/Verify/AbstractInsuranceSpecs.lean#L881), [`compiled_withdraw_exact_payout`](Percolator/Verify/AbstractInsuranceSpecs.lean#L888), [`compiled_insWithdraw_refines_insPoolStep`](Percolator/Verify/AbstractInsuranceSpecs.lean#L904), [`compiled_buffer_pool_withdraw_cpi_op25`](Percolator/Verify/AbstractInsuranceSpecs.lean#L910) | New hypothesis `0 < Kit.withdrawPayoutNat s pool receipt mkt ix cashOff → accCallerWritable s mkt = true`. | `handleWithdraw` skips the Core CPI when the payout is zero, so write privilege on the market is needed only when the payout is positive. [`Kit.withdrawPayoutNat`](Percolator/Verify/AbstractInsuranceSpecs.lean#L123) is the payout as a function of the entry state, and `compiled_withdraw_exact_payout` concludes that the paid amount equals it. A zero-payout withdrawal on a read-only market is covered with no privilege premise. [`compiled_withdraw_consumes_pending`](Percolator/Verify/AbstractInsuranceSpecs.lean#L885) takes no privilege premise for any payout. `InsWithdrawLayoutOk` and [`LiquidityLayout`](Percolator/Verify/AbstractInsuranceSpecsModel.lean#L192) carry no privilege field. On serialized transactions [`tx_withdraw_mktCallerWritable`](Percolator/Verify/PromiseInsuranceTxSpecs.lean#L248) (`#201`, §7.1) derives it from the run, discharging it for `CombinedInsStep.modWithdraw`, [`ins_lp_share_conservation_compiled`](Percolator/Verify/PromiseInsuranceLp.lean#L101), and [`ins_delayed_withdraw_pays_at_most_cap_compiled`](Percolator/Verify/PromiseInsuranceLp.lean#L141). |
 | [`systemAllocateInsPoolSigned_pda`](Percolator/Verify/AbstractInsuranceSpecsModel.lean#L444) | New hypothesis `CallerSlotConsistent s pool`. | Same reason: the statement has no serialized transaction to derive the slot match from. |
 | [`cpiWithdrawInsurance_exists`](Percolator/Verify/TypedInsCpiForward.lean#L160) | New hypothesis `slotsOk` (`CallerSlotConsistent` for the seven staged accounts). The callee contract ranges over `cpiActiveInfos`. | Same reason, for the forward CPI stage. |

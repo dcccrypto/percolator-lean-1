@@ -36,9 +36,31 @@ private def twmBumpCheck (bump : UInt8) : Bool :=
   bump == 254 ||
     LeanSVM.Verify.createProgramAddress (twmVaultSeeds bump) twmProgId != twmTrackedVaultKey
 
+/-- A check over `List.range (C * N)` follows from the same check over `N` chunks of `C` consecutive numbers. -/
+private theorem all_range_of_chunks (f : Nat → Bool) (C N : Nat) (hC : 0 < C)
+    (h : ∀ k, k < N → (List.range C).all (fun i => f (C * k + i)) = true) :
+    (List.range (C * N)).all f = true := by
+  rw [List.all_eq_true]
+  intro n hn
+  have hn' := List.mem_range.mp hn
+  have h1 := List.all_eq_true.mp (h (n / C) (Nat.div_lt_of_lt_mul hn')) (n % C)
+    (List.mem_range.mpr (Nat.mod_lt n hC))
+  rwa [Nat.div_add_mod] at h1
+
+/-- `twmBumps_checked` in 16 chunks of 16 bumps: one `decide +kernel` over all 256 SHA-256 runs keeps every
+    intermediate result of the declaration alive (7 GB peak); a chunk at a time stays near the module's base size. -/
+private def twmChunk (k : Nat) : Bool :=
+  (List.range 16).all (fun i => twmBumpCheck (UInt8.ofNat (16 * k + i)))
+
+private theorem twmChunks_checked : ∀ k, k < 16 → twmChunk k = true := by
+  intro k hk
+  have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 := by omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals decide +kernel
+
 private theorem twmBumps_checked :
-    (List.range 256).all (fun n => twmBumpCheck (UInt8.ofNat n)) = true := by
-  decide +kernel
+    (List.range 256).all (fun n => twmBumpCheck (UInt8.ofNat n)) = true :=
+  all_range_of_chunks (fun n => twmBumpCheck (UInt8.ofNat n)) 16 16 (by decide) twmChunks_checked
 
 def twmTrackedWorld : TypedWorld where
   progId := twmProgId
@@ -83,9 +105,21 @@ private def t22BumpCheck (bump : UInt8) : Bool :=
     LeanSVM.Verify.createProgramAddress (t22VaultSeeds bump) abiVaultPid != t22TrackedVaultKey) &&
   (LeanSVM.Verify.createProgramAddress (t22AltSeeds bump) abiVaultPid != t22TrackedVaultKey)
 
+/-- `t22Bumps_checked` in 16 chunks of 16 bumps (two SHA-256 runs each): one `decide +kernel` over all of them keeps
+    every intermediate result of the declaration alive (13 GB peak); a chunk at a time stays near the module's base size. -/
+private def t22Chunk (k : Nat) : Bool :=
+  (List.range 16).all (fun i => t22BumpCheck (UInt8.ofNat (16 * k + i)))
+
+set_option maxHeartbeats 800000 in
+private theorem t22Chunks_checked : ∀ k, k < 16 → t22Chunk k = true := by
+  intro k hk
+  have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 := by omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals decide +kernel
+
 private theorem t22Bumps_checked :
-    (List.range 256).all (fun n => t22BumpCheck (UInt8.ofNat n)) = true := by
-  decide +kernel
+    (List.range 256).all (fun n => t22BumpCheck (UInt8.ofNat n)) = true :=
+  all_range_of_chunks (fun n => t22BumpCheck (UInt8.ofNat n)) 16 16 (by decide) t22Chunks_checked
 
 def t22TrackedWorld : TypedWorld where
   progId := abiVaultPid
