@@ -370,7 +370,17 @@ def voteChain (escrowOwner : Pubkey) (slot : UInt64) : Chain :=
     slot
 
 def voteMs : List TxAccMeta := castVoteMetas abiPropKey abiEscrowKey abiVoteRecKey abiOwnerKey
-def voted : Chain := after (voteChain abiOwnerKey 99) voteMs [abiOwnerKey] castVoteIx
+
+/-- `c` with the accounts at `keys` read once and kept in a list. A chain that `after` returns answers a lookup by
+    running the write-back of the transaction again: a second vote on it took 186 s, on this copy 0.1 s. -/
+def frozen (c : Chain) (keys : List Pubkey) : Chain :=
+  { mkChain (keys.map fun k => (k, c.acctOrEmpty k)) c.slot with
+    epochStartTimestamp := c.epochStartTimestamp, epoch := c.epoch, leaderScheduleEpoch := c.leaderScheduleEpoch,
+    unixTimestamp := c.unixTimestamp, rent := c.rent }
+
+def voted : Chain :=
+  frozen (after (voteChain abiOwnerKey 99) voteMs [abiOwnerKey] castVoteIx)
+    [abiPropKey, abiEscrowKey, abiVoteRecKey, abiOwnerKey, systemProgId]
 
 #guard runGovEntry (voteChain abiOwnerKey 99) voteMs [abiOwnerKey] castVoteIx == 0
 #guard (GovProposal.readBytes (voted.acctOrEmpty abiPropKey).data).yesVotes == 600
