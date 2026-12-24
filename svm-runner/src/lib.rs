@@ -21,6 +21,7 @@ mod core_trade_tests;
 mod core_units_tests;
 mod core_walk_tests;
 mod core_withdraw_tests;
+mod cut_side_tests;
 mod ewma_crank_tests;
 mod governance_and_incentives_tests;
 mod insurance_tests;
