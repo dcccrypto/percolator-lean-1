@@ -286,25 +286,32 @@ theorem setup_bounded (x : Query.Inputs (Fin n)) (long : 141 ≤ x.ix.size)
 
 /-! ### How the program reaches the two handlers -/
 
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
+/-- Close `verifiedBody compiled h = spec` directly with `verifiedBody_eq`, mirroring `unroll_entry` so the kernel
+checks the equality without the elaborator re-running `isDefEq` on the unrolled handler body. -/
+local elab "verified_body_eq" : tactic => Lean.Elab.Tactic.withMainContext do
+  let goal ← Lean.Elab.Tactic.getMainTarget
+  let some (_, lhs, _) := goal.eq? | throwError "verified_body_eq: expected equality"
+  if lhs.isAppOfArity ``LeanSVM.Verify.DslEvent.verifiedBody 4 then
+    let mvar ← Lean.Elab.Tactic.getMainGoal
+    mvar.assign (Lean.mkAppN (Lean.mkConst ``LeanSVM.Verify.DslEvent.verifiedBody_eq) lhs.getAppArgs)
+  else
+    throwError "verified_body_eq: expected verifiedBody on LHS"
+
 theorem plain_eq : initOraclePlain =
     CheckedDispatch.exactly 5 (Handler.entryPda plainAuthority initPlain) := by
   funext input
   unfold initOraclePlain
   refine congrArg (fun e => CheckedDispatch.exactly 5 e Err.invalidArgument input) ?_
   funext i
-  exact DslEvent.verifiedBody_eq _ _
+  verified_body_eq
 
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
 theorem settle_eq : initOracleSettle =
     CheckedDispatch.exactly 6 (Handler.entryPda settleAuthority initSettle) := by
   funext input
   unfold initOracleSettle
   refine congrArg (fun e => CheckedDispatch.exactly 6 e Err.invalidArgument input) ?_
   funext i
-  exact DslEvent.verifiedBody_eq _ _
+  verified_body_eq
 
 theorem dispatch_eq : Percolator.EwmaOracle.dispatch = CheckedDispatch.dispatchRows
     [(0, Percolator.EwmaOracle.init), (1, Percolator.EwmaOracle.handleCrank), (2,
