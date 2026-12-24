@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod amm;
+mod claim444;
 mod new_market;
 mod world;
 mod incentives_kit;
