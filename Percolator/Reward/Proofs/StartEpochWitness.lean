@@ -64,14 +64,20 @@ def attempt : Call :=
 
 /-- The epoch opens, with all of the rollover, no call, and the first epoch number. -/
 theorem opens : attempt.ok ∧ attempt.claim = 0 ∧ attempt.over ∧ attempt.pot = 500 ∧ attempt.virtBids = 500 := by
-  have run : Contract.succeeded (Percolator.Reward.Handlers.dispatch ACC_MEM_LO attempt.start) = true := by
+  have hRest : attempt.claim = 0 ∧ attempt.over ∧ attempt.pot = 500 ∧ attempt.virtBids = 500 := by
     decide +kernel
-  refine ⟨?_, by decide +kernel⟩
-  change ∃ post, Percolator.Reward.Handlers.dispatch ACC_MEM_LO attempt.start = .ok () post
-  cases result : Percolator.Reward.Handlers.dispatch ACC_MEM_LO attempt.start with
-  | ok u post => exact ⟨post, rfl⟩
-  | err e post =>
-    rw [result] at run
-    cases run
+  refine ⟨works attempt ?_ (fun h => absurd hRest.1 h) (fun h => absurd hRest.1 h), hRest⟩
+  exact ⟨by decide, by change (metas.map TxAccMeta.key).Nodup; decide,
+    ⟨by change metaIsWritable metas wConfig = true; decide,
+     by change metaIsWritable metas wEpoch = true; decide,
+     by change metaIsWritable metas wQuoteVault = true; decide⟩,
+    by change wEpoch ∈ [wEpoch]; decide,
+    ⟨⟨by decide, by decide, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩,
+    ⟨by decide, by decide, by decide +kernel, by decide +kernel⟩,
+    ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide⟩,
+    ⟨by decide, by decide, by decide +kernel, by decide +kernel⟩,
+    by decide +kernel, by decide +kernel,
+    ⟨by decide +kernel, by decide +kernel, Or.inl (by decide +kernel), by decide +kernel, by decide +kernel⟩,
+    ⟨by decide +kernel, by decide +kernel⟩⟩
 
 end Percolator.Reward.Proofs.StartEpoch
