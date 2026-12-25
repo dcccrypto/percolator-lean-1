@@ -133,7 +133,36 @@ theorem ready : Ready startHere := by ready!
 section
 variable {cpi : VerifyCpiHandler} (policy : CpiPolicyNested ewoPid cpi)
 
-theorem decides : (crank cpi policy).Decides decision := decides_here
+theorem decides : (crank cpi policy).Decides decision := by
+  have ho : (crank cpi policy).oracle.before = (crank core core_policy).oracle.before := by
+    change Rec.Oracle.readBytes (startHere.acctOrEmpty ewoCfgKey).data =
+      Rec.Oracle.readBytes (startHere.acctOrEmpty ewoCfgKey).data
+    rfl
+  have hm : (crank cpi policy).market.before = (crank core core_policy).market.before := by
+    change Percolator.Rec.Market.readBytes (startHere.acctOrEmpty ewoMktKey).data =
+      Percolator.Rec.Market.readBytes (startHere.acctOrEmpty ewoMktKey).data
+    rfl
+  have hfeed : (crank cpi policy).feed.old = (crank core core_policy).feed.old := by
+    change startHere.acctOrEmpty ewoLiveKey = startHere.acctOrEmpty ewoLiveKey
+    rfl
+  have hinp : (crank cpi policy).inputs = (crank core core_policy).inputs := by
+    change Query.inputs startHere ewoCrankMetas [] ⟨#[1, FEED_CUSTOM]⟩ ewoPid
+        (VerifiedHandler.prefixIndex 5 (Nat.le_refl 5)) =
+      Query.inputs startHere ewoCrankMetas [] ⟨#[1, FEED_CUSTOM]⟩ ewoPid
+        (VerifiedHandler.prefixIndex 5 (Nat.le_refl 5))
+    rfl
+  have hkind : (crank cpi policy).kind = (crank core core_policy).kind := rfl
+  have hfk : (crank cpi policy).feed.key = (crank core core_policy).feed.key := rfl
+  have hR : ∀ q, (crank cpi policy).Reads q ↔ (crank core core_policy).Reads q := fun q => by
+    unfold Crank.Reads
+    rw [ho, hfeed, hinp, hkind, hfk]
+    rfl
+  have hF : ∀ q, (crank cpi policy).facts q = (crank core core_policy).facts q := fun q => by
+    unfold Crank.facts
+    rw [ho, hm]
+    rfl
+  obtain ⟨q, hr, hf⟩ := decides_here
+  exact ⟨q, (hR q).mpr hr, (hF q).symm ▸ hf⟩
 
 theorem allowed : (crank cpi policy).Allowed := crank_allowed (by decide) ready (decides policy)
 end

@@ -147,9 +147,25 @@ theorem left_by_forfeit : (pay openWorld smallOpen).pool.before = forfeit.pool.a
   rw [fewer.1, total]
   decide +kernel
 
-theorem opensAgain : Deposit.OpensAgain :=
-  ⟨forfeit, pay shutWorld smallShut, pay openWorld smallOpen, forfeit_ok, by decide +kernel, by decide +kernel, shut.1, shut.2.1, shut.2.2.1,
-    shut.2.2.2, left_by_forfeit, by decide +kernel, DepositPromises.works_if _ again_allowed again_accepts⟩
+theorem opensAgain : Deposit.OpensAgain := by
+  have shutPool : (pay shutWorld smallShut).pool.before = forfeit.pool.before := by
+    change Pool.readBytes (shutWorld.acctOrEmpty poolKey).data = Pool.readBytes (shutWorld.acctOrEmpty poolKey).data
+    rfl
+  have shutMkt : (pay shutWorld smallShut).mkt.before = forfeit.mkt.before := by
+    change Percolator.Rec.Market.readBytes (shutWorld.acctOrEmpty insMktKey).data =
+      Percolator.Rec.Market.readBytes (shutWorld.acctOrEmpty insMktKey).data
+    rfl
+  have openMkt : (pay openWorld smallOpen).mkt.before = forfeit.mkt.before := by
+    change Percolator.Rec.Market.readBytes (openWorld.acctOrEmpty insMktKey).data =
+      Percolator.Rec.Market.readBytes (shutWorld.acctOrEmpty insMktKey).data
+    have h : openWorld.acctOrEmpty insMktKey = shutWorld.acctOrEmpty insMktKey := by
+      have k1 : (poolKey == insMktKey) = false := by decide
+      have k2 : (insReceiptKey == insMktKey) = false := by decide
+      unfold openWorld shutWorld world mkInsChain Chain.acctOrEmpty
+      simp only [mkChain, List.map_cons, List.find?_cons, poolWith, receiptWith, k1, k2]
+    rw [h]
+  exact ⟨forfeit, pay shutWorld smallShut, pay openWorld smallOpen, forfeit_ok, shutPool, shutMkt, shut.1, shut.2.1,
+    shut.2.2.1, shut.2.2.2, left_by_forfeit, openMkt, DepositPromises.works_if _ again_allowed again_accepts⟩
 
 end Percolator.Insurance.Proofs.ReopenExample
 

@@ -80,10 +80,17 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
       (view initCall.book.new.data).head.dex = dex := by
     rw [head1]
     exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨c1, hc1⟩ : ∃ c1, c1 = initCall.committed := ⟨_, rfl⟩
+  have step1 : EntryStep dep (chain pid) (.ours initCall.metas initCall.sg initCall.ix initCall.calls) c1 :=
+    hc1.symm ▸ stepped initCall rfl ok1
+  have same1' : Same (chain pid) c1 := hc1.symm ▸ same1
+  have book1' : c1.acctOrEmpty book = initCall.book.new := hc1.symm ▸ book1
+  have only1' : ∀ k, k ∉ [initCall.book.key] → c1.acctOrEmpty k = (chain pid).acctOrEmpty k :=
+    fun k hk => hc1.symm ▸ only1 k hk
   -- the stop order
-  let first : Place := placeAt initCall.committed stopData (by decide)
-    (bounds_same same1 (place_small stopData (by decide)))
-  have old2 : first.book.old = initCall.book.new := book1
+  let first : Place := placeAt c1 stopData (by decide)
+    (bounds_same same1' (place_small stopData (by decide)))
+  have old2 : first.book.old = initCall.book.new := book1'
   have allowed2 : first.Allowed := by
     refine ⟨rfl, by change [book, owner].Nodup; decide, by change 54 ≤ stopData.size; decide,
       ⟨?_, ?_, old2 ▸ new1, ?_⟩, ?_, ?_, ?_⟩
@@ -114,10 +121,18 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
     · simp only [zero, ite_true]
       rfl
     · simp only [zero, ite_false, was k small]
+  have ok2 : first.ok := works.2.2.2.1 _ allowed2
+  obtain ⟨c2, hc2⟩ : ∃ c2, c2 = first.committed := ⟨_, rfl⟩
+  have step2 : EntryStep dep c1 (.ours first.metas first.sg first.ix first.calls) c2 :=
+    hc2.symm ▸ stepped first rfl ok2
+  have same2' : Same c1 c2 := hc2.symm ▸ same2
+  have book2' : c2.acctOrEmpty book = first.book.new := hc2.symm ▸ book2
+  have only2' : ∀ k, k ∉ [first.book.key] → c2.acctOrEmpty k = c1.acctOrEmpty k :=
+    fun k hk => hc2.symm ▸ (effects.2.1 _ ok2).2.2 k hk
   -- the linked limit order
-  let second : Place := placeAt first.committed linkedData (by decide)
-    (bounds_same same2 (bounds_same same1 (place_small linkedData (by decide))))
-  have old3 : second.book.old = first.book.new := book2
+  let second : Place := placeAt c2 linkedData (by decide)
+    (bounds_same same2' (bounds_same same1' (place_small linkedData (by decide))))
+  have old3 : second.book.old = first.book.new := book2'
   have allowed3 : second.Allowed := by
     refine ⟨rfl, by change [book, owner].Nodup; decide, by change 54 ≤ linkedData.size; decide,
       ⟨?_, ?_, old3 ▸ new2, ?_⟩, ?_, ?_, ?_⟩
@@ -172,24 +187,31 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
       simp only [no, ite_false, slot, zero, Audit.set, removed, none_, a, b]
       rw [before k small]
       simp only [a, ite_false]
+  have ok3 : second.ok := works.2.2.2.1 _ allowed3
+  obtain ⟨c3, hc3⟩ : ∃ c3, c3 = second.committed := ⟨_, rfl⟩
+  have step3 : EntryStep dep c2 (.ours second.metas second.sg second.ix second.calls) c3 :=
+    hc3.symm ▸ stepped second rfl ok3
+  have same3' : Same c2 c3 := hc3.symm ▸ same3
+  have book3' : c3.acctOrEmpty book = second.book.new := hc3.symm ▸ book3
+  have only3' : ∀ k, k ∉ [second.book.key] → c3.acctOrEmpty k = c2.acctOrEmpty k :=
+    fun k hk => hc3.symm ▸ (effects.2.1 _ ok3).2.2 k hk
   -- the quote
   let quoteCall : Quoting :=
-    { c := second.committed, pid := pid, sg := [], ix := quoteData,
+    { c := c3, pid := pid, sg := [], ix := quoteData,
       metas := [⟨book, true⟩, ⟨portfolio, false⟩, ⟨instructionsAccount, false⟩], cpi := defaultCpiHandler,
       linked := [], returns := fun _ _ => none, enough := Nat.le_refl 3
-      fits := bounds_same same3 (bounds_same same2 (bounds_same same1 (bounds_of (by decide) (fun m hm => by
+      fits := bounds_same same3' (bounds_same same2' (bounds_same same1' (bounds_of (by decide) (fun m hm => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
         rcases hm with rfl | rfl | rfl <;> decide +kernel) (by decide +kernel))))
       opcode := by decide
       policy := defaultCpiHandler_satisfies_cpiPolicyNested _
       unlinked := unlinked_nil }
-  have old4 : quoteCall.book.old = second.book.new := book3
+  have old4 : quoteCall.book.old = second.book.new := book3'
   have others : ∀ k, k ≠ book → quoteCall.c.acctOrEmpty k = (chain pid).acctOrEmpty k := fun k h => by
     have a : k ∉ [initCall.book.key] := fun m => h (List.mem_singleton.1 m)
     have b : k ∉ [first.book.key] := fun m => h (List.mem_singleton.1 m)
     have c : k ∉ [second.book.key] := fun m => h (List.mem_singleton.1 m)
-    exact ((effects.2.1 _ (works.2.2.2.1 _ allowed3)).2.2 k c).trans
-      (((effects.2.1 _ (works.2.2.2.1 _ allowed2)).2.2 k b).trans (only1 k a))
+    exact (only3' k c).trans ((only2' k b).trans (only1' k a))
   have pfl : quoteCall.portfolio.old = portfolioAcct := others portfolio (by decide)
   have sys : quoteCall.sysvar.old = sysvarAcct := others instructionsAccount (by decide)
   have rows : quoteCall.rows = [MatcherRequest.row quoteData 0] := rfl
@@ -276,9 +298,8 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
   have history : HistoryPath (EntryStep dep) (chain systemProgId)
       [.other systemProgId, .ours initCall.metas initCall.sg initCall.ix initCall.calls,
         .ours first.metas first.sg first.ix first.calls, .ours second.metas second.sg second.ix second.calls]
-      second.committed :=
-    .entry assigned (.entry (stepped initCall rfl ok1) (.entry (stepped first rfl (works.2.2.2.1 _ allowed2))
-      (.entry (stepped second rfl (works.2.2.2.1 _ allowed3)) (.nil _))))
+      c3 :=
+    .entry assigned (.entry step1 (.entry step2 (.entry step3 (.nil _))))
   have reached : Reached entry dep quoteCall.c := ⟨rfl, by decide, chain systemProgId, _, fresh, history⟩
   have ok4 : quoteCall.ok := quoteWorks dep quoteCall reached rfl band allowed4
   obtain ⟨effect4, data4, only4⟩ := effects.2.2.1 _ ok4
@@ -307,8 +328,7 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
   have end_ : (view (quoteCall.committed.acctOrEmpty book).data).order 0 = s' 0 := by
     rw [book5, orders4 0 (by decide)]
   refine ⟨quoteCall.committed, ⟨rfl, by decide, chain systemProgId, _, fresh,
-    .entry assigned (.entry (stepped initCall rfl ok1) (.entry (stepped first rfl (works.2.2.2.1 _ allowed2))
-      (.entry (stepped second rfl (works.2.2.2.1 _ allowed3)) (.entry (stepped quoteCall rfl ok4) (.nil _)))))⟩,
+    .entry assigned (.entry step1 (.entry step2 (.entry step3 (.entry (stepped quoteCall rfl ok4) (.nil _)))))⟩,
     ?_, ?_⟩
   · change IsBook (quoteCall.committed.acctOrEmpty book) pid
     rw [book5]

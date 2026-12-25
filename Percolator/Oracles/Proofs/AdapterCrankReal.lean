@@ -145,7 +145,21 @@ theorem market_here : IsRecord coreMarket core Percolator.Rec.Market.size Percol
 section
 variable {cpi : VerifyCpiHandler} (policy : CpiPolicyNested pid cpi)
 
-theorem decided : (crank cpi policy).facts.decides = .ok update := decided_here
+theorem decided : (crank cpi policy).facts.decides = .ok update := by
+  have ha : (crank cpi policy).adapter.before = (crank accepting accepting_allowed).adapter.before := by
+    change Rec.Adapter.readBytes (start.acctOrEmpty adapter).data =
+      Rec.Adapter.readBytes (start.acctOrEmpty adapter).data
+    rfl
+  have hm : (crank cpi policy).market.before = (crank accepting accepting_allowed).market.before := by
+    change Percolator.Rec.Market.readBytes (start.acctOrEmpty market).data =
+      Percolator.Rec.Market.readBytes (start.acctOrEmpty market).data
+    rfl
+  have hf : (crank cpi policy).facts = (crank accepting accepting_allowed).facts := by
+    unfold Crank.facts
+    rw [ha, hm]
+    rfl
+  rw [hf]
+  exact decided_here
 
 theorem allowed : (crank cpi policy).Allowed := by
   have market : (crank cpi policy).market.writable := by
