@@ -1,0 +1,426 @@
+name: bench-certifier-1225
+on:
+  push:
+    branches: ['perf/bench-certifier-1225']
+  workflow_dispatch:
+
+env:
+  PERC_SHA: '5bf0b33bd98b27dd95b1dea1a0f77c06012b6cf9'
+  SVM_BASE: '08d64ff04af5576503689ec6188e4d1337264127'
+  SVM_C1: '1a09a9174fa1febfea1433ad4adfe14d0d6d3e14'
+  SVM_C2: 'b0e3986399c03076cad3e23ca5dd572d64a5a588'
+  SVM_FORK: 'https://github.com/dcccrypto/lean-svm.git'
+  SVM_BRANCH: 'perf/certifier-1225-for-percolator'
+
+permissions:
+  contents: read
+
+jobs:
+  profile-phases-and-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Phase profile on C2 + byte-identical percolator.so / .cert / --dump-cert across Base, C1, C2
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/phases-and-identity"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          # 1. Build Base (pinned a895bf6)
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
+
+          run_artifacts() {
+            local tag="$1"
+            local dir="$OUT/$tag"
+            mkdir -p "$dir"
+            local lp="${SVM_DIR}/.lake/build/lib/lean:${PWD}/.lake/build/lib/lean"
+            local bin="${SVM_DIR}/.lake/build/bin/lean-svm"
+            LEAN_PATH="$lp" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$dir/build_cert.time" \
+              "$bin" build Percolator.Core.Program Percolator.Core.program \
+              -o "$dir/percolator.so" --certify --certify-artifact "$dir/percolator.cert" \
+              > "$dir/build_cert.log" 2>&1
+            LEAN_PATH="$lp" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$dir/dump_cert.time" \
+              "$bin" certify Percolator.Core.Program Percolator.Core.program \
+              --dump-cert "$dir/PercolatorCoreCert.lean" PercolatorCoreCert \
+              > "$dir/dump_cert.log" 2>&1
+            sha256sum "$dir/percolator.so" "$dir/percolator.cert" "$dir/PercolatorCoreCert.lean" > "$dir/hashes.sha256"
+            cat "$dir/hashes.sha256"
+            cat "$dir/build_cert.time"
+            cat "$dir/dump_cert.time"
+          }
+
+          echo "=== Artifacts: Base ==="
+          run_artifacts base
+
+          echo "=== Build & Artifacts: C1 ==="
+          git -C "$SVM_DIR" checkout -q "$SVM_C1"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c1.log" 2>&1
+          run_artifacts c1
+
+          echo "=== Build & Artifacts: C2 ==="
+          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          run_artifacts c2
+
+          echo "=== Byte-for-byte identity checks on Percolator.Core.program ==="
+          for f in percolator.so percolator.cert PercolatorCoreCert.lean; do
+            cmp -s "$OUT/base/$f" "$OUT/c1/$f" || { echo "MISMATCH base vs c1 on $f"; exit 1; }
+            cmp -s "$OUT/base/$f" "$OUT/c2/$f" || { echo "MISMATCH base vs c2 on $f"; exit 1; }
+            echo "IDENTICAL: $f ($(wc -c < "$OUT/base/$f") bytes)"
+          done
+          # Drop huge generated .lean files before artifact upload (hashes & cmp already verified!)
+          rm -f "$OUT/base/PercolatorCoreCert.lean" "$OUT/c1/PercolatorCoreCert.lean" "$OUT/c2/PercolatorCoreCert.lean"
+
+          echo "=== Phase profile on C2 ==="
+          cp "$ROOT/.github/perf-profile/CertifyProfile.lean" "$PWD/CertifyProfile.lean"
+          cat >> "$PWD/lakefile.toml" <<'EOF'
+
+          [[lean_exe]]
+          name = "certify-profile"
+          root = "CertifyProfile"
+          supportInterpreter = true
+          EOF
+          lake build certify-profile > "$OUT/build_profile.log" 2>&1
+          LPATH="$(lake env printenv LEAN_PATH)"
+          LEAN_PATH="$LPATH" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/phases_core_c2.time" \
+            .lake/build/bin/certify-profile Percolator.Core.Program Percolator.Core.program \
+            | tee "$OUT/phases_core_c2.tsv"
+          cat "$OUT/phases_core_c2.time"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phases-and-identity
+          path: out/phases-and-identity/
+
+  ab-build-certify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Order-swapped n=3/side A/B of lean-svm build --certify (Base vs C2)
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/ab-build-certify"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          snapshot() {
+            local tag="$1"
+            local sdir="$ROOT/snap_$tag"
+            mkdir -p "$sdir"
+            cp "${SVM_DIR}/.lake/build/bin/lean-svm" "$sdir/lean-svm"
+            cp -a "${SVM_DIR}/.lake/build/lib/lean" "$sdir/svm_lib"
+            cp -a "${PWD}/.lake/build/lib/lean" "$sdir/perc_lib"
+          }
+
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          snapshot base
+          git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
+          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          snapshot c2
+
+          printf "round\tside\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc\tsha256\n" > "$OUT/ab_build_certify.tsv"
+          run_one() {
+            local round="$1"
+            local side="$2"
+            local sdir="$ROOT/snap_$side"
+            local lp="${sdir}/svm_lib:${sdir}/perc_lib"
+            local outso="$OUT/percolator_${round}_${side}.so"
+            local tf="$OUT/t_${round}_${side}.txt"
+            set +e
+            LEAN_PATH="$lp" /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" \
+              "${sdir}/lean-svm" build Percolator.Core.Program Percolator.Core.program \
+              -o "$outso" --certify > "$OUT/log_${round}_${side}.txt" 2>&1
+            local rc=$?
+            set -e
+            read -r wall user sys rss < "$tf"
+            local gib
+            gib=$(awk -v k="$rss" 'BEGIN{printf "%.3f", k/1048576}')
+            local sha
+            sha=$(sha256sum "$outso" | awk '{print $1}')
+            rm -f "$outso"
+            printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+              "$round" "$side" "$wall" "$user" "$sys" "$rss" "$gib" "$rc" "$sha" | tee -a "$OUT/ab_build_certify.tsv"
+            [ "$rc" -eq 0 ]
+          }
+
+          # Order-swapped n=3/side: B C2, C2 B, B C2
+          run_one 1 base
+          run_one 1 c2
+          run_one 2 c2
+          run_one 2 base
+          run_one 3 base
+          run_one 3 c2
+
+          cat "$OUT/ab_build_certify.tsv"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-build-certify
+          path: out/ab-build-certify/
+
+  ab-certify-subcmd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Order-swapped n=3/side of lean-svm certify (Base vs C1 vs C2)
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/ab-certify-subcmd"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          snapshot() {
+            local tag="$1"
+            local sdir="$ROOT/snap_$tag"
+            mkdir -p "$sdir"
+            cp "${SVM_DIR}/.lake/build/bin/lean-svm" "$sdir/lean-svm"
+            cp -a "${SVM_DIR}/.lake/build/lib/lean" "$sdir/svm_lib"
+            cp -a "${PWD}/.lake/build/lib/lean" "$sdir/perc_lib"
+          }
+
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          snapshot base
+          git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
+          git -C "$SVM_DIR" checkout -q "$SVM_C1"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c1.log" 2>&1
+          snapshot c1
+          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          snapshot c2
+
+          printf "round\tside\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc\n" > "$OUT/ab_certify_subcmd.tsv"
+          run_one() {
+            local round="$1"
+            local side="$2"
+            local sdir="$ROOT/snap_$side"
+            local lp="${sdir}/svm_lib:${sdir}/perc_lib"
+            local tf="$OUT/t_${round}_${side}.txt"
+            set +e
+            LEAN_PATH="$lp" /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" \
+              "${sdir}/lean-svm" certify Percolator.Core.Program Percolator.Core.program \
+              > "$OUT/log_${round}_${side}.txt" 2>&1
+            local rc=$?
+            set -e
+            read -r wall user sys rss < "$tf"
+            local gib
+            gib=$(awk -v k="$rss" 'BEGIN{printf "%.3f", k/1048576}')
+            printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+              "$round" "$side" "$wall" "$user" "$sys" "$rss" "$gib" "$rc" | tee -a "$OUT/ab_certify_subcmd.tsv"
+            [ "$rc" -eq 0 ]
+          }
+
+          # Balanced order-swapped n=3/side across Base, C1 alone, and C1+C2
+          run_one 1 base
+          run_one 1 c1
+          run_one 1 c2
+          run_one 2 c2
+          run_one 2 c1
+          run_one 2 base
+          run_one 3 c1
+          run_one 3 base
+          run_one 3 c2
+
+          # Verify stdout identical across base, c1, c2
+          cmp -s "$OUT/log_1_base.txt" "$OUT/log_1_c1.txt" || { echo "STDOUT MISMATCH base vs c1"; diff -u "$OUT/log_1_base.txt" "$OUT/log_1_c1.txt"; exit 1; }
+          cmp -s "$OUT/log_1_base.txt" "$OUT/log_1_c2.txt" || { echo "STDOUT MISMATCH base vs c2"; diff -u "$OUT/log_1_base.txt" "$OUT/log_1_c2.txt"; exit 1; }
+          echo "CERTIFY STDOUT IDENTICAL ACROSS BASE, C1, C2!"
+          cat "$OUT/ab_certify_subcmd.tsv"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-certify-subcmd
+          path: out/ab-certify-subcmd/
+
+  certify-all-11-and-audits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Full Percolator build + AxiomAudit + TypedHygieneCheck + all 11 certified ELFs + index SHA check (C2)
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/all11-c2"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+
+          # Fetch packages first, then switch lean-svm package to C2
+          lake build lean-svm:lean-svm > "$OUT/bootstrap_svm.log" 2>&1
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
+          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+
+          echo "=== 1. Build all Percolator targets + TypedHygieneCheck + lean-svm (C2) ==="
+          /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/build_all.time" \
+            lake build Percolator Percolator.Core.Program Percolator.PropAmm Percolator.OracleAdapter \
+              Percolator.RewardModule Percolator.InsuranceModule \
+              Percolator.TestMatcher Percolator.LimitBook \
+              Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule \
+              Examples.Noop Percolator.Verify.TypedHygieneCheck lean-svm:lean-svm \
+            > "$OUT/build_all.log" 2>&1
+          cat "$OUT/build_all.time"
+
+          echo "=== 2. Run AxiomAudit.lean ==="
+          lake env lean -DwarningAsError=true scripts/AxiomAudit.lean | tee "$OUT/axiom_audit.log"
+
+          echo "=== 3. Certify all 11 programs solo with C2 ==="
+          mkdir -p build
+          BIN="${SVM_DIR}/.lake/build/bin/lean-svm"
+          LP="${SVM_DIR}/.lake/build/lib/lean:${PWD}/.lake/build/lib/lean"
+          printf "target\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc\n" > "$OUT/all11_c2_solo.tsv"
+
+          run_prog() {
+            local name="$1"; shift
+            local tf="$OUT/t_${name}.txt"
+            set +e
+            LEAN_PATH="$LP" /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" \
+              "$BIN" "$@" > "$OUT/cert_${name}.log" 2>&1
+            local rc=$?
+            set -e
+            read -r wall user sys rss < "$tf"
+            local gib
+            gib=$(awk -v k="$rss" 'BEGIN{printf "%.3f", k/1048576}')
+            printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+              "$name" "$wall" "$user" "$sys" "$rss" "$gib" "$rc" | tee -a "$OUT/all11_c2_solo.tsv"
+            if [ "$rc" -ne 0 ]; then
+              cat "$OUT/cert_${name}.log"
+              exit 1
+            fi
+          }
+
+          run_prog percolator build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify
+          run_prog propamm build Percolator.PropAmm Percolator.PropAmm.entry -o build/propamm.so --certify
+          run_prog oracle_adapter build Percolator.OracleAdapter Percolator.Oracle.Adapter.entrypoint -o build/oracle_adapter.so --certify
+          run_prog reward_module build Percolator.RewardModule Percolator.Reward.Handlers.entrypoint -o build/reward_module.so --certify
+          run_prog insurance_module build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o build/insurance_module.so --certify
+          run_prog test_matcher build Percolator.TestMatcher Percolator.TestMatcher.entry -o build/test_matcher.so --certify --require-read-bounds
+          run_prog limit_book build Percolator.LimitBook Percolator.LimitBook.entry -o build/limit_book.so --certify
+          run_prog ewma_oracle build Percolator.EwmaOracle Percolator.EwmaOracle.entrypoint -o build/ewma_oracle.so --certify
+          run_prog governance_module build Percolator.GovernanceModule Percolator.GovernanceModule.entrypoint -o build/governance_module.so --certify
+          run_prog incentives_module build Percolator.IncentivesModule Percolator.IncentivesModule.entrypoint -o build/incentives_module.so --certify
+          run_prog noop build Examples.Noop Examples.Noop.entrypoint -o build/noop.so --certify
+
+          echo "=== 4. Verify all compiled ELF sizes & SHA-256 against TypedCertifiedIndex ==="
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build | tee "$OUT/check_certified_artifacts.log"
+          sha256sum build/*.so | tee "$OUT/all11_hashes.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: all11-c2
+          path: out/all11-c2/
