@@ -1,0 +1,396 @@
+name: perf-verify-1225
+# Verifies perf/proof-reexec-and-initdex-1225 against base 23576fa5 in parallel pieces:
+#   1. ab-5mods: builds only the 171 upstream deps, runs order-swapped solo A/B (n=3/side)
+#      for all 5 modules + dumps/diffs public theorem/def type hashes on the 5 modules.
+#   2. certify-core: certifies percolator.so on base vs patched (byte-identity) + order-swapped
+#      A/B (n=3/side) of `lake build Percolator.Core.Program`.
+#   3. certify-other-10: certifies the other 10 ELFs on patched.
+#   4. certify-check: runs check_certified_artifacts.py --check-build-dir across all 11 ELFs +
+#      check_orphans.py + check_docs.py.
+#   5. full-identity: full `lake build` + TypedHygieneCheck + AxiomAudit + whole-repo theorem dump
+#      comparison (patched vs base).
+on:
+  push:
+    branches: ['perf/ab-proof-reexec-1225']
+  workflow_dispatch:
+
+env:
+  BASE_SHA: '23576fa567f6c1c2e9d5f4c7abf256dcd725fb38'
+  PATCHED_SHA: 'acb1f0f62eaabcd752df0400abf62ba891550f98'
+
+permissions:
+  contents: read
+
+jobs:
+  ab-5mods:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Build 5 targets (171 upstream mods) and run order-swapped solo A/B (n=3/side)
+        run: |
+          set -uo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/ab-5mods"
+          mkdir -p "$OUT" "$ROOT/scratch"
+          git worktree add -q --detach "$ROOT/w" "$PATCHED_SHA"
+          cd "$ROOT/w"
+
+          # Save base and patched versions of the 5 files
+          git show "$BASE_SHA:Percolator/Matchers/Proofs/LimitExampleLinked.lean" > "$ROOT/scratch/LimitExampleLinked.orig.lean"
+          git show "$BASE_SHA:Percolator/Oracles/Proofs/EwmaCrankReal.lean"      > "$ROOT/scratch/EwmaCrankReal.orig.lean"
+          git show "$BASE_SHA:Percolator/Oracles/Proofs/AdapterCrankReal.lean"   > "$ROOT/scratch/AdapterCrankReal.orig.lean"
+          git show "$BASE_SHA:Percolator/Insurance/Proofs/ReopenExample.lean"    > "$ROOT/scratch/ReopenExample.orig.lean"
+          git show "$BASE_SHA:Percolator/Core/Impl/InitDex.lean"                 > "$ROOT/scratch/InitDex.orig.lean"
+
+          git show "$PATCHED_SHA:Percolator/Matchers/Proofs/LimitExampleLinked.lean" > "$ROOT/scratch/LimitExampleLinked.patched.lean"
+          git show "$PATCHED_SHA:Percolator/Oracles/Proofs/EwmaCrankReal.lean"      > "$ROOT/scratch/EwmaCrankReal.patched.lean"
+          git show "$PATCHED_SHA:Percolator/Oracles/Proofs/AdapterCrankReal.lean"   > "$ROOT/scratch/AdapterCrankReal.patched.lean"
+          git show "$PATCHED_SHA:Percolator/Insurance/Proofs/ReopenExample.lean"    > "$ROOT/scratch/ReopenExample.patched.lean"
+          git show "$PATCHED_SHA:Percolator/Core/Impl/InitDex.lean"                 > "$ROOT/scratch/InitDex.patched.lean"
+
+          # Record runner specs
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+          } > "$OUT/runner.txt"
+
+          # Warm upstream deps once on patched (plus CertifyDriver needed by orig InitDex.lean)
+          lake build \
+            LeanSVM.Compiler.CertifyDriver \
+            Percolator.Matchers.Proofs.LimitExampleLinked \
+            Percolator.Oracles.Proofs.EwmaCrankReal \
+            Percolator.Oracles.Proofs.AdapterCrankReal \
+            Percolator.Insurance.Proofs.ReopenExample \
+            Percolator.Core.Impl.InitDex || exit 1
+
+          # Dump patched 5-mod theorems/defs
+          DUMP_OUT="$OUT/patched.5mods.tsv" lake env lean "$ROOT/.github/perf-verify/dump_5mods.lean" > "$OUT/patched.dump5.log" 2>&1 || exit 1
+          cat "$OUT/patched.dump5.log"
+
+          # Order-swapped solo A/B (n=3/side: O P P O O P)
+          echo -e "module\trep\tside\twall_s\tuser_s\tsys_s\tmaxrss_kb\trc" > "$OUT/solo_ab.tsv"
+          for mod in LimitExampleLinked EwmaCrankReal AdapterCrankReal ReopenExample InitDex; do
+            echo "=== solo $mod ==="
+            i=0
+            for side in orig patched patched orig orig patched; do
+              i=$((i + 1))
+              tf=$(mktemp)
+              /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" \
+                lake env lean "$ROOT/scratch/$mod.$side.lean" > "$OUT/${mod}_r${i}.${side}.log" 2>&1
+              rc=$?
+              vals=$(tail -n 1 "$tf")
+              rm -f "$tf"
+              echo -e "${mod}\t${i}\t${side}\t${vals}\t${rc}" >> "$OUT/solo_ab.tsv"
+              printf "  %-18s r%d %-7s %s rc=%d\n" "$mod" "$i" "$side" "$vals" "$rc"
+              if [ "$rc" -ne 0 ]; then
+                echo "FAIL: $mod $side rc=$rc"
+                cat "$OUT/${mod}_r${i}.${side}.log"
+                exit 1
+              fi
+            done
+          done
+
+          # Rebuild 5 targets on base and dump base 5-mod theorems/defs
+          git checkout -q "$BASE_SHA" -- \
+            Percolator/Matchers/Proofs/LimitExampleLinked.lean \
+            Percolator/Oracles/Proofs/EwmaCrankReal.lean \
+            Percolator/Oracles/Proofs/AdapterCrankReal.lean \
+            Percolator/Insurance/Proofs/ReopenExample.lean \
+            Percolator/Core/Impl/InitDex.lean
+          lake build \
+            Percolator.Matchers.Proofs.LimitExampleLinked \
+            Percolator.Oracles.Proofs.EwmaCrankReal \
+            Percolator.Oracles.Proofs.AdapterCrankReal \
+            Percolator.Insurance.Proofs.ReopenExample \
+            Percolator.Core.Impl.InitDex || exit 1
+          DUMP_OUT="$OUT/base.5mods.tsv" lake env lean "$ROOT/.github/perf-verify/dump_5mods.lean" > "$OUT/base.dump5.log" 2>&1 || exit 1
+          cat "$OUT/base.dump5.log"
+
+          python3 -B "$ROOT/.github/perf-verify/diff_theorems.py" "$OUT/base.5mods.tsv" "$OUT/patched.5mods.tsv" | tee "$OUT/diff5.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-5mods
+          path: out/ab-5mods/
+
+  certify-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Certify percolator.so (base vs patched) and A/B Core.Program rebuild
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/certify-core"
+          mkdir -p "$OUT" "$OUT/elves"
+          git worktree add -q --detach "$ROOT/w" "$BASE_SHA"
+          cd "$ROOT/w"
+
+          lake build lean-svm:lean-svm Percolator.Core.Program
+          BIN="$PWD/.lake/packages/lean-svm/.lake/build/bin/lean-svm"
+          LPATH="$PWD/.lake/packages/lean-svm/.lake/build/lib/lean:$PWD/.lake/build/lib/lean"
+
+          mkdir -p build
+          LEAN_PATH="$LPATH" "$BIN" build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify > "$OUT/base.certify.log" 2>&1
+          cat "$OUT/base.certify.log"
+          sha256sum build/percolator.so | tee "$OUT/base.percolator.sha256"
+
+          # Order-swapped A/B (n=3/side: O P P O O P) of lake build Percolator.Core.Program
+          echo -e "target\trep\tside\twall_s\tuser_s\tsys_s\tmaxrss_kb\trc" > "$OUT/core_program_ab.tsv"
+          i=0
+          for side in orig patched patched orig orig patched; do
+            i=$((i + 1))
+            if [ "$side" = "orig" ]; then
+              git checkout -q "$BASE_SHA" -- Percolator/Core/Impl/InitDex.lean
+            else
+              git checkout -q "$PATCHED_SHA" -- Percolator/Core/Impl/InitDex.lean
+            fi
+            for rel in Percolator/Core/Impl/InitDex Percolator/Core/Program; do
+              rm -f \
+                ".lake/build/lib/lean/${rel}.olean" ".lake/build/lib/lean/${rel}.olean.hash" \
+                ".lake/build/lib/lean/${rel}.ilean" ".lake/build/lib/lean/${rel}.ilean.hash" \
+                ".lake/build/lib/lean/${rel}.trace" \
+                ".lake/build/ir/${rel}.c" ".lake/build/ir/${rel}.c.hash" ".lake/build/ir/${rel}.setup.json"
+            done
+            tf=$(mktemp)
+            /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" \
+              lake build Percolator.Core.Program > "$OUT/core_prog_r${i}.${side}.log" 2>&1
+            rc=$?
+            vals=$(tail -n 1 "$tf")
+            rm -f "$tf"
+            echo -e "Core.Program\t${i}\t${side}\t${vals}\t${rc}" >> "$OUT/core_program_ab.tsv"
+            printf "  Core.Program r%d %-7s %s rc=%d\n" "$i" "$side" "$vals" "$rc"
+            [ "$rc" -eq 0 ]
+          done
+
+          # Tree is now on patched; certify patched percolator.so
+          rm -f build/percolator.so
+          LEAN_PATH="$LPATH" "$BIN" build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify > "$OUT/patched.certify.log" 2>&1
+          cat "$OUT/patched.certify.log"
+          sha256sum build/percolator.so | tee "$OUT/patched.percolator.sha256"
+          diff -u "$OUT/base.percolator.sha256" "$OUT/patched.percolator.sha256"
+          echo "PERCOLATOR_SO_BYTE_IDENTICAL=OK" | tee "$OUT/percolator_identity.txt"
+          cp build/percolator.so "$OUT/elves/percolator.so"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: certify-core
+          path: out/certify-core/
+
+  certify-other-10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Build and certify other 10 ELFs on patched
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/certify-other-10"
+          mkdir -p "$OUT" "$OUT/elves"
+          git worktree add -q --detach "$ROOT/w" "$PATCHED_SHA"
+          cd "$ROOT/w"
+
+          lake build lean-svm:lean-svm \
+            Percolator.PropAmm Percolator.Oracle.Impl.Adapter \
+            Percolator.Reward.Impl.Module Percolator.InsuranceModule \
+            Percolator.TestMatcher Percolator.LimitBook \
+            Percolator.EwmaOracle Percolator.GovernanceModule \
+            Percolator.IncentivesModule Examples.Noop
+
+          BIN="$PWD/.lake/packages/lean-svm/.lake/build/bin/lean-svm"
+          LPATH="$PWD/.lake/packages/lean-svm/.lake/build/lib/lean:$PWD/.lake/build/lib/lean"
+          mkdir -p build build/certify-logs
+          LEAN_PATH="$LPATH" LEAN_SVM_BIN="$BIN" xargs -P 2 -L 1 bash -euo pipefail -c '
+            out="$5"
+            log="build/certify-logs/$(basename "$out" .so).log"
+            "$LEAN_SVM_BIN" "$@" > "$log" 2>&1
+            echo "[certify] OK $out"
+            cat "$log"
+          ' _ <<'EOF'
+          build Percolator.PropAmm Percolator.PropAmm.entry -o build/propamm.so --certify
+          build Percolator.Oracle.Impl.Adapter Percolator.Oracle.Adapter.entrypoint -o build/oracle_adapter.so --certify
+          build Percolator.Reward.Impl.Module Percolator.Reward.Handlers.entrypoint -o build/reward_module.so --certify
+          build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o build/insurance_module.so --certify
+          build Percolator.TestMatcher Percolator.TestMatcher.entry -o build/test_matcher.so --certify --require-read-bounds
+          build Percolator.LimitBook Percolator.LimitBook.entry -o build/limit_book.so --certify
+          build Percolator.EwmaOracle Percolator.EwmaOracle.entrypoint -o build/ewma_oracle.so --certify
+          build Percolator.GovernanceModule Percolator.GovernanceModule.entrypoint -o build/governance_module.so --certify
+          build Percolator.IncentivesModule Percolator.IncentivesModule.entrypoint -o build/incentives_module.so --certify
+          build Examples.Noop Examples.Noop.entrypoint -o build/noop.so --certify
+          EOF
+          cp build/*.so "$OUT/elves/"
+          sha256sum build/*.so | sort | tee "$OUT/other10.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: certify-other-10
+          path: out/certify-other-10/
+
+  certify-check:
+    needs: [certify-core, certify-other-10]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: certify-core
+          path: dl/core
+      - uses: actions/download-artifact@v4
+        with:
+          name: certify-other-10
+          path: dl/other
+      - name: Strict check_certified_artifacts + orphans + docs
+        run: |
+          set -euo pipefail
+          git worktree add -q --detach "$PWD/w" "$PATCHED_SHA"
+          mkdir -p "$PWD/w/build"
+          cp dl/core/elves/*.so dl/other/elves/*.so "$PWD/w/build/"
+          cd "$PWD/w"
+          ls -la build/*.so
+          sha256sum build/*.so | sort | tee ../all11.sha256
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build | tee ../certcheck.txt
+          python3 -B scripts/check_orphans.py | tee ../orphans.txt
+          python3 -B scripts/check_docs.py | tee ../docs.txt
+          cat ../dl/core/percolator_identity.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: certify-check
+          path: |
+            all11.sha256
+            certcheck.txt
+            orphans.txt
+            docs.txt
+
+  full-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Full lake build, AxiomAudit, and whole-repo theorem identity (patched vs base)
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/full-identity"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PATCHED_SHA"
+          cd "$ROOT/w"
+
+          /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/patched.build.time" \
+            lake build Percolator Percolator.Core.Program Percolator.PropAmm Percolator.Oracle.Impl.Adapter \
+              Percolator.Reward.Impl.Module Percolator.InsuranceModule \
+              Percolator.TestMatcher Percolator.LimitBook \
+              Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule \
+              Examples.Noop Percolator.Verify.TypedHygieneCheck > "$OUT/patched.build.log" 2>&1
+          cat "$OUT/patched.build.time"
+
+          lake env lean -DwarningAsError=true scripts/AxiomAudit.lean > "$OUT/patched.axiomaudit.log" 2>&1
+          cat "$OUT/patched.axiomaudit.log"
+
+          DUMP_OUT="$OUT/patched.theorems.tsv" lake env lean "$ROOT/.github/perf-verify/dump_theorems.lean" > "$OUT/patched.dump.log" 2>&1
+          cat "$OUT/patched.dump.log"
+
+          # Swap the 4 proof modules to base (28 dependents; InitDex is checked in ab-5mods + certify-core)
+          git checkout -q "$BASE_SHA" -- \
+            Percolator/Matchers/Proofs/LimitExampleLinked.lean \
+            Percolator/Oracles/Proofs/EwmaCrankReal.lean \
+            Percolator/Oracles/Proofs/AdapterCrankReal.lean \
+            Percolator/Insurance/Proofs/ReopenExample.lean
+
+          /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/base.inc.time" \
+            lake build Percolator Percolator.Verify.TypedHygieneCheck > "$OUT/base.inc.log" 2>&1
+          cat "$OUT/base.inc.time"
+
+          DUMP_OUT="$OUT/base.theorems.tsv" lake env lean "$ROOT/.github/perf-verify/dump_theorems.lean" > "$OUT/base.dump.log" 2>&1
+          cat "$OUT/base.dump.log"
+
+          python3 -B "$ROOT/.github/perf-verify/diff_theorems.py" "$OUT/base.theorems.tsv" "$OUT/patched.theorems.tsv" | tee "$OUT/diff_all.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-identity
+          path: out/full-identity/
