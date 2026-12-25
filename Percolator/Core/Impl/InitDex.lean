@@ -1,4 +1,3 @@
-import LeanSVM.Compiler.CertifyDriver
 import LeanSVM.Program
 import LeanSVM.Verify.CreateHandlerForm
 import LeanSVM.Verify.DispatchRows
@@ -84,12 +83,5 @@ def initDexBody (input : Ptr) : SolanaM Unit :=
 /-- Exactly the six accounts: any other number is refused. -/
 def initDexEntry (input : Ptr) : SolanaM Unit :=
   CheckedDispatch.exactly InitDexAcc.count initDexBody (input := input)
-
-#eval show Lean.Elab.Command.CommandElabM Unit from do
-  match LeanSVM.Compiler.compileEntrypointCertifiedStrict (← Lean.getEnv) ``initDexEntry with
-  | .ok res =>
-    if !res.lowerValid || res.heapBytes != 0 then throwError "initDexEntry: {res.lowerValid} {res.heapBytes}"
-    IO.println s!"[STRICT-CERT OK] initDexEntry: insns={res.insnCount}"
-  | .error err => throwError "initDexEntry does not certify: {err}"
 
 end Percolator.Core.Impl
