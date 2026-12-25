@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
 
 env:
-  PERC_SHA: '5bf0b33bd98b27dd95b1dea1a0f77c06012b6cf9'
+  PERC_SHA: '303fd5cf7a3b9e0fb81a9e3cb75ee1c417d5b0b5'
   SVM_BASE: '08d64ff04af5576503689ec6188e4d1337264127'
-  SVM_C1: '1a09a9174fa1febfea1433ad4adfe14d0d6d3e14'
-  SVM_C2: 'b0e3986399c03076cad3e23ca5dd572d64a5a588'
+  SVM_C1: '60f284f74a1f12f27de813ea614c7303ed7a1f1a'
+  SVM_C2: 'fb666a1aec03c5e44bdc7a93839f8052325f276f'
   SVM_FORK: 'https://github.com/dcccrypto/lean-svm.git'
   SVM_BRANCH: 'perf/certifier-1225-for-percolator'
 
