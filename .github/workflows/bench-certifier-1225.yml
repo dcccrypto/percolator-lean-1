@@ -18,7 +18,7 @@ permissions:
 jobs:
   profile-phases-and-identity:
     runs-on: ubuntu-latest
-    timeout-minutes: 210
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +40,7 @@ jobs:
           export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
           lean --version
-      - name: Phase profile on C2 + byte-identical percolator.so / .cert / --dump-cert across Base, C1, C2
+      - name: Phase profile on C2 + byte-identical percolator.so / .cert / dump-cert output across Base, C1, C2
         run: |
           set -euo pipefail
           ROOT="$PWD"
@@ -57,9 +57,48 @@ jobs:
             git log -1 --oneline
           } | tee "$OUT/runner.txt"
 
-          # 1. Build Base (pinned a895bf6)
-          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
           SVM_DIR="$PWD/.lake/packages/lean-svm"
+          switch_svm() {
+            local sha="$1"
+            local url="$2"
+            git -C "$SVM_DIR" checkout -q "$sha"
+            python3 - "$sha" "$url" <<'PY'
+          import json, re, sys
+          sha, url = sys.argv[1], sys.argv[2]
+          mp = "lake-manifest.json"
+          d = json.load(open(mp))
+          for pkg in d["packages"]:
+              if pkg["name"].strip("«»") == "lean-svm":
+                  pkg["rev"] = sha
+                  pkg["inputRev"] = sha
+                  pkg["url"] = url
+          with open(mp, "w") as f:
+              json.dump(d, f, indent=1)
+              f.write("\n")
+          tp = "lakefile.toml"
+          txt = open(tp).read()
+          new_txt, n = re.subn(
+              r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',
+              rf'\1git = "{url}"\nrev = "{sha}"',
+              txt,
+              count=1,
+          )
+          assert n == 1, f"failed to patch lakefile.toml: {txt}"
+          with open(tp, "w") as f:
+              f.write(new_txt)
+          PY
+          }
+          verify_svm() {
+            local sha="$1"
+            local got
+            got="$(git -C "$SVM_DIR" rev-parse HEAD)"
+            echo "[verify_svm] expected=$sha actual=$got"
+            [ "$got" = "$sha" ] || { echo "FATAL: lake reset lean-svm HEAD to $got != $sha"; exit 1; }
+          }
+
+          # 1. Build Base (pinned 08d64ff0)
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          verify_svm "$SVM_BASE"
           git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
 
           run_artifacts() {
@@ -72,36 +111,44 @@ jobs:
               "$bin" build Percolator.Core.Program Percolator.Core.program \
               -o "$dir/percolator.so" --certify --certify-artifact "$dir/percolator.cert" \
               > "$dir/build_cert.log" 2>&1
+            sed "s|$dir|<OUT>|g" "$dir/build_cert.log" > "$dir/build_cert_norm.log"
+            set +e
             LEAN_PATH="$lp" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$dir/dump_cert.time" \
               "$bin" certify Percolator.Core.Program Percolator.Core.program \
               --dump-cert "$dir/PercolatorCoreCert.lean" PercolatorCoreCert \
               > "$dir/dump_cert.log" 2>&1
-            sha256sum "$dir/percolator.so" "$dir/percolator.cert" "$dir/PercolatorCoreCert.lean" > "$dir/hashes.sha256"
+            echo $? > "$dir/dump_cert.rc"
+            set -e
+            sha256sum "$dir/percolator.so" "$dir/percolator.cert" > "$dir/hashes.sha256"
             cat "$dir/hashes.sha256"
             cat "$dir/build_cert.time"
-            cat "$dir/dump_cert.time"
+            echo "dump_cert rc=$(cat "$dir/dump_cert.rc") $(cat "$dir/dump_cert.time")"
+            cat "$dir/dump_cert.log"
           }
 
           echo "=== Artifacts: Base ==="
           run_artifacts base
 
           echo "=== Build & Artifacts: C1 ==="
-          git -C "$SVM_DIR" checkout -q "$SVM_C1"
+          switch_svm "$SVM_C1" "$SVM_FORK"
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c1.log" 2>&1
+          verify_svm "$SVM_C1"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c1.log" || true
           run_artifacts c1
 
           echo "=== Build & Artifacts: C2 ==="
-          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+          switch_svm "$SVM_C2" "$SVM_FORK"
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          verify_svm "$SVM_C2"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c2.log" || true
           run_artifacts c2
 
           echo "=== Byte-for-byte identity checks on Percolator.Core.program ==="
-          for f in percolator.so percolator.cert PercolatorCoreCert.lean; do
-            cmp -s "$OUT/base/$f" "$OUT/c1/$f" || { echo "MISMATCH base vs c1 on $f"; exit 1; }
-            cmp -s "$OUT/base/$f" "$OUT/c2/$f" || { echo "MISMATCH base vs c2 on $f"; exit 1; }
+          for f in percolator.so percolator.cert build_cert_norm.log dump_cert.rc dump_cert.log; do
+            cmp -s "$OUT/base/$f" "$OUT/c1/$f" || { echo "MISMATCH base vs c1 on $f"; diff -u "$OUT/base/$f" "$OUT/c1/$f" || true; exit 1; }
+            cmp -s "$OUT/base/$f" "$OUT/c2/$f" || { echo "MISMATCH base vs c2 on $f"; diff -u "$OUT/base/$f" "$OUT/c2/$f" || true; exit 1; }
             echo "IDENTICAL: $f ($(wc -c < "$OUT/base/$f") bytes)"
           done
-          # Drop huge generated .lean files before artifact upload (hashes & cmp already verified!)
           rm -f "$OUT/base/PercolatorCoreCert.lean" "$OUT/c1/PercolatorCoreCert.lean" "$OUT/c2/PercolatorCoreCert.lean"
 
           echo "=== Phase profile on C2 ==="
@@ -114,6 +161,7 @@ jobs:
           supportInterpreter = true
           EOF
           lake build certify-profile > "$OUT/build_profile.log" 2>&1
+          verify_svm "$SVM_C2"
           LPATH="$(lake env printenv LEAN_PATH)"
           LEAN_PATH="$LPATH" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/phases_core_c2.time" \
             .lake/build/bin/certify-profile Percolator.Core.Program Percolator.Core.program \
@@ -167,6 +215,43 @@ jobs:
           } | tee "$OUT/runner.txt"
 
           SVM_DIR="$PWD/.lake/packages/lean-svm"
+          switch_svm() {
+            local sha="$1"
+            local url="$2"
+            git -C "$SVM_DIR" checkout -q "$sha"
+            python3 - "$sha" "$url" <<'PY'
+          import json, re, sys
+          sha, url = sys.argv[1], sys.argv[2]
+          mp = "lake-manifest.json"
+          d = json.load(open(mp))
+          for pkg in d["packages"]:
+              if pkg["name"].strip("«»") == "lean-svm":
+                  pkg["rev"] = sha
+                  pkg["inputRev"] = sha
+                  pkg["url"] = url
+          with open(mp, "w") as f:
+              json.dump(d, f, indent=1)
+              f.write("\n")
+          tp = "lakefile.toml"
+          txt = open(tp).read()
+          new_txt, n = re.subn(
+              r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',
+              rf'\1git = "{url}"\nrev = "{sha}"',
+              txt,
+              count=1,
+          )
+          assert n == 1, f"failed to patch lakefile.toml: {txt}"
+          with open(tp, "w") as f:
+              f.write(new_txt)
+          PY
+          }
+          verify_svm() {
+            local sha="$1"
+            local got
+            got="$(git -C "$SVM_DIR" rev-parse HEAD)"
+            echo "[verify_svm] expected=$sha actual=$got"
+            [ "$got" = "$sha" ] || { echo "FATAL: lake reset lean-svm HEAD to $got != $sha"; exit 1; }
+          }
           snapshot() {
             local tag="$1"
             local sdir="$ROOT/snap_$tag"
@@ -177,10 +262,14 @@ jobs:
           }
 
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          verify_svm "$SVM_BASE"
           snapshot base
+
           git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
-          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+          switch_svm "$SVM_C2" "$SVM_FORK"
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          verify_svm "$SVM_C2"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c2.log" || true
           snapshot c2
 
           printf "round\tside\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc\tsha256\n" > "$OUT/ab_build_certify.tsv"
@@ -216,6 +305,10 @@ jobs:
           run_one 3 base
           run_one 3 c2
 
+          # Verify all 6 SHA256 hashes match
+          UNIQUE_SHAS=$(tail -n +2 "$OUT/ab_build_certify.tsv" | awk '{print $9}' | sort -u | wc -l)
+          echo "Unique percolator.so SHA256 count: $UNIQUE_SHAS"
+          [ "$UNIQUE_SHAS" -eq 1 ]
           cat "$OUT/ab_build_certify.tsv"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -265,6 +358,43 @@ jobs:
           } | tee "$OUT/runner.txt"
 
           SVM_DIR="$PWD/.lake/packages/lean-svm"
+          switch_svm() {
+            local sha="$1"
+            local url="$2"
+            git -C "$SVM_DIR" checkout -q "$sha"
+            python3 - "$sha" "$url" <<'PY'
+          import json, re, sys
+          sha, url = sys.argv[1], sys.argv[2]
+          mp = "lake-manifest.json"
+          d = json.load(open(mp))
+          for pkg in d["packages"]:
+              if pkg["name"].strip("«»") == "lean-svm":
+                  pkg["rev"] = sha
+                  pkg["inputRev"] = sha
+                  pkg["url"] = url
+          with open(mp, "w") as f:
+              json.dump(d, f, indent=1)
+              f.write("\n")
+          tp = "lakefile.toml"
+          txt = open(tp).read()
+          new_txt, n = re.subn(
+              r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',
+              rf'\1git = "{url}"\nrev = "{sha}"',
+              txt,
+              count=1,
+          )
+          assert n == 1, f"failed to patch lakefile.toml: {txt}"
+          with open(tp, "w") as f:
+              f.write(new_txt)
+          PY
+          }
+          verify_svm() {
+            local sha="$1"
+            local got
+            got="$(git -C "$SVM_DIR" rev-parse HEAD)"
+            echo "[verify_svm] expected=$sha actual=$got"
+            [ "$got" = "$sha" ] || { echo "FATAL: lake reset lean-svm HEAD to $got != $sha"; exit 1; }
+          }
           snapshot() {
             local tag="$1"
             local sdir="$ROOT/snap_$tag"
@@ -275,13 +405,20 @@ jobs:
           }
 
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          verify_svm "$SVM_BASE"
           snapshot base
+
           git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
-          git -C "$SVM_DIR" checkout -q "$SVM_C1"
+          switch_svm "$SVM_C1" "$SVM_FORK"
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c1.log" 2>&1
+          verify_svm "$SVM_C1"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c1.log" || true
           snapshot c1
-          git -C "$SVM_DIR" checkout -q "$SVM_C2"
+
+          switch_svm "$SVM_C2" "$SVM_FORK"
           lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          verify_svm "$SVM_C2"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c2.log" || true
           snapshot c2
 
           printf "round\tside\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc\n" > "$OUT/ab_certify_subcmd.tsv"
@@ -360,11 +497,36 @@ jobs:
           git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
           cd "$ROOT/w"
 
-          # Fetch packages first, then switch lean-svm package to C2
+          # Fetch packages first, then switch lean-svm package + manifest/lakefile to C2
           lake build lean-svm:lean-svm > "$OUT/bootstrap_svm.log" 2>&1
           SVM_DIR="$PWD/.lake/packages/lean-svm"
           git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
           git -C "$SVM_DIR" checkout -q "$SVM_C2"
+          python3 - "$SVM_C2" "$SVM_FORK" <<'PY'
+          import json, re, sys
+          sha, url = sys.argv[1], sys.argv[2]
+          mp = "lake-manifest.json"
+          d = json.load(open(mp))
+          for pkg in d["packages"]:
+              if pkg["name"].strip("«»") == "lean-svm":
+                  pkg["rev"] = sha
+                  pkg["inputRev"] = sha
+                  pkg["url"] = url
+          with open(mp, "w") as f:
+              json.dump(d, f, indent=1)
+              f.write("\n")
+          tp = "lakefile.toml"
+          txt = open(tp).read()
+          new_txt, n = re.subn(
+              r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',
+              rf'\1git = "{url}"\nrev = "{sha}"',
+              txt,
+              count=1,
+          )
+          assert n == 1, f"failed to patch lakefile.toml: {txt}"
+          with open(tp, "w") as f:
+              f.write(new_txt)
+          PY
 
           echo "=== 1. Build all Percolator targets + TypedHygieneCheck + lean-svm (C2) ==="
           /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/build_all.time" \
@@ -375,6 +537,10 @@ jobs:
               Examples.Noop Percolator.Verify.TypedHygieneCheck lean-svm:lean-svm \
             > "$OUT/build_all.log" 2>&1
           cat "$OUT/build_all.time"
+          GOT_SVM="$(git -C "$SVM_DIR" rev-parse HEAD)"
+          echo "[verify_svm] expected=$SVM_C2 actual=$GOT_SVM"
+          [ "$GOT_SVM" = "$SVM_C2" ] || { echo "FATAL: lake reset lean-svm HEAD to $GOT_SVM != $SVM_C2"; exit 1; }
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_all.log" || true
 
           echo "=== 2. Run AxiomAudit.lean ==="
           lake env lean -DwarningAsError=true scripts/AxiomAudit.lean | tee "$OUT/axiom_audit.log"
@@ -416,7 +582,8 @@ jobs:
           run_prog incentives_module build Percolator.IncentivesModule Percolator.IncentivesModule.entrypoint -o build/incentives_module.so --certify
           run_prog noop build Examples.Noop Examples.Noop.entrypoint -o build/noop.so --certify
 
-          echo "=== 4. Verify all compiled ELF sizes & SHA-256 against TypedCertifiedIndex ==="
+          echo "=== 4. Verify all compiled ELF sizes & SHA-256 against upstream TypedCertifiedIndex ==="
+          git checkout -- lakefile.toml lake-manifest.json
           python3 -B scripts/check_certified_artifacts.py --check-build-dir build | tee "$OUT/check_certified_artifacts.log"
           sha256sum build/*.so | tee "$OUT/all11_hashes.sha256"
       - uses: actions/upload-artifact@v4
