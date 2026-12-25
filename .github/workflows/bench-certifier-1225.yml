@@ -1,7 +1,5 @@
 name: bench-certifier-1225
 on:
-  push:
-    branches: ['perf/bench-certifier-1225']
   workflow_dispatch:
 
 env:

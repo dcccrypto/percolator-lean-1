@@ -1,0 +1,302 @@
+name: phases-and-cert-identity
+on:
+  push:
+    branches: ['perf/bench-certifier-1225']
+  workflow_dispatch:
+
+env:
+  PERC_SHA: '303fd5cf7a3b9e0fb81a9e3cb75ee1c417d5b0b5'
+  SVM_BASE: '08d64ff04af5576503689ec6188e4d1337264127'
+  SVM_C1: '60f284f74a1f12f27de813ea614c7303ed7a1f1a'
+  SVM_C2: 'fb666a1aec03c5e44bdc7a93839f8052325f276f'
+  SVM_FORK: 'https://github.com/dcccrypto/lean-svm.git'
+  SVM_BRANCH: 'perf/certifier-1225-for-percolator'
+
+permissions:
+  contents: read
+
+jobs:
+  profile-phases-base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Phase profile on Base (08d64ff0)
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/phases-base"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          cp "$ROOT/.github/perf-profile/CertifyProfile.lean" "$PWD/CertifyProfile.lean"
+          cat >> "$PWD/lakefile.toml" <<'EOF'
+
+          [[lean_exe]]
+          name = "certify-profile"
+          root = "CertifyProfile"
+          supportInterpreter = true
+          EOF
+
+          lake build Percolator.Core.Program certify-profile > "$OUT/build_base.log" 2>&1
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          GOT="$(git -C "$SVM_DIR" rev-parse HEAD)"
+          echo "[verify_svm] expected=$SVM_BASE actual=$GOT" | tee "$OUT/verify_svm.txt"
+          [ "$GOT" = "$SVM_BASE" ]
+
+          LPATH="$(lake env printenv LEAN_PATH)"
+          LEAN_PATH="$LPATH" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/phases_core_base.time" \
+            .lake/build/bin/certify-profile Percolator.Core.Program Percolator.Core.program \
+            | tee "$OUT/phases_core_base.tsv"
+          cat "$OUT/phases_core_base.time"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phases-base
+          path: out/phases-base/
+
+  profile-phases-c2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Phase profile on C2 (fb666a1a)
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/phases-c2"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          mkdir -p .lake/packages
+          git clone -q --branch "$SVM_BRANCH" "$SVM_FORK" .lake/packages/lean-svm
+          git -C .lake/packages/lean-svm checkout -q "$SVM_C2"
+
+          python3 - "$SVM_C2" "$SVM_FORK" <<'PY'
+          import json, re, sys
+          sha, url = sys.argv[1], sys.argv[2]
+          mp = "lake-manifest.json"
+          d = json.load(open(mp))
+          for pkg in d["packages"]:
+              if pkg["name"].strip("«»") == "lean-svm":
+                  pkg["rev"] = sha
+                  pkg["inputRev"] = sha
+                  pkg["url"] = url
+          with open(mp, "w") as f:
+              json.dump(d, f, indent=1)
+              f.write("\n")
+          tp = "lakefile.toml"
+          txt = open(tp).read()
+          new_txt, n = re.subn(
+              r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',
+              rf'\1git = "{url}"\nrev = "{sha}"',
+              txt,
+              count=1,
+          )
+          assert n == 1, f"failed to patch lakefile.toml: {txt}"
+          with open(tp, "w") as f:
+              f.write(new_txt)
+          PY
+
+          cp "$ROOT/.github/perf-profile/CertifyProfile.lean" "$PWD/CertifyProfile.lean"
+          cat >> "$PWD/lakefile.toml" <<'EOF'
+
+          [[lean_exe]]
+          name = "certify-profile"
+          root = "CertifyProfile"
+          supportInterpreter = true
+          EOF
+
+          lake build Percolator.Core.Program certify-profile > "$OUT/build_c2.log" 2>&1
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          GOT="$(git -C "$SVM_DIR" rev-parse HEAD)"
+          echo "[verify_svm] expected=$SVM_C2 actual=$GOT" | tee "$OUT/verify_svm.txt"
+          [ "$GOT" = "$SVM_C2" ]
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|certify-profile)" "$OUT/build_c2.log" || true
+
+          LPATH="$(lake env printenv LEAN_PATH)"
+          LEAN_PATH="$LPATH" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/phases_core_c2.time" \
+            .lake/build/bin/certify-profile Percolator.Core.Program Percolator.Core.program \
+            | tee "$OUT/phases_core_c2.tsv"
+          cat "$OUT/phases_core_c2.time"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phases-c2
+          path: out/phases-c2/
+
+  cert-artifact-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Byte-identical percolator.so + percolator.cert + build output across Base, C1, C2
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/cert-identity"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$PERC_SHA"
+          cd "$ROOT/w"
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          SVM_DIR="$PWD/.lake/packages/lean-svm"
+          switch_svm() {
+            local sha="$1"
+            local url="$2"
+            git -C "$SVM_DIR" checkout -q "$sha"
+            python3 - "$sha" "$url" <<'PY'
+          import json, re, sys
+          sha, url = sys.argv[1], sys.argv[2]
+          mp = "lake-manifest.json"
+          d = json.load(open(mp))
+          for pkg in d["packages"]:
+              if pkg["name"].strip("«»") == "lean-svm":
+                  pkg["rev"] = sha
+                  pkg["inputRev"] = sha
+                  pkg["url"] = url
+          with open(mp, "w") as f:
+              json.dump(d, f, indent=1)
+              f.write("\n")
+          tp = "lakefile.toml"
+          txt = open(tp).read()
+          new_txt, n = re.subn(
+              r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',
+              rf'\1git = "{url}"\nrev = "{sha}"',
+              txt,
+              count=1,
+          )
+          assert n == 1, f"failed to patch lakefile.toml: {txt}"
+          with open(tp, "w") as f:
+              f.write(new_txt)
+          PY
+          }
+          verify_svm() {
+            local sha="$1"
+            local got
+            got="$(git -C "$SVM_DIR" rev-parse HEAD)"
+            echo "[verify_svm] expected=$sha actual=$got" | tee -a "$OUT/verify_svm.txt"
+            [ "$got" = "$sha" ] || { echo "FATAL: lake reset lean-svm HEAD to $got != $sha"; exit 1; }
+          }
+          run_artifacts() {
+            local tag="$1"
+            local dir="$OUT/$tag"
+            mkdir -p "$dir"
+            local lp="${SVM_DIR}/.lake/build/lib/lean:${PWD}/.lake/build/lib/lean"
+            local bin="${SVM_DIR}/.lake/build/bin/lean-svm"
+            LEAN_PATH="$lp" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$dir/build_cert.time" \
+              "$bin" build Percolator.Core.Program Percolator.Core.program \
+              -o "$dir/percolator.so" --certify --certify-artifact "$dir/percolator.cert" \
+              > "$dir/build_cert.log" 2>&1
+            sed "s|$dir|<OUT>|g" "$dir/build_cert.log" > "$dir/build_cert_norm.log"
+            sha256sum "$dir/percolator.so" "$dir/percolator.cert" > "$dir/hashes.sha256"
+            cat "$dir/hashes.sha256"
+            cat "$dir/build_cert.time"
+          }
+
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_base.log" 2>&1
+          verify_svm "$SVM_BASE"
+          run_artifacts base
+
+          git -C "$SVM_DIR" fetch --quiet "$SVM_FORK" "$SVM_BRANCH"
+          switch_svm "$SVM_C1" "$SVM_FORK"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c1.log" 2>&1
+          verify_svm "$SVM_C1"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c1.log" || true
+          run_artifacts c1
+
+          switch_svm "$SVM_C2" "$SVM_FORK"
+          lake build Percolator.Core.Program lean-svm:lean-svm > "$OUT/build_c2.log" 2>&1
+          verify_svm "$SVM_C2"
+          grep -E "Built (LeanSVM\.Compiler\.(CertifyDriver|LowerRegFacts|LowerNarrowMask)|«lean-svm»:exe)" "$OUT/build_c2.log" || true
+          run_artifacts c2
+
+          for f in percolator.so percolator.cert build_cert_norm.log; do
+            cmp -s "$OUT/base/$f" "$OUT/c1/$f" || { echo "MISMATCH base vs c1 on $f"; diff -u "$OUT/base/$f" "$OUT/c1/$f" || true; exit 1; }
+            cmp -s "$OUT/base/$f" "$OUT/c2/$f" || { echo "MISMATCH base vs c2 on $f"; diff -u "$OUT/base/$f" "$OUT/c2/$f" || true; exit 1; }
+            echo "IDENTICAL: $f ($(wc -c < "$OUT/base/$f") bytes)" | tee -a "$OUT/identity.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cert-identity
+          path: out/cert-identity/
