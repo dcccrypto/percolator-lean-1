@@ -1,0 +1,82 @@
+name: perf-core-phases-1225
+on:
+  push:
+    branches: ['perf/profile-phases-1225']
+  workflow_dispatch:
+
+env:
+  BASE_SHA: '0513d53'
+
+permissions:
+  contents: read
+
+jobs:
+  core-phases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Build Core.Program and run certify-profile
+        run: |
+          set -uo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/core-phases"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$BASE_SHA"
+          cd "$ROOT/w"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+            git log -1 --oneline
+          } | tee "$OUT/runner.txt"
+
+          cp "$ROOT/.github/perf-profile/CertifyProfile.lean" "$PWD/CertifyProfile.lean"
+          cat >> "$PWD/lakefile.toml" <<'EOF'
+
+          [[lean_exe]]
+          name = "certify-profile"
+          root = "CertifyProfile"
+          supportInterpreter = true
+          EOF
+
+          /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/build.time" \
+            lake build Percolator.Core.Program certify-profile > "$OUT/build.log" 2>&1
+          brc=$?
+          cat "$OUT/build.time"
+          echo "build rc=$brc"
+          if [ "$brc" -ne 0 ]; then
+            tail -n 60 "$OUT/build.log"
+            exit 1
+          fi
+
+          LPATH="$(lake env printenv LEAN_PATH)"
+          LEAN_PATH="$LPATH" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/phases_core.time" \
+            .lake/build/bin/certify-profile Percolator.Core.Program Percolator.Core.program | tee "$OUT/phases_core.tsv"
+          cat "$OUT/phases_core.time"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-phases
+          path: out/core-phases/
