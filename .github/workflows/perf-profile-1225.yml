@@ -1,0 +1,290 @@
+name: perf-profile-1225
+on:
+  push:
+    branches: ['perf/profile-1225']
+  workflow_dispatch:
+
+env:
+  BASE_SHA: '6a0c65fb0048279806b301b94899dc4d99d857f7'
+  LEANSVM_MAIN_SHA: '1d3e9281fd9e829985dbda79dbe88a721196a24b'
+
+permissions:
+  contents: read
+
+jobs:
+  profile-percolator-all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Full build with per-module profiling + solo top modules
+        run: |
+          set -uo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/profile-percolator-all"
+          mkdir -p "$OUT/per_mod"
+          git worktree add -q --detach "$ROOT/w" "$BASE_SHA"
+          cd "$ROOT/w"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+          } | tee "$OUT/runner.txt"
+
+          SYSROOT="$(lean --print-prefix)"
+          mv "$SYSROOT/bin/lean" "$SYSROOT/bin/lean.real"
+          cp "$ROOT/.github/perf-profile/lean-wrap.sh" "$SYSROOT/bin/lean"
+          chmod +x "$SYSROOT/bin/lean"
+
+          LEAN_PROF_DIR="$OUT/per_mod" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/full_build.time" \
+            lake build Percolator Percolator.Core.Program Percolator.PropAmm Percolator.Oracle.Impl.Adapter \
+              Percolator.Reward.Impl.Module Percolator.InsuranceModule \
+              Percolator.TestMatcher Percolator.LimitBook \
+              Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule \
+              Examples.Noop Percolator.Verify.TypedHygieneCheck > "$OUT/full_build.log" 2>&1
+          brc=$?
+          mv "$SYSROOT/bin/lean.real" "$SYSROOT/bin/lean"
+          cat "$OUT/full_build.time"
+          echo "full_build rc=$brc"
+          if [ "$brc" -ne 0 ]; then
+            tail -n 60 "$OUT/full_build.log"
+            exit 1
+          fi
+
+          /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/axiomaudit.time" \
+            lake env lean -DwarningAsError=true scripts/AxiomAudit.lean > "$OUT/axiomaudit.log" 2>&1 || true
+          cat "$OUT/axiomaudit.time"
+          tail -n 20 "$OUT/axiomaudit.log"
+
+          python3 -B "$ROOT/.github/perf-profile/summarize.py" "$OUT/per_mod" "Percolator." "$OUT/percolator_all.tsv" "$OUT/top_srcs.tsv" | tee "$OUT/summary_percolator.txt"
+          python3 -B "$ROOT/.github/perf-profile/summarize.py" "$OUT/per_mod" "LeanSVM." "$OUT/leansvm_pinned_all.tsv" | tee "$OUT/summary_leansvm_pinned.txt"
+
+          echo -e "module\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc\tsrc" > "$OUT/solo_top.tsv"
+          while IFS=$'\t' read -r mod src; do
+            [ -n "$src" ] || continue
+            [ -f "$src" ] || continue
+            tf=$(mktemp)
+            /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" lake env lean "$src" > "$OUT/solo_${mod}.log" 2>&1
+            rc=$?
+            vals=$(tail -n 1 "$tf")
+            rm -f "$tf"
+            rss_kb=$(echo "$vals" | awk -F'\t' '{print $4}')
+            rss_gib=$(awk -v k="$rss_kb" 'BEGIN{printf "%.3f", k/1048576}')
+            echo -e "${mod}\t${vals}\t${rss_gib}\t${rc}\t${src}" >> "$OUT/solo_top.tsv"
+            printf "SOLO %-55s %s (%s GiB) rc=%d\n" "$mod" "$vals" "$rss_gib" "$rc"
+          done < "$OUT/top_srcs.tsv"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: profile-percolator-all
+          path: out/profile-percolator-all/
+
+  profile-certify-phases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Profile certify of percolator.so by phase and all 11 ELFs
+        run: |
+          set -uo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/profile-certify-phases"
+          mkdir -p "$OUT"
+          git worktree add -q --detach "$ROOT/w" "$BASE_SHA"
+          cd "$ROOT/w"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+          } | tee "$OUT/runner.txt"
+
+          lake build lean-svm:lean-svm \
+            Percolator.Core.Program Percolator.PropAmm Percolator.Oracle.Impl.Adapter \
+            Percolator.Reward.Impl.Module Percolator.InsuranceModule \
+            Percolator.TestMatcher Percolator.LimitBook \
+            Percolator.EwmaOracle Percolator.GovernanceModule \
+            Percolator.IncentivesModule Examples.Noop || exit 1
+
+          BIN="$PWD/.lake/packages/lean-svm/.lake/build/bin/lean-svm"
+          LPATH="$PWD/.lake/packages/lean-svm/.lake/build/lib/lean:$PWD/.lake/build/lib/lean"
+          mkdir -p build
+
+          # 1. Solo timing of all 11 `lean-svm build ... --certify`
+          echo -e "target\twall_s\tuser_s\tsys_s\tmaxrss_kb\trss_gib\trc" > "$OUT/all11_certify_solo.tsv"
+          while read -r name cmd; do
+            [ -n "$name" ] || continue
+            tf=$(mktemp)
+            LEAN_PATH="$LPATH" /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" "$BIN" $cmd > "$OUT/cert_${name}.log" 2>&1
+            rc=$?
+            vals=$(tail -n 1 "$tf")
+            rm -f "$tf"
+            rss_kb=$(echo "$vals" | awk -F'\t' '{print $4}')
+            rss_gib=$(awk -v k="$rss_kb" 'BEGIN{printf "%.3f", k/1048576}')
+            echo -e "${name}\t${vals}\t${rss_gib}\t${rc}" >> "$OUT/all11_certify_solo.tsv"
+            printf "CERT %-20s %s (%s GiB) rc=%d\n" "$name" "$vals" "$rss_gib" "$rc"
+          done <<'EOF'
+          percolator        build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify
+          propamm           build Percolator.PropAmm Percolator.PropAmm.entry -o build/propamm.so --certify
+          oracle_adapter    build Percolator.Oracle.Impl.Adapter Percolator.Oracle.Adapter.entrypoint -o build/oracle_adapter.so --certify
+          reward_module     build Percolator.Reward.Impl.Module Percolator.Reward.Handlers.entrypoint -o build/reward_module.so --certify
+          insurance_module  build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o build/insurance_module.so --certify
+          test_matcher      build Percolator.TestMatcher Percolator.TestMatcher.entry -o build/test_matcher.so --certify --require-read-bounds
+          limit_book        build Percolator.LimitBook Percolator.LimitBook.entry -o build/limit_book.so --certify
+          ewma_oracle       build Percolator.EwmaOracle Percolator.EwmaOracle.entrypoint -o build/ewma_oracle.so --certify
+          governance_module build Percolator.GovernanceModule Percolator.GovernanceModule.entrypoint -o build/governance_module.so --certify
+          incentives_module build Percolator.IncentivesModule Percolator.IncentivesModule.entrypoint -o build/incentives_module.so --certify
+          noop              build Examples.Noop Examples.Noop.entrypoint -o build/noop.so --certify
+          EOF
+
+          # 2. Also time `lean-svm certify Percolator.Core.Program Percolator.Core.program`
+          tf=$(mktemp)
+          LEAN_PATH="$LPATH" /usr/bin/time -f "%e\t%U\t%S\t%M" -o "$tf" \
+            "$BIN" certify Percolator.Core.Program Percolator.Core.program > "$OUT/certify_subcmd_core.log" 2>&1
+          rc=$?
+          echo "certify subcmd core: $(tail -n 1 "$tf") rc=$rc" | tee "$OUT/certify_subcmd_core.time"
+          rm -f "$tf"
+
+          # 3. Compile native CertifyProfile executable and run phase breakdown on percolator.so
+          cp "$ROOT/.github/perf-profile/CertifyProfile.lean" "$PWD/CertifyProfile.lean"
+          cat >> "$PWD/lakefile.toml" <<'EOF'
+
+          [[lean_exe]]
+          name = "certify-profile"
+          root = "CertifyProfile"
+          supportInterpreter = true
+          EOF
+          lake build certify-profile > "$OUT/build_certify_profile.log" 2>&1
+          brc=$?
+          echo "build certify-profile rc=$brc"
+          if [ "$brc" -eq 0 ]; then
+            for rep in 1 2; do
+              echo "=== certify-profile rep $rep ==="
+              LEAN_PATH="$LPATH" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/phases_core_r${rep}.time" \
+                .lake/build/bin/certify-profile Percolator.Core.Program Percolator.Core.program | tee "$OUT/phases_core_r${rep}.tsv"
+              cat "$OUT/phases_core_r${rep}.time"
+            done
+          else
+            cat "$OUT/build_certify_profile.log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: profile-certify-phases
+          path: out/profile-certify-phases/
+
+  profile-leansvm-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extra swap
+        run: |
+          MNT_AVAIL=0
+          if [ -d /mnt ]; then MNT_AVAIL=$(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9); fi
+          if [ "${MNT_AVAIL:-0}" -ge 32 ]; then F=/mnt/extra.swap; S=24G; else F=/extra.swap; S=8G; fi
+          sudo fallocate -l "$S" "$F" && sudo chmod 600 "$F" && sudo mkswap "$F" && sudo swapon "$F"
+          free -g
+      - name: Install elan and pinned toolchain
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
+              && sh /tmp/elan-init.sh -y --default-toolchain none && break
+            sleep $((i * 30))
+          done
+          export PATH="$HOME/.elan/bin:$PATH"; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5 6; do elan toolchain install "$(cat lean-toolchain)" && break; sleep $((i * 30)); done
+          lean --version
+      - name: Profile lean-svm main build and cert-scale
+        run: |
+          set -uo pipefail
+          ROOT="$PWD"
+          OUT="$ROOT/out/profile-leansvm-main"
+          mkdir -p "$OUT/per_mod"
+          git clone --depth=5 https://github.com/aeyakovenko/lean-svm.git "$ROOT/lsvm"
+          cd "$ROOT/lsvm"
+          git log -1 --oneline | tee "$OUT/leansvm_head.txt"
+
+          {
+            echo "nproc=$(nproc)"
+            grep -m1 'model name' /proc/cpuinfo || true
+            grep MemTotal /proc/meminfo || true
+            lean --version
+          } | tee "$OUT/runner.txt"
+
+          SYSROOT="$(lean --print-prefix)"
+          mv "$SYSROOT/bin/lean" "$SYSROOT/bin/lean.real"
+          cp "$ROOT/.github/perf-profile/lean-wrap.sh" "$SYSROOT/bin/lean"
+          chmod +x "$SYSROOT/bin/lean"
+
+          LEAN_PROF_DIR="$OUT/per_mod" /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/leansvm_build.time" \
+            lake build > "$OUT/leansvm_build.log" 2>&1
+          brc=$?
+          mv "$SYSROOT/bin/lean.real" "$SYSROOT/bin/lean"
+          cat "$OUT/leansvm_build.time"
+          echo "leansvm_build rc=$brc"
+          if [ "$brc" -ne 0 ]; then
+            tail -n 60 "$OUT/leansvm_build.log"
+            exit 1
+          fi
+
+          python3 -B "$ROOT/.github/perf-profile/summarize.py" "$OUT/per_mod" "" "$OUT/leansvm_main_all.tsv" "$OUT/top_srcs.tsv" | tee "$OUT/summary_leansvm_main.txt"
+
+          # Run cert-scale benchmarks and check-certify-kernel.sh
+          lake build lean-svm LeanSVM.Compiler.CertKernel > "$OUT/build_certkernel.log" 2>&1 || true
+          echo "=== cert-scale s4 s16 b4 b16 b32 ===" | tee "$OUT/cert_scale.txt"
+          bash scripts/cert-scale/run.sh s4 s16 b4 b16 b32 2>&1 | tee -a "$OUT/cert_scale.txt" || true
+
+          echo "=== check-certify-kernel.sh ==="
+          /usr/bin/time -f "wall=%e user=%U sys=%S maxrss_kb=%M" -o "$OUT/check_certify_kernel.time" \
+            bash scripts/check-certify-kernel.sh > "$OUT/check_certify_kernel.log" 2>&1 || true
+          cat "$OUT/check_certify_kernel.time"
+          tail -n 40 "$OUT/check_certify_kernel.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: profile-leansvm-main
+          path: out/profile-leansvm-main/
