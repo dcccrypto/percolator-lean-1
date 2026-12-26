@@ -754,6 +754,7 @@ impl DualVm {
                 count += 1;
             }
         }
+        self.restore(&sn);
     }
 }
 
