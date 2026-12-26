@@ -640,6 +640,9 @@ impl DualVm {
         rng: &mut Rng,
         max_muts: usize,
     ) {
+        for am in &base_ix.accounts {
+            if self.old.get_account(&am.pubkey).map_or(true, |x| !x.executable) { self.track(am.pubkey); }
+        }
         let sn = self.snap();
         let mut count = 0usize;
 
@@ -2483,7 +2486,9 @@ fn run_suite_ewma_oracle(report: &mut DiffReport) {
         let pda = Address::find_program_address(&[b"ewma", cfg.as_ref()], &vm.ewo).0;
         let mkp = vm.create_prog_acc_kp(vm.core, MARKET_SIZE);
         let mkt = mkp.pubkey();
-        let terms = Terms { trade_fee_bps: 10, ..Terms::of(admin.pubkey()) };
+        let terms = Terms {
+            trade_fee_bps: 20, max_move_bps: 5, max_staleness: 200, funding_cfg: pack_funding_cfg(0, 0, 5, 10), ..Terms::of(admin.pubkey())
+        };
         assert!(vm.exec_one(report, "percolator.so", "op2_create_mkt", ix_new_market(vm.core, dex, mkt, mint, pda, &terms), &[&mkp]));
         let id = if ft == 1 { fid } else { [0u8; 32] };
         let ix0 = Instruction {
@@ -2493,7 +2498,7 @@ fn run_suite_ewma_oracle(report: &mut DiffReport) {
                 AccountMeta::new_readonly(vm.core, false), AccountMeta::new_readonly(mkt, false),
                 AccountMeta::new_readonly(feeds[ft as usize], false),
             ],
-            data: ewma_init_data(ft, [300, 60, 500, 72_000, 10_000], id),
+            data: ewma_init_data(ft, [476, 60, 500, 10, 10_000], id),
         };
         if ft == 0 {
             vm.mutate_battery(report, "ewma_oracle.so", "op0_init", &ix0, &[&cfg_kp], &mut rng, 45);
