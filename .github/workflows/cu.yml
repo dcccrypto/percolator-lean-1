@@ -58,9 +58,10 @@ jobs:
           tests) TWIN=20 cargo test --release -- --nocapture --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/log 2>&1; rc=$? ;;
           walk*) SEED=1${S#walk} TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1; rc=$? ;;
           fault*) rc=0
-            for f in $(ls ../faults | awk "NR % 4 == ${S#fault}"); do
+            for f in $(ls ../faults | grep -E '^(02|03|09|13|14|19)-' | awk "NR % 4 == ${S#fault}"); do
               rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so; rm -f $TWIN_OUT
-              NEW_ELFS=$PWD/../bad TWIN=25 STEPS=1200 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/$f.log 2>&1 || true
+              NEW_ELFS=$PWD/../bad TWIN=20 cargo test --release -- --nocapture --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/$f.log 2>&1 || true
+              for s in 10 11 12 13; do NEW_ELFS=$PWD/../bad SEED=$s TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: >> ../out/$f.log 2>&1 || true; done
               echo "FAULT $f $(grep -c 'TWIN DIFFERS' ../out/$f.log) $(awk '{n+=$3} END {print n}' $TWIN_OUT)" | tee -a ../out/faults.txt
             done ;;
           esac || true
