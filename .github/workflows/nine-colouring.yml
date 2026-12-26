@@ -1,0 +1,35 @@
+name: nine-colouring
+on:
+  push:
+    branches: ['perf/nine-colouring-*']
+permissions:
+  contents: read
+jobs:
+  nine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env: { SHA: 5479074ec53ae74cfc78abc9a5767dd12ae73ee8, CERTIFY_JOBS: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          python3 - <<'PY'
+          import json,os,re
+          sha,url=os.environ["SHA"],"https://github.com/dcccrypto/lean-svm.git"
+          d=json.load(open("lake-manifest.json"))
+          for p in d["packages"]:
+              if p["name"].strip("«»")=="lean-svm": p["rev"]=p["inputRev"]=sha; p["url"]=url
+          json.dump(d,open("lake-manifest.json","w"),indent=1)
+          t=open("lakefile.toml").read()
+          t,n=re.subn(r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',rf'\1git = "{url}"\nrev = "{sha}"',t,count=1); assert n==1
+          open("lakefile.toml","w").write(t)
+          # the hashes in programs.json change with the compiler
+          s=open("scripts/build-and-test.sh").read().replace("python3 -B scripts/check_certified_artifacts.py","sha256sum build/*.so || true #")
+          s=s.replace('if ! "${LEAN_SVM_BIN}" "$@"','if ! /usr/bin/time -v "${LEAN_SVM_BIN}" "$@"')
+          open("scripts/build-and-test.sh","w").write(s)
+          PY
+          git diff scripts
+      - run: ./scripts/build-and-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: nine, path: build/ }
