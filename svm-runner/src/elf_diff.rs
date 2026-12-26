@@ -1975,7 +1975,7 @@ fn run_suite_governance(report: &mut DiffReport) {
                         let pk = vm.create_prog_acc_kp(vm.gov, 144);
                         let kind = (rng.usize(5)) as u8;
                         let target = props[rng.usize(props.len())];
-                        let val = if kind == 3 { read_u64(&vm.old, &target, 40) } else { rng.edge_u64() };
+                        let val = if kind == 3 && vm.old.get_account(&target).is_some_and(|a| a.data.len() >= 48) { read_u64(&vm.old, &target, 40) } else { rng.edge_u64() };
                         let ix = make_prop_ix(&pk, kind, (rng.usize(3)) as u8, val, target);
                         if vm.exec_one(report, "governance_module.so", "op3_propose", ix, &[&pk]) {
                             props.push(pk.pubkey());
