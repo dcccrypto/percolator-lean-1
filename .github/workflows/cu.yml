@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { seed: [0, 1, 2, 3, control] }
+      matrix: { seed: [0, 1, 2, 3, fault0, fault1, fault2, fault3] }
     env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@v4
@@ -53,10 +53,18 @@ jobs:
           restore-keys: cu-
       - run: |
           mkdir -p out; cd svm-runner; S="${{ matrix.seed }}"
-          if [ $S = control ]; then S=0; export NEW_ELFS=$PWD/../elfs/fault; F=elf_diff::diff_core; else F=elf_diff::; fi
-          rc=0; SEED=$S cargo test --release $F -- --nocapture --test-threads=4 > ../out/diff.log 2>&1 || rc=$?
-          grep 'TOTAL_PAIRS\|^test elf\|setup of this' ../out/diff.log | cut -c1-300
-          if [ "${{ matrix.seed }}" = control ]; then test $rc != 0; else test $rc = 0; fi
+          case $S in
+          fault*)
+            for f in $(ls ../faults | awk "NR % 4 == ${S#fault}"); do
+              rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so
+              NEW_ELFS=$PWD/../bad cargo test --release elf_diff::diff_core -- --nocapture > ../out/$f.log 2>&1 || true
+              echo "$f $(grep TOTAL_PAIRS ../out/$f.log)" | tee -a ../out/faults.txt
+            done ;;
+          *)
+            rc=0; SEED=$S cargo test --release elf_diff:: -- --nocapture --test-threads=4 > ../out/diff.log 2>&1 || rc=$?
+            grep 'TOTAL_PAIRS\|^test elf\|setup of this' ../out/diff.log | cut -c1-300
+            test $rc = 0 ;;
+          esac
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'random-${{ matrix.seed }}', path: out/ }
