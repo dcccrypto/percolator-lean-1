@@ -34,7 +34,7 @@ jobs:
       - name: random calls on both
         if: always()
         run: |
-          mkdir -p out; cd svm-runner; cargo test --release diff_all_nine -- --nocapture 2>&1 | tee ../out/diff.log | tail -80; test ${PIPESTATUS[0]} = 0
+          mkdir -p out; cd svm-runner; cargo test --release elf_diff:: -- --nocapture --test-threads=4 2>&1 | tee ../out/diff.log | grep 'TOTAL_PAIRS\|^test \|panicked\|assertion'; test ${PIPESTATUS[0]} = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: cu, path: out/ }

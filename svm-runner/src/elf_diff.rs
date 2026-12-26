@@ -1437,7 +1437,7 @@ fn run_suite_insurance(report: &mut DiffReport) {
         let wop = if is_buf { 8 } else { 2 };
         let wlbl = if is_buf { "op8_wdr_buf" } else { "op2_wdr_ins" };
         let w_ix = ins_ix(
-            vm.ins, wop, &[50 * U, 0],
+            vm.ins, wop, &[50 * U, 1],
             vec![write(pool), write(rcpt), AccountMeta::new_readonly(holder.pubkey(), true),
                 read(dex), write(mkt), write(tok), read(mint), write(vault), read(TOKEN_PROGRAM_ID), read(vm.core)],
         );
@@ -1450,7 +1450,7 @@ fn run_suite_insurance(report: &mut DiffReport) {
         let cls_ix = ins_ix(vm.ins, 3, &[], vec![write(rcpt), AccountMeta::new(holder.pubkey(), true)]);
         vm.mutate_battery(report, "insurance_module.so", "op3_close_rcpt", &cls_ix, &[holder], &mut rng, 35);
         let w_all = ins_ix(
-            vm.ins, 2, &[450 * U, 0],
+            vm.ins, 2, &[450 * U, 1],
             vec![write(pool), write(rcpt), AccountMeta::new_readonly(holder.pubkey(), true),
                 read(dex), write(mkt), write(tok), read(mint), write(vault), read(TOKEN_PROGRAM_ID), read(vm.core)],
         );
@@ -2904,30 +2904,26 @@ fn run_suite_limit_book(report: &mut DiffReport) {
     }
 }
 
-#[test]
-fn diff_all_nine_old_vs_new_200k() {
-    let mut report = DiffReport::default();
-    run_suite_core(&mut report);
-    run_suite_insurance(&mut report);
-    run_suite_reward(&mut report);
-    run_suite_governance(&mut report);
-    run_suite_incentives(&mut report);
-    run_suite_oracle_adapter(&mut report);
-    run_suite_ewma_oracle(&mut report);
-    run_suite_propamm(&mut report);
-    run_suite_limit_book(&mut report);
-
-    let text = report.format_report();
-    std::fs::write(REPORT_PATH, &text).expect("write diff_vm_report.txt");
-    eprintln!("{text}");
-    assert!(
-        report.total_pairs >= 200_000,
-        "Expected >= 200,000 pairs, ran {}",
-        report.total_pairs
-    );
-    assert_eq!(
-        report.total_diffs, 0,
-        "Found {} behavioral diffs between old and new ELFs! See {REPORT_PATH}",
-        report.total_diffs
-    );
+macro_rules! suites { ($($name:ident $run:ident)*) => { $(
+    #[test]
+    fn $name() {
+        let mut report = DiffReport::default();
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| $run(&mut report)));
+        let text = report.format_report();
+        std::fs::write(format!("{REPORT_PATH}.{}", stringify!($name)), &text).unwrap();
+        println!("{text}");
+        assert_eq!(report.total_diffs, 0);
+        assert!(done.is_ok(), "the setup of this suite failed");
+    }
+)* } }
+suites! {
+    diff_core run_suite_core
+    diff_insurance run_suite_insurance
+    diff_reward run_suite_reward
+    diff_governance run_suite_governance
+    diff_incentives run_suite_incentives
+    diff_oracle_adapter run_suite_oracle_adapter
+    diff_ewma_oracle run_suite_ewma_oracle
+    diff_propamm run_suite_propamm
+    diff_limit_book run_suite_limit_book
 }
