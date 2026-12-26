@@ -20,21 +20,43 @@ jobs:
           restore-keys: cu-
       - run: cd svm-runner && cargo test --release --no-run
       - run: |
-          for v in $(ls elfs); do mkdir -p out/$v; done
-          for v in $(ls elfs); do
+          for v in old new; do mkdir -p out/$v; done
+          for v in old new; do
             (cd svm-runner && PROF_OUT=$PWD/../out/$v SBF_TRACE_DIR=/tmp/none ELF_DIR=$PWD/../elfs/$v cargo test --release profile -- --nocapture --exact prof::profile) 2>&1 | tee out/$v.log | grep PROF
           done
       - name: his tests on both
         if: always()
         run: |
           mkdir -p build
-          for v in $(ls elfs); do cp elfs/$v/*.so build/
+          for v in old new; do cp elfs/$v/*.so build/
             (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof:: --skip elf_diff::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
           done
-      - name: random calls on both
-        if: always()
-        run: |
-          mkdir -p out; cd svm-runner; cargo test --release elf_diff:: -- --nocapture --test-threads=4 2>&1 | tee ../out/diff.log | grep 'TOTAL_PAIRS\|^test \|panicked\|assertion'; test ${PIPESTATUS[0]} = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: cu, path: out/ }
+  random:
+    needs: cu
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { seed: [0, 1, 2, 3, control] }
+    env: { CARGO_INCREMENTAL: 0 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            svm-runner/target
+          key: cu-${{ github.sha }}
+          restore-keys: cu-
+      - run: |
+          mkdir -p out; cd svm-runner; S="${{ matrix.seed }}"
+          if [ $S = control ]; then S=0; export NEW_ELFS=$PWD/../elfs/fault; F=elf_diff::diff_core; else F=elf_diff::; fi
+          rc=0; SEED=$S cargo test --release $F -- --nocapture --test-threads=4 > ../out/diff.log 2>&1 || rc=$?
+          grep 'TOTAL_PAIRS\|^test elf\|setup of this' ../out/diff.log | cut -c1-300
+          if [ "${{ matrix.seed }}" = control ]; then test $rc != 0; else test $rc = 0; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'random-${{ matrix.seed }}', path: out/ }

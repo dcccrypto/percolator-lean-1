@@ -318,7 +318,8 @@ impl DualVm {
         let addrs: Vec<Address> = (0..9).map(|_| Address::new_unique()).collect();
         for (i, &(name, old_sha, new_sha)) in PROGRAMS.iter().enumerate() {
             let old_elf = load_verified(OLD_ELF_DIR, name, old_sha);
-            let new_elf = load_verified(NEW_ELF_DIR, name, new_sha);
+            let new_dir = std::env::var("NEW_ELFS").unwrap_or(NEW_ELF_DIR.into());
+            let new_elf = load_verified(&new_dir, name, new_sha);
             old.add_program(addrs[i], &old_elf).unwrap();
             new.add_program(addrs[i], &new_elf).unwrap();
         }
