@@ -1,0 +1,62 @@
+name: nine-programs
+on:
+  push:
+    branches: ["ci/nine-1226"]
+jobs:
+  nine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        svm: ${{ fromJSON(needs.sides.outputs.svm) }}
+    needs: sides
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch -q --depth 1 https://github.com/aeyakovenko/percolator-lean.git "$(cat ci/perc-sha)"
+      - run: |
+          git worktree add -q --detach w "$(cat ci/perc-sha)"
+          python3 - "${{ matrix.svm }}" <<'P'
+          import json,re,sys
+          sha=sys.argv[1]; url="https://github.com/dcccrypto/lean-svm.git"
+          m=json.load(open("w/lake-manifest.json"))
+          for k in m["packages"]: k.update(rev=sha,inputRev=sha,url=url)
+          json.dump(m,open("w/lake-manifest.json","w"),indent=1)
+          t=open("w/lakefile.toml").read()
+          t,n=re.subn(r'git = "[^"]+"\nrev = "[^"]+"',f'git = "{url}"\nrev = "{sha}"',t,count=1); assert n==1
+          open("w/lakefile.toml","w").write(t)
+          P
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with: { path: w/.lake, key: "nine-${{ matrix.svm }}" }
+      - name: build
+        run: |
+          cd w; time lake build Percolator.Core.Program Percolator.PropAmm Percolator.OracleAdapter Percolator.RewardModule Percolator.InsuranceModule Percolator.LimitBook Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule lean-svm:lean-svm
+          git -C .lake/packages/lean-svm rev-parse HEAD
+      - name: certify
+        run: |
+          mkdir -p out; cp ci/programs.txt out/; cd w
+          export D=.lake/packages/lean-svm; export LEAN_PATH=$D/.lake/build/lib/lean:.lake/build/lib/lean
+          one() { /usr/bin/time -f "%e s %U cpu %M kB" -o ../out/$3.time $D/.lake/build/bin/lean-svm build $1 $2 -o ../out/$3.so --certify > ../out/$3.log 2>&1 && r=PASS || r=FAIL; echo "$r $3 $(sha256sum ../out/$3.so | cut -c1-64) $(tail -1 ../out/$3.time)"; }
+          export -f one
+          head -1 ../ci/programs.txt | xargs -L1 bash -c 'one $0 $1 $2' | tee ../out/summary.txt
+          tail -n +2 ../ci/programs.txt | xargs -P2 -L1 bash -c 'one $0 $1 $2' | sort -k2 | tee -a ../out/summary.txt
+          python3 - <<'P'
+          import json
+          want={k["file"][:-3]:k["sha256"] for k in json.load(open("programs.json"))}
+          bad=0
+          for l in open("../out/summary.txt"):
+              r,n,h,*_=l.split(); ok=r=="PASS" and want[n]==h; bad+=r!="PASS"
+              print(n, r, "same as programs.json" if want[n]==h else "differs from programs.json")
+          raise SystemExit(bad)
+          P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "nine-${{ matrix.svm }}", path: out }
+  sides:
+    runs-on: ubuntu-latest
+    outputs: { svm: "${{ steps.s.outputs.svm }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "svm=$(jq -Rnc '[inputs|select(length>0)]' ci/svm-shas)" >> "$GITHUB_OUTPUT"
