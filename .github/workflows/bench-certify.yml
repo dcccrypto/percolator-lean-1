@@ -9,12 +9,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [build]
+        mode: [build, certify]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 200
     env:
       PERC_SHA: 8504f03c9fceba94c1f2bf6dcb0d2b74b3236329
-      SVM_URL: https://github.com/aeyakovenko/lean-svm.git
+      SVM_URL: https://github.com/dcccrypto/lean-svm.git
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -24,9 +24,10 @@ jobs:
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq linux-tools-common linux-tools-$(uname -r) > /dev/null
           sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
-          bash .github/bench-certify.sh build 1 main=93a4357ac8189b9a5add7e1325330e2468e34c62
-          cd w-main; export LEAN_PATH="$PWD/.lake/packages/lean-svm/.lake/build/lib/lean:$PWD/.lake/build/lib/lean"
-          perf record -e cpu-clock -F 99 --call-graph fp -o /tmp/perf.data .lake/packages/lean-svm/.lake/build/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o t/p.so --certify > ../out/perf-run.log 2>&1
+          bash .github/bench-certify.sh ${{ matrix.mode }} 3 main=93a4357ac8189b9a5add7e1325330e2468e34c62 map=9b3d23afe1f1409efa2042de530e0cd7ca42690b
+          [ ${{ matrix.mode }} = build ] || exit 0
+          cd w-map; export LEAN_PATH="$PWD/.lake/packages/lean-svm/.lake/build/lib/lean:$PWD/.lake/build/lib/lean"
+          perf record -e cpu-clock -F 19 --call-graph dwarf,16384 -o /tmp/perf.data .lake/packages/lean-svm/.lake/build/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o t/p.so --certify > ../out/perf-run.log 2>&1
           perf report -i /tmp/perf.data --no-children -g none --stdio 2>/dev/null | head -80 > ../out/self.txt
           perf report -i /tmp/perf.data --children -g none --stdio 2>/dev/null | head -200 > ../out/children.txt
       - uses: actions/upload-artifact@v4
