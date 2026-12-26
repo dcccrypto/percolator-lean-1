@@ -1906,6 +1906,7 @@ fn run_suite_governance(report: &mut DiffReport) {
     vm.mutate_battery(report, "governance_module.so", "op8_close_prop", &ix8, &[], &mut rng, 40);
     assert!(vm.exec_one(report, "governance_module.so", "op8_close_prop", ix8, &[]));
 
+    let sn = vm.snap();
     let mut d2 = vec![2u8];
     d2.extend_from_slice(&vm.old.get_account(&voters[0].2).unwrap().data[72..80]); // all that is locked
     let ix2 = Instruction {
@@ -1929,8 +1930,7 @@ fn run_suite_governance(report: &mut DiffReport) {
     vm.mutate_battery(report, "governance_module.so", "op6_close_esc", &ix6, &[&voters[0].0], &mut rng, 35);
     assert!(vm.exec_one(report, "governance_module.so", "op6_close_esc", ix6, &[&voters[0].0]));
 
-    // 22,000 stateful governance pairs!
-    let sn = vm.snap();
+    // 22,000 stateful governance pairs, from the state before the escrow was closed
     for _ in 0..110usize {
         vm.restore(&sn);
         let mut props: Vec<Address> = vec![prop];
