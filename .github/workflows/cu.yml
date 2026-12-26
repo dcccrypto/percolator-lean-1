@@ -56,7 +56,7 @@ jobs:
           cargo test --release --no-run 2> /dev/null; export TWIN_OUT=$PWD/../out/twin.txt
           case $S in
           tests) TWIN=20 cargo test --release -- --nocapture --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/log 2>&1; rc=$? ;;
-          walk*) SEED=${S#walk} TWIN=25 STEPS=1500 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1; rc=$? ;;
+          walk*) SEED=1${S#walk} TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1; rc=$? ;;
           fault*) rc=0
             for f in $(ls ../faults | awk "NR % 4 == ${S#fault}"); do
               rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so; rm -f $TWIN_OUT
