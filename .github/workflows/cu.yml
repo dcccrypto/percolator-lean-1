@@ -20,15 +20,15 @@ jobs:
           restore-keys: cu-
       - run: cd svm-runner && cargo test --release --no-run
       - run: |
-          mkdir -p out/old out/new
-          for v in old new; do
+          for v in $(ls elfs); do mkdir -p out/$v; done
+          for v in $(ls elfs); do
             (cd svm-runner && PROF_OUT=$PWD/../out/$v SBF_TRACE_DIR=/tmp/none ELF_DIR=$PWD/../elfs/$v cargo test --release profile -- --nocapture --exact prof::profile) 2>&1 | tee out/$v.log | grep PROF
           done
       - name: his tests on both
         if: always()
         run: |
           mkdir -p build
-          for v in old new; do cp elfs/$v/*.so build/
+          for v in $(ls elfs); do cp elfs/$v/*.so build/
             (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
           done
       - uses: actions/upload-artifact@v4
