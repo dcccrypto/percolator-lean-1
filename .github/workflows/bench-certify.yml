@@ -1,0 +1,27 @@
+name: bench-certify
+on:
+  push:
+    branches: ['perf/bench-certify-*']
+permissions:
+  contents: read
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [build, certify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      PERC_SHA: 8504f03c9fceba94c1f2bf6dcb0d2b74b3236329
+      SVM_URL: https://github.com/aeyakovenko/lean-svm.git
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          for i in 1 2 3 4 5; do curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/e.sh && sh /tmp/e.sh -y --default-toolchain none && break; sleep 30; done
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"; ~/.elan/bin/elan toolchain install "$(cat lean-toolchain)"
+      - run: bash .github/bench-certify.sh ${{ matrix.mode }} 3 pin=f2dc7945dbd2af8a30c18a4a1fa6e33911d49995 main=93a4357ac8189b9a5add7e1325330e2468e34c62
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'bench-${{ matrix.mode }}', path: out/ }
