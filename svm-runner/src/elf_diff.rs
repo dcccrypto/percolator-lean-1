@@ -92,7 +92,8 @@ fn load_verified(dir: &str, name: &str, expected: &str) -> Vec<u8> {
 struct Rng(u64);
 impl Rng {
     fn new(seed: u64) -> Self {
-        Self(seed)
+        let more: u64 = std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+        Self(seed ^ more.wrapping_mul(0x9e37_79b9_7f4a_7c15))
     }
     fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
@@ -152,6 +153,7 @@ struct OpStats {
 
 #[derive(Default)]
 struct DiffReport {
+    last: String,
     by_prog_op: BTreeMap<(String, String), OpStats>,
     diff_samples: Vec<String>,
     total_pairs: u64,
@@ -605,6 +607,9 @@ impl DualVm {
             }
         }
 
+        if let Err(e) = &r_old {
+            report.last = format!("{prog_name} {op_label}: {:?} {:?}", e.err, e.meta.logs);
+        }
         report.record(prog_name, op_label, ok, old_cu, new_cu, diff);
         ok
     }
@@ -2913,7 +2918,7 @@ macro_rules! suites { ($($name:ident $run:ident)*) => { $(
         std::fs::write(format!("{REPORT_PATH}.{}", stringify!($name)), &text).unwrap();
         println!("{text}");
         assert_eq!(report.total_diffs, 0);
-        assert!(done.is_ok(), "the setup of this suite failed");
+        assert!(done.is_ok(), "the setup of this suite failed: {}", report.last);
     }
 )* } }
 suites! {
