@@ -110,7 +110,7 @@ pub(crate) struct World {
 pub(crate) type Sent = Result<(u64, usize), String>;
 
 pub(crate) fn elf(name: &str) -> Vec<u8> {
-    std::fs::read(repo_root().join("build").join(name))
+    std::fs::read(std::env::var("ELF_DIR").map(std::path::PathBuf::from).unwrap_or(repo_root().join("build")).join(name))
         .unwrap_or_else(|e| panic!("build/{name} missing ({e}), run ./scripts/build-and-test.sh first"))
 }
 

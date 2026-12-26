@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 agave-feature-set = "=4.3.2"
-litesvm = "0.18.2"
+litesvm = { version = "0.18.2", features = ["register-tracing"] }
 sha2 = "0.10.9"
 solana-account = "4"
 solana-address = "~2.7.0"
@@ -17,3 +17,7 @@ solana-message = "4"
 solana-signer = "3"
 solana-transaction = "4"
 solana-transaction-error = "3"
+
+solana-program-runtime = "=4.3.2"
+solana-svm-transaction = "=5.0.0"
+solana-transaction-context = "=4.3.2"

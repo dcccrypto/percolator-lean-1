@@ -1,0 +1,36 @@
+name: cu
+on:
+  push:
+    branches: ['perf/cu-*']
+permissions:
+  contents: read
+jobs:
+  cu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: 0 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            svm-runner/target
+          key: cu-${{ github.sha }}
+          restore-keys: cu-
+      - run: cd svm-runner && cargo test --release --no-run
+      - run: |
+          mkdir -p out/old out/new
+          for v in old new; do
+            (cd svm-runner && PROF_OUT=$PWD/../out/$v SBF_TRACE_DIR=/tmp/none ELF_DIR=$PWD/../elfs/$v cargo test --release profile -- --nocapture --exact prof::profile) 2>&1 | tee out/$v.log | grep PROF
+          done
+      - name: his tests on both
+        if: always()
+        run: |
+          mkdir -p build
+          for v in old new; do cp elfs/$v/*.so build/
+            (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: cu, path: out/ }
