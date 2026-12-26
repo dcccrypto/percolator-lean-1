@@ -1,0 +1,33 @@
+name: ab
+on:
+  push:
+    branches: ["ci/ab-1226"]
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "A=$(sed -n 1p ci/svm-shas)" >> "$GITHUB_ENV"; echo "B=$(sed -n 2p ci/svm-shas)" >> "$GITHUB_ENV"
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: w/.lake, key: "nine-${{ env.A }}", fail-on-cache-miss: true }
+      - run: mv w a
+      - uses: actions/cache/restore@v4
+        with: { path: w/.lake, key: "nine-${{ env.B }}", fail-on-cache-miss: true }
+      - run: mv w b
+      - run: git fetch -q --depth 1 https://github.com/aeyakovenko/percolator-lean.git "$(cat ci/perc-sha)" && git show FETCH_HEAD:lean-toolchain | tee a/lean-toolchain b/lean-toolchain
+      - name: time
+        run: |
+          mkdir -p out
+          one() { ( cd $1; D=.lake/packages/lean-svm; export LEAN_PATH=$D/.lake/build/lib/lean:.lake/build/lib/lean
+            /usr/bin/time -f "%e s wall %U s cpu %M kB" -o ../out/$4.$1.$5.time $D/.lake/build/bin/lean-svm build $2 $3 -o ../out/$4.$1.$5.so --certify > ../out/$4.$1.$5.log 2>&1; r=$?
+            echo "$4 $1 run$5 exit=$r $(tail -1 ../out/$4.$1.$5.time) $(sha256sum ../out/$4.$1.$5.so | cut -c1-16)" | tee -a ../out/ab.txt ); }
+          while read -r m d n; do
+            if [ $n = percolator ]; then for s in "a 1" "b 1" "b 2" "a 2"; do set -- $s; one $1 $m $d $n $2 </dev/null; done
+            else for s in "a 1" "b 1" "b 2" "a 2" "a 3" "b 3"; do set -- $s; one $1 $m $d $n $2 </dev/null; done; fi
+          done < ci/programs.txt
+          for f in out/*.a.1.so; do cmp $f ${f/.a.1./.b.1.}; done && echo "ELF byte-equal: $(ls out/*.a.1.so | wc -l)" | tee -a out/ab.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ab, path: out }
