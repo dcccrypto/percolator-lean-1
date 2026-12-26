@@ -252,7 +252,7 @@ fn random_steps() {
     }
     println!("       [core] random steps: {:?}", walk.count);
     let n = &walk.count;
-    if crate::twin_walk::seed() != 0 { return; }
+    if crate::twin_walk::seed() != 0 || crate::twin_walk::steps(0) != 0 { return; }
     for (what, worked, least) in [
         ("trades", n.trades, 200),
         ("takeovers", n.takeovers, 30),

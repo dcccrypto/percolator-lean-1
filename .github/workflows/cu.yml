@@ -60,7 +60,7 @@ jobs:
           fault*) rc=0
             for f in $(ls ../faults | awk "NR % 4 == ${S#fault}"); do
               rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so; rm -f $TWIN_OUT
-              NEW_ELFS=$PWD/../bad TWIN=25 STEPS=500 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/$f.log 2>&1 || true
+              NEW_ELFS=$PWD/../bad TWIN=25 STEPS=1200 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/$f.log 2>&1 || true
               echo "FAULT $f $(grep -c 'TWIN DIFFERS' ../out/$f.log) $(awk '{n+=$3} END {print n}' $TWIN_OUT)" | tee -a ../out/faults.txt
             done ;;
           esac || true

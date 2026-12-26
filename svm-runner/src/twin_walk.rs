@@ -38,15 +38,21 @@ fn walk(n: usize, salt: u64) {
         for _ in 0..left.min(250) {
             left -= 1;
             let (m, o) = (markets[d.any(n)], &small[d.any(3)]);
-            let units = (1 + d.any(300) as u64) * U / 100 + d.any(3) as u64;
+            // sometimes nearly as much as their money allows
+            let money = w.of_portfolio(o.pfl, "capital");
+            let most = (money as u128 * 9 * U as u128 / w.of_market(m, "markPrice") as u128) as u64;
+            let units = if d.any(3) > 0 && most > U / 10 { most * (60 + d.any(45) as u64) / 100 } else {
+                (1 + d.any(300) as u64) * U / 100 + d.any(3) as u64 };
             let (what, sent) = match d.any(16) {
                 0..=2 => {
-                    for _ in 0..1 + d.any(6) {
+                    let long = d.any(3) == 0;
+                    for _ in 0..if long { 8 + d.any(12) } else { 1 + d.any(4) } {
                         w.wait(1 + d.any(3) as u64);
                         for i in 0..n {
                             let old = w.of_market(markets[i], "markPrice");
-                            let step = d.any((old * MAX_MOVE_BPS / 10_000) as usize + 1) as u64;
-                            rising[i] ^= d.any(25) == 0;
+                            let most = (old * MAX_MOVE_BPS / 10_000) as usize;
+                            let step = if long { most - d.any(most / 4) } else { d.any(most + 1) } as u64;
+                            rising[i] ^= d.any(if long { 60 } else { 15 }) == 0;
                             let _ = w.price_if(markets[i], if rising[i] { old + step } else { old - step });
                         }
                     }
