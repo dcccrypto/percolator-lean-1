@@ -29,8 +29,12 @@ jobs:
         run: |
           mkdir -p build
           for v in $(ls elfs); do cp elfs/$v/*.so build/
-            (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
+            (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof:: --skip elf_diff::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
           done
+      - name: random calls on both
+        if: always()
+        run: |
+          mkdir -p out; cd svm-runner; cargo test --release diff_all_nine -- --nocapture 2>&1 | tee ../out/diff.log | tail -80; test ${PIPESTATUS[0]} = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: cu, path: out/ }
