@@ -1611,7 +1611,7 @@ fn run_suite_reward(report: &mut DiffReport) {
 
     // Op 0: InitReward
     let mut d0 = vec![0u8];
-    for n in [20u64, 1_000, U, 1] {
+    for n in [32u64, 1_000, U, 1] {
         d0.extend_from_slice(&n.to_le_bytes());
     }
     let ix0 = Instruction {
@@ -1698,7 +1698,7 @@ fn run_suite_reward(report: &mut DiffReport) {
             data: vec![3u8],
         };
         vm.exec_one(report, "reward_module.so", "op3_settle", ix3.clone(), &[]);
-        vm.advance_slots(22);
+        vm.advance_slots(34);
         if round == 0 {
             vm.mutate_battery(report, "reward_module.so", "op3_settle", &ix3, &[], &mut rng, 45);
         }
@@ -1708,7 +1708,7 @@ fn run_suite_reward(report: &mut DiffReport) {
             let ix4 = Instruction {
                 program_id: vm.rew,
                 accounts: vec![
-                    write(cfg), read(ep_kp.pubkey()), write(r), AccountMeta::new_readonly(bidder.pubkey(), true),
+                    write(cfg), read(ep_kp.pubkey()), write(r), AccountMeta::new(bidder.pubkey(), true),
                     read(rew_auth), write(quote_tok), write(paid_tok), read(mint), read(TOKEN_PROGRAM_ID),
                 ],
                 data: vec![4u8],
@@ -1764,7 +1764,7 @@ fn run_suite_governance(report: &mut DiffReport) {
         let vkp = Keypair::new();
         vm.airdrop(&vkp.pubkey(), 10_000_000_000);
         let vtok = vm.create_tok(&mint, &vkp.pubkey(), st);
-        let ekp = vm.create_prog_acc_kp(vm.gov, 96);
+        let ekp = vm.create_prog_acc_kp(vm.gov, 88);
         let mut d1 = vec![1u8];
         d1.extend_from_slice(&st.to_le_bytes());
         let ix1 = Instruction {
@@ -2051,7 +2051,7 @@ fn run_suite_governance(report: &mut DiffReport) {
 fn run_suite_incentives(report: &mut DiffReport) {
     let mut rng = Rng::new(0x1CCE_0005);
     let mut vm = DualVm::new();
-    let cfg_kp = vm.create_prog_acc_kp(vm.inc, 216);
+    let cfg_kp = vm.create_prog_acc_kp(vm.inc, 208);
     let cfg = cfg_kp.pubkey();
     let mauth = mint_auth(vm.inc, cfg);
     let mint = vm.create_mint(6, 0, &mauth);
@@ -2076,7 +2076,7 @@ fn run_suite_incentives(report: &mut DiffReport) {
         &[&realm_kp],
     ));
 
-    let sched = Schedule { init_mint: 1000 * U, ramp: 500, terminal: 500 * U, epoch_len: 50, delay: 10, max_targets: 8 };
+    let sched = Schedule { init_mint: 1000 * U, ramp: 500, terminal: 5_000 * U, epoch_len: 50, delay: 10, max_targets: 8 };
     let ix0 = inc_ix_init(vm.inc, cfg, mint, &sched, vm.gov, realm);
     vm.mutate_battery(report, "incentives_module.so", "op0_init", &ix0, &[&cfg_kp], &mut rng, 45);
     assert!(vm.exec_one(report, "incentives_module.so", "op0_init", ix0, &[&cfg_kp]));
@@ -2130,7 +2130,7 @@ fn run_suite_incentives(report: &mut DiffReport) {
     // Now user holds newly minted GOV tokens! Lock them in Gov and exercise ALL governance ops of Incentives (4,7,8,9,10,11,12) + CloseCheckpoint (6)
     let minted = token_amount(&vm.old, &user_tok);
     assert!(minted > 0);
-    let ekp = vm.create_prog_acc_kp(vm.gov, 96);
+    let ekp = vm.create_prog_acc_kp(vm.gov, 88);
     let mut ld = vec![1u8];
     ld.extend_from_slice(&minted.to_le_bytes());
     assert!(vm.exec_one(
@@ -2325,7 +2325,7 @@ fn run_suite_oracle_adapter(report: &mut DiffReport) {
             d[0] = 0;
             d[1] = has_q;
             d[2] = ft;
-            d[3] = ft;
+            d[3] = if has_q == 1 { ft } else { 0 };
             d[4..12].copy_from_slice(&500u64.to_le_bytes());
             d[12..20].copy_from_slice(&500u64.to_le_bytes());
             if ft == 1 {
@@ -2483,7 +2483,7 @@ fn run_suite_ewma_oracle(report: &mut DiffReport) {
         let pda = Address::find_program_address(&[b"ewma", cfg.as_ref()], &vm.ewo).0;
         let mkp = vm.create_prog_acc_kp(vm.core, MARKET_SIZE);
         let mkt = mkp.pubkey();
-        let terms = Terms { trade_fee_bps: 10, max_move_bps: 80, ..Terms::of(admin.pubkey()) };
+        let terms = Terms { trade_fee_bps: 10, ..Terms::of(admin.pubkey()) };
         assert!(vm.exec_one(report, "percolator.so", "op2_create_mkt", ix_new_market(vm.core, dex, mkt, mint, pda, &terms), &[&mkp]));
         let id = if ft == 1 { fid } else { [0u8; 32] };
         let ix0 = Instruction {
