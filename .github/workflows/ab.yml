@@ -1,7 +1,7 @@
 name: ab
 on:
   push:
-    branches: ["ci/ab-later"]
+    branches: ["ci/nine-1226"]
 jobs:
   ab:
     runs-on: ubuntu-latest

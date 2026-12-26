@@ -1,7 +1,7 @@
 name: nine-programs
 on:
   push:
-    branches: ["ci/nine-1226"]
+    branches: ["ci/nine-off"]
 jobs:
   nine:
     runs-on: ubuntu-latest
