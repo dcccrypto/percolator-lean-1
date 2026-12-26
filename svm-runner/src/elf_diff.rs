@@ -1906,7 +1906,7 @@ fn run_suite_governance(report: &mut DiffReport) {
     assert!(vm.exec_one(report, "governance_module.so", "op8_close_prop", ix8, &[]));
 
     let mut d2 = vec![2u8];
-    d2.extend_from_slice(&(350 * U).to_le_bytes());
+    d2.extend_from_slice(&(50 * U).to_le_bytes());
     let ix2 = Instruction {
         program_id: vm.gov,
         accounts: vec![
@@ -2110,8 +2110,8 @@ fn run_suite_incentives(report: &mut DiffReport) {
     vm.airdrop(&user.pubkey(), 10_000_000_000);
     let user_tok = vm.create_tok(&mint, &user.pubkey(), 0);
     let rcpt = Address::new_unique();
-    set_vault_receipt(&mut vm.old, rcpt, receipt_prog, tkey0, user.pubkey(), 1000 * U, 0, 100);
-    set_vault_receipt(&mut vm.new, rcpt, receipt_prog, tkey0, user.pubkey(), 1000 * U, 0, 100);
+    set_vault_receipt(&mut vm.old, rcpt, receipt_prog, tkey0, user.pubkey(), 1000 * U, 0, 0);
+    set_vault_receipt(&mut vm.new, rcpt, receipt_prog, tkey0, user.pubkey(), 1000 * U, 0, 0);
     vm.track(rcpt);
     let chk = checkpoint_of(vm.inc, cfg, rcpt);
     vm.track(chk);
@@ -2120,12 +2120,12 @@ fn run_suite_incentives(report: &mut DiffReport) {
     vm.mutate_battery(report, "incentives_module.so", "op13_open_chk", &ix13, &[&user], &mut rng, 45);
     assert!(vm.exec_one(report, "incentives_module.so", "op13_open_chk", ix13, &[&user]));
 
-    vm.advance_slots(25);
+    vm.advance_slots(55);
     let ix2 = ix_submit(vm.inc, cfg, tgt0, p0, chk, rcpt, user.pubkey(), true);
     vm.mutate_battery(report, "incentives_module.so", "op2_submit", &ix2, &[&user], &mut rng, 45);
     assert!(vm.exec_one(report, "incentives_module.so", "op2_submit", ix2, &[&user]));
 
-    vm.advance_slots(35);
+    vm.advance_slots(60);
     let ix3 = ix_claim(vm.inc, cfg, p0, chk, user.pubkey(), mint, user_tok);
     vm.mutate_battery(report, "incentives_module.so", "op3_claim", &ix3, &[&user], &mut rng, 50);
     assert!(vm.exec_one(report, "incentives_module.so", "op3_claim", ix3, &[&user]));
