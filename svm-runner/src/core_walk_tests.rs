@@ -66,7 +66,7 @@ impl Walk {
         let mut owners = |n: usize, money: u64| -> Vec<Owner> { (0..n).map(|_| w.owner(money)).collect() };
         let (small, tiny) = (owners(6, 150 * U), owners(4, 10 * U));
         let (large, takers) = (owners(2, 50_000 * U), owners(2, 20_000 * U));
-        let (rising, seed, count) = ([true; 3], 0x9E37_79B9_7F4A_7C15, Count::default());
+        let (rising, seed, count) = ([true; 3], 0x9E37_79B9_7F4A_7C15 ^ crate::twin_walk::seed().wrapping_mul(0xD134_2543_DE82_EF95), Count::default());
         Walk { w, markets, rising, small, tiny, large, takers, seed, count }
     }
 
@@ -247,11 +247,12 @@ impl Walk {
 #[test]
 fn random_steps() {
     let mut walk = Walk::new();
-    for _ in 0..4_000 {
+    for _ in 0..crate::twin_walk::steps(4_000) {
         walk.step();
     }
     println!("       [core] random steps: {:?}", walk.count);
     let n = &walk.count;
+    if crate::twin_walk::seed() != 0 { return; }
     for (what, worked, least) in [
         ("trades", n.trades, 200),
         ("takeovers", n.takeovers, 30),

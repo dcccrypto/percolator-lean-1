@@ -215,6 +215,7 @@ impl World {
         let message = Message::new(ixs, Some(&self.payer.pubkey()));
         let tx = Transaction::new(&all, message, self.svm.latest_blockhash());
         let bytes = legacy_tx_wire_bytes(&tx);
+        crate::twin::twin(&self.svm, &tx);
         assert!(bytes <= 1_232, "{bytes} bytes: Solana takes no such transaction, but this machine does");
         let (result, meta) = match self.svm.send_transaction(tx) {
             Ok(meta) => (Ok(meta.compute_units_consumed), meta),

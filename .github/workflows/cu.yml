@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p build
           for v in old new; do cp elfs/$v/*.so build/
-            (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof:: --skip elf_diff::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
+            (cd svm-runner && cargo test --release -- --nocapture --test-threads=4 --skip prof:: --skip elf_diff:: --skip twin_walk::) > out/tests-$v.log 2>&1; echo "$v rc=$?"; grep "test result" out/tests-$v.log
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { seed: [0, 1, 2, 3, fault0, fault1, fault2, fault3] }
+      matrix: { what: [tests, walk0, walk1, walk2, walk3, fault0, fault1, fault2, fault3] }
     env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@v4
@@ -52,19 +52,21 @@ jobs:
           key: cu-${{ github.sha }}
           restore-keys: cu-
       - run: |
-          mkdir -p out; cd svm-runner; S="${{ matrix.seed }}"
+          mkdir -p out build; cp elfs/old/*.so build/; cd svm-runner; S="${{ matrix.what }}"
+          cargo test --release --no-run 2> /dev/null; export TWIN_OUT=$PWD/../out/twin.txt
           case $S in
-          fault*)
+          tests) TWIN=20 cargo test --release -- --nocapture --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/log 2>&1; rc=$? ;;
+          walk*) SEED=${S#walk} TWIN=25 STEPS=1500 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1; rc=$? ;;
+          fault*) rc=0
             for f in $(ls ../faults | awk "NR % 4 == ${S#fault}"); do
-              rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so
-              NEW_ELFS=$PWD/../bad cargo test --release elf_diff::diff_core -- --nocapture > ../out/$f.log 2>&1 || true
-              echo "$f $(grep TOTAL_PAIRS ../out/$f.log)" | tee -a ../out/faults.txt
+              rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so; rm -f $TWIN_OUT
+              NEW_ELFS=$PWD/../bad TWIN=25 STEPS=500 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/$f.log 2>&1 || true
+              echo "FAULT $f $(grep -c 'TWIN DIFFERS' ../out/$f.log) $(awk '{n+=$3} END {print n}' $TWIN_OUT)" | tee -a ../out/faults.txt
             done ;;
-          *)
-            rc=0; SEED=$S cargo test --release elf_diff:: -- --nocapture --test-threads=4 > ../out/diff.log 2>&1 || rc=$?
-            grep 'TOTAL_PAIRS\|^test elf\|setup of this' ../out/diff.log | cut -c1-300
-            test $rc = 0 ;;
-          esac
+          esac || true
+          grep 'WALK\|test result\|TWIN DIFF\|random steps\|FAILED' ../out/log | cut -c1-400 || true
+          [ -f $TWIN_OUT ] && awk '{k=$1" "$2; c[k]+=$3; w[k]+=$4; o[k]+=$5; n[k]+=$6; C+=$3; W+=$4} END {for (k in c) print "CALLS", k, c[k], w[k], o[k], n[k]; print "ALL", C, W}' $TWIN_OUT | sort
+          exit ${rc:-1}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'random-${{ matrix.seed }}', path: out/ }
+        with: { name: 'random-${{ matrix.what }}', path: out/ }

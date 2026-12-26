@@ -24,6 +24,8 @@ mod core_units_tests;
 mod core_walk_tests;
 mod core_withdraw_tests;
 mod elf_diff;
+mod twin;
+mod twin_walk;
 mod ewma_band_tests;
 mod ewma_crank_tests;
 mod governance_and_incentives_tests;
@@ -143,6 +145,7 @@ fn send_ixs_ok_measured(svm: &mut LiteSVM, ixs: &[Instruction], payer: &Keypair,
     let bh = svm.latest_blockhash();
     let msg = Message::new(ixs, Some(&payer.pubkey()));
     let tx = Transaction::new(signers, msg, bh);
+    twin::twin(svm, &tx);
     let wire = legacy_tx_wire_bytes(&tx);
     let res = svm.send_transaction(tx).unwrap_or_else(|e| panic!("Expected OK (wire={}B), got {:?}", wire, e));
     (res.compute_units_consumed, wire)
@@ -161,6 +164,7 @@ fn send_ixs_try(svm: &mut LiteSVM, ixs: &[Instruction], payer: &Keypair, signers
     let bh = svm.latest_blockhash();
     let msg = Message::new(ixs, Some(&payer.pubkey()));
     let tx = Transaction::new(signers, msg, bh);
+    twin::twin(svm, &tx);
     svm.send_transaction(tx)
         .map(|r| r.compute_units_consumed)
         .map_err(|e| format!("{:?}", e))
@@ -178,6 +182,7 @@ fn send_err_custom(
     let bh = svm.latest_blockhash();
     let msg = Message::new(&[ix], Some(&payer.pubkey()));
     let tx = Transaction::new(signers, msg, bh);
+    twin::twin(svm, &tx);
     let res = svm.send_transaction(tx);
     let err = res.expect_err(&format!(
         "Expected Custom({}) rejection for '{}', but tx SUCCEEDED!",
