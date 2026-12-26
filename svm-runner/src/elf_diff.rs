@@ -1906,7 +1906,7 @@ fn run_suite_governance(report: &mut DiffReport) {
     assert!(vm.exec_one(report, "governance_module.so", "op8_close_prop", ix8, &[]));
 
     let mut d2 = vec![2u8];
-    d2.extend_from_slice(&(50 * U).to_le_bytes());
+    d2.extend_from_slice(&vm.old.get_account(&voters[0].2).unwrap().data[72..80]); // all that is locked
     let ix2 = Instruction {
         program_id: vm.gov,
         accounts: vec![
