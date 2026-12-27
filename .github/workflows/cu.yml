@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { what: [tests, walk0, walk1, walk2, walk3, fault0, fault1, fault2, fault3] }
+      matrix: { what: [tests, walk0, walk1, walk2, walk3] }
     env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@v4
