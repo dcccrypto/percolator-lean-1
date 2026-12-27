@@ -65,7 +65,7 @@ jobs:
             done ;;
           esac || true
           grep 'WALK\|test result\|TWIN DIFF\|random steps\|FAILED' ../out/log | cut -c1-400 || true
-          [ -f $TWIN_OUT ] && awk '{k=$1" "$2; c[k]+=$3; w[k]+=$4; o[k]+=$5; n[k]+=$6; C+=$3; W+=$4} END {for (k in c) print "CALLS", k, c[k], w[k], o[k], n[k]; print "ALL", C, W}' $TWIN_OUT | sort
+          [ -f $TWIN_OUT ] && awk '{k=$1" "$2; c[k]+=$3; w[k]+=$4; o[k]+=$5; n[k]+=$6; C+=$3; W+=$4; X+=$7; U+=$8} END {for (k in c) print "CALLS", k, c[k], w[k], o[k], n[k]; print "ALL", C, W, "crashed", X, "out of units", U}' $TWIN_OUT | sort
           exit ${rc:-1}
       - uses: actions/upload-artifact@v4
         if: always()

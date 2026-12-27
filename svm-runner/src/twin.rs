@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 #[derive(Default, Clone)]
-struct Seen { calls: u64, worked: u64, old_units: u64, new_units: u64 }
+struct Seen { calls: u64, worked: u64, old_units: u64, new_units: u64, crashed: u64, out_of_units: u64 }
 
 struct Twin {
     old: LiteSVM,
@@ -39,7 +39,7 @@ impl Drop for Twin {
     fn drop(&mut self) {
         let mut text = String::new();
         for (what, s) in &self.seen {
-            text += &format!("{what} {} {} {} {}\n", s.calls, s.worked, s.old_units, s.new_units);
+            text += &format!("{what} {} {} {} {} {} {}\n", s.calls, s.worked, s.old_units, s.new_units, s.crashed, s.out_of_units);
         }
         if let Ok(at) = std::env::var("TWIN_OUT") {
             use std::io::Write;
@@ -104,7 +104,17 @@ impl Twin {
         entry.worked += old.0.is_none() as u64;
         entry.old_units += old.1.compute_units_consumed;
         entry.new_units += new.1.compute_units_consumed;
-        if old.1.compute_units_consumed.max(new.1.compute_units_consumed) >= self.limit { return; } // out of units
+        // A crash costs all units too, so the units do not tell. Only a call for which the old program had too few
+        // units is left out.
+        let full = old.1.compute_units_consumed >= self.limit;
+        if full && old.1.logs.iter().any(|l| l.contains("exceeded CUs meter") || l.contains("udget exceeded")) {
+            entry.out_of_units += 1;
+            return;
+        }
+        if full {
+            entry.crashed += 1;
+            if entry.crashed == 1 { eprintln!("CRASH of the old program: {:?}", old.1.logs.last()); }
+        }
         for x in [&mut *old, &mut *new] {
             x.1.logs.retain(|l| !l.contains(" compute units"));
             x.2.sort_by_key(|a| a.0);
