@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: |
+          # his newest lean-svm has no TypedProgram any more: its two imports instead
+          sed -i 's/^import LeanSVM.Verify.TypedProgram$/import LeanSVM.Verify.TypedProgramCore\nimport LeanSVM.Verify.TypedCpi/' Percolator/Layout.lean; sed -n 6,9p Percolator/Layout.lean
           python3 - <<'PY'
           import json,os,re
           sha,url=os.environ["SHA"],os.environ["SVM_URL"]
@@ -45,6 +47,38 @@ jobs:
         with: { name: 'nine-${{ matrix.v }}', path: build/ }
       - name: his 156 tests on these files
         run: cargo test --manifest-path svm-runner/Cargo.toml --release
+  library:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: old, sha: ef16db5f771099f3857bc51a774a72ea125cd0f9, url: "https://github.com/aeyakovenko/lean-svm.git" }
+          - { v: new, sha: 69d0b492791126a0d8b32170468d1dc08b4a4afe, url: "https://github.com/dcccrypto/lean-svm.git" }
+    timeout-minutes: 340
+    env: { SHA: '${{ matrix.sha }}', SVM_URL: '${{ matrix.url }}', CERTIFY_JOBS: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          # his newest lean-svm has no TypedProgram any more: its two imports instead
+          sed -i 's/^import LeanSVM.Verify.TypedProgram$/import LeanSVM.Verify.TypedProgramCore\nimport LeanSVM.Verify.TypedCpi/' Percolator/Layout.lean; sed -n 6,9p Percolator/Layout.lean
+          python3 - <<'PY'
+          import json,os,re
+          sha,url=os.environ["SHA"],os.environ["SVM_URL"]
+          d=json.load(open("lake-manifest.json"))
+          for p in d["packages"]:
+              if p["name"].strip("«»")=="lean-svm": p["rev"]=p["inputRev"]=sha; p["url"]=url
+          json.dump(d,open("lake-manifest.json","w"),indent=1)
+          t=open("lakefile.toml").read()
+          t,n=re.subn(r'(name = "lean-svm"\n)git = "[^"]+"\nrev = "[^"]+"',rf'\1git = "{url}"\nrev = "{sha}"',t,count=1); assert n==1
+          open("lakefile.toml","w").write(t)
+          # the hashes in programs.json change with the compiler
+          s=open("scripts/build-and-test.sh").read().replace("python3 -B scripts/check_certified_artifacts.py","sha256sum build/*.so || true #")
+          s=s.replace('if ! "${LEAN_SVM_BIN}" "$@"','if ! /usr/bin/time -v "${LEAN_SVM_BIN}" "$@"')
+          open("scripts/build-and-test.sh","w").write(s)
+          PY
+          git diff scripts
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
       - name: the library and the axioms
-        if: always()
         run: lake build Percolator && lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
