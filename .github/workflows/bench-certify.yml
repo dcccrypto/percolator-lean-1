@@ -24,7 +24,7 @@ jobs:
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq linux-tools-common linux-tools-$(uname -r) > /dev/null
           sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
-          bash .github/bench-certify.sh ${{ matrix.mode }} 3 main=93a4357ac8189b9a5add7e1325330e2468e34c62 map=9b3d23afe1f1409efa2042de530e0cd7ca42690b
+          bash .github/bench-certify.sh ${{ matrix.mode }} 3 main=ef16db5f771099f3857bc51a774a72ea125cd0f9 map=edfecbfc44984c8e79dd84c60d9629cc2f84423d
           [ ${{ matrix.mode }} = build ] || exit 0
           cd w-map; export LEAN_PATH="$PWD/.lake/packages/lean-svm/.lake/build/lib/lean:$PWD/.lake/build/lib/lean"
           perf record -e cpu-clock -F 19 --call-graph dwarf,16384 -o /tmp/perf.data .lake/packages/lean-svm/.lake/build/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o t/p.so --certify > ../out/perf-run.log 2>&1
