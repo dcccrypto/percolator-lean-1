@@ -1,21 +1,27 @@
-name: nine-colouring
+name: nine-1227
 on:
   push:
-    branches: ['perf/nine-colouring-*']
+    branches: ['perf/nine-1227*']
 permissions:
   contents: read
 jobs:
   nine:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: old, sha: ef16db5f771099f3857bc51a774a72ea125cd0f9, url: "https://github.com/aeyakovenko/lean-svm.git" }
+          - { v: new, sha: 69d0b492791126a0d8b32170468d1dc08b4a4afe, url: "https://github.com/dcccrypto/lean-svm.git" }
     timeout-minutes: 340
-    env: { SHA: 5479074ec53ae74cfc78abc9a5767dd12ae73ee8, CERTIFY_JOBS: 2 }
+    env: { SHA: '${{ matrix.sha }}', SVM_URL: '${{ matrix.url }}', CERTIFY_JOBS: 2 }
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: |
           python3 - <<'PY'
           import json,os,re
-          sha,url=os.environ["SHA"],"https://github.com/dcccrypto/lean-svm.git"
+          sha,url=os.environ["SHA"],os.environ["SVM_URL"]
           d=json.load(open("lake-manifest.json"))
           for p in d["packages"]:
               if p["name"].strip("«»")=="lean-svm": p["rev"]=p["inputRev"]=sha; p["url"]=url
@@ -29,7 +35,16 @@ jobs:
           open("scripts/build-and-test.sh","w").write(s)
           PY
           git diff scripts
-      - run: ./scripts/build-and-test.sh
+      - name: programs, certified
+        run: |
+          s=scripts/build-and-test.sh; a=$(grep -n '^LEAN_SVM_DIR=' $s | cut -d: -f1); b=$(grep -n '^echo "=== 2b' $s | cut -d: -f1)
+          lake build Percolator.Core.Program Percolator.PropAmm Percolator.OracleAdapter Percolator.RewardModule Percolator.InsuranceModule Percolator.TestMatcher Percolator.LimitBook Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule Examples.Noop lean-svm:lean-svm
+          { echo 'set -euo pipefail'; sed -n "${a},$((b-1))p" $s; } > /tmp/certify.sh; bash /tmp/certify.sh; sha256sum build/*.so
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: nine, path: build/ }
+        with: { name: 'nine-${{ matrix.v }}', path: build/ }
+      - name: his 156 tests on these files
+        run: cargo test --manifest-path svm-runner/Cargo.toml --release
+      - name: the library and the axioms
+        if: always()
+        run: lake build Percolator && lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
