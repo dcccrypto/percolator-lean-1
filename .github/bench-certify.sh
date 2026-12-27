@@ -8,6 +8,7 @@ for v in "$@"; do
   n=${v%%=*}; sha=${v#*=}; names+=("$n")
   git worktree add -q --detach "$PWD/w-$n" "$PERC_SHA"
   ( cd "w-$n"
+    sed -i 's/^import LeanSVM.Verify.TypedProgram$/import LeanSVM.Verify.TypedProgramCore\nimport LeanSVM.Verify.TypedCpi/' Percolator/Layout.lean
     python3 - "$sha" "$SVM_URL" <<'PY'
 import json,re,sys
 sha,url=sys.argv[1:3]
