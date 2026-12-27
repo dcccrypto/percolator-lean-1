@@ -6,7 +6,7 @@ defaults: { run: { shell: bash } }
 permissions:
   contents: read
 env:
-  SVM_SHA: 0da0390c7c1fbe763d62ee80f08e2f4ef2cf92de
+  SVM_SHA: be671adf8b30d3e5a87f2d7efb0e162ed0aed6d1
   SVM_URL: https://github.com/dcccrypto/lean-svm.git
 jobs:
   base:
@@ -15,11 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash .github/prep.sh
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "cc-${{ github.sha }}", restore-keys: "cc-" }
       - name: build
         run: |
           python3 .github/pin.py "$SVM_SHA" "$SVM_URL"
           lake build Percolator.Core.Program lean-svm:lean-svm
           git -C .lake/packages/lean-svm log -1 --format='%H %s'
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "cc-${{ github.sha }}" }
       - name: write the modules
         run: |
           mkdir -p out
