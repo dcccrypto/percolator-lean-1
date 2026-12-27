@@ -1,0 +1,64 @@
+name: cert-core
+on:
+  push:
+    branches: ['perf/cert-core-1227*']
+defaults: { run: { shell: bash } }
+permissions:
+  contents: read
+env:
+  SVM_SHA: 0da0390c7c1fbe763d62ee80f08e2f4ef2cf92de
+  SVM_URL: https://github.com/dcccrypto/lean-svm.git
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/prep.sh
+      - name: build
+        run: |
+          python3 .github/pin.py "$SVM_SHA" "$SVM_URL"
+          lake build Percolator.Core.Program lean-svm:lean-svm
+          git -C .lake/packages/lean-svm log -1 --format='%H %s'
+      - name: write the modules
+        run: |
+          mkdir -p out
+          LSVM_CERT_WRITE_ONLY=1 /usr/bin/time -v lake env .lake/packages/lean-svm/.lake/build/bin/lean-svm certify Percolator.Core.Program Percolator.Core.program --kernel-proof --jobs 8 2>&1 | tee out/write.log
+          mv .lake/build/cert-cache/*/* cert
+          python3 .github/mods.py names cert
+          ( cd cert; wc -c *.lean | sort -rn ) | tee out/sizes.txt
+      - name: data and base
+        run: python3 .github/mods.py run cert out data base
+      - if: always()
+        run: tar -I 'zstd -3 -T0' -cf state.tar.zst .lake cert out; ls -la state.tar.zst
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: state, path: state.tar.zst, compression-level: 0, retention-days: 3 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out-base, path: out, retention-days: 14 }
+      - if: always()
+        run: python3 .github/mods.py measure cert out data base
+  part:
+    needs: base
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, readback]
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/prep.sh
+      - uses: actions/download-artifact@v4
+        with: { name: state }
+      - run: python3 .github/pin.py "$SVM_SHA" "$SVM_URL" && tar -I zstd -xf state.tar.zst && rm state.tar.zst && rm -rf out && mkdir out
+      - run: python3 .github/mods.py run cert out ${{ matrix.shard }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'out-${{ matrix.shard }}', path: out, retention-days: 14 }
+      - if: always() && matrix.shard != 'readback'
+        run: python3 .github/mods.py measure cert out ${{ matrix.shard }}; python3 .github/mods.py diag cert out ${{ matrix.shard }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'measure-${{ matrix.shard }}', path: out, retention-days: 14 }
