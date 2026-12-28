@@ -175,6 +175,7 @@ fn a_takeover_with_borrowed_insurance() {
     let ann = s.w.owner(2_000 * U);
     s.w.trade(s.btc, &ann, &s.bob, 200 * U).unwrap();
     s.w.prices_without_keeper(&[(s.btc, 90_400_000)]);
+    s.w.refresh(ann.pfl);
     let (tok, own) = (s.borrowed(1_000 * U), s.own);
     let takes = s.w.takeover_ix(s.btc, ann.pfl, &s.eve, u64::MAX);
     let sent = s.send(&[s.pay(DEPOSIT_INSURANCE, own, tok, 1_000), takes, s.pay(WITHDRAW_INSURANCE, own, tok, 1_000)]);
@@ -182,8 +183,7 @@ fn a_takeover_with_borrowed_insurance() {
         assert_eq!((token_amount(&s.w.svm, &tok), s.w.units(&s.eve, s.btc)), (1_000 * U, 200 * U));
         panic!("200 coins with $1,080, the loan is back, and Bob loses {}", s.bob_loses_after(10));
     }
-    let e = sent.unwrap_err(); eprintln!("DBG {e} mark {} own {}", s.w.of_market(s.btc,"markPrice"), s.w.of_market(own,"markPrice"));
-    assert!(e.starts_with("InstructionError(1,"));
+    assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(1"), "the takeover is refused");
 }
 
 /// 5. A matcher instead of Bob's signature: his order rests in a book.
@@ -205,7 +205,7 @@ fn a_resting_order_with_borrowed_insurance() {
     assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(1"), "the trade is refused");
 }
 
-/// 6. No trick with the clock helps: the insurance stays for a day's worth of updates, and counts for nothing.
+/// 6. The insurance stays for many updates before she trades. It still counts for nothing.
 #[test]
 fn insurance_that_stays_a_while() {
     let mut s = scene();
