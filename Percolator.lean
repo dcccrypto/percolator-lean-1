@@ -421,6 +421,8 @@ import Percolator.Core.Proofs.GrowthStep
 import Percolator.Core.Proofs.GrowthRows
 import Percolator.Core.Proofs.KeeperKeepsUp
 import Percolator.Core.Proofs.LateKeeperShown
+import Percolator.Core.Proofs.FundingCeilingShown
+import Percolator.Core.Proofs.StrangersShown
 import Percolator.Core.Proofs.TradeCounts
 import Percolator.Core.Proofs.PaysStep
 import Percolator.Core.Proofs.PaysRows
