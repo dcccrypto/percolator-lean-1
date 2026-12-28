@@ -1,0 +1,80 @@
+name: nine-1228
+on:
+  push:
+    branches: ['perf/nine-1228*']
+permissions:
+  contents: read
+jobs:
+  nine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: main, sha: c408dffcec4b727b6761f3386c7b393b588ebd4f, url: "https://github.com/aeyakovenko/lean-svm.git" }
+          - { v: helpers, sha: 33f6fbfa7bc21e3ff70b65df7e1c99da027901f1, url: "https://github.com/dcccrypto/lean-svm.git" }
+          - { v: main-272, sha: 37737ac8edc94370539b4d6bb626275b4d1f8276, url: "https://github.com/dcccrypto/lean-svm.git" }
+          - { v: helpers-272, sha: eb82f6cc36f8ba34d08e951e72421d8d0a2ad7a9, url: "https://github.com/dcccrypto/lean-svm.git" }
+    env: { SHA: '${{ matrix.sha }}', SVM_URL: '${{ matrix.url }}', V: '${{ matrix.v }}', CERTIFY_JOBS: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: python3 -B scripts/pin.py
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - name: programs, certified
+        run: |
+          set -o pipefail; mkdir -p build; s=scripts/build-and-test.sh; a=$(grep -n '^LEAN_SVM_DIR=' $s | cut -d: -f1); b=$(grep -n '^echo "=== 2b' $s | cut -d: -f1)
+          lake build Percolator.Core.Program Percolator.PropAmm Percolator.OracleAdapter Percolator.RewardModule Percolator.InsuranceModule Percolator.TestMatcher Percolator.LimitBook Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule Examples.Noop lean-svm:lean-svm
+          { echo 'set -euo pipefail'; sed -n "${a},$((b-1))p" $s; } > /tmp/certify.sh; bash /tmp/certify.sh 2>&1 | tee build/certify.log; sha256sum build/*.so; ls -l build/*.so
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'nine-${{ matrix.v }}', path: build/ }
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env: { SHA: '33f6fbfa7bc21e3ff70b65df7e1c99da027901f1', SVM_URL: "https://github.com/dcccrypto/lean-svm.git", V: helpers }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: python3 -B scripts/pin.py
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - name: the library and the axioms
+        run: lake build Percolator && lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
+  compare:
+    needs: nine
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [prof, tests, walk0, walk1, walk2, big3, big4, big5, fault0, fault1, prof-272, tests-272, walk0-272, walk1-272, walk2-272, big3-272, big4-272, big5-272]
+    env: { CARGO_INCREMENTAL: 0, W: '${{ matrix.what }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - run: |
+          X=""; case $W in *-272) X=-272;; esac
+          rm -rf elfs; mkdir -p elfs out build; cp -r got/nine-main$X elfs/old; cp -r got/nine-helpers$X elfs/new; rm -f elfs/*/*.log; sha256sum elfs/*/*.so | tee out/sums
+          cp elfs/old/*.so build/; cd svm-runner; S=${W%-272}; export TWIN_OUT=$PWD/../out/twin.txt; rc=0
+          cargo test --release --no-run 2> /dev/null
+          case $S in
+          prof) for v in old new; do mkdir -p ../out/$v; PROF_OUT=$PWD/../out/$v SBF_TRACE_DIR=/tmp/none ELF_DIR=$PWD/../elfs/$v cargo test --release profile -- --nocapture --exact prof::profile > ../out/$v.log 2>&1 || rc=1; grep PROF ../out/$v.log
+                  cp ../elfs/$v/*.so ../build/; cargo test --release -- --test-threads=4 --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/tests-$v.log 2>&1 || rc=1; grep "test result" ../out/tests-$v.log; done ;;
+          tests) TWIN=20 cargo test --release -- --nocapture --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/log 2>&1 || rc=$? ;;
+          walk*) SEED=2${S#walk} TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1 || rc=$? ;;
+          big*) SCALE=3000 SEED=2${S#big} TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1 || rc=$? ;;
+          fault*) (cd ../scripts; python3 -B plant.py ../elfs/new/percolator.so ../bads) | tee ../out/plant.txt
+            for f in $(ls ../bads | awk "NR % 2 == ${S#fault}"); do for scale in 1 3000; do
+              rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../bads/$f ../bad/percolator.so; rm -f $TWIN_OUT
+              SCALE=$scale NEW_ELFS=$PWD/../bad TWIN=25 STEPS=1200 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/$f.$scale.log 2>&1 || true
+              echo "FAULT $f x$scale differs $(grep -c 'TWIN DIFFERS' ../out/$f.$scale.log)" | tee -a ../out/faults.txt
+            done; done ;;
+          esac
+          [ -f ../out/log ] && grep 'WALK\|test result\|TWIN DIFF\|random steps\|FAILED' ../out/log | cut -c1-400 || true
+          [ -f $TWIN_OUT ] && awk '{C+=$3; W+=$4; X+=$7; U+=$8} END {print "ALL", C, W, "crashed", X, "out of units", U}' $TWIN_OUT || true
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cmp-${{ matrix.what }}', path: out/ }

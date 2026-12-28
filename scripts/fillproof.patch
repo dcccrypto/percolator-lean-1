@@ -1,0 +1,91 @@
+diff --git a/Percolator/LimitBook/Proofs/FillProof.lean b/Percolator/LimitBook/Proofs/FillProof.lean
+index 5eaf88db..fe2e0209 100644
+--- a/Percolator/LimitBook/Proofs/FillProof.lean
++++ b/Percolator/LimitBook/Proofs/FillProof.lean
+@@ -14,82 +14,11 @@ theorem ceil_eval (a b : UInt64) (s : SvmState) :
+     mulDiv64Ceil a b 10000 s = match stepE a b with
+       | .ok v => .ok v s
+       | .error e => .err e s := by
+-  unfold mulDiv64Ceil stepE
+-  by_cases zero : (a == 0 || b == 0) = true
+-  · have product : a.toNat * b.toNat = 0 := by
+-      rcases Bool.or_eq_true_iff.mp zero with h | h
+-      all_goals simp [beq_iff_eq.mp h]
+-    simp only [product, Nat.zero_add, Nat.reduceDiv, Nat.reducePow, Nat.zero_lt_succ, ↓reduceIte, zero,
+-      Bind.bind, SolanaM.bind, SolanaM.require, Pure.pure, SolanaM.pure]
+-    rfl
+   have nonzero : (10000 : UInt64) ≠ 0 := by decide
+-  have d : (10000 : UInt64).toNat = 10000 := rfl
+-  simp only [zero, Bool.false_eq_true, ↓reduceIte, Bind.bind, SolanaM.bind, SolanaM.require, Pure.pure,
+-    SolanaM.pure, show ((10000 : UInt64) != 0) = true from rfl, mulDiv64_eval, d, ne_eq, nonzero, not_false_eq_true,
+-    true_and]
+-  generalize product : a.toNat * b.toNat = n
+-  by_cases fits : n / 10000 < 2 ^ 64
+-  · simp only [fits, ↓reduceIte]
+-    have q : (UInt64.ofNat (n / 10000)).toNat = n / 10000 := UInt64.toNat_ofNat_of_lt' fits
+-    have low : (a * b).toNat = n % 2 ^ 64 := by rw [UInt64.toNat_mul, product]
+-    have exact_ : (if (a ||| b) ≤ 0xFFFFFFFF then ((a * b) % 10000 == 0)
+-        else (UInt64.ofNat (n / 10000) * 10000 == a * b)) = (n % 10000 == 0) := by
+-      split
+-      · next small =>
+-        have le : ∀ x : UInt64, x ≤ (a ||| b) → x.toNat < 2 ^ 32 := fun x h => by
+-          have := UInt64.le_iff_toNat_le.mp (UInt64.le_trans h small)
+-          have : (0xFFFFFFFF : UInt64).toNat = 2 ^ 32 - 1 := rfl
+-          omega
+-        have ha := le a UInt64.left_le_or
+-        have hb := le b UInt64.right_le_or
+-        have : n < 2 ^ 64 := by
+-          rw [← product]
+-          exact Nat.lt_of_lt_of_le (Nat.mul_lt_mul'' ha hb) (by decide)
+-        have value : ((a * b) % 10000).toNat = n % 10000 := by
+-          rw [UInt64.toNat_mod, low, d, Nat.mod_eq_of_lt this]
+-        rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← value, ← UInt64.toNat_inj]
+-        rfl
+-      · have value : (UInt64.ofNat (n / 10000) * 10000).toNat = (n / 10000 * 10000) % 2 ^ 64 := by
+-          rw [UInt64.toNat_mul, q, d]
+-        rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← UInt64.toNat_inj, value, low]
+-        omega
+-    have ceil : (n + 9999) / 10000 = n / 10000 + (if n % 10000 = 0 then 0 else 1) := by
+-      split
+-      all_goals omega
+-    have finish : ∀ z : Bool, z = (n % 10000 == 0) →
+-        (if z = true then (SolanaM.pure (UInt64.ofNat (n / 10000)) : SolanaM UInt64)
+-          else checkedAdd64 (UInt64.ofNat (n / 10000)) 1) s =
+-        match (if (n + 9999) / 10000 < 2 ^ 64 then (Except.ok (UInt64.ofNat ((n + 9999) / 10000)) :
+-          Except UInt64 UInt64)
+-          else .error Err.arithmeticOverflow) with
+-        | .ok v => .ok v s
+-        | .error e => .err e s := by
+-      intro z same
+-      subst same
+-      by_cases rest : n % 10000 = 0
+-      · have up : (n + 9999) / 10000 = n / 10000 := by rw [ceil]; simp [rest]
+-        simp only [rest, beq_self_eq_true, ↓reduceIte, up, fits]
+-        rfl
+-      · have up : (n + 9999) / 10000 = n / 10000 + 1 := by rw [ceil]; simp [rest]
+-        have no : (n % 10000 == 0) = false := beq_false_of_ne rest
+-        have one : (1 : UInt64).toNat = 1 := rfl
+-        have add := (Query.Scalar.add (UInt64.ofNat (n / 10000)) 1).valid s
+-        change checkedAdd64 _ _ s = Query.result s _ at add
+-        simp only [no, Bool.false_eq_true, ↓reduceIte, add, Query.Scalar.add, q, one, up]
+-        by_cases small : n / 10000 + 1 < 2 ^ 64
+-        · simp only [small, ↓reduceIte, Query.result]
+-          rw [UInt64.ofNat_add]
+-          rfl
+-        · simp only [small, ↓reduceIte, Query.result]
+-    split
+-    · next small =>
+-      rw [ite_eq_left small] at exact_
+-      exact finish _ exact_
+-    · next large =>
+-      rw [ite_eq_right large] at exact_
+-      exact finish _ exact_
+-  · have : ¬ (n + 9999) / 10000 < 2 ^ 64 := by omega
+-    simp only [fits, this, ↓reduceIte]
++  rw [mulDiv64Ceil_eval, stepE, show a.toNat * b.toNat + (10000 : UInt64).toNat - 1 = a.toNat * b.toNat + 9999 from rfl,
++    show (10000 : UInt64).toNat = 10000 from rfl]
++  simp only [ne_eq, nonzero, not_false_eq_true, true_and]
++  split <;> rfl
+ 
+ theorem mulDiv_eval (a b : UInt64) (s : SvmState) :
+     mulDiv64 a b 10000 s = match mulDivE a b 10000 with
