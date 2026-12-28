@@ -342,7 +342,7 @@ open Classical in
 /-- **Sentence 16 as far as the program's checks**: two who only reduce at the mark, in any number of their markets,
     also cut ones, pass everything that the program checks. -/
 theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List Fill}
-    (sane : Sane c pid dex)
+    (sane : Sane c pid dex) (backed : VaultCovers c pid dex vault)
     (first : PortfolioOf c pid dex a) (second : PortfolioOf c pid dex b) (two : a ≠ b)
     (markets : ∀ f ∈ fills, MarketOf c pid dex f.market ∧ (f.buyer = a ∧ f.seller = b ∨ f.buyer = b ∧ f.seller = a))
     (once : (fills.map (·.market)).Nodup) (listed : Listed c pid dex a b fills)
