@@ -82,7 +82,7 @@ theorem look (s : SvmState) (run data pt pm i : Ptr) (fit : i.toNat + 352 < 2 ^ 
       change k.toNat * 8 < 2 ^ 64
       omega)
   unfold wd
-  rw [readU64_writeWords _ 352 fit (k * 8) (by omega) (by omega) _ (roomKeys s run legPtr data pt pm) s, is]
+  rw [readU64_writeWords _ 352 fit (k * 8) (by omega) (by omega) _ (roomKeys s run data pt pm) s, is]
   rfl
 
 theorem marketRead (s : SvmState) (run data pt pm i : Ptr) (fit : i.toNat + 352 < 2 ^ 64) :
