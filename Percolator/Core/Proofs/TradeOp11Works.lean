@@ -29,7 +29,7 @@ theorem fit : ∀ f ∈ trade.fills, f.Fits trade.c := by
 theorem ready : ∀ p ∈ [key 20, key 21], Ready trade.c p trade.fills := by
   trade_facts
 
-theorem afford : ∀ p ∈ [key 20, key 21], Affords trade.c (key 20) (key 21) p trade.fills := by
+theorem afford : ∀ p ∈ [key 20, key 21], Affords trade.c p trade.fills := by
   trade_facts
 
 theorem places : ∀ p ∈ [key 20, key 21], EightPlaces trade.c p (trade.fills.map (·.market)) := by
@@ -46,8 +46,8 @@ theorem assumed : trade.Allowed ∧ Sane trade.c trade.pid trade.dex.key ∧
   ⟨Proofs.TradeSignedDone.onlyIf trade happened, sane, covered, setup, fit, by trade_facts,
     by trade_facts, fun p m => ⟨ready p m, afford p m, places p m⟩⟩
 
-/-- The buyer, who is short 1 in market A, buys 1 at the mark from the seller, who is long 1. The buyer has 8 of cash,
-and the maintenance margins are 10. -/
+/-- The buyer, who is short 1 in market A, buys 1 at the mark from the seller, who is long 1. The buyer has 14 of cash,
+and the maintenance margins are 20. -/
 def atMark : Call where
   c := chain
   pid := key 1
@@ -126,7 +126,7 @@ theorem atMark_happened : atMark.Happened :=
 
 theorem _root_.Percolator.Core.Audit.TradeOp11.promisesNV : PromisesNV :=
   ⟨fun part hp => ⟨trade, happened, parts part hp⟩, ⟨trade, happened, onlyReduces⟩,
-    ⟨trade, happened, twoMarkets⟩, ⟨trade, happened, opens, short⟩, atMark, key 14, atMark_happened, covered,
+    ⟨trade, happened, twoMarkets⟩, atMark, key 14, atMark_happened, covered,
     atMark_setup, by rw [atMark_fills]; exact List.cons_ne_nil _ _, below, only_reduces⟩
 
 end Percolator.Core.Audit.TradeOp11.Example

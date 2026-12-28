@@ -68,42 +68,37 @@ def here (p : Pubkey) : List Rec.Leg := (positions chain p).filter (·.market �
 def lost (p : Pubkey) : Int := (fills.map (·.loss chain p)).sum + (fills.map (·.cost chain p)).sum
 def margins (p : Pubkey) (bps : Rec.Market → UInt64) : Int :=
   (fills.map fun f => marginOf (f.m chain) (f.sizeAfter chain p) (bps (f.m chain))).sum
-def otherCredit (p : Pubkey) : Nat := ((others p).map fun l =>
-  share (marketAt chain l.market) l.posPnl.toNat (marketAt chain l.market).totalPosPnl.toNat).sum
-def tradedCredit (p : Pubkey) : Nat := (fills.map fun f => share (f.m chain) (f.gain chain p)
-  ((f.m chain).totalPosPnl.toNat - unpaid chain (key 50) f.market - unpaid chain (key 51) f.market +
-    f.gain chain (key 50) + f.gain chain (key 51)).toNat).sum
 
 theorem locks : ∀ p ∈ [key 50, key 51], ∀ l ∈ others p, l.lockedMm = l.cachedMm := by
-  kernel_facts [lost, others, here, margins, otherCredit, tradedCredit, cash, share, unpaid, position, legsIn,
+  kernel_facts [lost, others, here, margins, cash, position, legsIn,
     marginOf, cushion, im, Fill.m, Fill.loss, Fill.gain, Fill.result, Fill.cost, Fill.fee, Fill.adds, Fill.priceDiff,
     Fill.bothClose, Fill.handedOver, Fill.bothOpen, Fill.mark, Fill.far, Fill.sizeAfter]
 
 theorem initial_taker : lost (key 50) + ((others (key 50)).map fun l => im l (marketAt chain l.market)).sum +
-    margins (key 50) (·.imBps) ≤ cash chain (key 50) + otherCredit (key 50) + tradedCredit (key 50) := by
-  kernel_facts [lost, others, here, margins, otherCredit, tradedCredit, cash, share, unpaid, position, legsIn,
+    margins (key 50) (·.imBps) ≤ cash chain (key 50) := by
+  kernel_facts [lost, others, here, margins, cash, position, legsIn,
     marginOf, cushion, im, Fill.m, Fill.loss, Fill.gain, Fill.result, Fill.cost, Fill.fee, Fill.adds, Fill.priceDiff,
     Fill.bothClose, Fill.handedOver, Fill.bothOpen, Fill.mark, Fill.far, Fill.sizeAfter]
 
 theorem initial_maker : lost (key 51) + ((others (key 51)).map fun l => im l (marketAt chain l.market)).sum +
-    margins (key 51) (·.imBps) ≤ cash chain (key 51) + otherCredit (key 51) + tradedCredit (key 51) := by
-  kernel_facts [lost, others, here, margins, otherCredit, tradedCredit, cash, share, unpaid, position, legsIn,
+    margins (key 51) (·.imBps) ≤ cash chain (key 51) := by
+  kernel_facts [lost, others, here, margins, cash, position, legsIn,
     marginOf, cushion, im, Fill.m, Fill.loss, Fill.gain, Fill.result, Fill.cost, Fill.fee, Fill.adds, Fill.priceDiff,
     Fill.bothClose, Fill.handedOver, Fill.bothOpen, Fill.mark, Fill.far, Fill.sizeAfter]
 
 theorem maintenance_taker : lost (key 50) + margins (key 50) (·.mmBps) ≤
     (portfolioAt chain (key 50)).capital.toNat + ((here (key 50)).map (·.lockedMm.toNat)).sum := by
-  kernel_facts [lost, others, here, margins, otherCredit, tradedCredit, cash, share, unpaid, position, legsIn,
+  kernel_facts [lost, others, here, margins, cash, position, legsIn,
     marginOf, cushion, im, Fill.m, Fill.loss, Fill.gain, Fill.result, Fill.cost, Fill.fee, Fill.adds, Fill.priceDiff,
     Fill.bothClose, Fill.handedOver, Fill.bothOpen, Fill.mark, Fill.far, Fill.sizeAfter]
 
 theorem maintenance_maker : lost (key 51) + margins (key 51) (·.mmBps) ≤
     (portfolioAt chain (key 51)).capital.toNat + ((here (key 51)).map (·.lockedMm.toNat)).sum := by
-  kernel_facts [lost, others, here, margins, otherCredit, tradedCredit, cash, share, unpaid, position, legsIn,
+  kernel_facts [lost, others, here, margins, cash, position, legsIn,
     marginOf, cushion, im, Fill.m, Fill.loss, Fill.gain, Fill.result, Fill.cost, Fill.fee, Fill.adds, Fill.priceDiff,
     Fill.bothClose, Fill.handedOver, Fill.bothOpen, Fill.mark, Fill.far, Fill.sizeAfter]
 
-theorem affords : ∀ p ∈ [key 50, key 51], Affords chain (key 50) (key 51) p fills := by
+theorem affords : ∀ p ∈ [key 50, key 51], Affords chain p fills := by
   intro p mem _
   refine ⟨priced p mem, locks p mem, ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
@@ -131,7 +126,7 @@ theorem answers : MatcherAnswers trade.cpi trade.c trade.matcher.key trade.ctx.k
 
 theorem promisesNV : PromisesNV :=
   ⟨⟨trade, happened, fills_are.symm ▸ closes⟩, ⟨trade, happened, onlyReduces⟩,
-    ⟨trade, happened, fills_are.symm ▸ opens, short⟩, trade, key 60, allowed, sane,
+    trade, key 60, allowed, sane,
       by decide +kernel, covers, setup, answers⟩
 
 end Percolator.Core.Audit.TradeOp23.Example

@@ -1,4 +1,4 @@
-import Percolator.Core.Proofs.TakeoverExampleCredit
+import Percolator.Core.Proofs.TakeoverExampleNeeded
 import Percolator.Core.Proofs.TakeoverExamplePieces
 import Percolator.Core.Proofs.TakeoverExampleFloor
 import Percolator.Core.Proofs.TakeoverExampleFull
@@ -11,12 +11,12 @@ open Percolator Percolator.Core.Audit Percolator.Core.Audit.TakeoverText Percola
 
 theorem _root_.Percolator.Core.Audit.TakeoverText.promisesNV : PromisesNV := by
   obtain ⟨piece, two⟩ := Pieces.examples
-  obtain ⟨r, happened, all, left, full, short⟩ := Credit.example_
+  obtain ⟨r, happened, all, left, full⟩ := Needed.example_
   obtain ⟨whole, floor, second⟩ := Floor.examples
   obtain ⟨happened', flat, ready, distinct, backed⟩ := whole
   have money : 0 < tokens Floor.call_.c (key 40) := by decide +kernel
   exact ⟨piece, ⟨r, happened, all, left, full⟩, ⟨_, happened', flat, ready, distinct, _, money, backed⟩, floor,
-    ⟨r, happened, short⟩, second, two, Full.refused⟩
+    second, two, Full.refused⟩
 
 end Percolator.Core.Proofs.TakeoverExamples
 

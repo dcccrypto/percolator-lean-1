@@ -13,22 +13,19 @@ open Percolator.Core.Impl.TradeMoney (Split.charged)
 open Percolator.Core.Proofs.TradeStep (feeOf priceDiff gap)
 open Percolator.Core.Proofs.TradeWorks (lossOf)
 open Percolator.Core.Proofs.TradeReduces (InLimits asTrader)
-open Percolator.Core.Proofs.TradeAffords (splitOf sizeA sizeB costA costB fill_works creditBefore buyerGain sellerGain)
+open Percolator.Core.Proofs.TradeAffords (splitOf sizeA sizeB costA costB fill_works)
 open Percolator.Core.Proofs.TradeSize (askedMargin)
-open Percolator.Core.Proofs.TradeCredit (fill_credit)
 open Percolator.Core.Proofs.TradeFill (Far)
 
 /-- What a fill means for the buyer `a`, and for the seller `b`. -/
 def buyerShare (t : Terms) (o : Order) (m : Book) (a b : Position) : Share :=
   ⟨a, lossOf (pick a.long m.long.k m.short.k) m.pool (asTrader a), askedMargin t m (sizeA o m a) t.mmBps,
     askedMargin t m (sizeA o m a) t.imBps, (-priceDiff t o.qty (pick o.price o.price t.mark)).toNat, costA t o m a b,
-    creditBefore t m a b (buyerGain m a),
     (splitOf o m a b).charged true != 0 ||
       (decide (Far t (pick o.price o.price t.mark)) && decide (0 < costA t o m a b))⟩
 def sellerShare (t : Terms) (o : Order) (m : Book) (a b : Position) : Share :=
   ⟨b, lossOf (pick b.long m.long.k m.short.k) m.pool (asTrader b), askedMargin t m (sizeB o m b) t.mmBps,
     askedMargin t m (sizeB o m b) t.imBps, (priceDiff t o.qty (pick o.price o.price t.mark)).toNat, costB t o m a b,
-    creditBefore t m a b (sellerGain m a b),
     (splitOf o m a b).charged false != 0 ||
       (decide (Far t (pick o.price o.price t.mark)) && decide (0 < costB t o m a b))⟩
 
@@ -86,10 +83,7 @@ theorem deal_works {f : Offer} (ok : f.Allowed)
       (by unfold costA; omega) (by unfold costB; omega) (by omega)
     have dA := redA.debt
     have dB := redB.debt
-    obtain ⟨_, _, ca, cb, rfl, rfl, hca, hcb, cA, cB⟩ := fill_credit whole sums.owed (by omega)
-    have low := Proofs.TradeCredit.credit_le whole sums.owed (by omega) (.inr rfl) hcb
-    have low' := Proofs.TradeCredit.credit_le whole sums.owed (by omega) (.inl rfl) hca
-    refine ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨m', b', a', tb, ta⟩, cb, ca, ?_, ?_, ?_, ⟨hcb, cB⟩, ⟨hca, cA⟩, low, low'⟩
+    refine ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨m', b', a', tb, ta⟩, ?_, ?_, ?_⟩
     · simp only [Offer.run, TradeFill.fillTaker_eq, Bool.false_eq_true, ite_false, Scalar.eval_ok_bind,
         Scalar.eval_ok_pure]
       exact ⟨_, ⟨_, whole, rfl⟩, rfl⟩
@@ -102,27 +96,20 @@ theorem deal_works {f : Offer} (ok : f.Allowed)
       (by unfold costA; omega) (by unfold costB; omega) (by omega)
     have dA := redA.debt
     have dB := redB.debt
-    obtain ⟨_, _, ca, cb, rfl, rfl, hca, hcb, cA, cB⟩ := fill_credit whole sums.owed (by omega)
-    have low := Proofs.TradeCredit.credit_le whole sums.owed (by omega) (.inl rfl) hca
-    have low' := Proofs.TradeCredit.credit_le whole sums.owed (by omega) (.inr rfl) hcb
-    refine ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨m', a', b', ta, tb⟩, ca, cb, ?_, ?_, ?_, ⟨hca, cA⟩, ⟨hcb, cB⟩, low, low'⟩
+    refine ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨m', a', b', ta, tb⟩, ?_, ?_, ?_⟩
     · simp only [Offer.run, TradeFill.fillTaker_eq, ite_true, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
       exact ⟨_, ⟨_, whole, rfl⟩, rfl⟩
     · exact ⟨redA.mm, redA.im, eA, redA.money, redA.needs⟩
     · exact ⟨redB.mm, redB.im, eB, redB.money, redB.needs⟩
 
 /-- **A trade over up to 8 markets is never refused** if every market allows its fill, both traders can pay for all
-    fills together, and all money with the price differences and the fees fits in 64 bits. Unpaid gains count towards
-    initial margins as far as their market can pay them before the trade. -/
-theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p q : Purse} {l : List Offer}
+    fills together, and all money with the price differences and the fees fits in 64 bits. -/
+theorem trade_works {youngTaker youngLp : Bool} {p q : Purse} {l : List Offer}
     (few : l.length ≤ 8) (allowed : ∀ f ∈ l, f.Allowed)
-    (taker : CanPay p (l.map (·.deal.taker)) youngTaker otherTaker)
-    (lp : CanPay q (l.map (·.deal.lp)) youngLp otherLp)
-    (fits : allMoney p q (l.map (·.deal)) + (l.map (·.fees)).sum < 2 ^ 64)
-    -- the credit of the other markets and the money of this call are together in the vault
-    (roomT : otherTaker.toNat + held p q (l.map (·.deal)) < 2 ^ 64)
-    (roomL : otherLp.toNat + held p q (l.map (·.deal)) < 2 ^ 64) :
-    ∃ r, (whole youngTaker youngLp otherTaker otherLp p q l).eval = .ok r := by
+    (taker : CanPay p (l.map (·.deal.taker)) youngTaker)
+    (lp : CanPay q (l.map (·.deal.lp)) youngLp)
+    (fits : allMoney p q (l.map (·.deal)) + (l.map (·.fees)).sum < 2 ^ 64) :
+    ∃ r, (batch youngTaker youngLp p q l).eval = .ok r := by
   have eT : (l.map (·.deal)).map (·.taker) = l.map (·.deal.taker) := List.map_map
   have eL : (l.map (·.deal)).map (·.lp) = l.map (·.deal.lp) := List.map_map
   have eO : (l.map (·.deal)).map (·.offer) = l := by
@@ -168,8 +155,8 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
   have count : (l.map (·.deal)).length ≤ 8 := by rwa [List.length_map]
   rw [← eT] at taker
   rw [← eL] at lp
-  generalize l.map (·.deal) = ds at count each taker lp money roomT roomL eO
+  generalize l.map (·.deal) = ds at count each taker lp money eO
   subst eO
-  exact batch_works count each taker lp money roomT roomL
+  exact batch_works count each taker lp money
 
 end Percolator.Core.Proofs.TradeBatch

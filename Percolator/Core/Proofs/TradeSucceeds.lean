@@ -24,7 +24,7 @@ open Percolator.Core.Proofs.TradeBatch (Offer)
 open Percolator.Core.Proofs.TradeBefore (before_ok)
 open Percolator.Core.Proofs.TradeCalls (Passes)
 open Percolator.Core.Proofs.TradeChain (FromChain market_ok)
-open Percolator.Core.Proofs.TradeDone (offerOf purseOf otherCredit)
+open Percolator.Core.Proofs.TradeDone (offerOf purseOf)
 open Percolator.Core.Proofs.TradeFirstPass (flags_nat)
 open Percolator.Core.Proofs.TradeFolds (Trade idAt)
 open Percolator.Core.Proofs.TradeRows (held)
@@ -80,8 +80,6 @@ theorem after_passes {c : Chain} {pid dex p q vault : Pubkey} {maker : Bool} (sa
       EightPlaces c q ((fillsOf h fill x y).map (·.market)))
     (well : ∀ z ∈ (tradedOf h x).zipIdx, ∀ v,
       (offerFor h (offer c.slot) x y (x.acct a).data (x.acct b).data z).run.eval = .ok (resultOf v) →
-      ((resultOf v).credit (offerFor h (offer c.slot) x y (x.acct a).data (x.acct b).data z) v.a).eval = .ok v.creditA →
-      ((resultOf v).credit (offerFor h (offer c.slot) x y (x.acct a).data (x.acct b).data z) v.b).eval = .ok v.creditB →
       Good c.slot (h.legOf x z.1.2) (answerAt h y z.2) (Impl.TradeRecords.market.eval z.1.1.acct.data)
         (held (x.acct a).data (idAt z.1.1)) (held (x.acct b).data (idAt z.1.1)) v) :
     ∃ out, h.after x y asked () = .ok out := by
@@ -109,17 +107,7 @@ theorem after_passes {c : Chain} {pid dex p q vault : Pubkey} {maker : Bool} (sa
   rw [ata, atb] at walked
   have counts := (congrArg UInt64.toNat (walked.counts false false rfl)).trans (flags_nat ..)
   rw [Bool.false_or, Bool.false_or] at counts
-  have credT : asked.state.credT.toNat = 0 + _ := walked.credT
-  have credM : asked.state.credM.toNat = 0 + _ := walked.credM
-  rw [sa.credit, ← names, Nat.zero_add] at credT
-  rw [sb.credit, ← names, Nat.zero_add] at credM
-  obtain ⟨otherA, otherB, r, isA, isB, run⟩ := passes.calculation
-  have eqA : otherA = asked.state.credT := UInt64.toNat_inj.mp (by
-    have := asked.state.credT.toNat_lt
-    omega)
-  have eqB : otherB = asked.state.credM := UInt64.toNat_inj.mp (by
-    have := asked.state.credM.toNat_lt
-    omega)
+  obtain ⟨r, run⟩ := passes.calculation
   have entries : ((tradedOf h x).map (·.1)).map (·.key) = fills.map (·.market) := by
     rw [names, List.map_map]
     rfl
@@ -130,7 +118,7 @@ theorem after_passes {c : Chain} {pid dex p q vault : Pubkey} {maker : Bool} (sa
   have roomA := TradeRoom.room_of sane passes.records.1 once ids (entries ▸ eight.1)
   have roomB := TradeRoom.room_of sane passes.records.2 once ids (entries ▸ eight.2)
   rw [List.map_map] at roomA roomB
-  have money := TradeCalls.room sane backed passes.records.1 passes.records.1 passes.records.2 passes.two
+  have money := TradeCalls.room backed passes.records.1 passes.records.2 passes.two
     (fun f hf => (passes.markets f hf).1) passes.apart
   refine after_works (p := purseOf c p) (q := purseOf c q) t.trade t.atEnd t.runs step (ata ▸ goodA) (atb ▸ goodB)
     checked.nodup checked.few ?_ ?_ ⟨?_, ?_⟩ ?_ ?_ ?_ counts (atSlot.symm ▸ well) ?_ ⟨r, ?_⟩
@@ -153,7 +141,7 @@ theorem after_passes {c : Chain} {pid dex p q vault : Pubkey} {maker : Bool} (sa
       (f.m c).rewardAccrued.toNat).sum + (portfolioAt c p).capital.toNat + (portfolioAt c p).totalLockedMm.toNat +
       (portfolioAt c q).capital.toNat + (portfolioAt c q).totalLockedMm.toNat < _
     omega
-  · rw [atSlot, offers, sa.young names, sb.young names, Bool.not_not, Bool.not_not, ← eqA, ← eqB]
+  · rw [atSlot, offers, sa.young names, sb.young names, Bool.not_not, Bool.not_not]
     exact run
 
 end Percolator.Core.Proofs.TradeSucceeds

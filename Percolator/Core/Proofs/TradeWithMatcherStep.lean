@@ -17,8 +17,7 @@ open LeanSVM.Verify.DslArith LeanSVM.Verify.Query Percolator
 def summed (s : St) (v : Filled) : St :=
   ⟨s.dT + v.n.debt, s.fT + v.n.freed, s.gT + v.n.gets, s.pT + v.n.pays, s.counts + ((if v.n.needsInitial then 1 else 0)
     + if v.k.needsInitial then 65536 else 0),
-    s.dM + v.k.debt, s.fM + v.k.freed, s.gM + v.k.gets, s.pM + v.k.pays, s.slot,
-    s.credT + v.creditA, s.credM + v.creditB⟩
+    s.dM + v.k.debt, s.fM + v.k.freed, s.gM + v.k.gets, s.pM + v.k.pays, s.slot⟩
 
 def Room (s : St) (v : Filled) : Prop :=
   s.dT.toNat + v.n.debt.toNat < 2 ^ 64 ∧ s.fT.toNat + v.n.freed.toNat < 2 ^ 64 ∧
@@ -26,8 +25,7 @@ def Room (s : St) (v : Filled) : Prop :=
   s.counts.toNat + ((if v.n.needsInitial then 1 else 0) + if v.k.needsInitial then 65536 else 0 : UInt64).toNat <
     2 ^ 64 ∧
   s.dM.toNat + v.k.debt.toNat < 2 ^ 64 ∧ s.fM.toNat + v.k.freed.toNat < 2 ^ 64 ∧
-  s.gM.toNat + v.k.gets.toNat < 2 ^ 64 ∧ s.pM.toNat + v.k.pays.toNat < 2 ^ 64 ∧
-  s.credT.toNat + v.creditA.toNat < 2 ^ 64 ∧ s.credM.toNat + v.creditB.toNat < 2 ^ 64
+  s.gM.toNat + v.k.gets.toNat < 2 ^ 64 ∧ s.pM.toNat + v.k.pays.toNat < 2 ^ 64
 
 private theorem add_eval (a b : UInt64) :
     (checkedAdd a b).eval = if a.toNat + b.toNat < 2 ^ 64 then .ok (a + b) else .error Err.arithmeticOverflow := rfl
@@ -58,33 +56,27 @@ theorem tally_eval (s : St) (v : Filled) :
     (Room s v → (tally s v).eval = .ok ⟨v, summed s v⟩) ∧ (¬Room s v → ∃ e, (tally s v).eval = .error e) := by
   unfold tally Room
   refine add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _
-    (add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _
-    (add_last _ _ _ _ ?_))))))))))
+    (add_then _ _ _ _ (add_then _ _ _ _ (add_then _ _ _ _ (add_last _ _ _ _ ?_))))))))
   rfl
 
 /-! ### `work` -/
 
-/-- A word that is there already need not be written. -/
-theorem word_there (p : Ptr) (s : SvmState) (before after : Contract.Words) (o v : UInt64)
-    (there : (Contract.writeWords p s before).readU64 (p + o) = v) :
-    Contract.writeWords p s (before ++ (o, v) :: after) = Contract.writeWords p s (before ++ after) := by
-  have same := MemBytes.writeU64_readU64_self (Contract.writeWords p s before) (p + o)
-  rw [there] at same
-  rw [LeanSVM.Verify.DslStageCheckKit.writeWords_append, LeanSVM.Verify.DslStageCheckKit.writeWords_append]
-  change Contract.writeWords p ((Contract.writeWords p s before).writeU64 (p + o) v) after = _
-  rw [same]
-
 /-- The state after the step: the slot in it is not written, it stays. -/
-theorem state_kept (run : Ptr) (s : SvmState) (a b c d e f g h i j k l : UInt64) (fit : run.toNat + 288 < 2 ^ 64)
+theorem state_kept (run : Ptr) (s : SvmState) (a b c d e f g h i j : UInt64) (fit : run.toNat + 288 < 2 ^ 64)
     (slot : s.readU64 (run + 264) = j) :
     Contract.writeWords run s [(192, a), (200, b), (208, c), (216, d), (224, e), (232, f), (240, g), (248, h),
-        (256, i), (264, j), (272, k), (280, l)] =
+        (256, i), (264, j)] =
       Contract.writeWords run s [(192, a), (200, b), (208, c), (216, d), (224, e), (232, f), (240, g), (248, h),
-        (256, i), (272, k), (280, l)] := by
-  refine word_there run s [(192, a), (200, b), (208, c), (216, d), (224, e), (232, f), (240, g), (248, h), (256, i)]
-    [(272, k), (280, l)] 264 j ?_
-  rw [readU64_writeWords run 288 fit 264 (by decide) (by decide) _ (by simp) s, ← slot]
-  rfl
+        (256, i)] := by
+  let l : Contract.Words := [(192, a), (200, b), (208, c), (216, d), (224, e), (232, f), (240, g), (248, h), (256, i)]
+  have there : (Contract.writeWords run s l).readU64 (run + 264) = j := by
+    rw [readU64_writeWords run 288 fit 264 (by decide) (by decide) l (by simp [l]) s, ← slot]
+    rfl
+  have same := MemBytes.writeU64_readU64_self (Contract.writeWords run s l) (run + 264)
+  rw [there] at same
+  change Contract.writeWords run s (l ++ [(264, j)]) = Contract.writeWords run s l
+  rw [LeanSVM.Verify.DslStageCheckKit.writeWords_append]
+  exact same
 
 private theorem write_word (s : SvmState) (p : Ptr) (a : UInt64) : InMemory.write s p a = s.writeU64 (p + 0) a := rfl
 
@@ -98,15 +90,14 @@ private theorem read_pair {α β : Type} [InMemory α] [InMemory β] (s : SvmSta
 
 private theorem size_word : InMemory.size UInt64 = 8 := rfl
 
-private abbrev Words12 := UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
-  UInt64 × UInt64
+private abbrev Words10 := UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64
 
 theorem store_state (run : Ptr) (x : St) (s : SvmState) :
     InMemory.store (run + 192) x s = .ok () (Contract.writeWords run s
       [(192, x.dT), (200, x.fT), (208, x.gT), (216, x.pT), (224, x.counts), (232, x.dM), (240, x.fM), (248, x.gM),
-        (256, x.pM), (264, x.slot), (272, x.credT), (280, x.credM)]) := by
-  have tuple : InMemory.write s (run + 192) x = InMemory.write (α := Words12) s (run + 192)
-      (x.dT, x.fT, x.gT, x.pT, x.counts, x.dM, x.fM, x.gM, x.pM, x.slot, x.credT, x.credM) := rfl
+        (256, x.pM), (264, x.slot)]) := by
+  have tuple : InMemory.write s (run + 192) x = InMemory.write (α := Words10) s (run + 192)
+      (x.dT, x.fT, x.gT, x.pT, x.counts, x.dM, x.fM, x.gM, x.pM, x.slot) := rfl
   rw [InMemory.store_eq, tuple]
   simp only [write_pair, write_word, size_word, Contract.writeWords, UInt64.add_assoc, UInt64.reduceAdd,
     UInt64.add_zero]
@@ -115,11 +106,10 @@ theorem load_state (run : Ptr) (s : SvmState) :
     InMemory.load (α := St) (run + 192) s = .ok
       ⟨s.readU64 (run + 192), s.readU64 (run + 200), s.readU64 (run + 208), s.readU64 (run + 216),
         s.readU64 (run + 224), s.readU64 (run + 232), s.readU64 (run + 240), s.readU64 (run + 248),
-        s.readU64 (run + 256), s.readU64 (run + 264), s.readU64 (run + 272), s.readU64 (run + 280)⟩ s := by
+        s.readU64 (run + 256), s.readU64 (run + 264)⟩ s := by
   have tuple : InMemory.read (α := St) s (run + 192) =
-      (fun x : Words12 => (⟨x.1, x.2.1, x.2.2.1, x.2.2.2.1, x.2.2.2.2.1, x.2.2.2.2.2.1, x.2.2.2.2.2.2.1,
-        x.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.2.2.1,
-        x.2.2.2.2.2.2.2.2.2.2.2⟩ : St)) (InMemory.read s (run + 192)) := rfl
+      (fun x : Words10 => (⟨x.1, x.2.1, x.2.2.1, x.2.2.2.1, x.2.2.2.2.1, x.2.2.2.2.2.1, x.2.2.2.2.2.2.1,
+        x.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.2⟩ : St)) (InMemory.read s (run + 192)) := rfl
   rw [InMemory.load_eq, tuple]
   simp only [read_pair, read_word, size_word, UInt64.add_assoc, UInt64.reduceAdd, UInt64.add_zero]
 
@@ -152,14 +142,14 @@ def copyBack (run out d rt rm : Ptr) : SolanaM Unit := do
   copyWords out rt [(160, 0), (168, 48), (176, 56), (184, 64), (192, 72), (200, 80), (208, 88)]
   copyWords out rm [(240, 0), (248, 48), (256, 56), (264, 64), (272, 72), (280, 80), (288, 88)]
   addWords run out [(192, 320), (200, 328), (208, 336), (216, 344), (224, 352), (232, 360), (240, 368), (248, 376),
-    (256, 384), (272, 400), (280, 408)]
+    (256, 384)]
 
 theorem copyBack_works (run buf out d rt rm : Ptr) (s s1 : SvmState) (L : Contract.Words) (st : St) (v : Filled)
     (h6 : Contract.writeWords buf s L = s1)
     (i8 : ∀ f ∈ L, f.1.toNat + 8 ≤ 944)
     (est : st = ⟨s.readU64 (run + 192), s.readU64 (run + 200), s.readU64 (run + 208), s.readU64 (run + 216),
       s.readU64 (run + 224), s.readU64 (run + 232), s.readU64 (run + 240), s.readU64 (run + 248),
-      s.readU64 (run + 256), s.readU64 (run + 264), s.readU64 (run + 272), s.readU64 (run + 280)⟩)
+      s.readU64 (run + 256), s.readU64 (run + 264)⟩)
     (base : Nat) (low : 288 ≤ base) (top : run.toNat + base + 944 ≤ STACK_MEM_HI.toNat)
     (bufNat : buf.toNat = run.toNat + base)
     (outNat : out.toNat = buf.toNat + 528)
@@ -224,30 +214,27 @@ theorem copyBack_works (run buf out d rt rm : Ptr) (s s1 : SvmState) (L : Contra
     rw [under _ (by omega)]
     exact out_at o w inside even found
   have adding := addWords_run run out 288 416 (by omega) (by omega) (.inr (by omega))
-    [(192, 320), (200, 328), (208, 336), (216, 344), (224, 352), (232, 360), (240, 368), (248, 376), (256, 384),
-      (272, 400), (280, 408)] (by decide) (by decide) s5
+    [(192, 320), (200, 328), (208, 336), (216, 344), (224, 352), (232, 360), (240, 368), (248, 376), (256, 384)] (by decide) (by decide) s5
   have fitsIff : SumsFit s5 run out [(192, 320), (200, 328), (208, 336), (216, 344), (224, 352), (232, 360),
-    (240, 368), (248, 376), (256, 384), (272, 400), (280, 408)] ↔ Room st v := by
+    (240, 368), (248, 376), (256, 384)] ↔ Room st v := by
     unfold SumsFit Room
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
     rw [state 192 (by decide), state 200 (by decide), state 208 (by decide), state 216 (by decide),
       state 224 (by decide), state 232 (by decide), state 240 (by decide), state 248 (by decide),
-      state 256 (by decide), state 272 (by decide), state 280 (by decide),
+      state 256 (by decide),
       tally 320 _ (by decide) (by decide) rfl, tally 328 _ (by decide) (by decide) rfl,
       tally 336 _ (by decide) (by decide) rfl, tally 344 _ (by decide) (by decide) rfl,
       tally 352 _ (by decide) (by decide) rfl, tally 360 _ (by decide) (by decide) rfl,
       tally 368 _ (by decide) (by decide) rfl, tally 376 _ (by decide) (by decide) rfl,
-      tally 384 _ (by decide) (by decide) rfl, tally 400 _ (by decide) (by
-        decide) rfl, tally 408 _ (by decide) (by decide) rfl, est]
+      tally 384 _ (by decide) (by decide) rfl, est]
   by_cases fits : Room st v
   · rw [(tally_eval st v).1 fits]
     have sums : added s5 run out [(192, 320), (200, 328), (208, 336), (216, 344), (224, 352), (232, 360), (240,
-      368), (248, 376), (256, 384), (272, 400), (280, 408)] =
+      368), (248, 376), (256, 384)] =
         [(192, st.dT + v.n.debt), (200, st.fT + v.n.freed), (208, st.gT + v.n.gets), (216, st.pT + v.n.pays),
           (224, st.counts + ((if v.n.needsInitial then 1 else 0) + if v.k.needsInitial then 65536 else 0)), (232,
             st.dM + v.k.debt), (240, st.fM + v.k.freed),
-          (248, st.gM + v.k.gets), (256, st.pM + v.k.pays), (272, st.credT + v.creditA),
-          (280, st.credM + v.creditB)] := by
+          (248, st.gM + v.k.gets), (256, st.pM + v.k.pays)] := by
       change [(192, s5.readU64 (run + 192) + s5.readU64 (out + 320)), (200,
         s5.readU64 (run + 200) + s5.readU64 (out + 328)), (208, s5.readU64 (run + 208) + s5.readU64 (out + 336)),
           (216, s5.readU64 (run + 216) + s5.readU64 (out + 344)), (224,
@@ -255,18 +242,15 @@ theorem copyBack_works (run buf out d rt rm : Ptr) (s s1 : SvmState) (L : Contra
               s5.readU64 (run + 232) + s5.readU64 (out + 360)), (240,
                 s5.readU64 (run + 240) + s5.readU64 (out + 368)), (248,
                   s5.readU64 (run + 248) + s5.readU64 (out + 376)), (256,
-                    s5.readU64 (run + 256) + s5.readU64 (out + 384)), (272,
-                        s5.readU64 (run + 272) + s5.readU64 (out + 400)), (280,
-                          s5.readU64 (run + 280) + s5.readU64 (out + 408))] = _
+                    s5.readU64 (run + 256) + s5.readU64 (out + 384))] = _
       rw [state 192 (by decide), state 200 (by decide), state 208 (by decide), state 216 (by decide),
         state 224 (by decide), state 232 (by decide), state 240 (by decide), state 248 (by decide),
-        state 256 (by decide), state 272 (by decide), state 280 (by decide),
+        state 256 (by decide),
         tally 320 _ (by decide) (by decide) rfl, tally 328 _ (by decide) (by decide) rfl,
         tally 336 _ (by decide) (by decide) rfl, tally 344 _ (by decide) (by decide) rfl,
         tally 352 _ (by decide) (by decide) rfl, tally 360 _ (by decide) (by decide) rfl,
         tally 368 _ (by decide) (by decide) rfl, tally 376 _ (by decide) (by decide) rfl,
-        tally 384 _ (by decide) (by decide) rfl, tally 400 _ (by decide)
-          (by decide) rfl, tally 408 _ (by decide) (by decide) rfl, est]
+        tally 384 _ (by decide) (by decide) rfl, est]
     have done := adding.1 (fitsIff.mpr fits)
     rw [sums] at done
     refine ⟨(), _, done, s2, ?_, ?_, ?_⟩
@@ -290,7 +274,7 @@ theorem copyBack_works (run buf out d rt rm : Ptr) (s s1 : SvmState) (L : Contra
       change SvmStep.ok () (Contract.writeWords run (Contract.writeWords rm (Contract.writeWords rt
         (Contract.writeWords d s2 (bookWords v.book).words) (positionWords v.a).words) (positionWords v.b).words) _) = _
       rw [h8, h9, h10]
-      exact congrArg (SvmStep.ok ()) (state_kept run s5 _ _ _ _ _ _ _ _ _ _ _ _ (by omega) (by
+      exact congrArg (SvmStep.ok ()) (state_kept run s5 _ _ _ _ _ _ _ _ _ _ (by omega) (by
         rw [state 264 (by decide), est]
         rfl))
   · obtain ⟨e, fails⟩ := (tally_eval st v).2 fits

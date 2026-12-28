@@ -26,7 +26,7 @@ theorem party {h : Hit} (done : Done h) {p : Pubkey} (is : p = h.loser ∨ p = h
     (∀ j < 8, (positionIn (h.after.acctOrEmpty p).data j).active = 0 →
       positionIn (h.after.acctOrEmpty p).data j = noPosition) ∧ SumsExact (h.after.acctOrEmpty p).data ∧
     PortfolioOf h.before h.pid h.dex p := by
-  obtain ⟨_, _, m', x', y', p', q', -, -, -, -, -, first, second, -⟩ := done.calculation
+  obtain ⟨_, m', x', y', p', q', -, -, -, -, first, second, -⟩ := done.calculation
   have of (w : Purse) (y : Position) (s : Side h p w y) (rec_ : PortfolioOf h.before h.pid h.dex p) :
       SameAccount h.before h.after p ∧ OnlySums (portfolioAt h.before p) (portfolioAt h.after p) ∧
       (∀ k, k ≠ h.market → legsIn h.after p k = legsIn h.before p k) ∧
@@ -42,7 +42,7 @@ theorem party {h : Hit} (done : Done h) {p : Pubkey} (is : p = h.loser ∨ p = h
 
 theorem stranger {h : Hit} (done : Done h) {k : Pubkey} (a : k ≠ h.loser) (b : k ≠ h.taker) (m : k ≠ h.market) :
     h.after.acctOrEmpty k = h.before.acctOrEmpty k := by
-  obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, only⟩ := done.calculation
+  obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, only⟩ := done.calculation
   refine only k fun has => ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at has
   rcases has with e | e | e
@@ -54,7 +54,7 @@ theorem stranger {h : Hit} (done : Done h) {k : Pubkey} (a : k ≠ h.loser) (b :
 theorem market_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     SameAccount h.before h.after h.market ∧ ∃ rawLong rawShort legs : UInt64, marketAt h.after h.market =
       { h.m with rawBasisLong := rawLong, rawBasisShort := rawShort, activeLegs := legs } := by
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   refine ⟨f.market.1, o.m.long.units, o.m.short.units, o.m.openLegs, ?_⟩
   rw [f.market.2]
   exact marketWith_kept (market_kept done sane f)
@@ -117,8 +117,8 @@ theorem kinds_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex)
 /-! ### What is stored in the traded market -/
 
 /-- The two positions after the takeover are those of the fill, but for the lock. -/
-theorem stored {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {gains other : UInt64} {o : Output}
-    {b : Between} (f : Filled h gains other o b) {p : Pubkey} (is : p = h.loser ∨ p = h.taker) :
+theorem stored {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {gains : UInt64} {o : Output}
+    {b : Between} (f : Filled h gains o b) {p : Pubkey} (is : p = h.loser ∨ p = h.taker) :
     ∃ y : Position, (y.long = 0 ∨ y.short = 0) ∧ Stored h.after p h.market h.m.marketId y ∧
       y.long = (if p = h.loser then b.x else b.y).long ∧ y.short = (if p = h.loser then b.x else b.y).short ∧
       y.unpaid = (if p = h.loser then b.x else b.y).unpaid := by
@@ -185,7 +185,7 @@ theorem counted {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     Follows h (units SIDE_SHORT) h.m.rawBasisShort.toNat (marketAt h.after h.market).rawBasisShort.toNat ∧
     Follows h (·.posPnl.toNat) h.m.totalPosPnl.toNat (marketAt h.after h.market).totalPosPnl.toNat ∧
     Follows h open1 h.m.activeLegs.toNat (marketAt h.after h.market).activeLegs.toNat := by
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have so := sound done sane b.fee
   have n := Proofs.TradeEffects.fill_counts f.run so
   have owed := (Proofs.TradeEffects.fill_gains f.run).choose_spec.choose_spec.choose_spec.2.2
@@ -285,7 +285,7 @@ theorem sum_stays {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {
 /-- The market's limits still hold: its contracts stay, and each side keeps at least as many units. -/
 theorem limits_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     Limits (marketAt h.after h.market) := by
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have so := sound done sane b.fee
   have kept := market_kept done sane f
   have limits := sane.limits h.market done.records.2.2
@@ -325,7 +325,7 @@ theorem limits_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex
 /-- The takeover does not touch the premium's slot. -/
 theorem premiumSlot_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     (marketAt h.after h.market).premiumSlot = (marketAt h.before h.market).premiumSlot := by
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   rw [f.market.2, marketWith_kept (market_kept done sane f)]
   rfl
 

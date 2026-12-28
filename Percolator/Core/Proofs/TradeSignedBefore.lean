@@ -17,9 +17,8 @@ open Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Posi
 open Percolator.Core.Audit.TradeText
 open Percolator.Core.Audit.TradeOp11 (Call)
 open Percolator.Core.Impl.Trade (call)
-open Percolator.Core.Impl.TradeRecords (holdings marketAsk creditOf)
+open Percolator.Core.Impl.TradeRecords (holdings marketAsk)
 open Percolator.Core.Proofs.TradeFolds (idAt)
-open Percolator.Core.Proofs.TradeFirstPass (creditIn)
 open Percolator.Core.Proofs.TradeRows (held)
 open Percolator.Core.Proofs.TradeSignedDone (seen fillOf fills_are rest_keys)
 open Percolator.Core.Proofs.TradeSignedAfter (isLook)
@@ -149,42 +148,9 @@ theorem before_ok (g : Ready11 t vault) (count : 5 ≤ t.metas.length) :
     exact List.mem_map.mp this
   have A := records t.buyer.key isA List.mem_cons_self
   have B := records t.seller.key isB (List.mem_cons_of_mem _ List.mem_cons_self)
-  -- the money of the passed markets fits, so both credits do
   have nodup : t.keys.Nodup := (List.pairwise_map.mp ascending).imp fun lt e => by
     rw [e] at lt
     exact Nat.lt_irrefl _ lt
-  have money := BeforeWorks.money_fits g.backed nodup fun k hk => by
-    rw [← keys] at hk
-    obtain ⟨e, mem, rfl⟩ := List.mem_map.mp hk
-    exact (each e mem).market
-  rw [← keys, List.map_map] at money
-  have one (e : TrailEntry) (mem : e ∈ (seen t count).rest) :
-      (marketAt t.c e.key).insurance.toNat + (marketAt t.c e.key).realizedPool.toNat < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (PortfolioMoney.le_sum (f := fun e : TrailEntry =>
-      (marketAt t.c e.key).insurance.toNat + (marketAt t.c e.key).realizedPool.toNat) mem) money
-  have fits (p : Pubkey) (isP : PortfolioOf t.c t.pid t.dex.key p)
-      (L : Listed call (t.c.acctOrEmpty p).data (seen t count).rest) :
-      BeforeWorks.credits call (seen t count) (t.c.acctOrEmpty p).data (seen t count).rest.zipIdx < 2 ^ 64 := by
-    refine Nat.lt_of_le_of_lt ?_ money
-    have firsts : (seen t count).rest.zipIdx.map (·.1) = (seen t count).rest := List.zipIdx_map_fst ..
-    have dropped (q : TrailEntry × Nat → Bool) (g : TrailEntry × Nat → Nat) : ∀ l : List (TrailEntry × Nat),
-        ((l.filter q).map g).sum ≤ (l.map g).sum := fun l => by
-      induction l with
-      | nil => exact Nat.le_refl _
-      | cons x l ih =>
-        rw [List.filter_cons]
-        split <;> simp only [List.map_cons, List.sum_cons] <;> omega
-    refine Nat.le_trans (dropped _ _ _) ?_
-    refine Nat.le_trans (TradeCalls.sum_mono (g := fun p : TrailEntry × Nat =>
-      (marketAt t.c p.1.key).insurance.toNat + (marketAt t.c p.1.key).realizedPool.toNat) fun q hq => ?_) ?_
-    · have mem : q.1 ∈ (seen t count).rest := firsts ▸ List.mem_map_of_mem hq
-      exact BeforeWorks.credit_le g.sane isP (each _ mem).acct (each _ mem).market
-        fun j lt used id => L.key mem lt used id
-    · rw [show (fun p : TrailEntry × Nat => (marketAt t.c p.1.key).insurance.toNat +
-          (marketAt t.c p.1.key).realizedPool.toNat) = (fun e : TrailEntry =>
-          (marketAt t.c e.key).insurance.toNat + (marketAt t.c e.key).realizedPool.toNat) ∘ (·.1) from rfl,
-        ← List.map_map, firsts]
-      exact Nat.le_refl _
   -- a market that is not traded is not one of the fills
   have untraded (e : TrailEntry) (i : Nat) (mem : (e, i) ∈ (seen t count).rest.zipIdx)
       (no : call.traded (seen t count) i = false) : e.key ∉ t.fills.map (·.market) := by
@@ -209,7 +175,7 @@ theorem before_ok (g : Ready11 t vault) (count : 5 ≤ t.metas.length) :
     have := g.few
     rwa [fills_are t count, List.length_map] at this
   refine BeforeWorks.before_works isLook ⟨rfl, rfl⟩ (x := seen t count) (slot := t.c.slot) (r := a) ?_ ?_ read
-    (fun e mem => ?_) (fun e mem => ?_) up ?_ ?_ A B ?_ (fits _ isA A) (fits _ isB B) few
+    (fun e mem => ?_) (fun e mem => ?_) up ?_ ?_ A B ?_ few
   · change (seen t count).rest.length ≤ 16
     omega
   · change 1 + (seen t count).rest.length * 18 ≤ t.ix.size
@@ -223,7 +189,7 @@ theorem before_ok (g : Ready11 t vault) (count : 5 ≤ t.metas.length) :
   · exact BeforeWorks.good_of g.sane isA
   · exact BeforeWorks.good_of g.sane isB
   -- one market
-  intro p mem c readIs room
+  intro p mem c readIs
   obtain ⟨e, i⟩ := p
   have inRest : e ∈ (seen t count).rest := by
     obtain ⟨lt, is⟩ := List.mem_zipIdx' mem
@@ -232,12 +198,12 @@ theorem before_ok (g : Ready11 t vault) (count : 5 ≤ t.metas.length) :
   refine BeforeWorks.askOne_works isLook (BeforeWorks.good_of g.sane isA) (BeforeWorks.good_of g.sane isB) A B
     inRest ?_ (fun _ _ _ _ _ => ⟨(), rfl⟩)
   change ∃ s, ((Impl.Trade.lookCalc c.read.capT c.read.capM (call.legOf (seen t count) i).qty c.state.slot
-      c.state.counts c.state.credT c.state.credM (marketAsk.eval e.acct.data)
+      c.state.counts (marketAsk.eval e.acct.data)
       (held (t.c.acctOrEmpty t.buyer.key).data (idAt e)) (held (t.c.acctOrEmpty t.seller.key).data (idAt e)) >>=
-    fun v => Pure.pure { c.state with counts := v.1, credT := v.2.1, credM := v.2.2 }) :
+    fun v => Pure.pure { c.state with counts := v }) :
       Scalar Impl.TradeRecords.St).eval = .ok s
   suffices h : ∃ v, (Impl.Trade.lookCalc c.read.capT c.read.capM (call.legOf (seen t count) i).qty c.state.slot
-      c.state.counts c.state.credT c.state.credM (marketAsk.eval e.acct.data)
+      c.state.counts (marketAsk.eval e.acct.data)
       (held (t.c.acctOrEmpty t.buyer.key).data (idAt e))
       (held (t.c.acctOrEmpty t.seller.key).data (idAt e))).eval = .ok v by
     obtain ⟨v, ok⟩ := h
@@ -258,18 +224,9 @@ theorem before_ok (g : Ready11 t vault) (count : 5 ≤ t.metas.length) :
           exact ⟨h.1, h.2.1, h.2.2⟩) free
     have upA := up _ isA List.mem_cons_self A c.read.capT (by rw [readIs, capT])
     have upB := up _ isB (List.mem_cons_of_mem _ List.mem_cons_self) B c.read.capM (by rw [readIs, capM])
-    obtain ⟨x, okX, isX⟩ := BeforeWorks.look_credit g.sane f.acct f.market (one e inRest)
-      (t.c.acctOrEmpty t.buyer.key).data
-    obtain ⟨y, okY, isY⟩ := BeforeWorks.look_credit g.sane f.acct f.market (one e inRest)
-      (t.c.acctOrEmpty t.seller.key).data
-    have fit := room no
-    have addX : c.state.credT.toNat + x.toNat < 2 ^ 64 := by rw [isX]; exact fit.1
-    have addY : c.state.credM.toNat + y.toNat < 2 ^ 64 := by rw [isY]; exact fit.2
     rw [ite_eq_left (beq_iff_eq.mpr none)]
     simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-    exact ⟨_, (), upA, (), upB, x, okX, y, okY,
-      _, (checkedAdd_eval_ok_iff ..).mpr ⟨addX, rfl, Settle.add_toNat addX⟩,
-      _, (checkedAdd_eval_ok_iff ..).mpr ⟨addY, rfl, Settle.add_toNat addY⟩, rfl⟩
+    exact ⟨_, (), upA, (), upB, rfl⟩
   · rw [ite_eq_right fun h => none (beq_iff_eq.mp h)]
     exact ⟨_, rfl⟩
 

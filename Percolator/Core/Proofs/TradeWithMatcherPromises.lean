@@ -13,7 +13,7 @@ open Percolator.Core.Audit
 
 theorem promises : TradeOp23.Promises :=
   ⟨TradeWithMatcherPage.onlyIf, TradeWithMatcherPage.whatItDoes, TradeWithMatcherAsked.askedOnce,
-    TradeWithMatcherPage.onlyGoodAnswers, TradeWithMatcherCallWorks.answeredTradesWork, TradePage.creditIsThere⟩
+    TradeWithMatcherPage.onlyGoodAnswers, TradeWithMatcherCallWorks.answeredTradesWork⟩
 
 end Percolator.Core.Proofs.TradeWithMatcherPromises
 

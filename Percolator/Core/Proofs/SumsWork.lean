@@ -3,7 +3,7 @@ import Percolator.Core.Proofs.TradeSums
 /-!
 # What the calculation accepts, the program's sums accept
 
-The other direction of `TradeSums.whole_ok`, for Op 11 and Op 23. `whole_works`: if the calculation (`TradeBatch.whole`)
+The other direction of `TradeSums.whole_ok`, for Op 11 and Op 23. `whole_works`: if the calculation (`TradeBatch.batch`)
 succeeds, then every sum that the program carries fits, both settlements succeed, and both checks succeed on what the
 records hold at the end. No account and no byte is in here.
 -/
@@ -14,14 +14,14 @@ namespace Percolator.Core.Proofs.SumsWork
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core.Impl.TradeFill
 open Percolator.Core.Impl.TradeRecords (St Filled settled check)
 open Percolator.Core.Proofs.TradePurse
-open Percolator.Core.Proofs.TradeBatch (Offer Result credits whole takers lps batch_iff fills_iff run_conserves)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch takers lps batch_iff fills_iff run_conserves)
 open Percolator.Core.Proofs.TradeSums
 open Percolator.Core.Proofs.Settle (sub_toNat add_toNat)
 
 /-! ### One trader -/
 
 /-- What one trader's purse `x` holds after the trade, in the program's words. `t` is the settled free money. -/
-structure Side (p : Purse) (l : List Fill) (young : Bool) (credit t : UInt64) (x : Purse) : Prop where
+structure Side (p : Purse) (l : List Fill) (young : Bool) (t : UInt64) (x : Purse) : Prop where
   fits : total l (·.tally.debt) < 2 ^ 64 ∧ total l (·.tally.freed) < 2 ^ 64 ∧ total l (·.tally.gets) < 2 ^ 64 ∧
     total l (·.tally.pays) < 2 ^ 64
   settle : ∀ debt freed gets pays : UInt64, debt.toNat = total l (·.tally.debt) →
@@ -31,19 +31,18 @@ structure Side (p : Purse) (l : List Fill) (young : Bool) (credit t : UInt64) (x
   check : ∀ (gets pays lock mm im : UInt64) (need : Bool), gets.toNat = total l (·.tally.gets) →
     pays.toNat = total l (·.tally.pays) → (need = true ↔ ∃ w ∈ l, w.tally.needsInitial = true) →
     Records p l t lock mm im →
-    (Purse.check ⟨(topAll (loose t) (l.map (·.new))).1.free, lock, mm, im, ⟨0, 0, gets, pays, need⟩⟩ young
-      credit).eval = .ok ()
+    (Purse.check ⟨(topAll (loose t) (l.map (·.new))).1.free, lock, mm, im, ⟨0, 0, gets, pays, need⟩⟩ young).eval = .ok ()
   /-- These sums fit. -/
   lock : x.locked.toNat + total l (·.old.lock) = p.locked.toNat + locks (topAll (loose t) (l.map (·.new))).2
   mm : x.allMm.toNat + total l (·.old.mm) = p.allMm.toNat + total l (·.new.mm)
   im : x.allIm.toNat + total l (·.old.im) = p.allIm.toNat + total l (·.new.im)
 
-theorem side_works {p p1 p2 : Purse} {l : List Fill} {young : Bool} {credit : UInt64}
+theorem side_works {p p1 p2 : Purse} {l : List Fill} {young : Bool}
     (start : p.sum = ⟨0, 0, 0, 0, false⟩) (within : Within p l) (short : ∀ x ∈ l, x.new.lock ≤ x.new.mm)
     (added : (addAll p l).eval = .ok p1) (done : p1.settled.eval = .ok p2)
     (small : p2.free.toNat + p1.locked.toNat < 2 ^ 64)
-    (checked : ((topAll p2 (l.map (·.new))).1.check young credit).eval = .ok ()) :
-    Side p l young credit p2.free (topAll p2 (l.map (·.new))).1 := by
+    (checked : ((topAll p2 (l.map (·.new))).1.check young).eval = .ok ()) :
+    Side p l young p2.free (topAll p2 (l.map (·.new))).1 := by
   have z : (0 : UInt64).toNat = 0 := rfl
   obtain ⟨free, locked, allMm, allIm, debt, freed, gets, pays, need⟩ := (addAll_iff within).mp added
   rw [start] at debt freed gets pays need
@@ -110,33 +109,6 @@ theorem side_works {p p1 p2 : Purse} {l : List Fill} {young : Bool} {credit : UI
 
 /-! ### Both traders -/
 
-/-- The credits of all fills exist, and their sum fits. -/
-theorem credits_exist {side : Result → Position} : ∀ {rs : List (Offer × Result)} {other all : UInt64},
-    (credits side other rs).eval = .ok all → ∃ c : Offer × Result → UInt64,
-      (∀ r ∈ rs, (r.2.credit r.1 (side r.2)).eval = .ok (c r)) ∧
-      all.toNat = other.toNat + (rs.map fun r => (c r).toNat).sum
-  | rs, other, all, ok => by
-    refine ⟨fun r => ((r.2.credit r.1 (side r.2)).eval).toOption.getD 0, ?_⟩
-    induction rs generalizing other with
-    | nil =>
-      simp only [credits, Scalar.eval_ok_pure] at ok
-      subst ok
-      exact ⟨fun _ no => absurd no List.not_mem_nil, by simp⟩
-    | cons r rs ih =>
-      simp only [credits, Scalar.eval_ok_bind] at ok
-      obtain ⟨c, one, s, sum, rest⟩ := ok
-      obtain ⟨each, total_⟩ := ih _ rest
-      obtain ⟨-, -, e⟩ := checkedAdd_exact sum
-      have is : ((r.2.credit r.1 (side r.2)).eval).toOption.getD 0 = c := by rw [one]; rfl
-      refine ⟨fun x hx => ?_, ?_⟩
-      · rcases List.mem_cons.mp hx with rfl | hx
-        · exact one.trans (congrArg Except.ok is.symm)
-        · exact each x hx
-      · rw [List.map_cons, List.sum_cons]
-        dsimp only at total_ ⊢
-        rw [is]
-        omega
-
 /-- What the two traders have afterwards, locks included, comes from the markets and from what they had. -/
 theorem money_after : ∀ (rs : List (Offer × Result)), (∀ r ∈ rs, r.1.run.eval = .ok r.2) →
     total (takers rs) (·.new.lock) + total (takers rs) (·.tally.freed) + total (takers rs) (·.tally.gets) +
@@ -151,48 +123,37 @@ theorem money_after : ∀ (rs : List (Offer × Result)), (∀ r ∈ rs, r.1.run.
     simp only [takers, lps, List.map_cons, total_cons, List.sum_cons] at h1 ⊢
     omega
 
-/-- A fill of the calculation, with the credits that both gains count, as the program carries it. -/
-def filledOf (r : Result) (a b : UInt64) : Filled := ⟨r.book, r.x, r.y, r.taker, r.lp, a, b⟩
+/-- A fill of the calculation, as the program carries it. -/
+def filledOf (r : Result) : Filled := ⟨r.book, r.x, r.y, r.taker, r.lp⟩
 
 /-- **What the calculation accepts, the program's sums accept.** `held`: the money of the traded markets and of the two
 traders fits in 64 bits, because it is in one vault. -/
-theorem whole_works {p q : Purse} {l : List Offer} {youngT youngM : Bool} {otherT otherM : UInt64}
+theorem whole_works {p q : Purse} {l : List Offer} {youngT youngM : Bool}
     {rs : List (Offer × Result)} {x y : Purse × List Position}
-    (ok : (whole youngT youngM otherT otherM p q l).eval = .ok (rs, x, y))
+    (ok : (batch youngT youngM p q l).eval = .ok (rs, x, y))
     (startT : p.sum = ⟨0, 0, 0, 0, false⟩) (startM : q.sum = ⟨0, 0, 0, 0, false⟩)
     (inT : Within p (takers rs)) (inM : Within q (lps rs))
     (held : (l.map fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat + f.book.fees.toNat).sum +
       p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64) :
-    ∃ (vs : List (Offer × Filled)) (creditT creditM t u : UInt64), vs.map (·.1) = l ∧ results vs = rs ∧
-      (∀ v ∈ vs, v.1.run.eval = .ok (resultOf v.2) ∧
-        ((resultOf v.2).credit v.1 v.2.a).eval = .ok v.2.creditA ∧
-        ((resultOf v.2).credit v.1 v.2.b).eval = .ok v.2.creditB) ∧
-      creditT.toNat = otherT.toNat + (vs.map (·.2.creditA.toNat)).sum ∧
-      creditM.toNat = otherM.toNat + (vs.map (·.2.creditB.toNat)).sum ∧
-      Side p (takers rs) youngT creditT t x.1 ∧ Side q (lps rs) youngM creditM u y.1 := by
-  simp only [whole, Scalar.eval_ok_bind] at ok
-  obtain ⟨⟨rs', p0, q0⟩, first, cT, credT, cM, credM, all⟩ := ok
-  obtain ⟨names, runs, ⟨p1, p2, h1, h2, h3, h4⟩, q1, q2, k1, k2, k3, k4⟩ := batch_iff.mp all
-  have again := fills_iff.mpr ⟨names, runs, h1, k1⟩
-  rw [first] at again
-  obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj again)
-  obtain ⟨a, eachA, sumA⟩ := credits_exist credT
-  obtain ⟨b, eachB, sumB⟩ := credits_exist credM
-  have newT : (takers rs').map (·.new) = rs'.map (·.2.x) := by
+    ∃ (vs : List (Offer × Filled)) (t u : UInt64), vs.map (·.1) = l ∧ results vs = rs ∧
+      (∀ v ∈ vs, v.1.run.eval = .ok (resultOf v.2)) ∧
+      Side p (takers rs) youngT t x.1 ∧ Side q (lps rs) youngM u y.1 := by
+  obtain ⟨names, runs, ⟨p1, p2, h1, h2, h3, h4⟩, q1, q2, k1, k2, k3, k4⟩ := batch_iff.mp ok
+  have newT : (takers rs).map (·.new) = rs.map (·.2.x) := by
     simp only [takers, List.map_map]
     rfl
-  have newM : (lps rs').map (·.new) = rs'.map (·.2.y) := by
+  have newM : (lps rs).map (·.new) = rs.map (·.2.y) := by
     simp only [lps, List.map_map]
     rfl
-  have shortT : ∀ w ∈ takers rs', w.new.lock ≤ w.new.mm := by
+  have shortT : ∀ w ∈ takers rs, w.new.lock ≤ w.new.mm := by
     intro w hw
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hw
     exact (run_short (runs r hr)).1
-  have shortM : ∀ w ∈ lps rs', w.new.lock ≤ w.new.mm := by
+  have shortM : ∀ w ∈ lps rs, w.new.lock ≤ w.new.mm := by
     intro w hw
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hw
     exact (run_short (runs r hr)).2
-  have after := money_after rs' runs
+  have after := money_after rs runs
   rw [← names, List.map_map] at held
   simp only [Function.comp_def] at held
   have sT := (addAll_iff inT).mp h1
@@ -217,18 +178,14 @@ theorem whole_works {p q : Purse} {l : List Offer} {youngT youngM : Bool} {other
   dsimp only at t1 t2 t3 t4 m1 m2 m3 m4
   rw [t6] at eT
   rw [m6] at eM
-  refine ⟨rs'.map fun r => (r.1, filledOf r.2 (a r) (b r)), cT, cM, p2.free, q2.free, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨rs.map fun r => (r.1, filledOf r.2), p2.free, q2.free, ?_, ?_, ?_, ?_, ?_⟩
   · rw [List.map_map, ← names]
     rfl
   · simp only [results, List.map_map]
     exact List.map_id _
   · intro v hv
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hv
-    exact ⟨runs r hr, eachA r hr, eachB r hr⟩
-  · rw [sumA, List.map_map]
-    rfl
-  · rw [sumB, List.map_map]
-    rfl
+    exact runs r hr
   · rw [← h3, ← newT]
     exact side_works startT inT shortT h1 h2 (by omega) (by rw [newT, h3]; exact h4)
   · rw [← k3, ← newM]
