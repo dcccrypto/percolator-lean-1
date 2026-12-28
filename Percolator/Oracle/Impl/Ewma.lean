@@ -246,10 +246,11 @@ price is positive and at most `MAX_PRICE`. -/
     liveFeedQ FEED_CUSTOM
     quoteOf false ⟨now, 0⟩ c.maxAge (seeCustom (2 : Fin 5))
 
-@[inline] def chainlinkRead (now : UInt64) : Query (Fin 5) 2 CrankView :=
+/-- Chainlink ages are in seconds, so the read takes the unix time. -/
+@[inline] def chainlinkRead (ts now : UInt64) : Query (Fin 5) 2 CrankView :=
   crankViewQ now fun c => do
     liveFeedQ FEED_CHAINLINK
-    quoteOf false ⟨now, 0⟩ c.maxAge (seeChainlink (2 : Fin 5))
+    quoteOf true ⟨now, ts⟩ c.maxAge (seeChainlink (2 : Fin 5))
 
 @[inline] def switchboardRead (now : UInt64) : Query (Fin 5) 2 CrankView :=
   crankViewQ now fun c => do

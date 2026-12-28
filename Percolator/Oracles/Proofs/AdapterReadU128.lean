@@ -164,10 +164,12 @@ theorem chainlink : Chainlink := by
   generalize (if len.toUInt64 = 0 then (0 : UInt64)
     else (cur.toUInt64 + len.toUInt64 - 1) % len.toUInt64) = idx at fits' ⊢
   generalize entryE : (200 : UInt64) + idx * 48 = entry at fits' ⊢
-  rw [check_step x (decide_eq_true fits'), word_step, word_step, word_step]
-  rw [show ChainlinkOff.entrySlot = 0 by decide, show ChainlinkOff.entryAnswerLo = 16 by decide,
-    show ChainlinkOff.entryAnswerHi = 24 by decide, show entry + 0 = entry from UInt64.add_zero entry]
+  rw [check_step x (decide_eq_true fits'), word_step, tag_step, word_step, word_step]
+  rw [show ChainlinkOff.entrySlot = 0 by decide, show ChainlinkOff.entryTimestamp = 8 by decide,
+    show ChainlinkOff.entryAnswerLo = 16 by decide, show ChainlinkOff.entryAnswerHi = 24 by decide,
+    show entry + 0 = entry from UInt64.add_zero entry]
   generalize byteArrayReadU64 (x.acct i).data entry.toNat = slot
+  generalize byteArrayReadU32 (x.acct i).data (entry + 8).toNat = ts
   generalize byteArrayReadU64 (x.acct i).data (entry + 16).toNat = lo
   generalize byteArrayReadU64 (x.acct i).data (entry + 24).toNat = hi
   generalize byteArrayReadU64 (x.acct i).data 0 = disc
@@ -209,8 +211,25 @@ theorem chainlink : Chainlink := by
     cases h : fit
     · simp [spec_zero]
     · exact (facts (noFit h)).2 h
+  have datedIff : ((now.time >>> 63 == 0 &&
+      decide ((if ts.toUInt64 > now.time then ts.toUInt64 - now.time else 0) ≤ 30) &&
+      decide (slot ≤ now.slot)) = true) ↔
+      (now.time.toNat < 2 ^ 63 ∧ ts.toUInt64.toNat ≤ now.time.toNat + 30 ∧ slot ≤ now.slot) := by
+    have ahead : decide ((if ts.toUInt64 > now.time then ts.toUInt64 - now.time else 0) ≤ 30) = true ↔
+        ts.toUInt64.toNat ≤ now.time.toNat + 30 := by
+      rw [decide_eq_true_eq, UInt64.le_iff_toNat_le, show (30 : UInt64).toNat = 30 by decide]
+      split
+      · rename_i h
+        have h' := UInt64.lt_iff_toNat_lt.mp h
+        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt h)]
+        omega
+      · rename_i h
+        rw [gt_iff_lt, UInt64.not_lt, UInt64.le_iff_toNat_le] at h
+        rw [UInt64.toNat_zero]
+        omega
+    simp only [Bool.and_eq_true, top, ahead, decide_eq_true_eq, and_assoc]
   rw [scalar_step x _ ((scaleU128Shared_eval _ _ _ _).trans (scaleU128_eval pv)), pure_step]
-  refine ⟨_, rfl, ⟨okIff, fun _ => decide_eq_true_iff, fun _ => ⟨rfl, rfl⟩, fun w => ?_, fun w u => ?_⟩⟩
+  refine ⟨_, rfl, ⟨okIff, fun _ => datedIff, fun _ => ⟨rfl, rfl⟩, fun w => ?_, fun w u => ?_⟩⟩
   · have o := okIff.mpr w
     cases h : fit
     · simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_zero, Nat.zero_mul, Nat.add_zero, spec_zero]

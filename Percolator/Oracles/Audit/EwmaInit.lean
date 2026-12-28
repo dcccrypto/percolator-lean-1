@@ -18,6 +18,8 @@ and every crank of it refuses.
 WARNING: no instruction of this program checks who owns a feed. A crank takes the owner that the feed account had at
 Init, so a "Pyth" feed may be any program's account in Pyth's format. Whoever uses a market has to look at `liveFeed`,
 `liveFeedOwner` and `liveFeedId` in the oracle's record.
+WARNING: Switchboard and Custom feeds count `maxAge` in slots, not seconds. After a halt of the chain, a pre-halt
+price from one of those feeds is one slot old at restart. Pyth and Chainlink count `maxAge` in Unix seconds.
 
 `authority` does not sign Init, and nobody can sign for it outside this program: it is a program address. Anybody can
 name a program of their own as `core`: an oracle says nothing about a market of another Core, and a Core listens only
@@ -45,8 +47,8 @@ structure Accepted (a : InitArgs) (m : InitMkt) : Prop where
   /-- The market has a price that a crank can move, or none yet. Then it gets its first one from the feed. -/
   market   : (m.mark = 0 ∨ BPS_DEN ≤ m.mark) ∧ m.mark ≤ MAX_PRICE ∧ 2 ≤ m.maxMove ∧ m.maxMove ≤ BPS_DEN
   feed     : a.feedKind ≤ FEED_SWITCHBOARD
-  /-- In slots, for a Pyth feed in seconds. Within the limit the creator chooses, and bears the risk of a wide one:
-      whoever cranks may pick among all publications that it admits. -/
+  /-- In seconds for a Pyth or Chainlink feed, in slots for Custom and Switchboard. Within the limit the creator
+      chooses, and bears the risk of a wide one: whoever cranks may pick among all publications that it admits. -/
   ages     : 1 ≤ a.maxAge ∧ a.maxAge ≤ 9000
   conf     : a.maxConf ≤ BPS_DEN
   horizon  : 1 ≤ a.horizon ∧ a.horizon ≤ MAX_MARK_HORIZON_SLOTS

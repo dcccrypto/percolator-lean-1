@@ -24,6 +24,10 @@ def FEED_PYTH_V2     : UInt8 := 1
 def FEED_CHAINLINK   : UInt8 := 2
 def FEED_SWITCHBOARD : UInt8 := 3
 
+/-- Feeds whose age is counted in Unix seconds (Pyth and Chainlink); Custom and Switchboard count in slots. -/
+@[inline] def usesUnixTime (kind : UInt8) : Bool :=
+  kind == FEED_PYTH_V2 || kind == FEED_CHAINLINK
+
 /-- Exact Anchor 8-byte account discriminators (`sha256("account:<Name>")[..8]` LE). -/
 def DISC_PYTH_V2     : UInt64 := 0xCDF47E9D6323F122 -- sha256("account:PriceUpdateV2")[..8]
 def DISC_CHAINLINK   : UInt64 := 0x754981804245B360 -- sha256("account:Transmissions")[..8]
@@ -73,9 +77,10 @@ namespace ChainlinkOff
   def latestRoundId : UInt64 := 143 -- u32
   def liveLength    : UInt64 := 148 -- u32
   def liveCursor    : UInt64 := 152 -- u32
-  def entrySlot     : UInt64 := 0   -- u64 inside Transmission
-  def entryAnswerLo : UInt64 := 16  -- i128 low 64 bits
-  def entryAnswerHi : UInt64 := 24  -- i128 high 64 bits
+  def entrySlot      : UInt64 := 0   -- u64 inside Transmission
+  def entryTimestamp : UInt64 := 8   -- u32 inside Transmission (followed by 4 B padding)
+  def entryAnswerLo  : UInt64 := 16  -- i128 low 64 bits
+  def entryAnswerHi  : UInt64 := 24  -- i128 high 64 bits
 end ChainlinkOff
 
 /- Exact Switchboard On-Demand `PullFeedAccountData` offsets (`PRECISION = 18`). -/

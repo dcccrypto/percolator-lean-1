@@ -13,8 +13,8 @@ each of its markets. A quote is made from two prices: the mark that the request 
 oracle adapter recorded from a feed. Who trades with you gets the worse of the two, and then your spread.
 
 The spread grows with the age of the noted price: `staleCentiBps` hundredths of a basis point for each second of a Pyth
-feed, for each slot of another feed. Example: with a half-spread of 2 basis points and `staleCentiBps = 50` (that is,
-0.5), a price that is 4 seconds old costs 2 + 0.5 * 4 = 4 basis points.
+or Chainlink feed, for each slot of another feed. Example: with a half-spread of 2 basis points and `staleCentiBps = 50`
+(that is, 0.5), a price that is 4 seconds old costs 2 + 0.5 * 4 = 4 basis points.
 
 Whoever trades may note a price in any earlier transaction. A fresh one costs less: post the Pyth price, record it in
 the adapter (`AdapterRecord`), note it in the context, trade.
@@ -43,10 +43,13 @@ serves, with its age added to the spread, until it is older than `maxAge`. A pri
 uncertain or stopped serves that long too. Your protection is the age part of the spread and a short `maxAge`.
 WARNING: two publications can be used one after the other. That gains only if the price moved by more than both
 half-spreads and the age part.
-WARNING: ages are as exact as Solana's clock, which can be some seconds off. A Pyth publication dated ahead of that
-clock counts as 0 seconds old.
-WARNING: `maxAge` and `staleCentiBps` count seconds for a Pyth feed and slots for the others. With both kinds of feed
-in one context, one number means two different lengths of time.
+WARNING: ages are as exact as Solana's clock, which can be some seconds off. A Pyth or Chainlink publication dated
+ahead of that clock (up to 30 seconds) counts as 0 seconds old; one more than 30 seconds ahead is refused.
+WARNING: `maxAge` and `staleCentiBps` count seconds for a Pyth or Chainlink feed and slots for Custom and Switchboard.
+With both kinds of feed in one context, one number means two different lengths of time.
+WARNING: after a halt of the chain, a noted price from before it can still be quoted: with Switchboard or Custom until
+`maxAge` slots have passed, with Pyth or Chainlink as long as the clock still shows the time before the halt (see
+`AdapterRead`). A newer note ends it.
 -/
 
 set_option autoImplicit false
@@ -66,9 +69,9 @@ def IsContext (a : ChainAcct) (pid : Pubkey) : Prop := IsRecord a pid 776 Contex
 def marketOf (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (208 + 8 * i)
 def adapterOf (data : ByteArray) (i : Nat) : Pubkey := byteArrayReadPubkey data (328 + 32 * i)
 def notedPrice (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (584 + 8 * i)
-/-- The publication's own time: a Unix time in seconds for a Pyth feed, a slot for the others. -/
+/-- The publication's own time: a Unix time in seconds for a Pyth or Chainlink feed, a slot for the others. -/
 def notedTime (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (648 + 8 * i)
-/-- 1 if that time counts in seconds (a Pyth feed), 0 if in slots. -/
+/-- 1 if that time counts in seconds (a Pyth or Chainlink feed), 0 if in slots. -/
 def notedClock (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (712 + 8 * i)
 
 /-- **The age** of a publication: now, on its clock, minus its own time; 0 if that time is ahead. -/
@@ -354,7 +357,7 @@ def Note.settings (d : Note) : Context := view d.context.old.data
 (a Pyth feed) or in slots. -/
 def Note.price (d : Note) : UInt64 := d.adapter.before.basePrice
 def Note.time (d : Note) : UInt64 := d.adapter.before.baseTime
-def Note.pyth (d : Note) : Bool := d.adapter.before.feedType == Percolator.OracleAdapter.FEED_PYTH_V2
+def Note.pyth (d : Note) : Bool := Percolator.OracleAdapter.usesUnixTime d.adapter.before.feedType
 
 /-- **When a price can be noted.** The adapter is the one listed at that place, and its account holds a plain
 adapter of the context's adapter program for that market. Its price is live, meets the context's own limits of

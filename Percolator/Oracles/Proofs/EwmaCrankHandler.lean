@@ -65,14 +65,14 @@ theorem custom_bounded (now : UInt64) : (crank customRead now).toUpdateN.Bounded
     | exact cfg.fits (by decide) (by decide)
     | exact mkt.fits (by decide) (by decide)
 
-theorem chainlink_bounded (now : UInt64) : (crank chainlinkRead now).toUpdateN.Bounded := by
-  refine (crank chainlinkRead now).toVerifiedHandlerN.bounded (fun p hp => ?_) (fun x _ sat _ => ?_)
+theorem chainlink_bounded (ts now : UInt64) : (crank (chainlinkRead ts) now).toUpdateN.Bounded := by
+  refine (crank (chainlinkRead ts) now).toVerifiedHandlerN.bounded (fun p hp => ?_) (fun x _ sat _ => ?_)
   · simp only [crank, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl
     all_goals exact ⟨trivial, by decide⟩
   have cfg := sat _ (List.Mem.head _)
   have mkt := sat _ (List.Mem.tail _ (List.Mem.head _))
-  change (chainlinkRead now).bounded x
+  change (chainlinkRead ts now).bounded x
   unfold chainlinkRead crankViewQ crankMarketQ crankCfgQ crankMktQ liveFeedQ
   svm_query_bounds [LeanSVM.Verify.DslIxSysvar.queryU16, FeedBounds.chainlinkQuote_bounded]
   all_goals first
@@ -120,7 +120,7 @@ def kinds : CheckedDispatch.OpcodeRows :=
 
 def readOf (kind : UInt8) (time slot : UInt64) : Query (Fin 5) 2 CrankView :=
   if kind = FEED_PYTH_V2 then pythRead time slot
-  else if kind = FEED_CHAINLINK then chainlinkRead slot
+  else if kind = FEED_CHAINLINK then chainlinkRead time slot
   else if kind = FEED_SWITCHBOARD then switchboardRead slot
   else customRead slot
 
@@ -136,7 +136,7 @@ theorem bounded (kind : UInt8) (time slot : UInt64) : (handler kind time slot).t
   by_cases p : kind = FEED_PYTH_V2
   · exact at_ (pythRead time) (funext fun _ => ite_eq_left p) (pyth_bounded _ _)
   by_cases c : kind = FEED_CHAINLINK
-  · exact at_ chainlinkRead (funext fun _ => (ite_eq_right p).trans (ite_eq_left c)) (chainlink_bounded _)
+  · exact at_ (chainlinkRead time) (funext fun _ => (ite_eq_right p).trans (ite_eq_left c)) (chainlink_bounded _ _)
   by_cases s : kind = FEED_SWITCHBOARD
   · exact at_ switchboardRead
       (funext fun _ => (ite_eq_right p).trans ((ite_eq_right c).trans (ite_eq_left s))) (switchboard_bounded _)
@@ -149,7 +149,7 @@ theorem kinds_are : ∀ p ∈ kinds, p.1 ≤ FEED_SWITCHBOARD ∧ Runs (handler 
   rcases member with rfl | rfl | rfl | rfl
   · exact ⟨by decide, .inr ⟨crank customRead, fun _ => rfl, rfl⟩⟩
   · exact ⟨by decide, .inl rfl⟩
-  · exact ⟨by decide, .inr ⟨crank chainlinkRead, fun _ => rfl, rfl⟩⟩
+  · exact ⟨by decide, .inl rfl⟩
   · exact ⟨by decide, .inr ⟨crank switchboardRead, fun _ => rfl, rfl⟩⟩
 
 theorem small {kind : UInt8} (less : kind ≤ FEED_SWITCHBOARD) : kind = FEED_CUSTOM ∨ kind = FEED_PYTH_V2 ∨
@@ -225,11 +225,11 @@ theorem feed_iff {kind : UInt8} : (liveFeedQ (l := 2) kind).eval d.inputs = .ok 
 theorem live_iff {see : Now → Query (Fin 5) 2 Seen} {q : Quote} {now : Now}
     (same : (reader d.kind 2 (.field 0 Rec.Oracle.liveFeedIdOff) ⟨d.c.slot, d.c.unixTimestamp⟩).eval d.inputs =
       (see now).eval d.inputs)
-    (time : ∀ s, Judged (d.kind == FEED_PYTH_V2) now d.oracle.before.maxFeedAge s q ↔
-      Judged (d.kind == FEED_PYTH_V2) ⟨d.c.slot, d.c.unixTimestamp⟩ d.oracle.before.maxFeedAge s q) :
+    (time : ∀ s, Judged (usesUnixTime d.kind) now d.oracle.before.maxFeedAge s q ↔
+      Judged (usesUnixTime d.kind) ⟨d.c.slot, d.c.unixTimestamp⟩ d.oracle.before.maxFeedAge s q) :
     (do
       liveFeedQ d.kind
-      quoteOf (d.kind == FEED_PYTH_V2) now d.oracle.before.maxFeedAge see : Query (Fin 5) 2 Quote).eval d.inputs =
+      quoteOf (usesUnixTime d.kind) now d.oracle.before.maxFeedAge see : Query (Fin 5) 2 Quote).eval d.inputs =
         .ok q ↔ d.Reads q := by
   unfold Crank.Reads
   simp only [Query.query_bind, quote_iff, time, same]
@@ -266,12 +266,9 @@ theorem read_iff {v : CrankView} (less : d.kind ≤ FEED_SWITCHBOARD) :
   · rw [ite_eq_right (other is), ite_eq_left is]
     refine (view_iff d).trans (and_congr_right fun _ => exists_congr fun q =>
       and_congr_left fun _ => ?_)
-    have h := live_iff d (see := seeChainlink (2 : Fin 5)) (q := q) (now := ⟨d.c.slot, 0⟩) (by
+    have h := live_iff d (see := seeChainlink (2 : Fin 5)) (q := q) (now := ⟨d.c.slot, d.c.unixTimestamp⟩) (by
         unfold reader
-        rw [ite_eq_right (other is), ite_eq_left is]
-        rfl) (by
-        rw [is]
-        exact fun _ => Iff.rfl)
+        rw [ite_eq_right (other is), ite_eq_left is]) (fun _ => Iff.rfl)
     refine Iff.trans ?_ h
     rw [is]
     exact Iff.rfl

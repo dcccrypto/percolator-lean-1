@@ -78,7 +78,8 @@ its publish time. -/
   let c ← (scaleE6Shared (if conf <= price then (if fits then conf else 0) else 0) expo true).query
   return ⟨formed, dated, time, time, p, if conf <= price then c else WIDE⟩
 
-/-- The latest transmission of the ring buffer. It has no confidence; its number is the round. -/
+/-- The latest transmission of the ring buffer. It has no confidence; its number is the round, and its time is the
+transmission's Unix timestamp (`u32`). -/
 @[inline] def seeChainlink (i : ι) (now : Now) : Query ι l Seen := do
   let size ← Query.size i
   Query.check (size >= ChainlinkOff.headerTotal + ChainlinkOff.entrySize) Err.accountDataTooSmall
@@ -92,15 +93,19 @@ its publish time. -/
   let entry := ChainlinkOff.headerTotal + index * ChainlinkOff.entrySize
   Query.check (size >= entry + ChainlinkOff.entrySize) Err.accountDataTooSmall
   let pub ← Query.word i (entry + ChainlinkOff.entrySlot)
+  let ts ← Query.tag i (entry + ChainlinkOff.entryTimestamp)
+  let time := ts.toUInt64
   let lo ← Query.word i (entry + ChainlinkOff.entryAnswerLo)
   let hi ← Query.word i (entry + ChainlinkOff.entryAnswerHi)
   let formed := disc == DISC_CHAINLINK && version == 2 && round != 0 && len != 0 && (hi >>> 63) == 0 &&
     (hi != 0 || lo != 0) && dec <= 18
+  let dated := (now.time >>> 63) == 0 &&
+    (if time > now.time then time - now.time else 0) <= 30 && pub <= now.slot
   let d := dec.toUInt64
   let fits := formed && (if d <= 6 then hi == 0 && lo <= pow10 (6 + d) else hi < pow10 (d - 6))
   let p ← (scaleU128Shared (if fits then hi else 0) (if fits then lo else 0)
     (0 - dec.toUInt32) false).query
-  return ⟨formed, pub <= now.slot, round.toUInt64, pub, p, 0⟩
+  return ⟨formed, dated, round.toUInt64, time, p, 0⟩
 
 /-- A result with 18 decimals; its number is its slot. -/
 @[inline] def seeSwitchboard (i : ι) (now : Now) : Query ι l Seen := do

@@ -106,7 +106,7 @@ theorem first_byte {op : UInt8} {run : Ptr → SolanaM Unit}
 
 theorem routedCrank : Attempt.Routes EwmaOracle.dispatch 1 handleCrank := first_byte fun _ => rfl
 
-/-- `entry` runs the handler `h` of the time and the slot. Only the one of Pyth reads the time. -/
+/-- `entry` runs the handler `h` of the time and the slot. Pyth and Chainlink read the unix time. -/
 def Runs {k n : Nat} {S O : Type} (h : UInt64 → UInt64 → Handler k (Fin n) 2 S O) (entry : Ptr → SolanaM Unit) : Prop :=
   entry = Handler.entryTimed (fun now => h now.unixTime now.slot) Handler.getClockNow PErr.aliasedAccounts ∨
     ∃ g, (∀ time, h time = g) ∧ entry = Handler.entry g getClockSlot PErr.aliasedAccounts

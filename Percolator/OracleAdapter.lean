@@ -51,12 +51,12 @@ def recordPythQuote (input : Ptr) : SolanaM Unit := do
 
 def recordChainlinkBase (input : Ptr) : SolanaM Unit := do
   unroll_entry (Handler.entryTimed
-    (fun now => recordHandler false FEED_CHAINLINK (judged false (seeChainlink 1)) now.unixTime now.slot)
+    (fun now => recordHandler false FEED_CHAINLINK (judged true (seeChainlink 1)) now.unixTime now.slot)
     Handler.getClockNow PErr.aliasedAccounts input)
 
 def recordChainlinkQuote (input : Ptr) : SolanaM Unit := do
   unroll_entry (Handler.entryTimed
-    (fun now => recordHandler true FEED_CHAINLINK (judged false (seeChainlink 1)) now.unixTime now.slot)
+    (fun now => recordHandler true FEED_CHAINLINK (judged true (seeChainlink 1)) now.unixTime now.slot)
     Handler.getClockNow PErr.aliasedAccounts input)
 
 def recordSwitchboardBase (input : Ptr) : SolanaM Unit := do

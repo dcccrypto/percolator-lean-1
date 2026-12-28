@@ -11,7 +11,9 @@ looks at one of them and notes what it finds. Anybody can record, at any time an
 * A price is `live` only as long as it is the newest publication that was ever seen (7).
 * The crank takes a price only if it is live and was looked at in the same slot (`AdapterCrank`).
 
-What the bytes of each kind of feed account mean is on the page `AdapterRead`.
+What the bytes of each kind of feed account mean is on the page `AdapterRead`. Pyth and Chainlink count age in Unix
+seconds; Custom and Switchboard count in slots (WARNING on `AdapterRead`: after a halt of the chain, a slot-timed feed
+is one slot old).
 
 ACCEPTED RISK: whoever records chooses which publications the average sees. Skipping some makes the average lag behind
 the feed. It can never take a price that the feed did not publish.
@@ -48,7 +50,7 @@ def feedOf (a : Rec.Adapter) (quote : Bool) : UInt8 × Pubkey × Pubkey :=
 def reader (quote : Bool) (format : UInt8) (limits : Limits) : Query (Fin 2) 2 Reading :=
   if format = 0 then judged false (seeCustom 1) limits
   else if format = 1 then pythReading limits quote
-  else if format = 2 then judged false (seeChainlink 1) limits
+  else if format = 2 then judged true (seeChainlink 1) limits
   else judged false (seeSwitchboard 1) limits
 
 namespace Record

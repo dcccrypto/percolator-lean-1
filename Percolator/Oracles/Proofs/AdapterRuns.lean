@@ -67,7 +67,7 @@ def pythData : ByteArray :=
 
 def chainlinkData : ByteArray :=
   bytes 248 [(0, u64 DISC_CHAINLINK), (8, [2]), (138, [6]), (143, u32ToLeBytes 1), (148, u32ToLeBytes 1),
-    (152, u32ToLeBytes 1), (200, u64 100), (216, u64 100_000_000)]
+    (152, u32ToLeBytes 1), (200, u64 100), (208, u32ToLeBytes 1000), (216, u64 100_000_000)]
 
 def switchboardData : ByteArray :=
   bytes 2392 [(0, u64 DISC_SWITCHBOARD), (2264, u64 100), (2272, u64 0x56BC75E2D6310), (2360, [1]),
