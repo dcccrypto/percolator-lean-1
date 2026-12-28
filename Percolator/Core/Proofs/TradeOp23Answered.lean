@@ -68,6 +68,7 @@ def here (p : Pubkey) : List Rec.Leg := (positions chain p).filter (·.market �
 def lost (p : Pubkey) : Int := (fills.map (·.loss chain p)).sum + (fills.map (·.cost chain p)).sum
 def margins (p : Pubkey) (bps : Rec.Market → UInt64) : Int :=
   (fills.map fun f => marginOf (f.m chain) (f.sizeAfter chain p) (bps (f.m chain))).sum
+
 theorem locks : ∀ p ∈ [key 50, key 51], ∀ l ∈ others p, l.lockedMm = l.cachedMm := by
   kernel_facts [lost, others, here, margins, cash, position, legsIn,
     marginOf, cushion, im, Fill.m, Fill.loss, Fill.gain, Fill.result, Fill.cost, Fill.fee, Fill.adds, Fill.priceDiff,
