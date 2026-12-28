@@ -1,0 +1,32 @@
+name: kernel-1228
+on:
+  push:
+    branches: ['perf/kernel-1228*']
+permissions:
+  contents: read
+concurrency: { group: kernel-1228, cancel-in-progress: false }
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: limit-book, module: Percolator.LimitBook, entry: LimitBook }
+          - { name: propamm, module: Percolator.PropAmm, entry: PropAmm }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; df -h /; free -g
+      - name: Lean's kernel checks the compiled bytes
+        run: |
+          set -euo pipefail; read -r V SHA SVM_URL < <(grep '^helpers ' scripts/shas.txt); export V SHA SVM_URL; echo "$SHA"; python3 -B scripts/pin.py
+          M=${{ matrix.module }}; E=$(grep -oE "^build $M [^ ]+" scripts/build-and-test.sh | awk '{print $3}'); test -n "$E"; echo "$M $E"
+          lake build lean-svm:lean-svm $M; mkdir -p build
+          /usr/bin/time -v lake env .lake/packages/lean-svm/.lake/build/bin/lean-svm certify $M $E --kernel-proof --jobs 2 2>&1 | tee build/kernel.log
+          grep '^kernel-proof PASS: [^ ]*\.certifiedElf_so ' build/kernel.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'kernel-${{ matrix.name }}', path: build/kernel.log }
