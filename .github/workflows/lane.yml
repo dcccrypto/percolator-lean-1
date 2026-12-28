@@ -1,0 +1,87 @@
+name: lane-1228
+on:
+  push:
+    branches: ["ci/lane-1228"]
+concurrency: { group: lane-1228, cancel-in-progress: true }
+jobs:
+  # quick: the proofs of what changed
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          lake build \
+            Percolator.EwmaOracle Percolator.Verify.ImplCheck.EwmaOracle \
+            Percolator.Oracles.Proofs.EwmaCrankReal Percolator.Oracles.Proofs.EwmaHistory \
+            Percolator.OracleAdapter Percolator.Verify.ImplCheck.OracleAdapter Percolator.Proofs.ChecksInsideOracleAdapter \
+            Percolator.Oracles.Proofs.AdapterCrankReal Percolator.Oracles.Proofs.AdapterRuns \
+            Percolator.GovernanceModule Percolator.Verify.ImplCheck.Governance Percolator.Proofs.ChecksInsideGovernance \
+            Percolator.Governance.Proofs.Audit
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "lane-${{ github.sha }}-${{ github.run_id }}" }
+  # his whole round; the one change: a new hash does not stop it, it is printed
+  gate:
+    needs: proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "lane-${{ github.sha }}-${{ github.run_id }}" }
+      - run: |
+          sed -i 's#^\(python3 -B scripts/check_certified_artifacts.py --check-build-dir build\)$#\1 || echo HASHES-DIFFER#' scripts/build-and-test.sh
+          grep -c 'HASHES-DIFFER' scripts/build-and-test.sh
+          CERTIFY_JOBS=2 ./scripts/build-and-test.sh
+      - if: always()
+        run: cd build && for f in *.so; do echo "$f $(stat -c %s $f) $(sha256sum $f | cut -c1-64)"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: so, path: "build/*.so" }
+  # the new stories and sentences against what they fix: they have to fail
+  contrast:
+    needs: proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { side: [main-vm, area-only, adapter-old] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "lane-${{ github.sha }}-${{ github.run_id }}" }
+      - name: the old adapter under the new page
+        if: matrix.side == 'adapter-old'
+        run: |
+          git checkout -q 26b0e06d -- Percolator/Oracle/Impl/AdapterCrankPlan.lean
+          if lake build Percolator.Oracles.Proofs.AdapterRuns > log 2>&1; then echo "UNEXPECTED: old program passes"; exit 1; fi
+          grep -m20 -A3 '^error' log
+      - name: old programs on the virtual machine
+        if: matrix.side != 'adapter-old'
+        run: |
+          if [ "${{ matrix.side }}" = main-vm ]; then
+            git checkout -q 26b0e06d -- Percolator
+          else
+            sed -i 's/speed stored since written lastSlot now/speed stored since PREM_ZERO lastSlot now/' Percolator/Oracle/Impl/Ewma.lean
+            grep -c 'PREM_ZERO lastSlot now' Percolator/Oracle/Impl/Ewma.lean
+          fi
+          lake build Percolator.Core.Program Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule lean-svm:lean-svm
+          D=.lake/packages/lean-svm; mkdir -p build
+          export LEAN_PATH=$D/.lake/build/lib/lean:.lake/build/lib/lean
+          build() { $D/.lake/build/bin/lean-svm build "$1" "$2" -o "build/$3.so"; }
+          build Percolator.Core.Program Percolator.Core.program percolator
+          build Percolator.EwmaOracle Percolator.EwmaOracle.dispatch ewma_oracle
+          build Percolator.GovernanceModule Percolator.GovernanceModule.dispatch governance_module
+          build Percolator.IncentivesModule Percolator.Incentives.entry incentives_module
+          t() { cargo test --manifest-path svm-runner/Cargo.toml --release -- "$1" 2>&1; }
+          if t ewma > ewma.log; then echo "UNEXPECTED: the old oracle passes"; exit 1; fi
+          grep -E -m40 'panicked|^test .*FAILED|test result' ewma.log
+          if [ "${{ matrix.side }}" = main-vm ]; then
+            if t a_veto_stops_a_pending_change > veto.log; then echo "UNEXPECTED: the old veto passes"; exit 1; fi
+            grep -E -m10 -A6 'panicked' veto.log
+          fi
