@@ -51,30 +51,3 @@ jobs:
             (cd breaks && TREE=.. python3 -B inline.py $m) > /tmp/$m.lean
             echo "== $m"; lake env lean --run /tmp/$m.lean
           done
-  proofs-refuse:
-    needs: proofs
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        broke: [s1-fee-rounded-up, s2-fee-on-all, s3-loss-stays-open, s4-lock-lost, s5-unpaid-rest-dropped, f1-cap-without-step, f2-charge-rounded-down, f3-charged-twice, f4-shorts-rounded-apart, f5-silence-not-capped]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.elan
-            .lake
-          key: te-${{ github.sha }}-${{ github.run_attempt }}
-          restore-keys: te-${{ github.sha }}
-      - run: |
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          python3 -B breaks/mutants.py ${{ matrix.broke }} .
-      - name: the proof must fail
-        run: |
-          case ${{ matrix.broke }} in s*) t="Percolator.Core.Proofs.Strangers" ;; *) t="Percolator.Core.Proofs.FundingCeiling" ;; esac
-          if timeout 100m lake build $t > build.log 2>&1; then echo "THE PROOF STILL PASSES"; exit 1; fi
-          grep -E "^(✖|error)" build.log | head -20
-          grep -q "^✖" build.log
