@@ -43,10 +43,23 @@ def OthersAreYoung (c : Chain) (mkt p : Pubkey) : Prop :=
 /-! Money is a portfolio's free and locked money (`Headline.money`). The last price of a market is the one that it
 has now: winding down stops it. -/
 
-/-- What `p`'s positions lose at the last price of each market, beyond their own unpaid gains. It is paid from the lock
-    of that position and then from free money. The refresh settles every market, so losses in other markets are in it;
-    money locked for one position never pays for another (`Portfolio.LocksAreSeparate`). -/
-def lossNow (c : Chain) (p : Pubkey) : Nat := ((positions c p).map fun l => (-(Headline.booked c l)).toNat).sum
+instance (c : Chain) (m : Rec.Market) : Decidable (Young c m) := by unfold Young; infer_instance
+
+/-- If the losses take all my free money, a position in an active market with a young price can be spent
+    (`Portfolio.Call.Spent`). Then its lock goes to the buffer: at most one price step for its
+    units, counted as if its side had never been cut. -/
+def spentStep (c : Chain) (l : Rec.Leg) : Nat := let m := marketAt c l.market
+  if m.status = STATUS_ACTIVE ∧ Young c m then
+    l.rawBasis.toNat * m.markPrice.toNat / 10 ^ 6 * m.maxMoveBps.toNat / 10 ^ 4 else 0
+/-- The same for all positions of `p`, if its losses take all its free money. -/
+def stepsNow (c : Chain) (p : Pubkey) : Nat :=
+  if (portfolioAt c p).capital.toNat ≤ ((positions c p).map (Headline.shortBy c)).sum then
+    ((positions c p).map (spentStep c)).sum else 0
+/-- What `p`'s positions lose at the last price of each market, beyond their own unpaid gains, and `stepsNow`. It is
+    paid from the lock of that position and then from free money. The refresh settles every market, so losses in other
+    markets are in it; money locked for one position never pays for another (`Portfolio.LocksAreSeparate`). -/
+def lossNow (c : Chain) (p : Pubkey) : Nat :=
+  ((positions c p).map fun l => (-(Headline.booked c l)).toNat).sum + stepsNow c p
 /-- What `p` gains in this market: the unpaid gain with the result at the last price booked. -/
 def gainNow (c : Chain) (mkt p : Pubkey) : Nat :=
   (((positions c p).filter (·.market = mkt)).map fun l => (Headline.booked c l).toNat).sum
@@ -98,8 +111,8 @@ def NobodyStuckEver : Prop := ∀ (dep : Deployment) (c : Chain) (dex mkt : Pubk
 /-- **My own way out** does not depend on anybody else: at most 3 calls close my position in the dead market and free
 its lock (wind down, then refresh, or Op 12 if I am broke, then close). My money falls by no more than `lossNow`, and
 my gain there stays booked for me, to be claimed once the market is resolved.
-WARNING: if I am broke, the middle call is Op 12. It closes every broke position, in other markets too, and leaves me
-no free money. -/
+WARNING: if I am broke, the middle call is Op 12. It closes every broke and every spent position, in other markets too,
+and leaves me no free money. -/
 def OwnExitEver : Prop := ∀ (dep : Deployment) (c : Chain) (dex mkt p : Pubkey),
   DeadMarket dep c dex mkt → PortfolioOf c dep.progId dex p → OthersAreYoung c mkt p →
   ∃ calls c', calls ≤ 3 ∧ Unsigned dep.progId c calls c' ∧

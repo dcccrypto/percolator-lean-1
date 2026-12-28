@@ -105,10 +105,8 @@ theorem rules (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {k : Pubkey}
   rcases kinds which h k with rfl | ⟨l, m, rfl⟩ | same
   · exact absurd (isM.2.1.symm.trans (is_portfolio which h).2.1) (by decide)
   · refine ⟨by rw [only_sides which h m]; rfl, ?_⟩
-    by_cases broke : r.Broke l
-    · rcases which with isR | isC
-      · exact absurd broke (brokeIsRefused r isR h l m)
-      · exact (othersInTheMarket r isC h l m broke).2.2.1
+    by_cases broke : r.Closes l
+    · exact (othersInTheMarket r (is_close which h m broke) h l m broke).2.2.1
     · exact .inl (by rw [onlyMoneyMoves which h m broke]; rfl)
   · unfold marketAt
     rw [same]
@@ -164,7 +162,7 @@ theorem ids_after {L A : List Rec.Leg} (t : Table r L A) : (r.mine'.map (·.mark
   have now (k : Nat) (hk : k < A.length) (used : decide (A[k].active ≠ 0) = true) :
       A[k].marketId = (L[k]'(t.length ▸ hk)).marketId := by
     have hl : k < L.length := t.length ▸ hk
-    have some : ¬ (r.Broke L[k] ∨ r.Done L[k]) := fun g => by
+    have some : ¬ (r.Closes L[k] ∨ r.Done L[k]) := fun g => by
       rw [t.gone k hl hk g] at used
       exact absurd used (by decide)
     have ⟨a, b⟩ := not_or.mp some
@@ -186,7 +184,7 @@ theorem own_stays (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {L A : Li
     exact same_of_map (ids_after t) x mx l' m' (ny.id.1.symm.trans ((congrArg _ same).trans n.id.1))
 
 theorem own_gone (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {L A : List Rec.Leg} (t : Table r L A) {l : Rec.Leg}
-    (m : l ∈ r.mine) (gone : r.Broke l ∨ r.Done l) (g : Rec.Leg → Nat) :
+    (m : l ∈ r.mine) (gone : r.Closes l ∨ r.Done l) (g : Rec.Leg → Nat) :
     own r.after r.portfolio.key l.market g = 0 := by
   have none : (positions r.after r.portfolio.key).filter (·.market = l.market) = [] := by
     refine List.filter_eq_nil_iff.mpr fun x mx => ?_
@@ -226,6 +224,18 @@ theorem broke_open {l : Rec.Leg} (broke : r.Broke l) : l.side ≠ SIDE_FLAT := f
   rw [none] at broke
   omega
 
+/-- Only a position with units is closed. -/
+theorem closes_open (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : Rec.Leg} (m : l ∈ r.mine)
+    (goes : r.Closes l) : l.side ≠ SIDE_FLAT := by
+  rcases goes with broke | ⟨-, spent⟩
+  · exact broke_open broke
+  · intro flat
+    have raw := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 l m).2.2.2.2.1.mp flat
+    have some := spent.2.2.1
+    unfold Positions.mm at some
+    rw [flat_mm raw] at some
+    exact Nat.lt_irrefl 0 some
+
 theorem sums_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (ps : List Pubkey) (once : ps.Nodup)
     (all : ∀ p ∈ ps, PortfolioOf r.after r.pid r.dex.key p) (k : Pubkey) (isM : MarketOf r.after r.pid r.dex.key k) :
     let m := marketAt r.after k
@@ -258,14 +268,14 @@ theorem sums_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (ps : Li
     change _ = (marketAt r.c l.market).totalPosPnl.toNat + _ at owed
     have sides := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 l m).2.2.2.1
     simp only [own_before which h m]
-    by_cases broke : r.Broke l
+    by_cases broke : r.Closes l
     · simp only [own_gone which h t m (.inl broke)]
-      have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
+      have isC := is_close which h m broke
       obtain ⟨-, legs, -, -, long, short, -⟩ := othersInTheMarket r isC h l m broke
       change _ + 1 = (marketAt r.c l.market).activeLegs.toNat at legs
       change _ = (marketAt r.c l.market).rawBasisLong.toNat - _ at long
       change _ = (marketAt r.c l.market).rawBasisShort.toNat - _ at short
-      have open_ := broke_open broke
+      have open_ := closes_open which h m broke
       have differ : SIDE_SHORT ≠ SIDE_LONG := by decide
       unfold units
       rw [ite_eq_right open_]
@@ -429,12 +439,12 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
   · exact absurd (isM.2.1.symm.trans (is_portfolio which h).2.1) (by decide)
   · have hasPrice : (marketAt r.c l.market).markPrice ≠ 0 :=
       Percolator.Core.Proofs.SaneStep.priced h.2 (is_portfolio which h) m
-    by_cases broke : r.Broke l
-    · have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
+    by_cases broke : r.Closes l
+    · have isC := is_close which h m broke
       have age := closedAtAYoungPrice r isC h l m broke
       obtain ⟨only, -, status, winds, rawL, rawS, downL, downS, keepS, keepL⟩ := othersInTheMarket r isC h l m broke
       have sides := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 l m).2.2.2.1
-      have open_ := broke_open broke
+      have open_ := closes_open which h m broke
       obtain ⟨inL, inS, -⟩ := h.2.1 [r.portfolio.key] (by simp) (by simpa using is_portfolio which h) l.market isM
       have one (g : Rec.Leg → Nat) : heldIn r.c [r.portfolio.key] l.market g = g l := by
         rw [Percolator.Core.Proofs.SaneStep.heldIn_eq, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
@@ -443,7 +453,8 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
       have differ : SIDE_SHORT ≠ SIDE_LONG := by decide
       have apart : STATUS_ACTIVE ≠ STATUS_WINDDOWN := by decide
       have lending := lending_after which h m
-      unfold Call.m at age status winds rawL rawS downL downS keepS keepL only lending
+      have fine : ¬ r.Broke l → ¬ CutsTooFar l (r.m l) := fun b => (broke.resolve_left b).2.2.2.2.2.2
+      unfold Call.m at fine age status winds rawL rawS downL downS keepS keepL only lending
       generalize marketAt r.after l.market = m' at *
       generalize marketAt r.c l.market = m0 at *
       obtain ⟨equal, oiL, oiS, wholeL, wholeS, maxL, maxS, value, b1, b2, b3, b4, b5, b6, b7, b8, b9, -, -, -, keys⟩ := old
@@ -530,13 +541,19 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
                 rw [← whole, same, none, z]
                 omega
             exact ⟨.inl zero, .inl zero⟩
-          have no (c) := apart (act.symm.trans (winds.mpr (.inr (.inr ⟨none, c⟩))))
-          rw [whole] at no
+          have no : ¬ CutsTooFar l m0 := fun c => by
+            by_cases b : r.Broke l
+            · exact apart (act.symm.trans (winds.mpr (.inr ⟨b, .inr c⟩)))
+            · exact fine b c
+          unfold CutsTooFar Percolator.Core.Audit.sideUnits Percolator.Core.Audit.sideContracts at no
           by_cases long : l.side = SIDE_LONG
-          · simp only [long, ↓reduceIte] at no
-            exact shareKept_of_not_cut no
-          · simp only [long, ↓reduceIte] at no
-            exact (shareKept_of_not_cut no).symm
+          · simp only [long, beq_self_eq_true, ↓reduceIte, Nat.sub_zero] at no none rawL rawS
+            rw [whole, ← rawL, ← rawS] at no
+            exact shareKept_of_not_cut fun c => no ⟨none, c⟩
+          · have side : (l.side == SIDE_LONG) = false := beq_eq_false_iff_ne.mpr long
+            simp only [long, side, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at no none rawL rawS
+            rw [← equal (was act), whole, ← rawL, ← rawS] at no
+            exact (shareKept_of_not_cut fun c => no ⟨by rw [equal (was act)]; exact none, c⟩).symm
         rw [only] at kept lending ⊢
         exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, fun z => absurd z hasPrice, fun done => absurd done open_,
           kept, keys.1, keys.2.1, lending keys.2.2⟩

@@ -29,11 +29,14 @@ theorem pays_of {op : UInt8} (d : PortfolioText.Call op) (close : d.isClose) (no
       (marketAt c' k).buffer.toNat + n = (marketAt c k).buffer.toNat := by
   subst missing
   have money : (marketAt d.after l.market).buffer.toNat + min (d.missing l) (d.m l).buffer.toNat =
-      (d.m l).buffer.toNat := (PortfolioMoney.marketMoney d (.inr close) happened l member).2.2.2.1
+      (d.m l).buffer.toNat := by
+    have all := (PortfolioMoney.marketMoney d (.inr close) happened l member).2.2.2.1
+    rw [PortfolioMoney.gives_broke some_] at all
+    exact all
   rw [Nat.min_eq_left (Nat.le_of_lt enough)] at money
   have status : (marketAt d.after l.market).status = (d.m l).status ∨
       (marketAt d.after l.market).status = STATUS_WINDDOWN :=
-    (PortfolioMoney.othersInTheMarket d close happened l member some_).2.2.1
+    (PortfolioMoney.othersInTheMarket d close happened l member (.inl some_)).2.2.1
   have here := Pays.committed_after (k := l.market) happened.1 (by
     intro gone
     have none : (marketAt d.after l.market).buffer.toNat = 0 := by

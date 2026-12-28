@@ -52,8 +52,8 @@ theorem next {pid dex : Pubkey} {c : Chain} {S : List Pubkey} {r : Call IxOp.ref
   obtain ⟨headerOnly, isP', -⟩ := Percolator.Core.Proofs.PortfolioSane.headerStays r (.inl rfl) h
   rw [hpid, hdex] at isP isP'
   obtain ⟨L, A, table⟩ := refresh_table h
-  have notBroke (l) (m : l ∈ r.mine) : ¬ r.Broke l :=
-    Percolator.Core.Proofs.PortfolioMoney.brokeIsRefused r rfl h l m
+  have notBroke (l) (m : l ∈ r.mine) : ¬ r.Closes l :=
+    Percolator.Core.Proofs.PortfolioMoney.refresh_keeps rfl h m
   have covered := (Percolator.Core.Proofs.PortfolioMoney.refresh_each h).1
   obtain ⟨p, hp⟩ : ∃ p, p = r.portfolio.key := ⟨_, rfl⟩
   rw [← hp] at isP isP' isP0 room ⊢
@@ -828,10 +828,11 @@ theorem next {pid dex : Pubkey} {c : Chain} {S : List Pubkey} {r : Call IxOp.ref
     have mem := member j lt rt
     have mm_ := Percolator.Core.Proofs.PortfolioMoney.marketMoney r (.inl rfl) h _ mem
     have noMissing : r.missing (slot r.c p j) = 0 :=
-      Nat.eq_zero_of_not_pos (notBroke _ mem)
+      Nat.eq_zero_of_not_pos fun b => notBroke _ mem (.inl b)
+    have gives := Percolator.Core.Proofs.PortfolioMoney.gives_none (notBroke _ mem)
     have mNow : r.m (slot r.c p j) = marketAt r.c k := by unfold Call.m; rw [isK]
     dsimp only at mm_
-    rw [noMissing, mNow, isK] at mm_
+    rw [noMissing, gives, mNow, isK] at mm_
     simp only [Nat.zero_min, Nat.sub_zero, Nat.add_zero] at mm_
     obtain ⟨cash, ins, lent, -, owed⟩ := mm_
     have le := paid_le_gain r (slot r.c p j)

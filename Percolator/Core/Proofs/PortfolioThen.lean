@@ -36,8 +36,8 @@ structure Table (r : Call op) (L A : List Rec.Leg) : Prop where
   up : L.Pairwise (fun a b => a.marketId < b.marketId)
   length : A.length = L.length
   now : (r.mine').Perm (A.filter (·.active ≠ 0))
-  gone : ∀ (i : Nat) (hi : i < L.length) (ha : i < A.length), r.Broke L[i] ∨ r.Done L[i] → A[i] = noPosition
-  stays : ∀ (i : Nat) (hi : i < L.length) (ha : i < A.length), ¬ r.Broke L[i] → ¬ r.Done L[i] → Now r L[i] A[i]
+  gone : ∀ (i : Nat) (hi : i < L.length) (ha : i < A.length), r.Closes L[i] ∨ r.Done L[i] → A[i] = noPosition
+  stays : ∀ (i : Nat) (hi : i < L.length) (ha : i < A.length), ¬ r.Closes L[i] → ¬ r.Done L[i] → Now r L[i] A[i]
   capital : r.h'.capital.toNat = r.spare - sum r.lacks r.mine
   header : OnlySums r.h r.h'
   /-- A free place is all zeros. -/
@@ -120,7 +120,7 @@ theorem table_of {last : Position → Scalar Position} {closed : Position → Bo
       r.calls) (sane : Sane r.c r.pid r.dex.key) {s1 s2 : State} {settled u q : List Position}
     {after : List Rec.Leg} (h : Did comp dec words last closed r s1 s2 settled u q after)
     (each : ∀ (i : Nat) (hi : i < (legs r).length) (hu : i < u.length) (hq : i < q.length),
-      (r.Broke (legs r)[i] ∧ closed u[i] = true) ∨ (¬ r.Broke (legs r)[i] ∧ closed u[i] = false ∧
+      (r.Closes (legs r)[i] ∧ closed u[i] = true) ∨ (¬ r.Closes (legs r)[i] ∧ closed u[i] = false ∧
         ∃ paidIn, BookedTo (at_ r (legs r)[i]) q[i] paidIn (lockOf r (legs r)[i])))
     (capital : r.h'.capital.toNat = r.spare - sum r.lacks r.mine) : Table r (legs r) after := by
   obtain ⟨list, perm, up, markets⟩ := mine_legs wf r ran sane
@@ -130,8 +130,8 @@ theorem table_of {last : Position → Scalar Position} {closed : Position → Bo
     exact List.length_map ..
   have length : after.length = (legs r).length := h.lengths.2.2.trans count.symm
   have both (i : Nat) (hi : i < (legs r).length) (ha : i < after.length) :
-      (r.Broke (legs r)[i] → after[i] = noPosition) ∧ (r.Done (legs r)[i] → after[i] = noPosition) ∧
-      (¬ r.Broke (legs r)[i] → ¬ r.Done (legs r)[i] → Now r (legs r)[i] after[i]) := by
+      (r.Closes (legs r)[i] → after[i] = noPosition) ∧ (r.Done (legs r)[i] → after[i] = noPosition) ∧
+      (¬ r.Closes (legs r)[i] → ¬ r.Done (legs r)[i] → Now r (legs r)[i] after[i]) := by
     have lt : i < (r.passed Rec.Market.readBytes).length := count ▸ hi
     have hu : i < u.length := h.lengths.1.symm ▸ lt
     have hq : i < q.length := h.lengths.2.1.symm ▸ lt
@@ -154,7 +154,7 @@ theorem table_of {last : Position → Scalar Position} {closed : Position → Bo
     obtain ⟨i, ha, rfl⟩ := List.mem_iff_getElem.mp member
     have hi : i < (legs r).length := length ▸ ha
     obtain ⟨b1, b2, b3⟩ := both i hi ha
-    by_cases broke : r.Broke (legs r)[i]
+    by_cases broke : r.Closes (legs r)[i]
     · exact b1 broke
     by_cases done : r.Done (legs r)[i]
     · exact b2 done
@@ -227,7 +227,7 @@ theorem refresh_table {r : Call IxOp.refreshLeg} (h : r.Happened) : ∃ L A, Tab
     have b := (booked i hm).2
     rw [here, (same r sane isP member).kept, (same r sane isP member).lacks, all, debts,
       listed.before lacks i hi] at b
-    exact ⟨brokeIsRefused r rfl ⟨ok, sane⟩ _ member, rfl, _, b⟩
+    exact ⟨refresh_keeps rfl ⟨ok, sane⟩ member, rfl, _, b⟩
   · rw [all, debts, listed.sums lacks] at left
     exact left
 
@@ -255,15 +255,14 @@ theorem close_table {r : Call IxOp.liquidate} (h : r.Happened) (isC : r.isClose)
     rw [here, (same r sane isP member).kept] at b
     have lt : i < (r.passed Rec.Market.readBytes).length := did.lengths.1 ▸ hu
     obtain ⟨_, _, ⟨-, last, -⟩, -⟩ := did.each i lt hu hq (did.lengths.2.2.symm ▸ lt)
-    unfold Call.Broke
-    by_cases z : u[i].debt = 0
-    · rw [z] at debt
-      rw [not_broke last z]
+    have goes := closes_same isC (few_contracts sane isP member) (same r sane isP member) debt b last
+    cases z : closes u[i]
+    · rw [not_closed last z]
       have lock : lockOf r (legs r)[i] = r.kept (legs r)[i] := by
         unfold lockOf
         rw [none, Nat.zero_sub, Nat.min_zero, Nat.add_zero]
-      exact .inr ⟨by rw [← debt]; exact Nat.lt_irrefl 0, by simp [z], _, lock.symm ▸ b⟩
-    · exact .inl ⟨by rw [← debt]; exact Nat.pos_of_ne_zero fun h => z (eq_zero h), by simp [z]⟩
+      exact .inr ⟨fun c => absurd (z.symm.trans (goes.mpr c)) (by decide), rfl, _, lock.symm ▸ b⟩
+    · exact .inl ⟨goes.mp z, rfl⟩
   · rw [none, Nat.zero_sub]
     exact congrArg UInt64.toNat (closeAll_exact computed).2.1
 
@@ -282,7 +281,7 @@ theorem Table.at_ {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {l : Rec.
   exact ⟨i, hi, t.length ▸ hi, is⟩
 
 theorem Table.forth {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {l : Rec.Leg} (member : l ∈ r.mine)
-    (fine : ¬ r.Broke l) (some : ¬ r.Done l) : ∃ l' ∈ r.mine', Now r l l' := by
+    (fine : ¬ r.Closes l) (some : ¬ r.Done l) : ∃ l' ∈ r.mine', Now r l l' := by
   obtain ⟨i, hi, ha, rfl⟩ := t.at_ member
   have now := t.stays i hi ha fine some
   refine ⟨A[i], t.now.mem_iff.mpr (List.mem_filter.mpr ⟨List.getElem_mem ha, ?_⟩), now⟩
@@ -290,11 +289,11 @@ theorem Table.forth {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {l : Re
   exact (List.mem_filter.mp member).2
 
 theorem Table.back {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {l' : Rec.Leg} (member : l' ∈ r.mine') :
-    ∃ l ∈ r.mine, ¬ r.Broke l ∧ ¬ r.Done l ∧ Now r l l' := by
+    ∃ l ∈ r.mine, ¬ r.Closes l ∧ ¬ r.Done l ∧ Now r l l' := by
   obtain ⟨inA, used⟩ := List.mem_filter.mp (t.now.mem_iff.mp member)
   obtain ⟨i, ha, rfl⟩ := List.mem_iff_getElem.mp inA
   have hi : i < L.length := t.length ▸ ha
-  have some : ¬ (r.Broke L[i] ∨ r.Done L[i]) := fun g => by
+  have some : ¬ (r.Closes L[i] ∨ r.Done L[i]) := fun g => by
     rw [t.gone i hi ha g] at used
     exact absurd used (by decide)
   have ⟨a, b⟩ := not_or.mp some
@@ -343,19 +342,15 @@ theorem spare_none {r : Call IxOp.liquidate} (h : r.Happened) (isC : r.isClose) 
   unfold Call.spare
   omega
 
-theorem broke_empty {r : Call op} {l : Rec.Leg} (broke : r.Broke l) : r.gain l = 0 ∧ r.left l = 0 := by
-  unfold Call.Broke Call.missing Call.debt at broke
-  unfold Call.gain Call.left Call.loss at *
-  omega
-
-theorem closesExactlyTheBroke : ClosesExactlyTheBroke := by
+theorem closesBrokeAndSpent : ClosesBrokeAndSpent := by
   intro op r isC h
   obtain ⟨rfl, -⟩ := id isC
   obtain ⟨L, A, t⟩ := close_table h isC
-  refine ⟨somethingIsBroke h isC, ?_, fun l member broke => ⟨fun l' m' same => ?_, broke_empty broke⟩⟩
+  refine ⟨spare_none h isC, ?_, fun l member goes l' m' same => ?_, fun l _ broke => broke_empty broke⟩
   · rw [t.capital, spare_none h isC, Nat.zero_sub]
   · obtain ⟨x, m, fine, -, n⟩ := t.back m'
-    exact fine (one_market h (is_portfolio (.inr isC) h) m member (n.id.1.trans same) ▸ broke)
+    exact fine (one_market h (is_portfolio (.inr isC) h) m member (n.id.1.trans same) ▸
+      goes.imp_right fun s => ⟨isC, s⟩)
 
 theorem healthyKeepsItsLock : HealthyKeepsItsLock := by
   intro op r isC h l member fine some

@@ -27,7 +27,7 @@ end Call
 
 /-- 1. Which position can be closed: mine in this market, if it is worth no contract at all, or if the market winds
     down. What the price did must be booked already. Otherwise refresh first, in the same transaction. If I am broke,
-    only closing broke positions (Op 12) ends it. My other positions do not matter.
+    only closing broke and spent positions (Op 12) ends it. My other positions do not matter.
     WARNING: a stranger may choose the moment at which my position ends. That costs me nothing in this market: its price
     does not move any more, or my position is worth no contract. But the money locked here becomes free, and free money
     pays my losses in other markets. While it was locked here, it did not. -/

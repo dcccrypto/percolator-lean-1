@@ -111,7 +111,8 @@ theorem passed_eq : (call ix opcode fits).markets.map (·.key) = w.specs.map pla
 theorem works :
     (ix = ⟨#[IxOp.refreshLeg]⟩ → (∀ l ∈ (call ix opcode fits).mine, ¬ (call ix opcode fits).Broke l) →
       (call ix opcode fits).ok) ∧
-    (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ (call ix opcode fits).mine, (call ix opcode fits).Broke l) →
+    (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ (call ix opcode fits).mine, (call ix opcode fits).Broke l) ∨
+        (call ix opcode fits).spare = 0 →
       (∀ l ∈ (call ix opcode fits).mine, (call ix opcode fits).Broke l →
         ((call ix opcode fits).m l).status = STATUS_WINDDOWN ∨ (((call ix opcode fits).m l).status = STATUS_ACTIVE ∧
           Young (chain w) ((call ix opcode fits).m l))) → (call ix opcode fits).ok) :=
@@ -155,16 +156,21 @@ theorem refresh_happens (h : Holds w) (fits : AgaveTxBounds (chain w) (metas w) 
   exact Nat.lt_irrefl _
 
 theorem close_happens (h : Holds w) (fits : AgaveTxBounds (chain w) (metas w) [] ⟨#[IxOp.liquidate]⟩)
-    (some : ∃ s ∈ w.specs, 0 < missing w s)
+    (some : (∃ s ∈ w.specs, 0 < missing w s) ∨ free w ≤ (w.specs.map debt).sum)
     (may : ∀ s ∈ w.specs, s.status = STATUS_WINDDOWN ∨ (s.status = STATUS_ACTIVE ∧
       (1000000 : UInt64) ≠ 0 ∧ 100 ≤ s.last.toNat + 10)) :
     (call (w := w) (op := IxOp.liquidate) ⟨#[IxOp.liquidate]⟩ (by decide) fits).Happened := by
   refine ⟨(works h).2 rfl ?_ fun l m _ => ?_, sane h⟩
-  · obtain ⟨s, m, broke⟩ := some
-    refine ⟨legOf s, by rw [mine_eq h]; exact List.mem_map.mpr ⟨s, m, rfl⟩, ?_⟩
-    unfold Call.Broke
-    rw [missing_eq h m]
-    exact broke
+  · rcases some with ⟨s, m, broke⟩ | none
+    · refine .inl ⟨legOf s, by rw [mine_eq h]; exact List.mem_map.mpr ⟨s, m, rfl⟩, ?_⟩
+      unfold Call.Broke
+      rw [missing_eq h m]
+      exact broke
+    · refine .inr ?_
+      unfold Call.spare Call.sum
+      rw [free_eq h, mine_eq h, List.map_map]
+      refine Nat.sub_eq_zero_of_le (Nat.le_trans none (Nat.le_of_eq ?_))
+      exact congrArg List.sum (List.map_congr_left fun s m => (debt_eq h m).symm)
   · rw [mine_eq h] at m
     obtain ⟨s, ms, rfl⟩ := List.mem_map.mp m
     rw [m_eq h ms]
@@ -188,6 +194,10 @@ def oneBroke : World := ⟨0, [lost 1 9, lost 2 0]⟩
 def twoBroke : World := ⟨0, [lost 1 9, lost 2 9]⟩
 def ending : World := ⟨0, [{ lost 1 9 with status := STATUS_WINDDOWN, last := 50 }]⟩
 def newerBroke : World := ⟨4, [lost 1 9, lost 2 9]⟩
+/-- A position of 10^6 that lost 4 of its 5. One price step is 1000, and so is the fee. Nobody owes
+    anything, and no money is free. -/
+def almostEmpty : Spec := { lost 1 4 with bps := 10 }
+def oneSpent : World := ⟨0, [almostEmpty]⟩
 /-- A position that lost 9 and has 5, in a market whose buffer has 10. -/
 def short : Spec := { lost 1 9 with buffer := 10 }
 def bufferPays : World := ⟨0, [short]⟩
@@ -271,6 +281,7 @@ theorem oneBroke_ : Holds oneBroke := holds!
 theorem twoBroke_ : Holds twoBroke := holds!
 theorem ending_ : Holds ending := holds!
 theorem newerBroke_ : Holds newerBroke := holds!
+theorem oneSpent_ : Holds oneSpent := holds!
 theorem bufferPays_ : Holds bufferPays := holds!
 theorem shortSide_ : Holds ⟨0, [shortSide]⟩ := holds!
 theorem shortNoBuffer_ : Holds ⟨0, [shortNoBuffer]⟩ := holds!
@@ -284,7 +295,7 @@ theorem in_mine (h : Holds w) {op : UInt8} {ix : ByteArray} {opcode : 0 < ix.siz
   exact List.mem_map.mpr ⟨s, m, rfl⟩
 
 local macro "here" : term => `(by simp [eight, isPaid, waits, inPart, nets, oldPrice, nextToClaim, oneBroke, twoBroke,
-  ending, newerBroke])
+  ending, newerBroke, oneSpent])
 local macro "refreshed " h:term : term => `(refresh_happens $h (by decide +kernel) (by decide +kernel))
 local macro "closed " h:term : term => `(close_happens $h (by decide +kernel) (by decide +kernel) (by decide +kernel))
 
@@ -304,6 +315,7 @@ theorem examples : Examples := by
       _, in_mine twoBroke_ (s := lost 2 9) here, ?_⟩,
     ⟨_, rfl, closed ending_, rfl,
       _, in_mine ending_ (s := { lost 1 9 with status := STATUS_WINDDOWN, last := 50 }) here, ?_⟩,
+    ⟨_, rfl, closed oneSpent_, rfl, ?_, _, in_mine oneSpent_ (s := almostEmpty) here, ?_⟩,
     ⟨_, rfl, closed newerBroke_, rfl, _, in_mine newerBroke_ (s := lost 1 9) here,
       _, in_mine newerBroke_ (s := lost 2 9) here, ?_⟩⟩
   · exact (congrArg List.length (mine_eq eight_)).trans rfl
@@ -338,6 +350,16 @@ theorem examples : Examples := by
     decide +kernel
   · unfold Call.Broke
     rw [missing_eq ending_ here, m_eq ending_ here]
+    decide +kernel
+  · intro l m
+    rw [mine_eq oneSpent_] at m
+    obtain rfl := List.mem_singleton.mp (show l ∈ [legOf almostEmpty] from m)
+    unfold Call.Broke
+    rw [missing_eq oneSpent_ here]
+    decide +kernel
+  · unfold Call.Spent
+    rw [m_eq oneSpent_ here, kept_eq oneSpent_ here, gain_eq oneSpent_ here, paid_eq oneSpent_ here]
+    unfold Young
     decide +kernel
   · unfold Call.Broke
     rw [missing_eq newerBroke_ here, missing_eq newerBroke_ here, debt_eq newerBroke_ here]

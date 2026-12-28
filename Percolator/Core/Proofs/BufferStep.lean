@@ -138,12 +138,15 @@ theorem resolved_not_broke {op : UInt8} (r : PortfolioText.Call op) (which : r.i
     subst here
     obtain ⟨q, q', debt, b, last, -⟩ := (close_each h isC).2 l member
     obtain ⟨-, -, -, -, -, -, -, -, -, rest, -⟩ := b
-    rcases last_cases last with ⟨none, rfl⟩ | ⟨-, closes⟩
-    · rw [← debt, none]
-      rfl
+    rcases Portfolio.last_cases last with ⟨stays, -⟩ | ⟨-, closes⟩
+    · by_cases none : q.debt = 0
+      · rw [← debt, none]
+        rfl
+      · exact absurd (stays.symm.trans (Portfolio.closes_debt none)) (by decide)
     · have may : q.rest.mayClose = true := by
-        simp only [Impl.Portfolio.close, Scalar.eval_ok_bind, Scalar.eval_ok_require] at closes
-        obtain ⟨_, may, -⟩ := closes
+        simp only [Portfolio.closeNow, Impl.Portfolio.giveUp, Impl.Portfolio.close, Scalar.eval_ok_bind,
+          Scalar.eval_ok_pure, Scalar.eval_ok_require] at closes
+        obtain ⟨_, ⟨_, -, rfl⟩, _, may, -⟩ := closes
         exact of_decide_eq_true may
       rw [rest] at may
       have no : (STATUS_RESOLVED == STATUS_WINDDOWN) = false ∧ (STATUS_RESOLVED == STATUS_ACTIVE) = false := by
@@ -176,7 +179,7 @@ theorem portfolio {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh 
   obtain ⟨l, member, market⟩ := List.mem_map.mp (whole.2.2.1.mem_iff.mp listed)
   have money := Proofs.PortfolioMoney.marketMoney r which happ l member
   have paid : (marketAt r.after k).buffer.toNat + min (r.missing l) (marketAt r.c k).buffer.toNat =
-      (marketAt r.c k).buffer.toNat := by
+      (marketAt r.c k).buffer.toNat + r.toBuffer l := by
     have := money.2.2.2.1
     simp only [PortfolioText.Call.m, market] at this
     exact this
@@ -203,7 +206,7 @@ theorem portfolio {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh 
       rw [market]
       exact resolved
     rw [resolved_not_broke r which happ l member was, Nat.zero_min, Nat.add_zero] at paid
-    exact UInt64.le_iff_toNat_le.mpr (Nat.le_of_eq paid.symm)
+    exact UInt64.le_iff_toNat_le.mpr (by omega)
 
 /-! ### A trade and a takeover leave every buffer -/
 

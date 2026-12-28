@@ -15,10 +15,11 @@ open Percolator.Core.Proofs.PortfolioLegs Percolator.Core.Proofs.PortfolioTable 
 open Percolator.Core.Proofs.PortfolioMarkets
 open Percolator.Core.Impl.PortfolioWalk (walk Seen Place Written refresh closeBroken pay payOrClose)
 
-theorem not_broke {q q' : Position} (h : (Portfolio.closeIfBroke q).eval = .ok q') (paid : q.debt = 0) : q' = q := by
-  unfold Portfolio.closeIfBroke at h
-  rw [paid] at h
-  exact (Except.ok.inj h).symm
+theorem not_closed {q q' : Position} (h : (Portfolio.closeIfBroke q).eval = .ok q') (stays : closes q = false) :
+    q' = q := by
+  rcases last_cases h with ⟨-, same⟩ | ⟨goes, -⟩
+  · exact same
+  · exact absurd (stays.symm.trans goes) (by decide)
 
 variable {entry : Ptr → SolanaM Unit} {op : UInt8}
 
@@ -63,7 +64,7 @@ theorem close_did (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
     (ran : RanCalling (closeBroken.entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed d.calls) (ok : d.ok)
     (sane : Sane d.c d.pid (d.key 0)) : ∃ s1 s2 settled u r after,
       Did payOrClose (closeBroken.decide 0) closeBroken.step.accWords Portfolio.closeIfBroke
-        (fun q => decide (q.debt ≠ 0)) d s1 s2 settled u r after ∧
+        Portfolio.closes d s1 s2 settled u r after ∧
       (closeAll (portfolioAt d.c (d.key 1)).capital (mine d)).eval =
         .ok ((portfolioAt d.after (d.key 1)).capital, r) ∧ ∃ left, (payAll s1.a settled).eval = .ok (left, u) := by
   obtain ⟨s1, s2, settled, u, r, after, h⟩ := did payOrClose_turn (fun h => by
@@ -80,7 +81,7 @@ theorem close_did (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
   · simp only [Portfolio.closeWalk, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
     exact ⟨_, h.first, _, broke, _, second, rfl⟩
   · have none : excess s1.a s1.b = 0 := Portfolio.eq_zero (by
-      have := UInt64.lt_iff_toNat_lt.mp (Portfolio.require_ok broke)
+      have := UInt64.le_iff_toNat_le.mp (Portfolio.require_ok broke)
       rw [Settle.excess_toNat]
       omega)
     obtain ⟨t, paid, -, same⟩ := (Portfolio.walk_iff h.first).mp before

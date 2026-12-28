@@ -146,6 +146,118 @@ theorem Listed.at_ {L : List Rec.Leg} {ps : List Position} (h : Listed r L ps) {
   refine ⟨i, hi, by rw [h.list, List.length_map]; exact hi, is, ?_⟩
   simp only [h.list, List.getElem_map, is]
 
+/-! ### Which positions are closed, and what they still had -/
+
+theorem broke_empty {l : Rec.Leg} (broke : r.Broke l) : r.gain l = 0 ∧ r.left l = 0 := by
+  unfold Call.Broke Call.missing Call.debt at broke
+  unfold Call.gain Call.left Call.loss at *
+  omega
+
+theorem not_closing (isR : r.isRefresh) : ¬ r.isClose := fun isC => absurd (isR.symm.trans isC) (by decide)
+
+/-- A position that stays gives up nothing. -/
+theorem gives_none {l : Rec.Leg} (fine : ¬ r.Closes l) : r.toBuffer l = 0 :=
+  ite_eq_right fun s => fine (.inr s)
+
+/-- A closed position gives up its lock, and no gain of it is unpaid. A broke one has neither. -/
+theorem gives_all {l : Rec.Leg} (goes : r.Closes l) : r.toBuffer l = r.kept l ∧ r.gain l - r.paid l = 0 := by
+  by_cases spent : r.isClose ∧ r.Spent l
+  · exact ⟨ite_eq_left spent, Nat.sub_eq_zero_of_le (Nat.le_of_eq spent.2.2.2.2.2.1)⟩
+  · obtain ⟨gain, left⟩ := broke_empty (goes.resolve_right spent)
+    unfold Call.toBuffer Call.kept
+    rw [ite_eq_right spent, gain, left]
+    exact ⟨(Nat.zero_min _).symm, Nat.zero_sub _⟩
+
+theorem gives_le (l : Rec.Leg) : r.toBuffer l ≤ r.kept l := by
+  by_cases goes : r.Closes l
+  · exact Nat.le_of_eq (gives_all goes).1
+  · exact gives_none goes ▸ Nat.zero_le _
+
+/-- A broke position gives nothing to the buffer. -/
+theorem gives_broke {l : Rec.Leg} (broke : r.Broke l) : r.toBuffer l = 0 := by
+  have le := gives_le (r := r) l
+  unfold Call.kept at le
+  rw [(broke_empty broke).2, Nat.zero_min] at le
+  exact Nat.le_zero.mp le
+
+theorem cut_same {n own other : Nat} : CutTooFar n own other ↔ TooFar n own other := by
+  have one : ADL_ONE.toNat = 1000000000 := by decide
+  have least : ADL_MIN.toNat = 1000000 := by decide
+  unfold CutTooFar TooFar
+  rw [one, least]
+  omega
+
+private theorem nonzero (x : UInt64) : x ≠ 0 ↔ x.toNat ≠ 0 := not_congr UInt64.toNat_inj.symm
+
+/-- Cut too far, in the words of the audit page and in those of the program. -/
+theorem cuts_same {l : Rec.Leg} : CutsTooFar l (r.m l) ↔ Cuts (at_ r l) := by
+  unfold CutsTooFar Cuts
+  rw [cut_same, nonzero]
+  exact Iff.rfl
+
+/-- A side has far fewer contracts than the program can count. -/
+theorem few_contracts (sane : Sane r.c r.pid r.dex.key) (isP : PortfolioOf r.c r.pid r.dex.key r.portfolio.key)
+    {l : Rec.Leg} (member : l ∈ r.mine) : (at_ r l).side.contracts.toNat < 2 ^ 50 := by
+  obtain ⟨-, oiL, oiS, -⟩ := (sane.2.2.1 _ ((sane.2.1 _ isP).2.2.2 l member).1).1
+  change (sideContracts l (r.m l)).toNat < _
+  have a := UInt64.le_iff_toNat_le.mp oiL
+  have b := UInt64.le_iff_toNat_le.mp oiS
+  have c : MAX_OI.toNat = 10000000000000 := by decide
+  unfold sideContracts
+  split
+  · exact Nat.lt_of_le_of_lt a (by omega)
+  · exact Nat.lt_of_le_of_lt b (by omega)
+
+/-- The program closes a position exactly if it is broke or spent in the words of the audit page. `q` is the position
+    after its debt was paid as far as possible. -/
+theorem closes_same (isC : r.isClose) {l : Rec.Leg} (few : (at_ r l).side.contracts.toNat < 2 ^ 50) (s : Same r l)
+    {q q' : Position} {paidIn : Nat}
+    (debt : q.debt.toNat = r.missing l) (b : BookedTo (at_ r l) q paidIn (r.kept l))
+    (last : (closeIfBroke q).eval = .ok q') : closes q = true ↔ r.Closes l := by
+  rw [last_iff (b.same.2.1 ▸ few) last]
+  refine or_congr ?_ ?_
+  · unfold Call.Broke
+    rw [← debt]
+    exact ⟨fun some => Nat.pos_of_ne_zero fun z => some (eq_zero z),
+      fun some z => by rw [z] at some; exact Nat.lt_irrefl 0 some⟩
+  obtain ⟨terms, side, rest, units⟩ := b.same
+  have mm_ : q.trader.mm.toNat = mm l (r.m l) := b.mm.trans s.need
+  have least : leastNat q = leastOwn l (r.m l) := by
+    unfold leastNat Percolator.Core.Audit.PortfolioText.leastOwn
+    rw [side, units, terms, rest, mm_]
+    rfl
+  have small := paid_le (at_ r l)
+  have unpaid : q.trader.unpaid.toNat = r.gain l - r.paid l := by rw [b.unpaid, gain_eq, s.paid]
+  rw [s.paid, gain_eq] at small
+  have none : q.trader.unpaid = 0 ↔ r.gain l = r.paid l := by
+    rw [← UInt64.toNat_inj, unpaid]
+    change _ = 0 ↔ _
+    omega
+  have cuts : Cuts q ↔ CutsTooFar l (r.m l) := by
+    rw [cuts_same]
+    unfold Cuts
+    rw [side, units, rest]
+  have active : q.terms.active = true ↔ (r.m l).status = STATUS_ACTIVE := by
+    rw [terms]
+    exact beq_iff_eq
+  have may : q.rest.mayClose = ((r.m l).status == STATUS_WINDDOWN || ((r.m l).status == STATUS_ACTIVE &&
+      young (r.m l).markPrice r.c.slot (r.m l).lastOracleSlot (r.m l).maxStaleness)) := by
+    rw [rest]
+    rfl
+  unfold Portfolio.Spent Call.Spent
+  rw [least, b.lock, active, may, none, cuts]
+  constructor
+  · rintro ⟨on, age, some, less, others⟩
+    rw [on, show (STATUS_ACTIVE == STATUS_WINDDOWN) = false by decide] at age
+    refine ⟨isC, on, young_iff.mp (by simpa using age), Nat.pos_of_ne_zero fun z => some (eq_zero (mm_.trans z)), less,
+      others⟩
+  · rintro ⟨-, on, age, some, less, others⟩
+    refine ⟨on, ?_, fun z => ?_, less, others⟩
+    · rw [on, young_iff.mpr age]
+      rfl
+    · rw [← mm_, z] at some
+      exact Nat.lt_irrefl 0 some
+
 /-! ### What each call does to one position and its market -/
 
 /-- The refresh: all debts are paid; `q` is the position afterwards. -/
@@ -176,11 +288,11 @@ theorem refresh_each {r : Call IxOp.refreshLeg} (h : r.Happened) :
   exact b
 
 /-- Closing: `q` is the position after its debt was paid as far as possible, and `q'` after it was closed if a part is
-    missing. -/
-theorem close_each {r : Call IxOp.liquidate} (h : r.Happened) (_ : r.isClose) :
-    r.free < sum r.debt r.mine ∧ ∀ l ∈ r.mine, ∃ q q' : Position, q.debt.toNat = r.missing l ∧
+    missing or it is spent. -/
+theorem close_each {r : Call IxOp.liquidate} (h : r.Happened) (isC : r.isClose) :
+    r.free ≤ sum r.debt r.mine ∧ ∀ l ∈ r.mine, ∃ q q' : Position, q.debt.toNat = r.missing l ∧
       BookedTo (at_ r l) q (r.loss l - r.missing l) (r.kept l) ∧ (closeIfBroke q).eval = .ok q' ∧
-      Left (l.side == SIDE_LONG) (r.m l) q q' (marketAt r.after l.market) := by
+      (closes q = true ↔ r.Closes l) ∧ Left (l.side == SIDE_LONG) (r.m l) q q' (marketAt r.after l.market) := by
   obtain ⟨ok, sane⟩ := h
   have ran := PortfolioRan.close_ran ok
   have isP := (facts Impl.PortfolioProgram.closeBroken.wellFormed r ran).1.pfl
@@ -213,7 +325,7 @@ theorem close_each {r : Call IxOp.liquidate} (h : r.Happened) (_ : r.isClose) :
   rw [here, loss_eq, s.kept] at b
   obtain ⟨last, leaves⟩ := each i hp hu hr
   rw [side, key] at leaves
-  exact ⟨u[i], res[i], debt, b, last, leaves⟩
+  exact ⟨u[i], res[i], debt, b, last, closes_same isC (few_contracts sane isP member) s debt b last, leaves⟩
 
 /-- The market's money is the money that the position holds afterwards. -/
 theorem left_money {long : Bool} {m m' : Rec.Market} {q q' : Position} (h : Left long m q q' m') :
@@ -227,17 +339,6 @@ theorem left_money {long : Bool} {m m' : Rec.Market} {q q' : Position} (h : Left
   obtain ⟨st, rfl⟩ := all
   cases long <;> exact ⟨rfl, rfl, rfl⟩
 
-/-- The two cases of the closing call. -/
-theorem last_cases {q q' : Position} (h : (closeIfBroke q).eval = .ok q') :
-    (q.debt = 0 ∧ q' = q) ∨ (q.debt ≠ 0 ∧ (close q).eval = .ok q') := by
-  unfold closeIfBroke at h
-  rw [Scalar.eval_ite] at h
-  by_cases none : q.debt = 0
-  · rw [decide_eq_true none] at h
-    exact .inl ⟨none, (Except.ok.inj h).symm⟩
-  · rw [decide_eq_false none] at h
-    exact .inr ⟨none, h⟩
-
 /-! ### Sentences -/
 
 theorem brokeIsRefused : BrokeIsRefused := by
@@ -247,10 +348,19 @@ theorem brokeIsRefused : BrokeIsRefused := by
   unfold Call.Broke at broke
   omega
 
+/-- The refresh closes nothing. -/
+theorem refresh_keeps (isR : r.isRefresh) (h : r.Happened) {l : Rec.Leg} (member : l ∈ r.mine) : ¬ r.Closes l :=
+  fun goes => goes.elim (brokeIsRefused r isR h l member) fun s => not_closing isR s.1
+
+/-- What closes a position is Op 12. -/
+theorem is_close (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : Rec.Leg} (member : l ∈ r.mine)
+    (goes : r.Closes l) : r.isClose := which.resolve_left fun isR => refresh_keeps isR h member goes
+
 theorem marketMoney : MarketMoney := by
   intro op r which h l member
   rcases which with isR | isC
-  · cases isR
+  · have g1 := gives_none (refresh_keeps isR h member)
+    cases isR
     obtain ⟨none, q, after, b⟩ := (refresh_each h).2 l member
     have p := (same r h.2 (facts Impl.PortfolioProgram.refresh.wellFormed r (PortfolioRan.refresh_ran h.1)).1.pfl
       member).paid
@@ -260,69 +370,65 @@ theorem marketMoney : MarketMoney := by
     have small := p ▸ paid_le (at_ r l)
     rw [gain_eq] at small
     dsimp only
-    rw [after, none, Nat.zero_min, Nat.sub_zero, Nat.add_zero]
+    rw [after, none, g1, Nat.zero_min, Nat.sub_zero, Nat.add_zero]
     refine ⟨cash, insurance, lent, rfl, ?_⟩
     change q.pool.owed.toNat + l.posPnl.toNat + _ = (r.m l).totalPosPnl.toNat + _ at owed
     change q.pool.owed.toNat + _ = _
     omega
   · obtain ⟨rfl, -⟩ := id isC
-    obtain ⟨q, q', debt, b, last, leaves⟩ := (close_each h isC).2 l member
+    obtain ⟨q, q', debt, b, last, goes, leaves⟩ := (close_each h isC).2 l member
     have p := (same r h.2 (facts Impl.PortfolioProgram.closeBroken.wellFormed r (PortfolioRan.close_ran h.1)).1.pfl
       member).paid
-    obtain ⟨flows, owed, -, -, -, -, -, -, -, rest, -⟩ := b
+    obtain ⟨flows, owed, unpaid, lock, -, -, -, -, -, rest, -⟩ := b
     have small := paid_le (at_ r l)
     have excl := gain_or_loss (at_ r l)
-    rw [p] at flows owed small
-    rw [gain_eq] at owed small excl
+    rw [p] at flows owed small unpaid
+    rw [gain_eq] at owed small excl unpaid
     rw [loss_eq] at excl
     obtain ⟨money, buffer, -⟩ := left_money leaves
     have done : Flows (at_ r l).pool q'.pool (r.loss l - r.missing l + min (r.missing l) (r.m l).buffer.toNat)
           (r.paid l) ∧ q'.pool.owed = q.pool.owed ∧
-        q'.rest.buffer.toNat + min (r.missing l) (r.m l).buffer.toNat = (r.m l).buffer.toNat := by
+        q'.rest.buffer.toNat + min (r.missing l) (r.m l).buffer.toNat = (r.m l).buffer.toNat + r.toBuffer l := by
       have sameBuffer : q.rest.buffer = (r.m l).buffer := by rw [rest]; rfl
-      rcases last_cases last with ⟨none, rfl⟩ | ⟨some, closes⟩
-      · have none : r.missing l = 0 := by rw [← debt, none]; rfl
-        rw [none, Nat.zero_min, Nat.add_zero, Nat.add_zero, sameBuffer]
+      rcases last_cases last with ⟨stays, rfl⟩ | ⟨some, closes⟩
+      · have fine : ¬ r.Closes l := fun c => absurd (stays.symm.trans (goes.mpr c)) (by decide)
+        have g1 := gives_none fine
+        have none : r.missing l = 0 := Nat.eq_zero_of_not_pos fun c => fine (.inl c)
+        rw [none, g1, Nat.zero_min, Nat.add_zero, Nat.add_zero, sameBuffer]
         exact ⟨none ▸ flows, rfl, rfl⟩
-      · obtain ⟨f, o, b1⟩ := close_exact closes
+      · have is := goes.mp some
+        have g1 := (gives_all is).1
+        have one : q.debt.toNat = 0 ∨ q.trader.cash.toNat = 0 := by
+          rw [debt, lock]
+          by_cases broke : r.Broke l
+          · refine .inr ?_
+            unfold Call.kept
+            rw [(broke_empty broke).2, Nat.zero_min]
+          · exact .inl (Nat.eq_zero_of_not_pos broke)
+        obtain ⟨f, o, b1⟩ := closeNow_exact one closes
         rw [debt, sameBuffer] at f b1
-        have positive : 0 < r.missing l := by
-          rw [← debt]
-          exact Nat.pos_of_ne_zero fun z => some (eq_zero z)
+        rw [lock] at b1
         have part : r.missing l ≤ r.loss l := Nat.le_trans (Nat.sub_le ..) (Nat.sub_le ..)
-        exact ⟨flows.trans f (.inr (by omega)), o, b1⟩
+        rw [g1]
+        exact ⟨flows.trans f (by omega), o, b1⟩
     obtain ⟨⟨cash, insurance, lent⟩, sameOwed, buffers⟩ := done
-    rw [sameOwed.symm] at owed
-    rw [money] at cash insurance lent owed
+    rw [money] at cash insurance lent sameOwed
     dsimp only
     rw [buffer]
     refine ⟨cash, insurance, lent, buffers, ?_⟩
+    rw [← sameOwed] at owed
     change (marketAt r.after l.market).totalPosPnl.toNat + l.posPnl.toNat + _ = (r.m l).totalPosPnl.toNat + _ at owed
     omega
-
-/-- The part of sentence 11 that is about the call: something is broke. -/
-theorem somethingIsBroke {r : Call IxOp.liquidate} (h : r.Happened) (isC : r.isClose) : ∃ l ∈ r.mine, r.Broke l := by
-  have short := (close_each h isC).1
-  obtain ⟨ok, sane⟩ := h
-  have ran := PortfolioRan.close_ran ok
-  have isP := (facts Impl.PortfolioProgram.closeBroken.wellFormed r ran).1.pfl
-  obtain ⟨list, perm, up, -⟩ := mine_legs Impl.PortfolioProgram.closeBroken.wellFormed r ran sane
-  have listed : Listed r (legs r) (mine r) := ⟨perm, up, list⟩
-  rw [← listed.sums (f := debtOf) (fun l _ => debt_eq r l), ← listed.free sane isP] at short
-  obtain ⟨i, hi, some⟩ := missing_some short
-  have hl : i < (legs r).length := by rwa [list, List.length_map] at hi
-  exact ⟨(legs r)[i], perm.mem_iff.mp (List.getElem_mem hl), listed.missing sane isP i hl hi ▸ some⟩
 
 theorem closedAtAYoungPrice : ClosedAtAYoungPrice := by
   intro op r isC h l member broke
   obtain ⟨rfl, -⟩ := id isC
-  obtain ⟨q, q', debt, b, last, -⟩ := (close_each h isC).2 l member
-  rcases last_cases last with ⟨none, -⟩ | ⟨-, closes⟩
-  · rw [none] at debt
-    exact absurd broke (by unfold Call.Broke; rw [← debt]; exact Nat.lt_irrefl 0)
-  · simp only [close, Scalar.eval_ok_bind] at closes
-    obtain ⟨_, may, -⟩ := closes
-    have may := require_ok may
+  obtain ⟨q, q', debt, b, last, goes, -⟩ := (close_each h isC).2 l member
+  rcases last_cases last with ⟨stays, -⟩ | ⟨-, closes⟩
+  · exact absurd (stays.symm.trans (goes.mpr broke)) (by decide)
+  · simp only [closeNow, giveUp, close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at closes
+    obtain ⟨_, ⟨_, -, rfl⟩, _, may, -⟩ := closes
+    have may : q.rest.mayClose = true := require_ok may
     rw [b.same.2.2.1] at may
     change ((r.m l).status == STATUS_WINDDOWN || ((r.m l).status == STATUS_ACTIVE &&
       young (r.m l).markPrice r.c.slot (r.m l).lastOracleSlot (r.m l).maxStaleness)) = true at may
@@ -331,17 +437,17 @@ theorem closedAtAYoungPrice : ClosedAtAYoungPrice := by
 
 theorem withPool_moves (m : Rec.Market) (p : Pool) : OnlyMoneyMoved m (withPool m p) := rfl
 
-/-- The first half of sentence 9: in the market of a position that is not broke only money moves. -/
+/-- The first half of sentence 9: in the market of a position that is not closed only money moves. -/
 theorem onlyMoneyMoves {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : Rec.Leg} (member :
     l ∈ r.mine)
-    (fine : ¬ r.Broke l) : OnlyMoneyMoved (r.m l) (marketAt r.after l.market) := by
+    (fine : ¬ r.Closes l) : OnlyMoneyMoved (r.m l) (marketAt r.after l.market) := by
   rcases which with isR | isC
   · cases isR
     obtain ⟨-, q, after, -⟩ := (refresh_each h).2 l member
     exact after ▸ withPool_moves ..
   · obtain ⟨rfl, -⟩ := id isC
-    obtain ⟨q, q', debt, b, last, leaves⟩ := (close_each h isC).2 l member
-    have none : q.debt = 0 := eq_zero (by unfold Call.Broke at fine; omega)
+    obtain ⟨q, q', debt, b, last, goes, leaves⟩ := (close_each h isC).2 l member
+    have none : closes q = false := Bool.eq_false_iff.mpr (mt goes.mp fine)
     rcases last_cases last with ⟨-, rfl⟩ | ⟨some, -⟩
     · unfold Left at leaves
       rw [ite_eq_left none] at leaves
@@ -357,12 +463,7 @@ theorem onlyMoneyMoves {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.
         · simp only [long, beq_eq_false_iff_ne.mpr long, Bool.false_eq_true, ↓reduceIte]
           rfl
       exact eq ▸ withPool_moves ..
-    · exact absurd none some
-
-theorem not_both {n : Nat} {P : Prop} : ¬ (n ≠ 0 ∧ ¬ P) ↔ n = 0 ∨ P := by
-  by_cases z : n = 0 <;> by_cases p : P <;> simp [z, p]
-
-private theorem nonzero (x : UInt64) : x ≠ 0 ↔ x.toNat ≠ 0 := not_congr UInt64.toNat_inj.symm
+    · exact absurd (none.symm.trans some) (by decide)
 
 theorem othersInTheMarket : OthersInTheMarket := by
   intro op r isC h l member broke
@@ -370,43 +471,29 @@ theorem othersInTheMarket : OthersInTheMarket := by
   obtain ⟨rfl, -⟩ := id isC
   have isP := (facts Impl.PortfolioProgram.closeBroken.wellFormed r (PortfolioRan.close_ran h.1)).1.pfl
   have limits := (h.2.2.2.1 _ ((h.2.2.1 _ isP).2.2.2 l member).1).1
-  obtain ⟨equal, oiL, oiS, -⟩ := limits
-  obtain ⟨q, q', debt, b, last, leaves⟩ := (close_each h isC).2 l member
-  have some : q.debt ≠ 0 := fun z => by
-    rw [z] at debt
-    unfold Call.Broke at broke
-    rw [← debt] at broke
-    exact Nat.lt_irrefl 0 broke
+  have equal := limits.1
+  obtain ⟨q, q', debt, b, last, goes, leaves⟩ := (close_each h isC).2 l member
+  have some : ¬ closes q = false := fun z => absurd (z.symm.trans (goes.mpr broke)) (by decide)
   obtain ⟨-, closes⟩ := (last_cases last).resolve_left fun z => some z.1
   have money := left_money leaves
   unfold Left at leaves
   rw [ite_eq_right some] at leaves
   have after := leaves
   obtain ⟨-, -, -, -, -, -, -, terms, side, rest, units⟩ := b
-  have few : q.side.contracts.toNat < 2 ^ 50 := by
-    rw [side]
-    change (sideContracts l (r.m l)).toNat < _
-    have a := UInt64.le_iff_toNat_le.mp oiL
-    have b := UInt64.le_iff_toNat_le.mp oiS
-    have c : MAX_OI.toNat = 10000000000000 := by decide
-    unfold sideContracts
-    split
-    · exact Nat.lt_of_le_of_lt a (by omega)
-    · exact Nat.lt_of_le_of_lt b (by omega)
-  obtain ⟨-, -, -, buffer, -, -, -, -, le, contractsLeft, unitsLeft, -, openLeft, otherUnits, active, others⟩ :=
-    close_ok few closes
+  have few : q.side.contracts.toNat < 2 ^ 50 := side ▸ few_contracts h.2 isP member
+  obtain ⟨-, -, le, contractsLeft, unitsLeft, -, openLeft, otherUnits, active, others⟩ := closeNow_ok few closes
   have gone : contractsDown q.side q.trader.units = contracts l (r.m l) := by
     rw [side, units]
     rfl
   rw [gone] at le contractsLeft active others
   rw [side] at le contractsLeft unitsLeft active
   rw [units, show (at_ r l).trader.units = l.rawBasis from rfl] at unitsLeft
-  rw [rest] at openLeft otherUnits active others buffer
-  rw [terms] at active
+  rw [rest] at openLeft otherUnits active others
+  rw [terms, debt] at active
   have wasActive : (at_ r l).terms.active = true ↔ (r.m l).status = STATUS_ACTIVE := beq_iff_eq
-  rw [wasActive] at active
-  have one : ADL_ONE.toNat = 1000000000 := by decide
-  have least : ADL_MIN.toNat = 1000000 := by decide
+  rw [wasActive, show q'.side.units.toNat = (at_ r l).side.units.toNat - (at_ r l).trader.units.toNat by
+    change _ = _ - l.rawBasis.toNat
+    omega] at active
   have differ : STATUS_ACTIVE ≠ STATUS_WINDDOWN := by decide
   have zero : (marketAt r.after l.market).buffer = 0 ↔ q'.rest.buffer.toNat = 0 := by
     rw [money.2.1]
@@ -434,11 +521,19 @@ theorem othersInTheMarket : OthersInTheMarket := by
     · exact .inr (ends.mpr a)
   have was : (r.m l).status = STATUS_WINDDOWN ↔ ¬ (r.m l).status = STATUS_ACTIVE :=
     ⟨fun h g => differ (g.symm.trans h), fun h => age.resolve_right fun g => h g.1⟩
-  have cut (n own other : Nat) : CutTooFar n own other ↔ TooFar n own other := by
-    unfold CutTooFar TooFar
-    rw [one, least]
-    omega
-  simp only [stays, ends, was, cut]
+  -- nothing but a debt ends the market
+  have why : ¬ q'.terms.active = true ↔ ¬ (r.m l).status = STATUS_ACTIVE ∨
+      r.Broke l ∧ (q'.rest.buffer.toNat = 0 ∨ CutsTooFar l (r.m l)) := by
+    rw [show q'.terms.active = true ↔ (r.m l).status = STATUS_ACTIVE ∧
+      (r.missing l = 0 ∨ q'.rest.buffer.toNat ≠ 0) ∧ ¬ Cuts (at_ r l) from active, cuts_same]
+    unfold Call.Broke
+    by_cases none : r.missing l = 0
+    · have fine : ¬ Cuts (at_ r l) := fun cut =>
+        (broke.resolve_left (Nat.not_lt_of_le (Nat.le_of_eq none))).2.2.2.2.2.2 (cuts_same.mpr cut)
+      simp [none, fine]
+    · by_cases empty : q'.rest.buffer.toNat = 0 <;> by_cases cut : Cuts (at_ r l) <;>
+        simp [none, empty, cut, Nat.pos_of_ne_zero none]
+  simp only [stays, ends, was]
   refine ⟨?_, legsLeft, by rw [← ends]; exact either, ?_⟩
   · rw [after]
     cases l.side == SIDE_LONG <;> rfl
@@ -457,21 +552,14 @@ theorem othersInTheMarket : OthersInTheMarket := by
       rfl
     have oo : (at_ r l).rest.contracts = (r.m l).oiShort := ite_eq_left long
     have ou : (at_ r l).rest.units = (r.m l).rawBasisShort := ite_eq_left long
-    rw [oi] at le contractsLeft active
+    rw [oi] at le contractsLeft
     rw [raw] at unitsLeft
     rw [oo] at others
-    rw [ou] at active otherUnits
+    rw [ou] at otherUnits
     simp only [long, ↓reduceIte, not_true_eq_false, false_or, true_or, true_implies, false_implies, and_true]
     rw [after]
     simp only [withSides, withPool, ↓reduceIte]
-    refine ⟨?_, by omega, rfl, by omega, ?_, ?_⟩
-    · rw [active]
-      by_cases a : (r.m l).status = STATUS_ACTIVE
-      · have same : (r.m l).oiLong.toNat = (r.m l).oiShort.toNat := congrArg _ (equal a)
-        simp only [a, true_and, not_true_eq_false, false_or, same]
-        rw [show (r.m l).oiLong ≠ 0 ↔ (r.m l).oiShort.toNat ≠ 0 from same ▸ nonzero _]
-        exact not_both
-      · simp only [a, false_and, not_false_eq_true, true_or]
+    refine ⟨why, by omega, rfl, by omega, ?_, ?_⟩
     · intro on
       rw [ite_eq_left on] at others
       omega
@@ -492,21 +580,14 @@ theorem othersInTheMarket : OthersInTheMarket := by
       rfl
     have oo : (at_ r l).rest.contracts = (r.m l).oiLong := ite_eq_right long
     have ou : (at_ r l).rest.units = (r.m l).rawBasisLong := ite_eq_right long
-    rw [oi] at le contractsLeft active
+    rw [oi] at le contractsLeft
     rw [raw] at unitsLeft
     rw [oo] at others
-    rw [ou] at active otherUnits
+    rw [ou] at otherUnits
     simp only [long, ↓reduceIte, not_false_eq_true, false_or, true_or, true_implies, false_implies, true_and]
     rw [after]
     simp only [withSides, withPool, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨?_, rfl, by omega, ?_, by omega, ?_⟩
-    · rw [active]
-      by_cases a : (r.m l).status = STATUS_ACTIVE
-      · have same : (r.m l).oiLong.toNat = (r.m l).oiShort.toNat := congrArg _ (equal a)
-        simp only [a, true_and, not_true_eq_false, false_or, same]
-        rw [show (r.m l).oiShort ≠ 0 ↔ (r.m l).oiShort.toNat ≠ 0 from nonzero _]
-        exact not_both
-      · simp only [a, false_and, not_false_eq_true, true_or]
+    refine ⟨why, rfl, by omega, ?_, by omega, ?_⟩
     · intro on
       rw [ite_eq_left on] at others
       omega

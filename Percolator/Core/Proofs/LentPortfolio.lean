@@ -205,25 +205,26 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
       (marketAt r.after l.market).kLong = (r.m l).kLong ∧ (marketAt r.after l.market).kShort = (r.m l).kShort ∧
       r.missing l ≤ (r.m l).buffer.toNat ∧ (marketAt r.after l.market).remLong = (r.m l).remLong ∧
       (marketAt r.after l.market).remShort = (r.m l).remShort := by
-    by_cases broke : r.Broke l
+    by_cases broke : r.Closes l
     rotate_left
     · have kept := ((PortfolioThen.positionsStay r which h).1 l inside broke).1
       unfold OnlyMoneyMoved at kept
       refine ⟨.inl (by rw [kept]), by rw [kept], by rw [kept], ?_, by rw [kept], by rw [kept]⟩
-      have none : r.missing l = 0 := Nat.eq_zero_of_not_pos broke
+      have none : r.missing l = 0 := Nat.eq_zero_of_not_pos fun b => broke (.inl b)
       omega
-    have close : r.isClose := which.resolve_left fun refresh =>
-      PortfolioMoney.brokeIsRefused r refresh h l inside broke
+    have close : r.isClose := PortfolioMoney.is_close which h inside broke
     have others_ := PortfolioMoney.othersInTheMarket r close h l inside broke
     dsimp only at others_
     obtain ⟨moved, -, status, down, -⟩ := others_
     unfold OnlyMoneyAndSides at moved
     refine ⟨status, by rw [moved], by rw [moved], ?_, by rw [moved], by rw [moved]⟩
     refine Nat.le_of_not_lt fun short => ?_
+    have isBroke : r.Broke l := Nat.lt_of_le_of_lt (Nat.zero_le _) short
+    have none := PortfolioMoney.gives_broke isBroke
     have empty : (marketAt r.after l.market).buffer = 0 := UInt64.toNat_inj.mp (by
       change _ = 0
       omega)
-    have wound := down.mpr (.inr (.inl empty))
+    have wound := down.mpr (.inr ⟨isBroke, .inl empty⟩)
     rw [wound] at active
     exact absurd active (by decide)
   obtain ⟨status, long, short, covered, leftLong, leftShort⟩ := stays

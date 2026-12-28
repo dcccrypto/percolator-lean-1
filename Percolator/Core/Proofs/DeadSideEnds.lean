@@ -55,7 +55,7 @@ theorem stays_or_winds {op : UInt8} (r : Call op) (which : r.isRefresh ∨ r.isC
   have before : r.m l = marketAt r.c mkt := by
     unfold Call.m
     rw [here]
-  by_cases broke : r.Broke l
+  by_cases broke : r.Closes l
   rotate_left
   · have money := ((Proofs.PortfolioThen.positionsStay r which h).1 l inside broke).1
     unfold OnlyMoneyMoved at money
@@ -67,18 +67,18 @@ theorem stays_or_winds {op : UInt8} (r : Call op) (which : r.isRefresh ∨ r.isC
       exact none.2.1
     · rw [money]
       exact none.2.2
-  have close : r.isClose := which.resolve_left fun refresh =>
-    Proofs.PortfolioMoney.brokeIsRefused r refresh h l inside broke
+  have close : r.isClose := Proofs.PortfolioMoney.is_close which h inside broke
   have all := Proofs.PortfolioMoney.othersInTheMarket r close h l inside broke
   dsimp only at all
   rw [before, here] at all
   obtain ⟨-, -, status, down, -, -, long, short, -⟩ := all
   by_cases winds : (marketAt r.after mkt).status = STATUS_WINDDOWN
   · refine .inr ⟨winds, ?_⟩
-    rcases down.mp winds with was | empty | ⟨contract, -⟩
+    rcases down.mp winds with was | ⟨-, empty | ⟨contract, -⟩⟩
     · exact absurd (none.1.symm.trans was) (by decide)
     · exact empty
     · refine absurd ?_ contract
+      unfold sideContracts
       split
       · exact none.2.1
       · exact none.2.2
@@ -211,7 +211,7 @@ theorem clear_worthless {c : Chain} {pid dex vault p mkt : Pubkey} (h : Holder c
           rfl
         rw [eq, ← before]
         exact ⟨(congrArg (·.markPrice) shape :), (congrArg (·.lastOracleSlot) shape :),
-          (congrArg (·.maxStaleness) shape :), (congrArg (·.marketId) shape :),
+          (congrArg (·.maxStaleness) shape :), ⟨(congrArg (·.marketId) shape :), (congrArg (·.maxMoveBps) shape :)⟩,
           .inl (congrArg (·.status) shape :), fun side => by
             unfold index
             rw [show r.m'.kLong = r.m.kLong from (congrArg (·.kLong) shape :),
@@ -309,7 +309,7 @@ theorem settle_dead {c : Chain} {pid dex vault p mkt : Pubkey} (h : Holder c pid
   have works : ∀ (op : UInt8) (ix : ByteArray) (small : ix.size ≤ 2) (long : (0 : UInt64).toNat < ix.size)
       (byte : byteArrayRead ix 0 = op), let r := h.call op ix small long byte
       (ix = ⟨#[IxOp.refreshLeg]⟩ → (∀ l ∈ r.mine, ¬ r.Broke l) → r.ok) ∧
-      (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ r.mine, r.Broke l) → (∀ l ∈ r.mine, r.Broke l →
+      (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ r.mine, r.Broke l) ∨ r.spare = 0 → (∀ l ∈ r.mine, r.Broke l →
         (r.m l).status = STATUS_WINDDOWN ∨ ((r.m l).status = STATUS_ACTIVE ∧ Young r.c (r.m l))) → r.ok) := by
     intro op ix small long byte r
     obtain ⟨up, each, keys⟩ := writableAll op ix small long byte
@@ -324,7 +324,7 @@ theorem settle_dead {c : Chain} {pid dex vault p mkt : Pubkey} (h : Holder c pid
   let r1 := h.call IxOp.liquidate ⟨#[IxOp.liquidate]⟩ (by decide) (by decide) (by decide)
   by_cases broke : ∃ l ∈ positions c p, r1.Broke l
   · have ok : r1.ok := by
-      refine (works _ _ (by decide) (by decide) (by decide)).2 rfl broke fun l inside isBroke => ?_
+      refine (works _ _ (by decide) (by decide) (by decide)).2 rfl (.inl broke) fun l inside isBroke => ?_
       rcases can l inside with down | resolved | active
       · exact .inl down
       · have open_ : l.side ≠ SIDE_FLAT := fun flat => flat_not_broke r1 flat isBroke
@@ -392,9 +392,10 @@ theorem reopen {pid dex vault mkt : Pubkey} : ∀ (todo : List Pubkey) {c : Chai
     have apart := List.nodup_cons.mp once
     obtain ⟨is1, calm⟩ := move1.market mkt is
     have untouched1 : ∀ q, q ≠ p → PortfolioOf c pid dex q →
-        Headline.money c1 q = Headline.money c q ∧ lossNow c1 q = lossNow c q := fun q ne isQ => by
+        Headline.money c1 q = Headline.money c q ∧ lossNow c1 q ≤ lossNow c q := fun q ne isQ => by
       have hq : Holder c pid dex vault q := ⟨ready, isQ, there, lives, numbers⟩
-      refine ⟨?_, lossNow_same (move1.keeps hq ne).1 fun l inside => ?_⟩
+      refine ⟨?_, lossNow_le (move1.others q ne isQ) (fun l inside => ?_)
+        fun l inside => (move1.market _ (hq.leg inside).1).2.step move1.slot⟩
       · unfold Headline.money portfolioAt
         rw [move1.others q ne isQ]
       · exact (move1.market _ (hq.leg inside).1).2.2.2.2.2.2 _
@@ -435,7 +436,8 @@ theorem reopen {pid dex vault mkt : Pubkey} : ∀ (todo : List Pubkey) {c : Chai
         exact money
       · have same := untouched1 q (fun e => apart.1 (e ▸ inRest)) (each q member).1
         have later := money' q inRest
-        rwa [same.1, same.2] at later
+        rw [same.1] at later
+        exact Nat.le_trans later (Nat.add_le_add_left same.2 _)
     · rcases last with ⟨none', young', freed'⟩ | down
       · refine .inl ⟨none', young', fun q member => ?_⟩
         rcases List.mem_cons.mp member with eq | inRest

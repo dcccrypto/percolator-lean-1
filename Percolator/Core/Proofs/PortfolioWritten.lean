@@ -55,32 +55,29 @@ theorem add_ok {s s' : State} {m : Seen} {l : Place} (h : (Impl.PortfolioWalk.ad
 theorem payOrClose_ok {s : State} {m : Seen} {l : Place} {w : Written} (h : (payOrClose s m l).eval = .ok w) :
     ∃ free spare q q', (settleAndPayOne s.a s.c (whole m s.d)).eval = .ok (free, spare, q) ∧
       (Portfolio.closeIfBroke q).eval = .ok q' ∧
-      Writes s m l free spare (q.debt ≠ 0) q' w := by
+      Writes s m l free spare (Portfolio.closes q) q' w := by
   simp only [payOrClose, Scalar.eval_ok_bind] at h
-  unfold Portfolio.closeIfBroke
-  obtain ⟨⟨free, spare, q⟩, h1, h⟩ := h
+  obtain ⟨⟨free, spare, q⟩, h1, gone, must, h⟩ := h
   obtain ⟨h2, -⟩ := settle_whole (slot := s.d) h1
-  dsimp only at h
+  dsimp only at must h
+  change (mustClose { q with rest := { q.rest with mayClose := (whole m s.d).rest.mayClose } }).eval = .ok gone at must
   refine ⟨free, spare, { q with rest := { q.rest with mayClose := (whole m s.d).rest.mayClose } }, ?_⟩
-  dsimp only
-  by_cases none : q.debt = 0
-  · simp only [none, Scalar.eval_ite, decide_true, ↓reduceIte] at h
+  rw [Portfolio.closes_of must]
+  simp only [Portfolio.closeIfBroke, Scalar.eval_ok_bind]
+  cases gone
+  · simp only [Scalar.eval_ite, Bool.false_eq_true, decide_false, ↓reduceIte] at h
     obtain rfl := Except.ok.inj h
-    refine ⟨_, h2, by simp only [none, Scalar.eval_ite, decide_true, ↓reduceIte]; rfl, ?_⟩
-    simp only [none, ne_eq, not_true_eq_false, decide_false]
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩,
-      ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  · simp only [none, Scalar.eval_ite, decide_false, Bool.false_eq_true, ↓reduceIte, Scalar.eval_ok_bind,
-      Scalar.eval_ok_pure] at h
-    obtain ⟨c, h3, rfl⟩ := h
-    refine ⟨c, h2, ?_, ?_⟩
-    · simp only [none, Scalar.eval_ite, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact h3
+    refine ⟨_, h2, ⟨false, must, by simp only [Scalar.eval_ite, Bool.false_eq_true, decide_false, ↓reduceIte]; rfl⟩, ?_⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  · simp only [Scalar.eval_ite, decide_true, ↓reduceIte, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
+    obtain ⟨g, h3, c, h4, rfl⟩ := h
+    refine ⟨c, h2, ⟨true, must, ?_⟩, ?_⟩
+    · simp only [Scalar.eval_ite, decide_true, ↓reduceIte, Portfolio.closeNow, Scalar.eval_ok_bind]
+      exact ⟨g, h3, h4⟩
     · have empty : c.trader = ⟨0, 0, 0, 0, 0, 0⟩ := by
-        simp only [close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h3
-        obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, rfl⟩ := h3
+        simp only [close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h4
+        obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, rfl⟩ := h4
         rfl
-      simp only [none, ne_eq, not_false_eq_true, decide_true]
       refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, ?_, rfl, rfl⟩
       rw [empty]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩

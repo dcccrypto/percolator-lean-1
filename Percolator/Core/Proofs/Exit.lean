@@ -226,15 +226,6 @@ theorem loss_of_price (m m' : Rec.Market) (owed owed' : Nat) (l : Rec.Leg) (same
     (POS_SCALE.toNat * K_SCALE.toNat) = x
   omega
 
-theorem lossNow_same {c c' : Chain} {p : Pubkey} (same : positions c' p = positions c p)
-    (price : ∀ l ∈ positions c p, index (marketAt c' l.market) l.side = index (marketAt c l.market) l.side) :
-    lossNow c' p = lossNow c p := by
-  unfold lossNow
-  rw [same]
-  refine congrArg List.sum (List.map_congr_left fun l m => ?_)
-  unfold Headline.booked Headline.result
-  exact loss_of_price _ _ _ _ l (price l m)
-
 /-- A result that is not cut is the raw result, down to the largest loss. -/
 theorem uncut (m : Rec.Market) (owed : Nat) (l : Rec.Leg) (room : owed + (rawResult m l).toNat ≤ most)
     (mine : l.posPnl.toNat ≤ owed) :

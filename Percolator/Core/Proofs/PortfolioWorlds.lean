@@ -52,12 +52,15 @@ structure Spec where
   num : UInt64 := 0
   den : UInt64 := 0
   bufferKey : UInt64 := 0
+  /-- Both margins, the fee of a takeover and the largest price step. -/
+  bps : UInt64 := 0
 
 def place (s : Spec) : Pubkey := key (100 + s.id)
 def flat (s : Spec) : Bool := s.side == SIDE_FLAT
 
 def marketWords (s : Spec) : List (Nat × UInt64) :=
   [(0, MAGIC_MARKET.toUInt64 ||| (s.status.toUInt64 <<< 32)), (8, s.id), (16, 10), (112, 9), (144, s.bufferKey),
+    (208, s.bps), (216, s.bps), (224, s.bps), (240, s.bps),
     (256, 5), (264, 10), (280, 1000000), (288, s.last), (296, PREM_ZERO), (304, 100000000), (312, 100000000),
     (320, s.units), (328, s.units), (336, s.units), (344, s.units), (352, if flat s then 0 else 1), (360, s.pool),
     (376, s.unpaid), (392, s.buffer), (408, s.num), (416, s.den), (448, PREM_ZERO)]
@@ -73,11 +76,11 @@ def marketOf (s : Spec) : Rec.Market where
   markPrice := 1000000
   lastOracleSlot := s.last
   maxStaleness := 10
-  imBps := 0
-  mmBps := 0
-  liqFeeBps := 0
+  imBps := s.bps
+  mmBps := s.bps
+  liqFeeBps := s.bps
   tradeFeeBps := 0
-  maxMoveBps := 0
+  maxMoveBps := s.bps
   maxOi := 0
   realizedPool := s.pool
   insurance := 0

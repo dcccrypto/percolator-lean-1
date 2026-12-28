@@ -12,7 +12,8 @@ everything needed, ask for the largest number.
 
 WHO TAKES OVER MUST NOT HOLD THE OPPOSITE SIDE IN THIS MARKET. Use a portfolio without that position.
 A position worth less than one contract cannot be taken over. Anybody closes it with ClearDeadLeg (Op 13), which needs
-nothing else from it (sentence 6 there). A position whose owner is broke is closed by Op 12.
+nothing else from it (sentence 6 there). A position whose owner is broke is closed by Op 12, and so is one whose lock
+pays neither for the next price step nor for your fee, if its owner has no free money.
 
 There is one predicate `Allowed`: every successful call meets it (1), and a call that meets it succeeds if the taker has
 the money (2). Then what the call does.
@@ -124,7 +125,8 @@ def NoTinyPieces : Prop := ∀ r : Call, r.Happened → let h := r.hit
 
 /-- 6. The fee is the market's share of the value taken, but no larger part of the lock than the part of the units that
     goes. Both are rounded down. You pay it out of the lock, the taker gets it as free money, and nobody else is paid.
-    WARNING: an empty or nearly empty lock pays no fee. Then nobody has a reason to come. -/
+    WARNING: an empty or nearly empty lock pays no fee. Then nobody has a reason to come. Mostly anybody can close
+    such a position with Op 12 (`Portfolio.Call.Spent`), and whoever comes for a part of the fee can be too late. -/
 def TheFee : Prop := ∀ r : Call, r.Happened → let h := r.hit
   let fee := min (h.qty * h.m.markPrice.toNat / 10 ^ 6 * h.m.liqFeeBps.toNat / 10 ^ 4)
     (h.x.lockedMm.toNat * h.gone / h.x.rawBasis.toNat)

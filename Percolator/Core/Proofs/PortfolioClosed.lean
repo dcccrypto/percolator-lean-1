@@ -100,9 +100,9 @@ def withSides (long : Bool) (m : Rec.Market) (q : Position) (status : UInt8) : R
                 oiLong := q.rest.contracts }
 
 /-- What the closing call leaves of the market `m`. `q0` is its position after its debt was paid as far as possible, and
-    `q` the same position after it was closed, if it was broke. -/
+    `q` the same position after it was closed, if it was broke or spent. -/
 def Left (long : Bool) (m : Rec.Market) (q0 q : Position) (m' : Rec.Market) : Prop :=
-  if q0.debt = 0 then
+  if Portfolio.closes q0 = false then
     m' = withSides long m q m.status
   else m' = withSides long m q (if q.terms.active then STATUS_ACTIVE else STATUS_WINDDOWN)
 
@@ -131,7 +131,7 @@ theorem close_markets (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
   obtain ⟨_, broke, is⟩ := decided
   rw [← is] at before second
   have none : excess s1.a s1.b = 0 := Portfolio.eq_zero (by
-    have := UInt64.lt_iff_toNat_lt.mp (Portfolio.require_ok broke)
+    have := UInt64.le_iff_toNat_le.mp (Portfolio.require_ok broke)
     rw [Settle.excess_toNat]
     omega)
   refine ⟨spare, _, settled, u, r, Portfolio.closeWalk_iff.mp ?_, first, ?_, lengths, length, fun p lt lu lr => ?_⟩
@@ -165,9 +165,9 @@ theorem close_markets (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
     have pool := written.pool
     change v.word0 = if _ then setByte (byteArrayReadU64 a.old.data 0) 4 _ else byteArrayReadU64 a.old.data 0 at word
     unfold Left
-    by_cases paid : q0.debt = 0
+    by_cases paid : Portfolio.closes q0 = false
     · rw [ite_eq_left paid]
-      simp only [paid, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte] at word
+      simp only [paid, Bool.false_eq_true, ↓reduceIte] at word
       rw [← setByte_same] at word
       cases long : (placeAt (tableOf d) (recordOf (tableOf d) a.key)).side == SIDE_LONG
       · rw [market_short fits tag (by rw [side]; exact long) word]
@@ -177,7 +177,7 @@ theorem close_markets (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
         simp only [withSides, pool, own, units, others, buffer, legs, ↓reduceIte]
         rfl
     · rw [ite_eq_right paid]
-      simp only [paid, ne_eq, not_false_eq_true, decide_true, ↓reduceIte] at word
+      simp only [Bool.not_eq_false _ ▸ paid, ↓reduceIte] at word
       cases long : (placeAt (tableOf d) (recordOf (tableOf d) a.key)).side == SIDE_LONG
       · rw [market_short fits tag (by rw [side]; exact long) word]
         simp only [withSides, pool, own, units, others, buffer, legs, Bool.false_eq_true, ↓reduceIte]

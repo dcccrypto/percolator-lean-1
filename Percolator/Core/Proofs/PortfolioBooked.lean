@@ -120,7 +120,7 @@ theorem pay_turn : Turn pay Scalar.pure fun _ => false := fun h => by
   obtain ⟨free, spare, q, one, written⟩ := pay_ok h
   exact ⟨free, spare, q, q, one, rfl, written⟩
 
-theorem payOrClose_turn : Turn payOrClose Portfolio.closeIfBroke fun q => decide (q.debt ≠ 0) := payOrClose_ok
+theorem payOrClose_turn : Turn payOrClose Portfolio.closeIfBroke Portfolio.closes := payOrClose_ok
 
 /-- What is written for the market `k` and its position: the numbers of the position `q'`, which `last` made of
     `q`. -/

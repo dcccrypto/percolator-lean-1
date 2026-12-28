@@ -192,12 +192,16 @@ open Percolator.Core.Audit.Exit in
 /-- The money is not nothing: at the last price Ann has won 20 that nobody has booked, and Bob has lost. -/
 theorem shown_gains : NoGainCut (chain old) market [ann, bob, cleo] ∧ NoGainCut (chain old) market [ann] ∧
     gainNow (chain old) market ann = 20000000 ∧ 0 < lossNow (chain old) bob := by
+  suffices all : NoGainCut (chain old) market [ann, bob, cleo] ∧ NoGainCut (chain old) market [ann] ∧
+      gainNow (chain old) market ann = 20000000 ∧
+      0 < ((positions (chain old) bob).map fun l => (-(Headline.booked (chain old) l)).toNat).sum from
+    ⟨all.1, all.2.1, all.2.2.1, Nat.lt_of_lt_of_le all.2.2.2 (Nat.le_add_right ..)⟩
   have one := old_positions .one
   have two := old_positions .two
   have three := old_positions .three
   unfold Who.place at one two three
   dsimp only at one two three
-  unfold NoGainCut gainNow lossNow
+  unfold NoGainCut gainNow
   simp only [List.map_cons, List.map_nil, one, two, three, old_market, legsOf]
   decide +kernel
 

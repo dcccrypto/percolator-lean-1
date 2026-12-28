@@ -210,9 +210,8 @@ theorem portfolio_last {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
   have was : MarketOf r.c r.pid r.dex.key l.market := ((happ.2.2.1 _ isP).2.2.2 l inside).1
   have now := (Proofs.PortfolioSane.market_iff which happ l.market).mpr was
   have before : marketAt r.c l.market = r.m l := rfl
-  by_cases broke : r.Broke l
-  · have close : r.isClose := which.resolve_left fun refresh =>
-      Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke
+  by_cases broke : r.Closes l
+  · have close : r.isClose := Proofs.PortfolioMoney.is_close which happ inside broke
     obtain ⟨shape, -, status, -⟩ := Proofs.PortfolioMoney.othersInTheMarket r close happ l inside broke
     have young := Proofs.PortfolioMoney.closedAtAYoungPrice r close happ l inside broke
     refine .market statuses was now.1 now.2.1 now.2.2.1 (counters_of_sides shape) ?_

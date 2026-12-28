@@ -158,7 +158,7 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
       ∀ p ∈ holders, Headline.money c p + gainsPaid c c₄ markets p ≤ Headline.money c₄ p + lossNow c p := by
     intro uncut
     have booked₁ : ∀ p ∈ holders, ∀ m, gainNow c₁ m p = gainNow c m p ∧ gainKept c₁ m p = gainKept c m p ∧
-        lossNow c₁ p = lossNow c p := by
+        lossNow c₁ p ≤ lossNow c p := by
       intro p held m
       have legs := positions₁ p (are p held)
       have each : ∀ l ∈ positions c p, Headline.booked c₁ l = Headline.booked c l := fun l member => by
@@ -170,9 +170,11 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
         rw [legs]
         exact congrArg List.sum (List.map_congr_left fun l member => by
           rw [each l (List.mem_filter.mp member).1])
-      · unfold lossNow
-        rw [legs]
-        exact congrArg List.sum (List.map_congr_left fun l member => by rw [each l member])
+      · refine Proofs.Exit.lossNow_le (same₁ p (are p held)) (fun l member => ?_) fun l member => ?_
+        · rw [market₁ _ (inside p held l member)]
+          rfl
+        · rw [Proofs.Exit.step_none (by rcases (over₁ _ (inside p held l member)).2 with s | s <;> rw [s] <;> decide)]
+          exact Nat.zero_le _
     have money₁ : ∀ p ∈ holders, Headline.money c₁ p = Headline.money c p := fun p held => by
       unfold Headline.money portfolioAt
       rw [same₁ p (are p held)]
@@ -229,7 +231,8 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
       rw [min_is]
       omega
     · have two := (holder₂ p held).2.2
-      rw [money₁ p held, (booked₁ p held dex).2.2] at two
+      rw [money₁ p held] at two
+      have less := (booked₁ p held dex).2.2
       have four := (holder₄ p held).2.2
       have three : Headline.money c₃ p = Headline.money c₂ p := by
         unfold Headline.money portfolioAt

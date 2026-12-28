@@ -67,7 +67,7 @@ def positionOf (l : Rec.Leg) (m : Rec.Market) (slot : UInt64) : Position where
   rest := ⟨if l.side = SIDE_LONG then m.oiShort else m.oiLong, if l.side = SIDE_LONG then m.rawBasisShort
       else m.rawBasisLong, m.buffer, m.activeLegs,
     m.status == STATUS_WINDDOWN ||
-      (m.status == STATUS_ACTIVE && young m.markPrice slot m.lastOracleSlot m.maxStaleness)⟩
+      (m.status == STATUS_ACTIVE && young m.markPrice slot m.lastOracleSlot m.maxStaleness), m.maxMoveBps, m.liqFeeBps⟩
   trader := ⟨l.lockedMm, l.rawBasis, l.entryK, l.posPnl, 0, 0⟩
   debt := 0
 
@@ -85,7 +85,7 @@ theorem whole_eq (l : Place) (d : ByteArray) (slot : UInt64) :
         rest := ⟨pairAt d (!short) Rec.Market.oiLongOff.toNat, pairAt d (!short) Rec.Market.rawBasisLongOff.toNat,
           m.buffer, m.activeLegs,
           m.status == STATUS_WINDDOWN ||
-      (m.status == STATUS_ACTIVE && young m.markPrice slot m.lastOracleSlot m.maxStaleness)⟩
+      (m.status == STATUS_ACTIVE && young m.markPrice slot m.lastOracleSlot m.maxStaleness), m.maxMoveBps, m.liqFeeBps⟩
         trader := ⟨l.lock, l.units, l.entryK, l.unpaid, 0, 0⟩
         debt := 0 } := rfl
 

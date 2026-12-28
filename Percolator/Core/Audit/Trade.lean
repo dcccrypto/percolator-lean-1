@@ -89,7 +89,8 @@ structure Signed (d : Deal) (e : TxEntry) : Prop where
 /-! ### The trade -/
 
 /-- 1. **Only what order and market allow** (`Fits`), and "only reduce" never turns a position around.
-WARNING: a trader who did not say "only reduce" can open, if their position was closed in between. -/
+WARNING: a trader who did not say "only reduce" can open, if their position was closed in between,
+or cut because somebody else's was closed (Op 12). -/
 def OnlyWhatFits (d : Deal) : Prop := ∀ f ∈ d.fills, f.Fits d.before ∧
   (f.buyerOnlyReduces → position d.after f.buyer f.market ≤ 0) ∧
   (f.sellerOnlyReduces → 0 ≤ position d.after f.seller f.market)

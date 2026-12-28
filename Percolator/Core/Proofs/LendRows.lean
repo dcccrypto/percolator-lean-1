@@ -352,9 +352,8 @@ theorem portfolio_within {op : UInt8} (r : PortfolioText.Call op) (which : r.isR
   have money := Proofs.PortfolioMoney.marketMoney r which happ l inside
   have shape : (marketAt r.after l.market).maxFrontBps = (r.m l).maxFrontBps ∧
       SamePrices (r.m l) (marketAt r.after l.market) := by
-    by_cases broke : r.Broke l
-    · have close : r.isClose := which.resolve_left fun refresh =>
-        Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke
+    by_cases broke : r.Closes l
+    · have close : r.isClose := Proofs.PortfolioMoney.is_close which happ inside broke
       obtain ⟨moved, -⟩ := Proofs.PortfolioMoney.othersInTheMarket r close happ l inside broke
       unfold OnlyMoneyAndSides at moved
       rw [moved]
