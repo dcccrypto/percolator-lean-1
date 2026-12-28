@@ -728,6 +728,22 @@ fn a_veto_stops_a_pending_change() {
     set_slot(&mut svm, 1000 + (gone + 1) * epoch_len);
     refused(&mut svm, ix_open_pool(inc_id, cfg_key, gen_tgt_pda, pk, gone + 1), "InvalidArgument",
         "a target with no weight has no pool");
+
+    // -----------------------------------------------------------------------
+    // Coins burned after a proposal passed: a veto needs a bigger share of the coins that are left, not more votes
+    // -----------------------------------------------------------------------
+    let burned = create_prop(&mut svm, 2, 0, 300, &cfg_key);
+    cast_votes(&mut svm, &burned, &[0, 1, 2, 3]); // 60 of 100
+    finalize_prop(&mut svm, &burned);
+    let mut mint = svm.get_account(&mint_key).unwrap();
+    mint.data[36..44].copy_from_slice(&70u64.to_le_bytes());
+    svm.set_account(mint_key, mint).unwrap();
+    let v_burned = create_prop(&mut svm, 3, 0, 0, &burned);
+    cast_votes(&mut svm, &v_burned, &[5, 3]); // 42 of 70, the same 60%
+    send_err_custom(&mut svm, veto_ix(&v_burned, &burned), &payer, &[&payer], 706, "the same share");
+    cast_votes(&mut svm, &v_burned, &[2]); // 43
+    send_ok(&mut svm, veto_ix(&v_burned, &burned), &payer, &[&payer]);
+    assert_eq!(read_u8(&svm, &burned, 4), 2, "vetoed with 43 of 70 against 60 of 100");
 }
 
 #[test]
