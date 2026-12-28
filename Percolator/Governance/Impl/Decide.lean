@@ -77,6 +77,8 @@ structure Vetoed where
   first  : UInt64
   number : UInt64
   yes    : UInt64
+  /-- The supply when the proposal was opened. -/
+  supply : UInt64
 
 open Veto in
 /-- Op 9. Data: `[9]`. The veto names the proposal by its address and its number. Nobody has to sign. -/
@@ -94,10 +96,14 @@ open Veto in
     Query.check ((← Query.word veto GovProposal.newValueOff) == number) GErr.badParams
     Query.check ((← Query.byte proposal GovProposal.actionKindOff) != VETO) GErr.badParams
     Query.check ((← Query.byte proposal GovProposal.passedOff) == 1) GErr.badParams
-    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, ← Query.word proposal GovProposal.yesVotesOff⟩
+    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, ← Query.word proposal GovProposal.yesVotesOff,
+      ← Query.word proposal GovProposal.snapshotSupplyOff⟩
   compute := fun v slot => do
     v.ballot.inTime slot
-    Scalar.require (strictVetoMajority v.ballot.yes v.ballot.recorded v.ballot.current v.yes) GErr.noMajority
+    -- with coins burned since the proposal was opened, its votes count as the same share of those that are left
+    let counted := maxU64 v.ballot.recorded v.ballot.current
+    let bar ← Scalar.ite (counted < v.supply) (Scalar.mulDiv v.yes counted v.supply) (Scalar.pure v.yes)
+    Scalar.require (strictVetoMajority v.ballot.yes v.ballot.recorded v.ballot.current bar) GErr.noMajority
   fields := fun i v _ _ => DslBranch.vec2
     (Writes.put GovProposal.magicOff (withPassed v.ballot.first 1) Writes.nil)
     (Writes.put GovProposal.magicOff (withPassed v.first 2) Writes.nil) i

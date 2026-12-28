@@ -27,6 +27,10 @@ def InTime (p : GovProposal) (r : GovRealm) (slot : UInt64) : Prop :=
   p.votingEndSlot.toNat + r.votingPeriodSlots.toNat < 2 ^ 64 ∧
   slot.toNat < p.votingEndSlot.toNat + r.votingPeriodSlots.toNat
 
+/-- What a veto has to beat. A proposal got `yes` votes, there were `opened` coins when it was opened, and `counted`
+coins count now. If coins were burned, its votes count as the same share of those that are left, rounded down. -/
+def toBeat (yes opened counted : Nat) : Nat := if counted < opened then yes * counted / opened else yes
+
 /-! ### A proposal passes -/
 
 /-- What the program asks. More than half of all coins voted yes. A veto does not pass here: only `VetoProposal`
@@ -53,7 +57,8 @@ def Finalize.Effect : Prop := ∀ d : Finalize, d.ok →
 
 /-- What the program asks. The veto names the proposal by its address and by its number, because an address can get
 another proposal after a close. A realm never gives the same number twice (`OneProposalPerNumber`). The veto needs more
-than half of all coins, and more votes than the proposal got, or all coins. Nobody has to sign. -/
+than half of all coins, and a bigger share than the proposal got (`toBeat`), or all coins. So burning coins does not
+raise what a veto needs above that share. Nobody has to sign. -/
 structure Veto.Allowed (d : Veto) : Prop where
   accounts : d.metas.length = 4 ∧ d.Distinct
   veto : d.veto.writable ∧ IsRecord d.veto.old d.pid GovProposal.size GOV_PROP_MAGIC
@@ -67,7 +72,8 @@ structure Veto.Allowed (d : Veto) : Prop where
   time : InTime d.veto.before d.realm.before d.c.slot
   majority : 0 < coins d.veto.before d.mint.old ∧
     coins d.veto.before d.mint.old < 2 * d.veto.before.yesVotes.toNat ∧
-    (d.proposal.before.yesVotes < d.veto.before.yesVotes ∨
+    (toBeat d.proposal.before.yesVotes.toNat d.proposal.before.snapshotSupply.toNat (coins d.veto.before d.mint.old)
+        < d.veto.before.yesVotes.toNat ∨
       coins d.veto.before d.mint.old ≤ d.veto.before.yesVotes.toNat)
 
 /-- 3. A veto cancels a proposal exactly when this holds. -/
