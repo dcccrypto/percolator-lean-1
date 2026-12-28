@@ -14,7 +14,7 @@ step that does not show there, and that every other file of a program is one of 
 | Program | Code | Its promises |
 |---|---|---|
 | Core: markets, portfolios, trades | [Impl/](Percolator/Core/Impl), [entries](Percolator/Core/Program.lean) | parts 2 and 3 below |
-| Matcher PropAMM | [Handlers](Percolator/PropAmm/Impl/Handlers.lean) | [PropAmm](Percolator/Matchers/Audit/PropAmm.lean); [what it can cost a maker in Core](Percolator/Matchers/Audit/PropAmmWithCore.lean) |
+| Matcher PropAMM | [Handlers](Percolator/PropAmm/Impl/Handlers.lean) | [PropAmm](Percolator/Matchers/Audit/PropAmm.lean); [what it can cost a maker in Core](Percolator/Matchers/Audit/PropAmmWithCore.lean); [that a trade goes through](Percolator/Matchers/Audit/PropAmmTrade.lean) |
 | Matcher limit order book | [Handlers](Percolator/LimitBook/Impl/Handlers.lean) | [LimitBook](Percolator/Matchers/Audit/LimitBook.lean) |
 | Insurance and buffer pools | [Impl/](Percolator/Insurance/Impl), [entries](Percolator/InsuranceModule.lean) | [all of them](Percolator/Insurance/Audit/InsuranceAll.lean) |
 | Reward auction | [Impl/](Percolator/Reward/Impl), [entries](Percolator/RewardModule.lean) | [each instruction](Percolator/Reward/Audit/InitReward.lean) and its neighbours, [History](Percolator/Reward/Audit/History.lean), [EveryBidderPaid](Percolator/Reward/Audit/EveryBidderPaid.lean), [Program](Percolator/Reward/Audit/Program.lean) |
@@ -69,11 +69,11 @@ failed transaction did, apart from the fee.
 
 The three pages of part 1: [Exit](Percolator/Core/Audit/Exit.lean) 286, [Headline](Percolator/Core/Audit/Headline.lean) 453, [Never](Percolator/Core/Audit/Never.lean) 173.
 
-Shared code: [Places](Percolator/Core/Compiled/Places.lean) 64, [Portfolio](Percolator/Core/Compiled/Portfolio.lean) 19, [Takeover](Percolator/Core/Compiled/Takeover.lean) 100, [Trade](Percolator/Core/Compiled/Trade.lean) 281, [Funding](Percolator/Core/Impl/Funding.lean) 51, [HandOn](Percolator/Core/Impl/HandOn.lean) 39, [Keys](Percolator/Core/Impl/Keys.lean) 33, [Portfolio](Percolator/Core/Impl/Portfolio.lean) 144, [Position](Percolator/Core/Impl/Position.lean) 80, [Settle](Percolator/Core/Impl/Settle.lean) 148, [Takeover](Percolator/Core/Impl/Takeover.lean) 113, [TradeBook](Percolator/Core/Impl/TradeBook.lean) 40, [TradeFill](Percolator/Core/Impl/TradeFill.lean) 174, [TradeMoney](Percolator/Core/Impl/TradeMoney.lean) 56, [TradeRecords](Percolator/Core/Impl/TradeRecords.lean) 280, [TradeSides](Percolator/Core/Impl/TradeSides.lean) 25, [TradeStep](Percolator/Core/Impl/TradeStep.lean) 33, [Program](Percolator/Core/Program.lean) 120, [Layout](Percolator/Layout.lean) 121, [MatcherRequest](Percolator/MatcherRequest.lean) 251, [Records](Percolator/Records.lean) 104.
+Shared code: [Places](Percolator/Core/Compiled/Places.lean) 64, [Portfolio](Percolator/Core/Compiled/Portfolio.lean) 19, [Takeover](Percolator/Core/Compiled/Takeover.lean) 100, [Trade](Percolator/Core/Compiled/Trade.lean) 281, [Funding](Percolator/Core/Impl/Funding.lean) 51, [HandOn](Percolator/Core/Impl/HandOn.lean) 39, [Keys](Percolator/Core/Impl/Keys.lean) 33, [Portfolio](Percolator/Core/Impl/Portfolio.lean) 144, [Position](Percolator/Core/Impl/Position.lean) 80, [Settle](Percolator/Core/Impl/Settle.lean) 148, [Takeover](Percolator/Core/Impl/Takeover.lean) 113, [TradeBook](Percolator/Core/Impl/TradeBook.lean) 40, [TradeFill](Percolator/Core/Impl/TradeFill.lean) 174, [TradeMoney](Percolator/Core/Impl/TradeMoney.lean) 56, [TradeRecords](Percolator/Core/Impl/TradeRecords.lean) 280, [TradeSides](Percolator/Core/Impl/TradeSides.lean) 25, [TradeStep](Percolator/Core/Impl/TradeStep.lean) 33, [Program](Percolator/Core/Program.lean) 120, [Layout](Percolator/Layout.lean) 120, [MatcherRequest](Percolator/MatcherRequest.lean) 251, [Records](Percolator/Records.lean) 104.
 
 Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 107, [ExactCounts](Percolator/Core/Audit/ExactCounts.lean) 31, [Funding](Percolator/Core/Audit/Funding.lean) 60, [Payment](Percolator/Core/Audit/Payment.lean) 48, [Plain](Percolator/Core/Audit/Plain.lean) 35, [Positions](Percolator/Core/Audit/Positions.lean) 154, [TakeoverWords](Percolator/Core/Audit/TakeoverWords.lean) 67, [Trade](Percolator/Core/Audit/Trade.lean) 252, [TradeWords](Percolator/Core/Audit/TradeWords.lean) 190.
 
-**In all: promises 3,785 lines, code 4,049 lines, each file counted once.**
+**In all: promises 3,785 lines, code 4,048 lines, each file counted once.**
 <!-- end guide -->
 
 ## 4. What is assumed about Solana
@@ -113,7 +113,9 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
   runs its checks on each compile (`--certify`), as native code, and Lean's kernel checks nothing about that one
   program. The sizes and hashes in [programs.json](programs.json) are reproducible. There is at the moment no theorem
   here that ties a promise to the bytes: that is
-  [lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173) ([more](README.md#programs-and-bytes)).
+  [lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173) ([more](README.md#programs-and-bytes)). For the
+  programs named under [How to check](#6-how-to-check), Lean's kernel can check that the `.so` does what its Lean entry
+  does; no theorem here yet carries a promise over to the `.so`.
 * A failed transaction changes no account, except the fee that Solana takes. This is how Solana works, and the model
   defines it so (`committed`), so no program has a theorem for it. No code controls which transactions reach a block.
 
@@ -123,6 +125,12 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
   ([ChecksInside](Percolator/Audit/ChecksInside.lean)). Not: address checks, loops after the checks, matcher quotes,
   calls, compiled code ([lean-svm#136](https://github.com/aeyakovenko/lean-svm/issues/136)); `TestMatcher` alone has a
   compiled certificate, for a call with at least one account and none passed twice.
+* **Writes to accounts of others.** Solana fails an instruction whose program changes the data of an account it does not
+  own, takes lamports from one, or changes an account passed read-only. The model checks only the rules for owners and
+  lengths, so there such a run can succeed ([lean-svm#267](https://github.com/aeyakovenko/lean-svm/issues/267)).
+  Percolator's programs do none of this: they change owner, length and data only in accounts they have checked to own or
+  have just created, and the one write to another account is the lamport credit of a close, which Solana allows. This
+  was checked by reading the programs; it is not a theorem.
 * **Frozen token accounts.** WARNING: whoever holds the freeze authority of the mint (Circle, for USDC) can stop all
   payments for as long as it wants. The promises that money arrives assume that the vault is not frozen now; that the
   vault covers what is owed needs no such premise. A DEX says at setup whether it takes such a mint
@@ -135,8 +143,10 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
   any program as their Core: read it in the account before you deposit or bid.
   The pool's pages take Core's acceptance of a deposit or payout as a condition. What a share is worth over time
   ([ShareValue](Percolator/Insurance/Audit/ShareValue.lean)) is proved for pools whose Core is the real one.
-* **Only tested.** That Core's call of the limit order book goes through
-  ([lean-svm#217](https://github.com/aeyakovenko/lean-svm/issues/217)), and compute units: the model does not count them.
+* **Only tested.** That a trade through Core with the limit order book goes through: tests and examples show it, it is
+  not proved in general. For our PropAMM it is proved ([PropAmmTrade](Percolator/Matchers/Audit/PropAmmTrade.lean)).
+  What a successful trade does is proved for any matcher
+  ([TradeOp23](Percolator/Core/Audit/TradeOp23.lean)). And compute units: the model does not count them.
 
 ## 6. How to check
 
@@ -156,6 +166,14 @@ python3 -B scripts/check_docs.py && python3 -B scripts/ops_table.py
 ./scripts/build-and-test.sh
 python3 -B scripts/check_certified_artifacts.py --check-build-dir build
 ```
+
+The kernel check of the compiled bytes takes long and is run apart. With `./scripts/certify-programs.sh`, Lean's kernel
+checks that a program's `.so` does what its Lean entry does: where the `.so` succeeds, the entry succeeds with the same
+account memory and calls, and where the entry succeeds, so does the `.so`, given enough compute units (they are not
+counted), on lean-svm's model of the runtime and of the programs it calls. PropAMM, the limit order book, Governance,
+Insurance, Reward and Incentives have passed it; the others are open work
+([lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173)). It takes about an hour a program and up to 30 GB
+a process.
 
 ## 7. Warnings
 

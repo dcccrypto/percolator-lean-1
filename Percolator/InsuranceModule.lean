@@ -71,7 +71,4 @@ def dispatch (input : Ptr) : SolanaM Unit :=
 /-- The program is the table. -/
 theorem dispatch_rows : dispatch = CheckedDispatch.dispatchRows rows PErr.invalidInstruction := rfl
 
-def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (dispatch input) s
-
 end Percolator.InsuranceModule

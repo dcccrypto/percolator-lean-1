@@ -97,7 +97,4 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   unroll_entry [CheckedDispatch.selectOp] (CheckedDispatch.selectOp
     [((0 : UInt8), init), (1, crankAdapter), (2, record)] PErr.invalidInstruction op input)
 
-def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (dispatch input) s
-
 end Percolator.Oracle.Adapter

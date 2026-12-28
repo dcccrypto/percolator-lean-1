@@ -37,7 +37,7 @@ def LimitBookChecksInside : Prop := ChecksInside LimitBook.entry
 def InsuranceChecksInside : Prop := ChecksInside InsuranceModule.dispatch
 def RewardChecksInside : Prop := ChecksInside Reward.Handlers.dispatch
 def GovernanceChecksInside : Prop := ChecksInside GovernanceModule.dispatch
-def IncentivesChecksInside : Prop := ChecksInside IncentivesModule.dispatch
+def IncentivesChecksInside : Prop := ChecksInside Incentives.entry
 def OracleAdapterChecksInside : Prop := ChecksInside Oracle.Adapter.dispatch
 def EwmaOracleChecksInside : Prop := ChecksInside EwmaOracle.dispatch
 

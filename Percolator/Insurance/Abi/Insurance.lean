@@ -6,7 +6,7 @@ import LeanSVM.Svm.WitnessKit
 # Percolator.Insurance.Abi.Insurance
 
 Canonical account fixtures and executable `#guard` ABI tests directly exercising REAL compiled
-`Percolator.InsuranceModule.entrypoint` (with `serializeTx` and `commitTx`) for all 4 Half-1 ops:
+`Percolator.InsuranceModule.dispatch` (with `serializeTx` and `commitTx`) for all 4 Half-1 ops:
 - Op 0 (`InitPool`): pre-funded & transfer-funded PDA creation, unsigned rejection, rent-floor
   rejection, already-initialized rejection.
 - Op 3 (`CloseReceipt`): empty receipt reap + rent refund, unsigned rejection, wrong-owner
@@ -175,10 +175,10 @@ def mkInsChain (slot : UInt64) (accts : List ChainAcct) : Chain :=
 
 private def runEntry (c : Chain) (ms : List TxAccMeta) (sg : List Pubkey)
     (ix : ByteArray) : UInt64 × Chain :=
-  let (rc, post) := Percolator.InsuranceModule.entrypoint ACC_MEM_LO (serializeTx c ms sg ix insPid)
+  let (rc, post) := SolanaM.runEntry (Percolator.InsuranceModule.dispatch ACC_MEM_LO) (serializeTx c ms sg ix insPid)
   (rc, if rc == 0 then commitTx c ms sg post else c)
 
-/-! ### Op 0 (`InitPool`) Real Entrypoint `#guard`s -/
+/-! ### Op 0 (`InitPool`) Real Program `#guard`s -/
 
 private def initMs : List TxAccMeta :=
   initPoolMetas insNewPoolKey insPayerKey insMktKey insDexKey insMintKey insCoreProgKey
@@ -222,7 +222,7 @@ private def initIxOk : ByteArray :=
   let c := mkInsChain 10 accts
   (runEntry c initMs [insPayerKey] initIxOk).1 == Err.accountAlreadyInitialized
 
-/-! ### Op 3 (`CloseReceipt`) Real Entrypoint `#guard`s -/
+/-! ### Op 3 (`CloseReceipt`) Real Program `#guard`s -/
 
 private def closeMs : List TxAccMeta := closeReceiptMetas insReceiptKey insOwnerKey
 
@@ -249,7 +249,7 @@ private def closeMs : List TxAccMeta := closeReceiptMetas insReceiptKey insOwner
   let c := mkInsChain 20 [mkInsReceiptAcct insOwnerKey 50 0 0 0 10, mkSysAcct insOwnerKey 500_000]
   (runEntry c closeMs [insOwnerKey] closeReceiptIx).1 == IErr.sharesNonzero
 
-/-! ### Op 4 (`RequestWithdraw`) Real Entrypoint `#guard`s -/
+/-! ### Op 4 (`RequestWithdraw`) Real Program `#guard`s -/
 
 private def reqMs : List TxAccMeta :=
   requestWithdrawMetas insPoolKey insReceiptKey insOwnerKey insMktKey
@@ -295,7 +295,7 @@ private def reqMs : List TxAccMeta :=
   let c := mkInsChain 50 requestWithdrawAccts
   (runEntry c reqMs [insOwnerKey] (requestWithdrawIx 1_001)).1 == PErr.insufficientFunds
 
-/-! ### Op 5 (`CancelWithdraw`) Real Entrypoint `#guard`s -/
+/-! ### Op 5 (`CancelWithdraw`) Real Program `#guard`s -/
 
 private def cancelMs : List TxAccMeta := cancelWithdrawMetas insReceiptKey insOwnerKey
 
@@ -320,7 +320,7 @@ private def cancelMs : List TxAccMeta := cancelWithdrawMetas insReceiptKey insOw
   let c := mkInsChain 77 (cancelWithdrawAccts ++ [mkSysAcct insOtherKey 500_000])
   (runEntry c (cancelWithdrawMetas insReceiptKey insOtherKey) [insOtherKey] cancelWithdrawIx).1 == PErr.ownerMismatch
 
-/-! ### `Op 1 Deposit` while the market's cash is fronted: `#guard`s on the real entrypoint -/
+/-! ### `Op 1 Deposit` while the market's cash is fronted: `#guard`s on the real program -/
 
 private def depSrcTokKey : Pubkey := ⟨37, 38, 39, 40⟩
 private def depVaultKey : Pubkey := ⟨41, 42, 43, 44⟩

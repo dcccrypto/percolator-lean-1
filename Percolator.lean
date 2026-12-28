@@ -222,6 +222,12 @@ import Percolator.Oracles.Proofs.AdapterRecordBundle
 import Percolator.Oracles.Proofs.EwmaInit
 import Percolator.Matchers.Audit.MatchersAll
 import Percolator.Matchers.Audit.PropAmmWithCore
+import Percolator.Matchers.Audit.MatcherTrade
+import Percolator.Matchers.Audit.PropAmmTrade
+import Percolator.Matchers.Proofs.CalleeRan
+import Percolator.Matchers.Proofs.MatcherTrade
+import Percolator.Matchers.Proofs.PropAmmTrade
+import Percolator.Matchers.Proofs.PropAmmTradeExample
 import Percolator.Core.Proofs.MakerIsSafe
 import Percolator.Core.Proofs.MakerIsSafeExample
 import Percolator.Matchers.Abi.LimitBook

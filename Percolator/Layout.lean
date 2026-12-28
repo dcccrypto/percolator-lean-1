@@ -4,7 +4,6 @@
   accounts are in `Percolator/Records.lean` and beside each program.
 -/
 import LeanSVM.Verify.TypedStruct
-import LeanSVM.Verify.TypedProgram
 
 namespace Percolator
 

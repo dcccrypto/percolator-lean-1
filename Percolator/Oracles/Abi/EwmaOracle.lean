@@ -6,7 +6,7 @@ import Percolator.EwmaOracle
 # Percolator.Oracles.Abi.EwmaOracle
 
 Canonical fixtures and executable `#guard` ABI tests directly exercising REAL
-compiled `Percolator.EwmaOracle.entrypoint` (and `serializeTx` / `commitTx`):
+compiled `Percolator.EwmaOracle.dispatch` (and `serializeTx` / `commitTx`):
 - Op 1 (`handleCrank`): live custom feed -> `0`, spoofed market -> `PErr.marketMismatch`, unknown kind `4` ->
   `OErr.badFeedFormat`.
 - Dispatch surface: unknown op `2` -> `PErr.invalidInstruction`, empty ix -> `Err.invalidInstructionData`.
@@ -105,11 +105,11 @@ def ewoCrankChain (slot markPrice feedPrice : UInt64) : Chain :=
     , (ewoOtherKey, ⟨ewoOtherKey, Pubkey.zero, 77, ByteArray.empty, false⟩) ]
     slot
 
-/-! ### Executable `#guard` ABI Suite on REAL `Percolator.EwmaOracle.entrypoint` -/
+/-! ### Executable `#guard` ABI Suite on REAL `Percolator.EwmaOracle.dispatch` -/
 
 /-- What the program returns for `ix` in the crank's accounts. -/
 private def ran (ix : ByteArray) (metas : List TxAccMeta := ewoCrankMetas) : UInt64 :=
-  (Percolator.EwmaOracle.entrypoint ACC_MEM_LO
+  (SolanaM.runEntry (Percolator.EwmaOracle.dispatch ACC_MEM_LO)
     { serializeTx (ewoCrankChain 200 100_000 100_500) metas [] ix ewoPid with cpiHandler := acceptOracleCpi }).1
 
 -- a live crank with a fresh custom feed -> 0

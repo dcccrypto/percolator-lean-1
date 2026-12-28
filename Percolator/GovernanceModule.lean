@@ -115,7 +115,4 @@ def rows : LeanSVM.Verify.CheckedDispatch.OpcodeRows :=
 def dispatch (input : Ptr) : SolanaM Unit :=
   unroll_entry (LeanSVM.Verify.CheckedDispatch.dispatchRows rows GErr.badOp input)
 
-def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (dispatch input) s
-
 end Percolator.GovernanceModule

@@ -97,7 +97,7 @@ end ChecksInside.Incentives
 
 theorem incentivesChecksInside : IncentivesChecksInside := by
   unfold IncentivesChecksInside
-  rw [show IncentivesModule.dispatch = _ from entry_rows]
+  rw [entry_rows]
   refine .table _ _ fun r member => ?_
   simp only [rows, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl

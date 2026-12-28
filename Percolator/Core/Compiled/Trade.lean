@@ -149,7 +149,7 @@ def askLoop (acc firstT firstM run i : UInt64) : SolanaM Unit := do
   else
     if i ≥ (← loadU64 run 16) then return ()
     askOne acc firstT firstM run i
-    askLoop (← AccountView.nextCursor acc) firstT firstM run (i + 1)
+    askLoop (← AccountView.nextPassed acc) firstT firstM run (i + 1)
 termination_by (16 - i).toNat
 decreasing_by exact PassedWalk.up h
 
@@ -158,7 +158,7 @@ def stepLoop (acc firstT firstM run i : UInt64) : SolanaM Unit := do
   else
     if i ≥ (← loadU64 run 16) then return ()
     stepOne acc firstT firstM run i
-    stepLoop (← AccountView.nextCursor acc) firstT firstM run (i + 1)
+    stepLoop (← AccountView.nextPassed acc) firstT firstM run (i + 1)
 termination_by (16 - i).toNat
 decreasing_by exact PassedWalk.up h
 
@@ -171,7 +171,7 @@ def topLoop (acc firstT firstM run i : UInt64) : SolanaM Unit := do
   else
     if i ≥ (← loadU64 run 16) then return ()
     topOne acc firstT firstM run i
-    topLoop (← AccountView.nextCursor acc) firstT firstM run (i + 1)
+    topLoop (← AccountView.nextPassed acc) firstT firstM run (i + 1)
 termination_by (16 - i).toNat
 decreasing_by exact PassedWalk.up h
 
@@ -245,7 +245,7 @@ def askLoop (acc firstT firstM run i : UInt64) : SolanaM Unit := do
   else
     if i ≥ (← loadU64 run 16) then return ()
     askOne acc firstT firstM run i
-    askLoop (← AccountView.nextCursor acc) firstT firstM run (i + 1)
+    askLoop (← AccountView.nextPassed acc) firstT firstM run (i + 1)
 termination_by (16 - i).toNat
 decreasing_by exact PassedWalk.up h
 
@@ -254,7 +254,7 @@ def stepLoop (acc firstT firstM run i : UInt64) : SolanaM Unit := do
   else
     if i ≥ (← loadU64 run 16) then return ()
     stepOne acc firstT firstM run i
-    stepLoop (← AccountView.nextCursor acc) firstT firstM run (i + 1)
+    stepLoop (← AccountView.nextPassed acc) firstT firstM run (i + 1)
 termination_by (16 - i).toNat
 decreasing_by exact PassedWalk.up h
 
@@ -267,7 +267,7 @@ def topLoop (acc firstT firstM run i : UInt64) : SolanaM Unit := do
   else
     if i ≥ (← loadU64 run 16) then return ()
     topOne acc firstT firstM run i
-    topLoop (← AccountView.nextCursor acc) firstT firstM run (i + 1)
+    topLoop (← AccountView.nextPassed acc) firstT firstM run (i + 1)
 termination_by (16 - i).toNat
 decreasing_by exact PassedWalk.up h
 

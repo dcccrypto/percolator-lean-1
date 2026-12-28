@@ -20,16 +20,16 @@ theorem accepts {s0 : SvmState} {token src mint dst : AccountView} {amount : UIn
   let s1 : SvmState := { s0 with cpiHandler := defaultCpiHandler }
   have geom1 : TransferViewsGeomSelfAuth s1 token src mint dst :=
     ⟨geom.tokOk, geom.srcOk, geom.mintOk, geom.dstOk, geom.caller, geom.nodup3, geom.srcConW, geom.srcConR,
-      geom.mintCon, geom.dstCon, geom.srcWr, geom.dstWr, geom.srcSpan, geom.dstSpan, geom.lensMax, geom.disjHdr,
-      geom.txOk, geom.baseNone, geom.unlinked⟩
+      geom.mintCon, geom.dstCon, geom.mintRec, geom.srcWr, geom.dstWr, geom.srcSpan, geom.dstSpan, geom.lensMax,
+      geom.disjHdr, geom.txOk, geom.baseNone, geom.unlinked⟩
   have pre1 : SplV1SelfAuthPre s1 token src mint dst amount decimals :=
     ⟨pre.tokKey, pre.srcOwn, pre.dstOwn, pre.mintOwn, pre.srcLen, pre.dstLen, pre.mintLen, pre.mintSpan, pre.mintInit,
       pre.mintDec, pre.srcState, pre.dstState, pre.srcNotNative, pre.dstNotNative, pre.srcMint, pre.dstMint,
       pre.srcSelfAuth, pre.srcNotDelAuth, pre.balLe, pre.noOv, pre.disjBal⟩
-  intro u buf signers entries views count L inv high low above caller privileges program metas metasLen data dataLen
-    infos decoded op amt dec valid allowed signed
+  intro u buf signers entries views count L inv high low above caller privileges slots program metas metasLen data
+    dataLen infos decoded op amt dec valid allowed signed
   obtain ⟨after, run, balances⟩ := splV1_selfAuth_callee_admits (.inl rfl) geom1 pre1 u buf signers high low above
-    caller privileges program metas metasLen data dataLen infos decoded op amt dec valid allowed signed
+    caller privileges slots program metas metasLen data dataLen infos decoded op amt dec valid allowed signed
   refine ⟨after, (agrees _ _ (.inr ⟨isProgInv_of_above geom.tokOk program pre.tokKey above, ?_⟩)).trans run, balances⟩
   rw [show u.mem inv.dataPtr = 12 from data ▸ op]
   decide
@@ -42,7 +42,7 @@ theorem pays (b : TxSlotBundle c ms sg ix pid ms.length) {dirty : List (Fin ms.l
     (memory : MemStackOr b.sPre s (b.inDirtyDataSlots (dirty.map Fin.val)))
     (caller : s.callerProgramId = pubkeyToBytes pid)
     (privileges : s.callerSlotPrivileges = b.sPre.callerSlotPrivileges)
-    (lens : s.callerSlotOrigDataLens = b.sPre.callerSlotOrigDataLens)
+    (lens : s.callerSlots = b.sPre.callerSlots)
     (allocated : s.txDataAllocated ≤ MAX_TX_DATA_ALLOC) (baseline : s.cpiBaselineMem = none)
     (unlinked : pubkeyToBytes splTokenProgId ∉ s.linkedCalleeProgs)
     (low : 449 ≤ s.stackSp.toNat) (high : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)

@@ -125,7 +125,7 @@ private theorem both (notSystem : pid ≠ Pubkey.zero) (notSpl : pid ≠ splToke
   · exact five _ init_safe init_bounded (fun _ _ _ => rfl) _ (by decide) done
   · exact five _ place_safe place_bounded (fun _ _ _ => rfl) _ (by decide) done
   · obtain ⟨-, done⟩ := exactly_ok bounds same done (by decide)
-    obtain ⟨count, a, new, table, sat, -, -, -, -, changes⟩ :=
+    obtain ⟨count, a, new, table, sat, -, -, -, -, changes, -⟩ :=
       StepHandler.ran_at quoteHandler (quoteLoop 0 Batch.now Batch.count) quote_safe
         quote_bounded (quote_refines 0 Batch.now Batch.count) quote_checked
         (st := serializeTxWithCpi c ms sg ix pid hCpi) bounds rfl rfl rfl rfl done (by decide)

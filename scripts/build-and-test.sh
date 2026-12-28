@@ -46,14 +46,14 @@ LEAN_PATH="${LEAN_SVM_LIB}:.lake/build/lib/lean" \
   ' _ <<'EOF'
 build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify
 build Percolator.PropAmm Percolator.PropAmm.entry -o build/propamm.so --certify
-build Percolator.OracleAdapter Percolator.Oracle.Adapter.entrypoint -o build/oracle_adapter.so --certify
-build Percolator.RewardModule Percolator.Reward.Handlers.entrypoint -o build/reward_module.so --certify
-build Percolator.InsuranceModule Percolator.InsuranceModule.entrypoint -o build/insurance_module.so --certify
+build Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch -o build/oracle_adapter.so --certify
+build Percolator.RewardModule Percolator.Reward.Handlers.dispatch -o build/reward_module.so --certify
+build Percolator.InsuranceModule Percolator.InsuranceModule.dispatch -o build/insurance_module.so --certify
 build Percolator.TestMatcher Percolator.TestMatcher.entry -o build/test_matcher.so --certify --require-read-bounds
 build Percolator.LimitBook Percolator.LimitBook.entry -o build/limit_book.so --certify
-build Percolator.EwmaOracle Percolator.EwmaOracle.entrypoint -o build/ewma_oracle.so --certify
-build Percolator.GovernanceModule Percolator.GovernanceModule.entrypoint -o build/governance_module.so --certify
-build Percolator.IncentivesModule Percolator.IncentivesModule.entrypoint -o build/incentives_module.so --certify
+build Percolator.EwmaOracle Percolator.EwmaOracle.dispatch -o build/ewma_oracle.so --certify
+build Percolator.GovernanceModule Percolator.GovernanceModule.dispatch -o build/governance_module.so --certify
+build Percolator.IncentivesModule Percolator.Incentives.entry -o build/incentives_module.so --certify
 build Examples.Noop Examples.Noop.entrypoint -o build/noop.so --certify
 EOF
 

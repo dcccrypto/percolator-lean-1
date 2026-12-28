@@ -49,7 +49,4 @@ def dispatch (input : Ptr) : SolanaM Unit :=
       [(0, initOracle), (1, handleCrank)]
       PErr.invalidInstruction input)
 
-def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (dispatch input) s
-
 end Percolator.EwmaOracle

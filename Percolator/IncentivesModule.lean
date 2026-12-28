@@ -86,14 +86,3 @@ def entry (input : Ptr) : SolanaM Unit :=
 theorem entry_rows : entry = CheckedDispatch.dispatchRows rows Err.invalidInstructionData := rfl
 
 end Percolator.Incentives
-
-namespace Percolator.IncentivesModule
-open LeanSVM
-
-def dispatch (input : Ptr) : SolanaM Unit :=
-  Percolator.Incentives.entry input
-
-def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (dispatch input) s
-
-end Percolator.IncentivesModule

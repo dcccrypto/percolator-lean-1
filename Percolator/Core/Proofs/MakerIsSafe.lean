@@ -1,4 +1,5 @@
 import Percolator.Matchers.Audit.PropAmmWithCore
+import Percolator.Matchers.Proofs.CalleeRan
 import Percolator.Core.Proofs.TradeWithMatcherPage
 import Percolator.Core.Proofs.TradeWithMatcherAsked
 import Percolator.Matchers.Proofs.PropAmmForCore
@@ -31,42 +32,6 @@ theorem core_call (t : Call) (ok : t.ok) (sane : Sane t.c t.pid t.dex.key) :
   rw [Percolator.Core.Proofs.TradeWithMatcherAsked.data_is t sane count before] at after
   exact ⟨c₂, after, new.symm⟩
 
-/-- **What Solana did (hard).** A deployed program that was called (`AfterCall`) ran one instruction. An account that it
-owns and did not resize is afterwards as that instruction left it. The proof is that of `AcceptedAll.ran`
-(`LeanSVM/Verify/CalleeDeployed.lean`), starting from `AfterCall` (`TransactionHandlerAccepted.lean`) instead of
-`AcceptedAll`: here `Answered` asks for the owner and the lamports word, `WrittenBack` for `KeptLength`. -/
-theorem deployed_ran {program : Pubkey} {entry : Ptr → SolanaM Unit} {cpi : VerifyCpiHandler}
-    {linked : List (List UInt8)} {data : List UInt8} {accounts : List (Pubkey × Bool × Bool)} {c₁ c₂ : Chain}
-    (deployed : Deployed program entry cpi linked) (called : AfterCall cpi program data accounts c₁ c₂) :
-    ∃ c₀ after, SameContents accounts c₀ c₁ ∧ c₀.sysvars = c₁.sysvars ∧
-      CalleeRan program entry data accounts c₀ after ∧
-      ∀ k signer, (k, true, signer) ∈ accounts → (c₁.acctOrEmpty k).owner = program →
-        (after.acctOrEmpty k).data.size = (c₁.acctOrEmpty k).data.size →
-        (c₁.acctOrEmpty k).data.size ≤ MAX_ACCOUNT_DATA_LEN.toNat →
-          CpiAccountSnapshot.of (c₂.acctOrEmpty k) = CpiAccountSnapshot.of (after.acctOrEmpty k) := by
-  obtain ⟨mem, inv, mem', shown, answered, -, passed⟩ := called
-  obtain ⟨c₀, after, same, clock, run, held, lengths⟩ := deployed.2 mem inv mem' data accounts c₁ shown answered
-  refine ⟨c₀, after, same, clock, run, fun k signer declared owned unresized small => ?_⟩
-  obtain ⟨i, at_⟩ := List.getElem?_of_mem declared
-  have each := congrArg (fun l => l[i]?) shown.infos
-  simp only [List.getElem?_map, at_, Option.map_some, Option.map_eq_some_iff] at each
-  obtain ⟨info, here, snapshot⟩ := each
-  have length := congrArg (fun a => a.data.length) snapshot
-  simp only [cpiSnapshot, CpiAccountSnapshot.of, Array.length_toList] at length
-  have read : ∀ (n : Nat) (p : UInt64), (memReadBytes mem p n).length = n := by
-    intro n
-    induction n with
-    | zero => exact fun _ => rfl
-    | succ n ih => exact fun p => congrArg Nat.succ (ih (p + 1))
-  have size : (c₁.acctOrEmpty k).data.size = info.dataLen.toNat := length.symm.trans (read _ _)
-  obtain ⟨lamportsWord, infoWords⟩ := lengths i _ info at_ here rfl
-  have word : memReadU64 mem' (info.lamportsPtr + 8) = info.dataLen :=
-    UInt64.toNat_inj.mp (lamportsWord.trans (unresized.trans size))
-  have kept : KeptLength mem' inv info :=
-    ⟨UInt64.le_iff_toNat_le.mpr (size ▸ small), word, fun other member shared =>
-      (infoWords other member shared).trans word⟩
-  exact (passed i _ info at_ here rfl owned word).trans (held i _ info at_ here rfl kept).symm
-
 /-- **That instruction is a `PropAmm.Audit.Quote`.** Build it from the parts of `CalleeRan`: `ix` is
 `⟨r.bytes.toArray⟩`, its first byte is 2, there are three accounts (`metasOf`), `cpi`, `linked`, `returns` are those of
 `CalleeRan`. `ok` is its last but one part, `committed` its last. -/
@@ -90,15 +55,14 @@ theorem quote_attempt {program ctx maker instructions : Pubkey} {r : MatcherRequ
 
 /-- A quote changes only the data of its context, not the length. -/
 theorem quote_context (d : PropAmm.Audit.Quote) (ok : d.ok) :
-    (d.committed.acctOrEmpty d.context.key).data = d.context.new.data ∧
-      d.context.new.data.size = d.context.old.data.size := by
+    d.committed.acctOrEmpty d.context.key = d.context.new ∧ d.context.new.data.size = d.context.old.data.size := by
   obtain ⟨-, ⟨live, same, size⟩, -⟩ := (PropAmm.Proofs.quote_both d ok).2
   refine ⟨?_, size⟩
   have stays : d.context.new.lamports ≠ 0 := by
     rw [same]
     exact live
   change (d.after.acctOrEmpty d.context.key).lamports ≠ 0 at stays
-  change _ = (d.after.acctOrEmpty d.context.key).data
+  change _ = d.after.acctOrEmpty d.context.key
   rw [d.after_eq ok] at stays ⊢
   revert stays
   unfold Chain.acctOrEmpty removeEmptied
@@ -271,7 +235,7 @@ private theorem quoted (t : Call) (happened : t.Happened)
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, owner, -⟩ := accounts
     exact owner
   obtain ⟨c₂, called, kept⟩ := core_call t ok sane
-  obtain ⟨c₀, after, contents, clock, ran, held⟩ := deployed_ran deployed called
+  obtain ⟨c₀, after, contents, clock, ran, held⟩ := Percolator.Matchers.Proofs.deployed_ran deployed called
   obtain ⟨d, dok, dc, dpid, dix, dkey, dafter⟩ := quote_attempt ran
   have listed : (t.ctx.key, true, false) ∈ TradeOp23.given t.ctx.key t.maker.key t.instructions.key :=
     List.mem_cons_self
@@ -289,6 +253,7 @@ private theorem quoted (t : Call) (happened : t.Happened)
     rw [old] at recorded
     exact recorded
   obtain ⟨new, same_size⟩ := quote_context d dok
+  replace new := congrArg ChainAcct.data new
   rw [dafter, dkey] at new
   have left : (after.acctOrEmpty t.ctx.key).data.size = (t.c.acctOrEmpty t.ctx.key).data.size := by
     rw [new, same_size, old, size]
