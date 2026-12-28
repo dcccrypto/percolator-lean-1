@@ -1,0 +1,25 @@
+name: cert-exp
+on:
+  push:
+    branches: ['perf/cert-exp-1228*']
+defaults: { run: { shell: bash } }
+permissions:
+  contents: read
+  actions: read
+env:
+  SVM_SHA: 10c8eba30b3403fa89c89e98c39469cf165428ad
+  SVM_URL: https://github.com/dcccrypto/lean-svm.git
+jobs:
+  exp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/prep.sh && bash .github/fence.sh
+      - uses: actions/download-artifact@v4
+        with: { name: state, run-id: 52213446898, github-token: '${{ github.token }}' }
+      - run: python3 .github/pin.py "$SVM_SHA" "$SVM_URL" && tar -I zstd -xf state.tar.zst && rm state.tar.zst
+      - run: echo $$ | sudo tee /sys/fs/cgroup/lean/cgroup.procs; python3 .github/exp.py cert exp-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: exp-out, path: exp-out, retention-days: 7 }
