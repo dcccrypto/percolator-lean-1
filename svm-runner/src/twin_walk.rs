@@ -6,6 +6,8 @@ use crate::new_market::Terms;
 use crate::world::*;
 
 pub(crate) fn seed() -> u64 { std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0) }
+/// All money and all quantities times SCALE: from 1,000 on, products pass 2^32 and 2^64.
+pub(crate) fn scaled() -> u64 { U * std::env::var("SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1) }
 pub(crate) fn steps(plain: u64) -> u64 { std::env::var("STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(plain) }
 
 struct Dice(u64);
@@ -19,6 +21,7 @@ impl Dice {
 }
 
 fn walk(n: usize, salt: u64) {
+    let u = scaled();
     let mut d = Dice((seed() + 1).wrapping_mul(0xA076_1D64_78BD_642F) ^ salt);
     let mut worked = std::collections::BTreeMap::<&str, (u32, u32)>::new();
     let mut left = steps(1_500);
@@ -27,13 +30,13 @@ fn walk(n: usize, salt: u64) {
         let bps = [0, 5, 10, 37][d.any(4)];
         let terms = Terms { trade_fee_bps: bps, funding_cfg: [0, 100 << 32, pack_funding_cfg(3, 1, 20, 50)][d.any(3)], ..w.terms() };
         let markets: Vec<Address> = (0..n).map(|_| w.market_with(&terms)).collect();
-        for m in &markets { w.donate(DEPOSIT_BUFFER, *m, 300 * U); w.donate(DEPOSIT_INSURANCE, *m, 20 * U); }
-        let amm = prop_amm(&mut w, 5_000 * U, &markets);
+        for m in &markets { w.donate(DEPOSIT_BUFFER, *m, 300 * u); w.donate(DEPOSIT_INSURANCE, *m, 20 * u); }
+        let amm = prop_amm(&mut w, 5_000 * u, &markets);
         let program = Address::new_unique();
         w.svm.add_program(program, &elf("limit_book.so")).unwrap();
-        let book = limit_book(&mut w, program, 5_000 * U);
-        let small: Vec<Owner> = (0..3).map(|_| w.owner((60 + d.any(200) as u64) * U)).collect();
-        let (taker, large) = (w.owner(10_000 * U), w.owner(20_000 * U));
+        let book = limit_book(&mut w, program, 5_000 * u);
+        let small: Vec<Owner> = (0..3).map(|_| w.owner((60 + d.any(200) as u64) * u)).collect();
+        let (taker, large) = (w.owner(10_000 * u), w.owner(20_000 * u));
         let mut rising = vec![true; n];
         for _ in 0..left.min(250) {
             left -= 1;
@@ -41,8 +44,8 @@ fn walk(n: usize, salt: u64) {
             // sometimes nearly as much as their money allows
             let money = w.of_portfolio(o.pfl, "capital");
             let most = (money as u128 * 9 * U as u128 / w.of_market(m, "markPrice") as u128) as u64;
-            let units = if d.any(3) > 0 && most > U / 10 { most * (60 + d.any(45) as u64) / 100 } else {
-                (1 + d.any(300) as u64) * U / 100 + d.any(3) as u64 };
+            let units = if d.any(3) > 0 && most > u / 10 { most * (60 + d.any(45) as u64) / 100 } else {
+                (1 + d.any(300) as u64) * u / 100 + d.any(3) as u64 };
             let (what, sent) = match d.any(16) {
                 0..=2 => {
                     let long = d.any(3) == 0;
@@ -101,9 +104,9 @@ fn walk(n: usize, salt: u64) {
                 14 => ("refresh", w.send(w.whole_portfolio_ix(vec![10], o.pfl), &[])),
                 _ => {
                     let money = w.of_portfolio(o.pfl, "capital");
-                    if money < 20 * U {
-                        let tok = create_tok_acc(&mut w.svm, &w.mint, &o.kp.pubkey(), 80 * U);
-                        ("deposit", w.send(w.pay_ix(DEPOSIT, o.pfl, o.kp.pubkey(), tok, 80 * U), &[&o.kp]))
+                    if money < 20 * u {
+                        let tok = create_tok_acc(&mut w.svm, &w.mint, &o.kp.pubkey(), 80 * u);
+                        ("deposit", w.send(w.pay_ix(DEPOSIT, o.pfl, o.kp.pubkey(), tok, 80 * u), &[&o.kp]))
                     } else { ("withdrawal", w.withdraw(o, money / (1 + d.any(9) as u64))) }
                 }
             };

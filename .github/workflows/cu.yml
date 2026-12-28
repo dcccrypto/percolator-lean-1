@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { what: [tests, walk0, walk1, walk2, walk3] }
+      matrix: { what: [tests, walk0, walk1, big2, big3] }
     env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +57,7 @@ jobs:
           case $S in
           tests) TWIN=20 cargo test --release -- --nocapture --skip prof:: --skip elf_diff:: --skip twin_walk:: > ../out/log 2>&1; rc=$? ;;
           walk*) SEED=1${S#walk} TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1; rc=$? ;;
+          big*) SCALE=3000 SEED=1${S#big} TWIN=25 STEPS=5000 cargo test --release walk -- --nocapture --skip elf_diff:: > ../out/log 2>&1; rc=$? ;;
           fault*) rc=0
             for f in $(ls ../faults | awk "NR % 4 == ${S#fault}"); do
               rm -rf ../bad; mkdir ../bad; cp ../elfs/new/*.so ../bad/; cp ../faults/$f ../bad/percolator.so; rm -f $TWIN_OUT

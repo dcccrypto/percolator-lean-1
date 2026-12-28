@@ -107,4 +107,16 @@ fn profile() {
         let ix = w.whole_portfolio_ix(vec![12], ann.pfl);
         call(&mut w, what, ix, &[]);
     }
+    // large positions: 3,000 contracts at 100 dollars, so a notional does not fit in 32 bits
+    let big = 1_000 * U;
+    w.new_dex();
+    let markets: Vec<Address> = (0..8).map(|_| w.market_with(&terms)).collect();
+    let (a, b) = (w.owner(2_000 * big), w.owner(2_000 * big));
+    let ix = w.trade_ix(markets[0], &a, &b, 3 * big, 0);
+    call(&mut w, "big_trade1", ix, &[&a.kp, &b.kp]);
+    for m in &markets[1..] { w.trade(*m, &a, &b, 3 * big).unwrap(); }
+    w.wait(2);
+    w.prices(&markets.iter().map(|m| (*m, PRICE + U / 7)).collect::<Vec<_>>());
+    let ix = w.whole_portfolio_ix(vec![10], a.pfl);
+    call(&mut w, "big_refresh8", ix, &[]);
 }
