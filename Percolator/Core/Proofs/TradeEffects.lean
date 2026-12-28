@@ -2,6 +2,7 @@ import Percolator.Core.Proofs.PortfolioAmounts
 import Percolator.Core.Proofs.TradeBatch
 import Percolator.Core.Proofs.TradeGains
 import Percolator.Core.Proofs.TradeMoney
+import Percolator.Core.Proofs.TradeReduces
 import Percolator.Core.Proofs.TradeSides
 import Percolator.Core.Proofs.Share
 

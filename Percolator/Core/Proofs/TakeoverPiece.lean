@@ -348,7 +348,7 @@ theorem takeOver_helps {t : Terms} {feeBps asks gains : UInt64} {young : Bool} {
   simp only [takeOver, side, Scalar.eval_ok_bind, Scalar.eval_ok_require] at h
   obtain ⟨_, -, may, h1, _, isAllowed, _, same, held, h2, _, -, smallest, h3, need, h4, qty, h5, fee, h6,
     ⟨m1, ⟨y1, ty⟩, x1, tx⟩,
-    h7, _, -, _, -, p2, -, _, -, q2, -, _, -, _, -, h⟩ := h
+    h7, _, -, _, -, p2, -, _, -, q2, -, _, -, h⟩ := h
   simp only [Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨-, ⟨rfl, -⟩, -⟩ := h
   have short : x.lock.toNat < x.mm.toNat := by
