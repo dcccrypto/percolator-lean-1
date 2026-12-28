@@ -217,7 +217,7 @@ theorem afterHours : ∃ (d : Crank) (q : Quote), d.ok ∧
     CanonicalBump (EwmaInit.seeds d.oracle.key) d.pid d.authority.key d.oracle.before.pdaBump ∧
     d.kind = FEED_PYTH_V2 ∧ d.Reads q ∧ q.fresh = false :=
   cranks (c := ewoPythChain 10_200_000_000 210 (PREM_ZERO + 10_000_000_000)) (q := ⟨false, 102_000_000, 100_000⟩)
-    (o := ⟨100_020_500, 100_000_000, 100⟩) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide)
+    (o := ⟨100_020_499, 100_000_000, 100⟩) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide)
     (by ready!) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by feeds! ⟨true, false, 1_700_000_090, 1_700_000_090, 102_000_000, 100_000⟩) (by decide +kernel)
 
@@ -235,7 +235,7 @@ theorem feedDownBelow : ∃ (x : Facts) (o : CrankOut), ¬ x.Good ∧ x.mkt.owed
     x.decides = .ok o ∧ o.mark < x.mkt.mark := by
   refine ⟨⟨⟨100_000_000, 100, 1_000, 1_000, 500, 100, 500, FEED_PYTH_V2, 255⟩,
     ⟨100_000_000, 100, 500, false, PREM_ZERO - 205_000_000_000⟩, 200,
-    ⟨false, 0, 0⟩⟩, ⟨99_979_500, 100_000_000, 100⟩,
+    ⟨false, 0, 0⟩⟩, ⟨99_979_501, 100_000_000, 100⟩,
     ?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
   unfold Facts.Good
   decide +kernel
