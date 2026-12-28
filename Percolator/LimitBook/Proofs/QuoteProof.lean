@@ -160,10 +160,10 @@ theorem capFor_eval (m : Held s d book) (size : book.size = 896) (i : UInt64) (b
     repeat' split
     all_goals first | rfl | simp_all
 
-theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) (below : i < 8)
+theorem gate_eval (m : Held s d book) (size : book.size = 896) (slot time i : UInt64) (below : i < 8)
     (w : Loads s item row) :
-    gate (d + orderAt i) item now s =
-      match gateQ now (Order.readBytesAt book (orderAt i)) row with
+    gate (d + orderAt i) item slot time s =
+      match gateQ slot time (Order.readBytesAt book (orderAt i)) row with
       | .ok v => .ok v s
       | .error e => .err e s := by
   have i8 : i.toNat < 8 := UInt64.lt_iff_toNat_lt.mp below
@@ -173,7 +173,7 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
   have o64 : ∀ k : UInt64, k.toNat + 8 ≤ 80 → (orderAt i + k).toNat + 8 ≤ book.size := fun k h => by
     rw [order_toNat i k below (by omega), size]
     omega
-  have price := priceAt_eval m size now i below row row.qty
+  have price := priceAt_eval m size slot i below row row.qty
   have capped := capFor_eval m size i below w
   have l0 := m.load8 (orderAt i) 0 (o8 0 (by decide))
   have l2 := m.load8 (orderAt i) 2 (o8 2 (by decide))
@@ -212,16 +212,25 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
   simp only [c2, Bool.not_true, Bool.false_eq_true, ↓reduceIte, SolanaM.bind, l32]
   by_cases c3 : (r.remaining == 0) = true
   · simp [openQ, bne, c1, c2, c3, SolanaM.pure]
-  simp only [c3, Bool.false_eq_true, ↓reduceIte, SolanaM.bind, l40]
+  simp only [c3, Bool.false_eq_true, ↓reduceIte, SolanaM.bind, l3, l40]
   rw [Bool.not_eq_true] at c3
-  by_cases c4 : (r.expiry == 0 || decide (now ≤ r.expiry)) = true
+  by_cases c4 : (r.expiry == 0 ||
+      if (r.flags &&& EXPIRY_UNIX != 0) = true then time >>> 63 == 0 && decide (time ≤ r.expiry)
+      else decide (slot ≤ r.expiry)) = true
   case neg =>
     rw [Bool.not_eq_true] at c4
-    simp [openQ, bne, c1, c2, c3, c4, SolanaM.pure]
+    simp only [bne] at c4
+    have closed : openQ slot time r row = false := by
+      unfold openQ
+      simp only [bne, c4, Bool.and_false, Bool.false_and]
+    rw [closed]
+    rw [c4]
+    rfl
+  simp only [bne] at c4
   simp only [c4, Bool.not_true, Bool.false_eq_true, ↓reduceIte, SolanaM.bind, w.takerBuys, l2]
   by_cases c5 : ((!(r.buys == 0)) == (!(row.takerBuys == 0))) = true
   · simp [openQ, bne, c1, c2, c3, c4, c5, SolanaM.pure]
-  simp only [c5, Bool.false_eq_true, ↓reduceIte, SolanaM.bind, l3]
+  simp only [c5, Bool.false_eq_true, ↓reduceIte]
   rw [Bool.not_eq_true] at c5
   -- "only reduce": the maker's position is on the other side
   have side : ∀ next : SolanaM UInt64,
@@ -251,7 +260,7 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
   case neg =>
     rw [ite_eq_right c6]
     rw [Bool.not_eq_true] at c6
-    have closed : openQ now r row = false := by
+    have closed : openQ slot time r row = false := by
       unfold openQ
       simp only [bne, c1, c2, c3, c4, c5, c6, Bool.not_false, Bool.true_and, Bool.false_and]
     rw [closed]
@@ -262,7 +271,7 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
   case neg =>
     rw [ite_eq_right c7]
     rw [Bool.not_eq_true] at c7
-    have closed : openQ now r row = false := by
+    have closed : openQ slot time r row = false := by
       unfold openQ
       simp only [bne, c1, c2, c3, c4, c5, c6, c7, Bool.not_false, Bool.true_and, Bool.false_and]
     rw [closed]
@@ -270,14 +279,14 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
   rw [ite_eq_left c7]
   simp only [SolanaM.bind, w.mark, l16]
   have rest : (SolanaM.bind (loadU64 item MatcherAt.bandBps) fun band =>
-      SolanaM.bind (priceAt (d + orderAt i) row.mark band now) fun price =>
+      SolanaM.bind (priceAt (d + orderAt i) row.mark band slot) fun price =>
         if (price == 0 || decide (price > MAX_PRICE)) = true then SolanaM.pure 0
         else SolanaM.bind (loadU64 item MatcherAt.bandBps) fun band =>
           SolanaM.bind (mulDiv64 row.mark band 10000) fun widest =>
             if (if row.mark ≤ price then price - row.mark else row.mark - price) > widest then SolanaM.pure 0
             else SolanaM.bind (capFor (d + orderAt i) item) fun cap =>
               if (cap == 0) = true then SolanaM.pure 0 else SolanaM.pure price) s =
-      match (priceE now r row.mark row.bandBps).bind fun price =>
+      match (priceE slot r row.mark row.bandBps).bind fun price =>
           if (price == 0 || decide (price > MAX_PRICE)) = true then Except.pure 0
           else (mulDivE row.mark row.bandBps 10000).bind fun widest =>
             if (if row.mark ≤ price then price - row.mark else row.mark - price) > widest then Except.pure 0
@@ -285,7 +294,7 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
       | .ok v => .ok v s
       | .error e => .err e s := by
     simp only [SolanaM.bind, w.bandBps, price]
-    cases priceE now r row.mark row.bandBps with
+    cases priceE slot r row.mark row.bandBps with
     | error e => rfl
     | ok p =>
       dsimp only [Except.bind]
@@ -304,7 +313,7 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (now i : UInt64) 
         rw [ite_eq_right far, ite_eq_right far]
         simp only [SolanaM.bind, capped]
         cases (capQ r row == 0) <;> rfl
-  have openIs : openQ now r row = (r.flags &&& POST_ONLY == 0 || !(r.limit == 0) &&
+  have openIs : openQ slot time r row = (r.flags &&& POST_ONLY == 0 || !(r.limit == 0) &&
       if (!(r.buys == 0)) = true then decide (r.limit ≤ row.mark) else decide (row.mark ≤ r.limit)) := by
     unfold openQ
     simp only [bne, c1, c2, c3, c4, c5, c6, c7, Bool.not_false, Bool.and_true]

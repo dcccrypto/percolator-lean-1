@@ -126,7 +126,7 @@ structure Ask where
   let qty ← Query.argAt 30
   let expiry ← Query.argAt 38
   let param ← Query.argAt 46
-  return ⟨slot.toUInt64, kind, if buys != 0 then 1 else 0, flags &&& 0x0F, link, slot, market, limit, trigger, qty,
+  return ⟨slot.toUInt64, kind, if buys != 0 then 1 else 0, flags &&& USER_FLAGS, link, slot, market, limit, trigger, qty,
     expiry, param⟩
 
 /-- The numbers that each kind of order needs. -/
@@ -231,12 +231,12 @@ DEX, this portfolio as the maker's and this book. -/
   Query.check ((← Query.byte 2 (start + 36 + n * 33)) == Percolator.IxOp.tradeWithMatcher)
     LErr.wrongCaller
 
-/-- What `Quote` keeps: the time, the request's number and the number of rows. The time is in what `read` returns,
-because the loop gets only that. -/
+/-- What `Quote` keeps: the slot, unix time, the request's number and the number of rows. The clock is in what `read`
+returns, because the loop gets only that. -/
 structure Batch where
-  (now seq count : UInt64)
+  (slot time seq count : UInt64)
 
-@[inline] def quoteHandler (now : UInt64) : Handler 1 (Fin 3) 64 Batch Batch where
+@[inline] def quoteHandler (slot time : UInt64) : Handler 1 (Fin 3) 64 Batch Batch where
   targets := fun _ => 0
   specs := [(0, Head.accountOf bookSize { writable := true }), (1, portfolioSpec)]
   read := do
@@ -251,23 +251,23 @@ structure Batch where
     Query.check (← Query.same (.field 1 Rec.Portfolio.matcherCtxOff) (.account 0))
       LErr.wrongCaller
     fromPercolator
-    return ⟨now, seq, count⟩
+    return ⟨slot, time, seq, count⟩
   compute := fun r _ => Pure.pure r
   -- the header; the loop then answers the rows
   fields := fun _ _ _ r => Head.set [.header 0, .seq r.seq]
   event := fun _ now _ => ⟨2, now, 0, 0, 0⟩
 
 /-- The book is account `book`; step `j` answers row `j`. -/
-@[inline, dsl_unroll] def quoteLoop {n : Nat} {α : Type} (book : Fin n) (now count : α → UInt64) : Loop n α where
+@[inline, dsl_unroll] def quoteLoop {n : Nat} {α : Type} (book : Fin n) (slot time count : α → UInt64) : Loop n α where
   table := book
   count := count
-  step a ix j t := answerQ (now a) (MatcherRequest.row ix j) (16 + 16 * UInt64.ofNat j) t
-  body a table ix j := answerRow table ix (now a) j
+  step a ix j t := answerQ (slot a) (time a) (MatcherRequest.row ix j) (16 + 16 * UInt64.ofNat j) t
+  body a table ix j := answerRow table ix (slot a) (time a) j
   valid a x := UInt64.ofNat (x.acct book).data.size = 896 ∧ (count a).toNat ≤ 8 ∧ 16 + 48 * (count a).toNat ≤ x.ix.size
 
-/-- The handler with its loop over the rows. -/
-@[inline, dsl_unroll] def quoteSteps : UInt64 → Handler 1 (Fin 3) 64 Batch Batch :=
-  withLoop quoteHandler (quoteLoop 0 Batch.now Batch.count)
+/-- The handler with its loop over the rows, at this unix time. -/
+@[inline, dsl_unroll] def quoteSteps (unix : UInt64) : UInt64 → Handler 1 (Fin 3) 64 Batch Batch :=
+  withLoop (fun slot => quoteHandler slot unix) (quoteLoop 0 Batch.slot Batch.time Batch.count)
 
 /-! ### Op 5 `CrankTrailing`: `book` (writable), `market` -/
 

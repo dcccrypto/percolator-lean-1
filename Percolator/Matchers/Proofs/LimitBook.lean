@@ -1116,7 +1116,7 @@ theorem crank_exactly : Audit.Crank.ExactlyThisManyAccounts :=
 
 def askOf (x : Inputs (Fin 2)) : Ask :=
   { slot := (byteArrayRead x.ix 1).toUInt64, kind := byteArrayRead x.ix 2,
-    buys := if byteArrayRead x.ix 3 ≠ 0 then 1 else 0, flags := byteArrayRead x.ix 4 &&& 15,
+    buys := if byteArrayRead x.ix 3 ≠ 0 then 1 else 0, flags := byteArrayRead x.ix 4 &&& USER_FLAGS,
     link := byteArrayRead x.ix 5, slot8 := byteArrayRead x.ix 1, market := byteArrayReadU64 x.ix 6,
     limit := byteArrayReadU64 x.ix 14, trigger := byteArrayReadU64 x.ix 22, qty := byteArrayReadU64 x.ix 30,
     expiry := byteArrayReadU64 x.ix 38, param := byteArrayReadU64 x.ix 46 }

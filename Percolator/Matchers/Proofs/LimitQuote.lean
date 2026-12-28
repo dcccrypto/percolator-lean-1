@@ -181,17 +181,17 @@ def PortfolioFits (x : Inputs (Fin 3)) : Prop :=
     byteArrayReadPubkey (x.acct 1).data Rec.Portfolio.matcherCtxOff.toNat = x.key 0
 
 /-- What the handler keeps of the request. -/
-def batchOf (now : UInt64) (ix : ByteArray) : Batch := ⟨now, byteArrayReadU64 ix 8, countOf ix⟩
+def batchOf (slot time : UInt64) (ix : ByteArray) : Batch := ⟨slot, time, byteArrayReadU64 ix 8, countOf ix⟩
 
-theorem quote_read (now : UInt64) (x : Inputs (Fin 3)) (a : Batch) :
-    (quoteHandler now).read.eval x = .ok a ↔
+theorem quote_read (slot time : UInt64) (x : Inputs (Fin 3)) (a : Batch) :
+    (quoteHandler slot time).read.eval x = .ok a ↔
       ((1 ≤ countOf x.ix ∧ countOf x.ix ≤ 8) ∧ 16 + countOf x.ix * 48 ≤ UInt64.ofNat x.ix.size) ∧
-        PortfolioFits x ∧ (fromPercolator (l := 64)).eval x = .ok () ∧ a = batchOf now x.ix := by
+        PortfolioFits x ∧ (fromPercolator (l := 64)).eval x = .ok () ∧ a = batchOf slot time x.ix := by
   unfold quoteHandler PortfolioFits
   dsimp only
   query_ok [Head.q.dex, Head.q.owner, Head.q.percolatorProg, Query.requireLamports]
-  change (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ (fromPercolator (l := 64)).eval x = .ok () ∧ batchOf now x.ix = a) ↔ _
-  simp only [and_assoc, eq_comm (a := batchOf now x.ix)]
+  change (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ (fromPercolator (l := 64)).eval x = .ok () ∧ batchOf slot time x.ix = a) ↔ _
+  simp only [and_assoc, eq_comm (a := batchOf slot time x.ix)]
   exact Iff.rfl
 
 /-- The number of rows as a number. -/
@@ -208,9 +208,10 @@ theorem count_ok (ix : ByteArray) (small : ix.size < 2 ^ 64) :
 
 /-! ### The loop's premise, safe and bounded -/
 
-theorem quote_checked : StepHandler.Checked quoteHandler (quoteLoop 0 Batch.now Batch.count) := by
+theorem quote_checked (time : UInt64) :
+    StepHandler.Checked (fun slot => quoteHandler slot time) (quoteLoop 0 Batch.slot Batch.time Batch.count) := by
   intro slot x a sat read
-  obtain ⟨⟨⟨-, most⟩, fits⟩, -, -, rfl⟩ := (quote_read slot x a).mp read
+  obtain ⟨⟨⟨-, most⟩, fits⟩, -, -, rfl⟩ := (quote_read slot time x a).mp read
   have size : UInt64.ofNat (x.acct 0).data.size = 896 :=
     (sat _ (List.Mem.head _)).exactSize 896 rfl
   have byte : (countOf x.ix).toNat < 256 := by
@@ -226,8 +227,8 @@ theorem quote_checked : StepHandler.Checked quoteHandler (quoteLoop 0 Batch.now 
   change 16 + 48 * (countOf x.ix).toNat ≤ x.ix.size
   omega
 
-theorem quote_safe (now : UInt64) : (quoteHandler now).toUpdateN.Safe := by
-  refine (quoteHandler now).safe (tSpecs := fun _ => Head.accountOf bookSize { writable := true })
+theorem quote_safe (slot time : UInt64) : (quoteHandler slot time).toUpdateN.Safe := by
+  refine (quoteHandler slot time).safe (tSpecs := fun _ => Head.accountOf bookSize { writable := true })
     (fun i j ne => absurd (Subsingleton.elim (α := Fin 1) i j) ne)
     (fun _ => List.Mem.head _) (fun _ => rfl) (fun _ => rfl)
     (fun x a slot b long sat apart read computed _ => ?_)
@@ -243,8 +244,8 @@ theorem quote_safe (now : UInt64) : (quoteHandler now).toUpdateN.Safe := by
     · exact nomatch nothing
   exact every
 
-theorem quote_bounded (now : UInt64) : (quoteHandler now).toUpdateN.Bounded := by
-  refine (quoteHandler now).bounded (fun p listed => ?_) (fun x long sat _ => ?_)
+theorem quote_bounded (slot time : UInt64) : (quoteHandler slot time).toUpdateN.Bounded := by
+  refine (quoteHandler slot time).bounded (fun p listed => ?_) (fun x long sat _ => ?_)
   · simp only [quoteHandler, List.mem_cons, List.not_mem_nil, or_false] at listed
     rcases listed with rfl | rfl
     · exact ⟨trivial, show (0 : UInt64).toNat + 4 ≤ (896 : UInt64).toNat by decide⟩
@@ -314,11 +315,14 @@ theorem start_view (data : ByteArray) (size : data.size = 896) (tagged : byteArr
 
 /-! ### The call -/
 
-theorem quoteEntry_eq : quoteEntry = Handler.entry quoteSteps getClockSlot PErr.aliasedAccounts :=
+theorem quoteEntry_eq :
+    quoteEntry = Handler.entryTimed (fun now => quoteSteps now.unixTime now.slot) Handler.getClockNow
+      PErr.aliasedAccounts :=
   funext fun _ => DslEvent.verifiedBody_eq _ _
 
 theorem quote_row : ((2 : UInt8), CheckedDispatch.exactly 3
-    (Handler.entry quoteSteps getClockSlot PErr.aliasedAccounts)) ∈ rows := by
+    (Handler.entryTimed (fun now => quoteSteps now.unixTime now.slot) Handler.getClockNow
+      PErr.aliasedAccounts)) ∈ rows := by
   rw [← quoteEntry_eq]
   exact List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))
 
@@ -331,8 +335,8 @@ theorem data_small (d : Audit.Quoting) (i : Fin 3) : (d.c.acctOrEmpty (d.key i))
   exact Nat.lt_of_le_of_lt (Nat.le_add_right _ _) this
 
 /-- What the specs ask of the three accounts. -/
-theorem quote_specs (now : UInt64) (d : Audit.Quoting) :
-    (∀ p ∈ (quoteHandler now).specs, p.2.Sat d.inputs p.1) ↔
+theorem quote_specs (slot time : UInt64) (d : Audit.Quoting) :
+    (∀ p ∈ (quoteHandler slot time).specs, p.2.Sat d.inputs p.1) ↔
       (metaIsWritable d.metas (d.key 0) = true ∧
         IsRecord (d.c.acctOrEmpty (d.key 0)) d.pid bookSize Head.marker) ∧
       (d.c.acctOrEmpty (d.key 1)).data.size = Rec.Portfolio.accountSize.toNat ∧
@@ -379,19 +383,19 @@ theorem rows_range (d : Audit.Quoting) : d.rows = (List.range' 0 d.count).map (M
 
 theorem quote_both (d : Audit.Quoting) (ok : d.ok) :
     d.Allowed ∧ d.Effect ∧ d.book.OnlyDataChanges ∧ d.OnlyChanges [d.book.key] := by
-  have ran := d.row table quote_row ok unique
-  obtain ⟨_, ran⟩ := RanCalling.exactly d.fits ran (by decide)
+  obtain ⟨count, ran⟩ := ran_timed d _ table quote_row ok (by decide) unique
   have long : 64 ≤ d.ix.size :=
-    long_of_ok d quoteSteps table quote_row (quote_safe _) (quote_bounded _) ok (by decide) unique
-  obtain ⟨count, distinct, -⟩ :=
-    d.met quoteSteps table quote_row (quote_safe _) (quote_bounded _) ok (by decide) unique
-  have steps := StepHandler.ran quoteHandler (quoteLoop 0 Batch.now Batch.count) quote_safe
-    quote_bounded (quote_refines 0 Batch.now Batch.count) quote_checked
+    long_of_ran (quoteSteps d.c.unixTimestamp) (quote_safe _ _) (quote_bounded _ _) d.fits ran (by decide)
+  have met := met_of_ran d (quoteSteps d.c.unixTimestamp) (quote_safe _ _) (quote_bounded _ _) count ran (by decide)
+  have distinct := met.distinct
+  have steps := StepHandler.ran (fun slot => quoteHandler slot d.c.unixTimestamp)
+    (quoteLoop 0 Batch.slot Batch.time Batch.count) (fun _ => quote_safe _ _)
+    (fun _ => quote_bounded _ _) (quote_refines 0 Batch.slot Batch.time Batch.count) (quote_checked _)
   obtain ⟨_, a, new, last, specs, read, computed, folded, -, changed⟩ :=
     steps d.c d.committed d.metas d.sg d.ix d.pid PErr.aliasedAccounts d.calls d.fits ran
-  obtain ⟨⟨writes, live, owned, size, tagged⟩, pflSize, pflTag⟩ := (quote_specs _ d).mp specs
-  obtain ⟨rows, ⟨lamports, owner, dex, ownerIs, names⟩, caller, rfl⟩ := (quote_read _ _ a).mp read
-  obtain rfl : batchOf d.c.slot d.ix = new := Except.ok.inj computed
+  obtain ⟨⟨writes, live, owned, size, tagged⟩, pflSize, pflTag⟩ := (quote_specs _ _ d).mp specs
+  obtain ⟨rows, ⟨lamports, owner, dex, ownerIs, names⟩, caller, rfl⟩ := (quote_read _ _ _ a).mp read
+  obtain rfl : batchOf d.c.slot d.c.unixTimestamp d.ix = new := Except.ok.inj computed
   have ixSmall : d.ix.size < 2 ^ 64 := by have := d.fits.2.2; omega
   have counted := (count_ok d.ix ixSmall).mp rows
   have countIs : (countOf d.ix).toNat = d.count := UInt8.toNat_toUInt64 _
@@ -400,13 +404,14 @@ theorem quote_both (d : Audit.Quoting) (ok : d.ok) :
   obtain ⟨key2, callerIs⟩ := (fromPercolator_eval _ (data_small d 2)).mp caller
   change (d.c.acctOrEmpty (d.key 0)).data.size = 896 at size
   change (List.range (countOf d.ix).toNat).foldlM
-    (fun t j => answerQ d.c.slot (MatcherRequest.row d.ix j) (16 + 16 * UInt64.ofNat j) t)
+    (fun t j => answerQ d.c.slot d.c.unixTimestamp (MatcherRequest.row d.ix j) (16 + 16 * UInt64.ofNat j) t)
     (DslLifecycle.applyWordsBytes (d.c.acctOrEmpty (d.key 0)).data (Head.set [.header 0, .seq d.number]).words) =
       .ok last at folded
   obtain ⟨marked, head, orders, quotes⟩ := start_view _ size tagged d.number
   rw [countIs, List.range_eq_range'] at folded
   obtain ⟨answers, s', isAnswers, orderIs, quoteIs, quoteKept, markerIs, headIs, sizeIs⟩ :=
-    answers_from d.c.slot d.ix d.count 0 _ last (by omega) (by rw [DslLifecycle.applyWordsBytes_size, size])
+    answers_from d.c.slot d.c.unixTimestamp d.ix d.count 0 _ last (by omega)
+      (by rw [DslLifecycle.applyWordsBytes_size, size])
       (Audit.view (d.c.acctOrEmpty (d.key 0)).data).order orders folded
   rw [← rows_range] at isAnswers
   have committed : d.committed.acctOrEmpty (d.key 0) = { d.c.acctOrEmpty (d.key 0) with data := last } :=

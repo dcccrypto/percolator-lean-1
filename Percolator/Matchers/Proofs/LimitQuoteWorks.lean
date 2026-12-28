@@ -62,10 +62,10 @@ theorem priceE_total (now : UInt64) (r : Order) (mark band : UInt64) (within : b
   · exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
-theorem gateQ_total (now : UInt64) (r : Order) (a : MatcherRow) (within : a.bandBps ≤ 10000)
-    (safe : r.kind = STOP ∨ r.kind = TAKE ∨ r.kind = TRAILING → r.param ≤ 10000) : ∃ v, gateQ now r a = .ok v := by
+theorem gateQ_total (slot time : UInt64) (r : Order) (a : MatcherRow) (within : a.bandBps ≤ 10000)
+    (safe : r.kind = STOP ∨ r.kind = TAKE ∨ r.kind = TRAILING → r.param ≤ 10000) : ∃ v, gateQ slot time r a = .ok v := by
   obtain ⟨widest, w⟩ := mulDivE_total a.mark a.bandBps within
-  obtain ⟨price, p⟩ := priceE_total now r a.mark a.bandBps within safe
+  obtain ⟨price, p⟩ := priceE_total slot r a.mark a.bandBps within safe
   unfold gateQ
   simp only [p, w, Bind.bind, Except.bind, Pure.pure, Except.pure]
   repeat' split
@@ -82,19 +82,19 @@ theorem bestE_total (takerBuys : UInt8) (price : Nat → Except UInt64 UInt64) :
     exact ⟨pick takerBuys best n v, by unfold bestE; rw [first, here]; rfl⟩
 
 /-- A row succeeds on a book where the promise lets it be answered. -/
-theorem answer_total (now : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : ByteArray) (s : Audit.Orders)
+theorem answer_total (slot time : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : ByteArray) (s : Audit.Orders)
     (agree : ∀ n < 8, (Audit.view book).order n = s n) (safe : SafeOrders s) (within : a.bandBps ≤ 10000)
-    (q : LimitBook.Quote) (mid : Audit.Orders) (allowed : Audit.Answer now s a q mid) :
-    ∃ new, answerQ now a quoteAt book = .ok new := by
+    (q : LimitBook.Quote) (mid : Audit.Orders) (allowed : Audit.Answer slot time s a q mid) :
+    ∃ new, answerQ slot time a quoteAt book = .ok new := by
   obtain ⟨buys, asked, mark, i, small, can, -, -, -, -⟩ := allowed
   have good : (a.takerBuys <= 1 && a.qty > 0 && a.mark > 0) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt]
     exact ⟨⟨buys, asked⟩, mark⟩
   have read : ∀ n < 8, Order.readBytesAt book (orderAt (UInt64.ofNat n)) = s n := fun n hn => agree n hn
-  have gates : ∀ n < 8, ∃ v, gateQ now (Order.readBytesAt book (orderAt (UInt64.ofNat n))) a = .ok v :=
-    fun n hn => by rw [read n hn]; exact gateQ_total now (s n) a within (safe n hn)
+  have gates : ∀ n < 8, ∃ v, gateQ slot time (Order.readBytesAt book (orderAt (UInt64.ofNat n))) a = .ok v :=
+    fun n hn => by rw [read n hn]; exact gateQ_total slot time (s n) a within (safe n hn)
   obtain ⟨best, found⟩ := bestE_total a.takerBuys
-    (fun n => gateQ now (Order.readBytesAt book (orderAt (UInt64.ofNat n))) a) 8 gates
+    (fun n => gateQ slot time (Order.readBytesAt book (orderAt (UInt64.ofNat n))) a) 8 gates
   have some_ : best.2 ≠ 0 := by
     intro none
     obtain ⟨-, which⟩ := bestE_isBest _ _ _ _ found
@@ -109,9 +109,9 @@ theorem answer_total (now : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : 
 
 /-! ### The promise names one answer -/
 
-theorem answer_one (now : UInt64) (s : Audit.Orders) (a : MatcherRow) (_safe : SafeOrders s)
-    (_within : a.bandBps ≤ 10000) (p q : LimitBook.Quote) (s₁ s₂ : Audit.Orders) (one : Audit.Answer now s a p s₁)
-    (two : Audit.Answer now s a q s₂) : p = q ∧ s₁ = s₂ := by
+theorem answer_one (slot time : UInt64) (s : Audit.Orders) (a : MatcherRow) (_safe : SafeOrders s)
+    (_within : a.bandBps ≤ 10000) (p q : LimitBook.Quote) (s₁ s₂ : Audit.Orders)
+    (one : Audit.Answer slot time s a p s₁) (two : Audit.Answer slot time s a q s₂) : p = q ∧ s₁ = s₂ := by
   obtain ⟨-, -, -, i, small, can, best, qty, -, after⟩ := one
   obtain ⟨-, -, -, k, small', can', best', qty', -, after'⟩ := two
   have first := best k small' _ can'
@@ -151,13 +151,13 @@ theorem filled_safe (now : UInt64) (s : Audit.Orders) (i : Nat) (q : UInt64) (sa
 
 /-! ### All rows -/
 
-theorem fold_total (now : UInt64) (ix : ByteArray) : ∀ (count start : Nat) (book : ByteArray),
+theorem fold_total (slot time : UInt64) (ix : ByteArray) : ∀ (count start : Nat) (book : ByteArray),
     start + count ≤ 8 → book.size = 896 → ∀ s : Audit.Orders, (∀ n < 8, (Audit.view book).order n = s n) →
     SafeOrders s → (∀ j ∈ List.range' start count, (MatcherRequest.row ix j).bandBps ≤ 10000) →
     ∀ (quotes : List LimitBook.Quote) (s' : Audit.Orders),
-      Audit.Answers now s ((List.range' start count).map (MatcherRequest.row ix)) quotes s' →
+      Audit.Answers slot time s ((List.range' start count).map (MatcherRequest.row ix)) quotes s' →
     ∃ new, (List.range' start count).foldlM
-      (fun t j => answerQ now (MatcherRequest.row ix j) (16 + 16 * UInt64.ofNat j) t) book = .ok new := by
+      (fun t j => answerQ slot time (MatcherRequest.row ix j) (16 + 16 * UInt64.ofNat j) t) book = .ok new := by
   intro count
   induction count with
   | zero => exact fun _ book _ _ _ _ _ _ _ _ _ => ⟨book, rfl⟩
@@ -169,12 +169,12 @@ theorem fold_total (now : UInt64) (ix : ByteArray) : ∀ (count start : Nat) (bo
     | cons q rest =>
     obtain ⟨mid, one, more⟩ := promised
     have here := band start (by rw [List.range'_succ]; exact List.mem_cons_self)
-    obtain ⟨next, ran⟩ := answer_total now _ (16 + 16 * UInt64.ofNat start) book s agree safe here q mid one
-    obtain ⟨q', s1, first, nextSize, orders, -⟩ := answer_quote now _ book next start (by omega) size s agree ran
-    obtain ⟨-, rfl⟩ := answer_one now s _ safe here q' q s1 mid first one
+    obtain ⟨next, ran⟩ := answer_total slot time _ (16 + 16 * UInt64.ofNat start) book s agree safe here q mid one
+    obtain ⟨q', s1, first, nextSize, orders, -⟩ := answer_quote slot time _ book next start (by omega) size s agree ran
+    obtain ⟨-, rfl⟩ := answer_one slot time s _ safe here q' q s1 mid first one
     have safeMid : SafeOrders s1 := by
       obtain ⟨-, -, -, i, small, -, -, -, -, rfl⟩ := one
-      exact filled_safe now s i _ safe small
+      exact filled_safe slot s i _ safe small
     obtain ⟨new, all⟩ := ih (start + 1) next (by omega) nextSize s1 orders safeMid
       (fun j hj => band j (by rw [List.range'_succ]; exact List.mem_cons_of_mem _ hj)) rest s' more
     exact ⟨new, by rw [List.range'_succ, List.foldlM_cons, ran]; exact all⟩
@@ -192,9 +192,10 @@ theorem quote_allowed_ok (d : Audit.Quoting) (al : d.Allowed)
   have unique : ((d.metas.take 3).map TxAccMeta.key).Nodup := by
     rw [List.take_of_length_le (Nat.le_of_eq count)]
     exact distinct
-  have specs := (quote_specs d.c.slot d).mpr ⟨⟨writes, live, owned, size, tagged⟩, pflSize, pflTag⟩
-  have read : (quoteHandler d.c.slot).read.eval d.inputs = .ok (batchOf d.c.slot d.ix) :=
-    (quote_read d.c.slot d.inputs (batchOf d.c.slot d.ix)).mpr
+  have specs := (quote_specs d.c.slot d.c.unixTimestamp d).mpr ⟨⟨writes, live, owned, size, tagged⟩, pflSize, pflTag⟩
+  have read : (quoteHandler d.c.slot d.c.unixTimestamp).read.eval d.inputs =
+      .ok (batchOf d.c.slot d.c.unixTimestamp d.ix) :=
+    (quote_read d.c.slot d.c.unixTimestamp d.inputs (batchOf d.c.slot d.c.unixTimestamp d.ix)).mpr
       ⟨(count_ok d.ix ixSmall).mpr (by rw [countIs]; exact ⟨⟨one, most⟩, inside⟩),
         ⟨lamports, owner, dex, ownerIs, names⟩,
         (fromPercolator_eval d.inputs (data_small d 2)).mpr ⟨key2, callerIs⟩, rfl⟩
@@ -204,32 +205,37 @@ theorem quote_allowed_ok (d : Audit.Quoting) (al : d.Allowed)
     intro j member
     exact band _ (by rw [rows_range]; exact List.mem_map.mpr ⟨j, member, rfl⟩)
   rw [rows_range] at promised
-  obtain ⟨last, folded⟩ := fold_total d.c.slot d.ix d.count 0 _ (by omega)
+  obtain ⟨last, folded⟩ := fold_total d.c.slot d.c.unixTimestamp d.ix d.count 0 _ (by omega)
     (by rw [DslLifecycle.applyWordsBytes_size, size]) (Audit.view (d.c.acctOrEmpty (d.key 0)).data).order orders
     safe bands answers s' promised
-  have result : (quoteLoop (0 : Fin 3) Batch.now Batch.count).result (batchOf d.c.slot d.ix) d.ix
-      (StepHandler.startTable quoteHandler (quoteLoop (0 : Fin 3) Batch.now Batch.count) d.inputs
-        (batchOf d.c.slot d.ix) d.c.slot (batchOf d.c.slot d.ix)) = .ok last := by
+  have result : (quoteLoop (0 : Fin 3) Batch.slot Batch.time Batch.count).result
+      (batchOf d.c.slot d.c.unixTimestamp d.ix) d.ix
+      (StepHandler.startTable (fun slot => quoteHandler slot d.c.unixTimestamp)
+        (quoteLoop (0 : Fin 3) Batch.slot Batch.time Batch.count) d.inputs
+        (batchOf d.c.slot d.c.unixTimestamp d.ix) d.c.slot (batchOf d.c.slot d.c.unixTimestamp d.ix)) = .ok last := by
     change (List.range (countOf d.ix).toNat).foldlM
-      (fun t j => answerQ d.c.slot (MatcherRequest.row d.ix j) (16 + 16 * UInt64.ofNat j) t)
+      (fun t j => answerQ d.c.slot d.c.unixTimestamp (MatcherRequest.row d.ix j) (16 + 16 * UInt64.ofNat j) t)
       (DslLifecycle.applyWordsBytes (d.c.acctOrEmpty (d.key 0)).data (Head.set [.header 0, .seq d.number]).words) =
         .ok last
     rw [countIs, List.range_eq_range']
     exact folded
-  obtain ⟨post, run, -, -, accepted⟩ := StepHandler.works_run quoteHandler (quoteLoop (0 : Fin 3) Batch.now Batch.count)
-    quote_safe quote_bounded (quote_refines (0 : Fin 3) Batch.now Batch.count) quote_checked d.c
+  obtain ⟨post, run, -, -, accepted⟩ := StepHandler.works_run (fun slot => quoteHandler slot d.c.unixTimestamp)
+    (quoteLoop (0 : Fin 3) Batch.slot Batch.time Batch.count) (fun _ => quote_safe _ _) (fun _ => quote_bounded _ _)
+    (quote_refines (0 : Fin 3) Batch.slot Batch.time Batch.count) (quote_checked _) d.c
     d.metas d.sg d.ix
-    d.pid PErr.aliasedAccounts d.cpi d.linked d.returns d.fits d.enough unique long (batchOf d.c.slot d.ix)
-    (batchOf d.c.slot d.ix) last
+    d.pid PErr.aliasedAccounts d.cpi d.linked d.returns d.fits d.enough unique long
+    (batchOf d.c.slot d.c.unixTimestamp d.ix) (batchOf d.c.slot d.c.unixTimestamp d.ix) last
     specs (fun p listed => nomatch listed) read rfl result
   refine ⟨post, ?_, accepted⟩
   have routed : entry ACC_MEM_LO d.start = CheckedDispatch.exactly 3
-      (Handler.entry quoteSteps getClockSlot PErr.aliasedAccounts) Err.invalidArgument ACC_MEM_LO d.start :=
+      (Handler.entryTimed (fun now => quoteSteps now.unixTime now.slot) Handler.getClockNow PErr.aliasedAccounts)
+      Err.invalidArgument ACC_MEM_LO d.start :=
     (congrFun (congrFun table ACC_MEM_LO) d.start).trans
       (Handler.dispatchRows_run d.fits d.opcode.1 (by rw [d.opcode.2]; exact quote_row) Proofs.unique)
   have three : d.metas.length = 3 := count
   rw [routed, CheckedDispatch.exactly_run (st := d.start) d.fits rfl (by decide), ite_eq_right (by omega),
     ite_eq_right (by omega)]
-  exact run
+  exact (Handler.entryTimed_start (fun now => quoteSteps now.unixTime now.slot) PErr.aliasedAccounts d.cpi d.linked
+    d.returns d.fits d.enough unique).trans run
 
 end Percolator.LimitBook.Proofs

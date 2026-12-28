@@ -24,12 +24,12 @@ def SetUp (dep : Deployment) (d : Quoting) : Prop :=
 after the rows before it were filled (`Answers`). -/
 def CoreRequest (d : Quoting) : Prop :=
   1 ≤ d.count ∧ d.count ≤ 8 ∧ 16 + d.count * 48 ≤ d.ix.size ∧ (∀ a ∈ d.rows, a.bandBps ≤ BPS_DEN) ∧
-  ∃ quotes s', Answers d.c.slot (view d.book.old.data).order d.rows quotes s'
+  ∃ quotes s', Answers d.c.slot d.c.unixTimestamp (view d.book.old.data).order d.rows quotes s'
 
 /-- Each row's quote is the price at which some order could answer it. -/
-theorem answered_row (now : UInt64) : ∀ (rows : List MatcherRow) (quotes : List LimitBook.Quote) (s s' : Orders),
-    Answers now s rows quotes s' → ∀ (j : Nat) (a : MatcherRow) (q : LimitBook.Quote), rows[j]? = some a →
-      quotes[j]? = some q → ∃ r : Order, CanAnswer now r a q.price.toNat
+theorem answered_row (slot time : UInt64) : ∀ (rows : List MatcherRow) (quotes : List LimitBook.Quote) (s s' : Orders),
+    Answers slot time s rows quotes s' → ∀ (j : Nat) (a : MatcherRow) (q : LimitBook.Quote), rows[j]? = some a →
+      quotes[j]? = some q → ∃ r : Order, CanAnswer slot time r a q.price.toNat
   | [], [], _, _, _, _, _, _, row, _ => nomatch row
   | _ :: rows, _ :: quotes, _, s', ⟨mid, one, more⟩, j, a', q', row, quoted => by
     cases j with
@@ -38,7 +38,7 @@ theorem answered_row (now : UInt64) : ∀ (rows : List MatcherRow) (quotes : Lis
       cases Option.some.inj quoted
       obtain ⟨-, -, -, i, -, can, -⟩ := one
       exact ⟨_, can⟩
-    | succ j => exact answered_row now rows quotes mid s' more j a' q' row quoted
+    | succ j => exact answered_row slot time rows quotes mid s' more j a' q' row quoted
   | [], _ :: _, _, _, no, _, _, _, _, _ => no.elim
   | _ :: _, [], _, _, no, _, _, _, _, _ => no.elim
 
@@ -65,7 +65,7 @@ theorem accepted (dep : Deployment) (d : Quoting) (ready : SetUp dep d) (asked :
     unfold Audit.Quoting.rows
     rw [List.getElem?_map, List.getElem?_range small]
     rfl
-  obtain ⟨_, can⟩ := answered_row d.c.slot d.rows quotes _ s' promised j _ _ row (told j small)
+  obtain ⟨_, can⟩ := answered_row d.c.slot d.c.unixTimestamp d.rows quotes _ s' promised j _ _ row (told j small)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, inBand, -⟩ := can
   unfold bps at inBand
   intro a price edge limit
@@ -77,7 +77,8 @@ and the rows of `r`. -/
 theorem takes_request (dep : Deployment) (d : Quoting) (ready : SetUp dep d) (r : MatcherRequest)
     (sent : d.ix = ⟨r.bytes.toArray⟩) (some_ : 1 ≤ r.asks.length) (few : r.asks.length ≤ 8)
     (bands : ∀ a ∈ r.asks, a.bandBps ≤ BPS_DEN)
-    (answers : ∃ quotes s', Answers d.c.slot (view d.book.old.data).order (r.asks.map (·.asRow)) quotes s') :
+    (answers : ∃ quotes s',
+      Answers d.c.slot d.c.unixTimestamp (view d.book.old.data).order (r.asks.map (·.asRow)) quotes s') :
     d.ok ∧ MatcherRequest.GoodAnswer d.book.new.data r.number r.asks.length
       (MatcherRequest.row ⟨r.bytes.toArray⟩) := by
   have count : d.count = r.asks.length := by
@@ -113,18 +114,18 @@ theorem least_nat (P : Nat → Prop) (some_ : ∃ n, P n) : ∃ n, P n ∧ ∀ m
 
 /-- **For one row, "a fitting order is there" is enough**: if some order of the book can answer the row, then the row
 has an answer (the best of them gives it). -/
-theorem one_row (now : UInt64) (s : Orders) (a : MatcherRow) (side : a.takerBuys ≤ 1) (qty : 0 < a.qty)
-    (mark : 0 < a.mark) (fits : ∃ i < 8, ∃ p, CanAnswer now (s i) a p) :
-    ∃ q s', Answers now s [a] [q] s' := by
+theorem one_row (slot time : UInt64) (s : Orders) (a : MatcherRow) (side : a.takerBuys ≤ 1) (qty : 0 < a.qty)
+    (mark : 0 < a.mark) (fits : ∃ i < 8, ∃ p, CanAnswer slot time (s i) a p) :
+    ∃ q s', Answers slot time s [a] [q] s' := by
   classical
   -- the key that the best price has least: the price for a buyer, the distance from the largest price for a seller
   let key (p : Nat) : Nat := if a.takerBuys ≠ 0 then p else MAX_PRICE.toNat - p
-  have some_key : ∃ v, ∃ i < 8, ∃ p, CanAnswer now (s i) a p ∧ key p = v := by
+  have some_key : ∃ v, ∃ i < 8, ∃ p, CanAnswer slot time (s i) a p ∧ key p = v := by
     obtain ⟨i, small, p, can⟩ := fits
     exact ⟨_, i, small, p, can, rfl⟩
   obtain ⟨_, ⟨j, jsmall, p, canJ, keyJ⟩, lowest⟩ := least_nat _ some_key
-  obtain ⟨i, ⟨small, can⟩, first⟩ := least_nat (fun i => i < 8 ∧ CanAnswer now (s i) a p) ⟨j, jsmall, canJ⟩
-  have most : ∀ {r p}, CanAnswer now r a p → p ≤ MAX_PRICE.toNat := fun h => h.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨i, ⟨small, can⟩, first⟩ := least_nat (fun i => i < 8 ∧ CanAnswer slot time (s i) a p) ⟨j, jsmall, canJ⟩
+  have most : ∀ {r p}, CanAnswer slot time r a p → p ≤ MAX_PRICE.toNat := fun h => h.2.2.2.2.2.2.2.2.2.2.1
   have bound := most can
   have word : (UInt64.ofNat p).toNat = p :=
     UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt bound MAX_PRICE.toNat_lt)
