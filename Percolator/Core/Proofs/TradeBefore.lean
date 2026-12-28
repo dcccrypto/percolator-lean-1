@@ -110,7 +110,7 @@ structure Checked (h : Trade n len la L A γ o) (a b : Fin n) (both : Bool) (x :
   second : ∀ j < 8, (positionIn (x.acct b).data j).active ≠ 0 → ∃ e ∈ x.rest,
     (positionIn (x.acct b).data j).marketId = idAt e ∧ (positionIn (x.acct b).data j).market = e.key
   walked : Walked both asked.read (x.acct a).data (x.acct b).data (h.traded x) x.rest.zipIdx
-    ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot, 0, 0⟩ asked.state
+    ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot⟩ asked.state
   few : (x.rest.zipIdx.filter fun p => h.traded x p.2).length ≤ 8
 
 theorem Checked.nodup {x : Query.Inputs (Fin n)} {slot : UInt64}
