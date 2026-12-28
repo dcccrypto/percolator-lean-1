@@ -1286,10 +1286,10 @@ theorem g3_missing {op : UInt8} (r : PortfolioText.Call op) (l : Rec.Leg) (broke
   omega
 
 /-- A position that is there after a refresh or a closing was there before, with the same market, side and units, and it
-was not broke. -/
+was not closed. -/
 theorem g3_back {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
     (once : ((positions r.after r.portfolio.key).map (·.marketId)).Nodup) (l' : Rec.Leg)
-    (inside : l' ∈ positions r.after r.portfolio.key) : ∃ l ∈ positions r.c r.portfolio.key, ¬ r.Broke l ∧
+    (inside : l' ∈ positions r.after r.portfolio.key) : ∃ l ∈ positions r.c r.portfolio.key, ¬ r.Closes l ∧
       l'.market = l.market ∧ l'.side = l.side ∧ l'.rawBasis = l.rawBasis ∧
       OnlyMoneyMoved (r.m l) (marketAt r.after l.market) := by
   obtain ⟨each, back⟩ := Proofs.PortfolioThen.positionsStay r which h
@@ -1335,7 +1335,7 @@ theorem closing_pays (dep : Deployment) (dex k : Pubkey) (a b : Chain) (metas : 
   obtain ⟨l, member, market⟩ := List.mem_map.mp (whole.2.2.1.mem_iff.mp listed)
   have money := (Proofs.PortfolioMoney.marketMoney r which h l member).2.2.2.1
   have paid : (marketAt r.after k).buffer.toNat + min (r.missing l) (marketAt r.c k).buffer.toNat =
-      (marketAt r.c k).buffer.toNat := by
+      (marketAt r.c k).buffer.toNat + r.toBuffer l := by
     simp only [PortfolioText.Call.m, market] at money
     exact money
   have market_ : marketAt r.committed k = marketAt r.after k := by
@@ -1345,7 +1345,7 @@ theorem closing_pays (dep : Deployment) (dex k : Pubkey) (a b : Chain) (metas : 
   by_cases none_ : r.missing l = 0
   · left
     rw [none_, Nat.zero_min, Nat.add_zero] at paid
-    exact UInt64.le_iff_toNat_le.mpr (Nat.le_of_eq paid.symm)
+    exact UInt64.le_iff_toNat_le.mpr (by omega)
   right
   obtain ⟨side, owed⟩ := g3_missing r l (Nat.pos_of_ne_zero none_)
   refine ⟨r.portfolio.key, dex_ ▸ whole.2.1, ?_, ?_, ?_⟩
@@ -1371,7 +1371,7 @@ theorem closing_pays (dep : Deployment) (dex k : Pubkey) (a b : Chain) (metas : 
     obtain ⟨x, x_mem, whole_, at_, -⟩ := g3_back r which h once y inAfter
     have eq : x = l := Lock.one_per_market h.2 whole.2.1 member x_mem
       ((at_.symm.trans (of_decide_eq_true atK)).trans market.symm)
-    exact whole_ (eq ▸ Nat.pos_of_ne_zero none_)
+    exact whole_ (.inl (eq ▸ Nat.pos_of_ne_zero none_))
   · have inHeld : l ∈ held r.c r.portfolio.key k := by
       unfold held sided
       exact List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨member, decide_eq_true side⟩, decide_eq_true market⟩

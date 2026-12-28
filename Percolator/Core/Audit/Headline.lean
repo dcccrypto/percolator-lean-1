@@ -67,6 +67,12 @@ WHAT IS LEFT, and is not a bug:
   gain closes that position, even if other locks hold more. Those locks stay with their markets. So I keep the money
   locked in A, while B's buffer, or its other traders if the buffer is empty, bear the rest of my loss in B. This
   happens only while my paid money does not cover my margins (1a).
+* When a loss has taken all my free money, a position elsewhere can be left with almost nothing behind it. Op 12 closes
+  it if its lock pays neither for the next price step nor for a takeover (`Portfolio.Call.Spent`). What is left in the
+  lock goes to that market's buffer. It stays while its price is old, while it has a gain that is not paid yet, and if
+  closing it would end the market. Until it is gone, the next price update can cost one step (4h).
+  A lock that pays for a takeover but not for a step stays too, until somebody comes for the fee. With a small fee the
+  next price update can then cost nearly the whole step.
 * For when a position can be taken or closed, the one difference to one account for everything is the three fifths
   floor of 1b, and that an unpaid gain elsewhere
   pays no loss: it can hold off a takeover, not the closing of a broke position. Both matter only while a gain is
@@ -78,7 +84,7 @@ WHAT IS LEFT, and is not a bug:
 * The first time somebody else's closed position cuts my side of a market, my maintenance margin there can rise, by at
   most a millionth of a dollar per started 2 coins (2,000,000 contracts). Covered to the last unit, I am short at the
   next call.
-* If a closed broke position held every contract of its side, the other side is out too: its units are worth nothing,
+* If a closed position held every contract of its side, the other side is out too: its units are worth nothing,
   and the market takes no new position until every one of them is cleared. Anybody may clear them, after a refresh.
   Each clearing takes its units off, and a side on which nobody holds a position has none left.
 * A market whose oracle stops blocks my new positions until someone starts its wind-down (its `maxStaleness`).

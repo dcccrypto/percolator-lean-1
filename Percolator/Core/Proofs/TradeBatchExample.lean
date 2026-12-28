@@ -114,7 +114,7 @@ theorem large_loss :
 
 /-- The same positions in a refresh. -/
 def position (n : UInt64) : Impl.Portfolio.Position :=
-  ⟨terms.toTerms, (fell n).long, (fell n).pool, ⟨0, 0, 0, 0, false⟩,
+  ⟨terms.toTerms, (fell n).long, (fell n).pool, ⟨0, 0, 0, 0, false, 0, 0⟩,
     ⟨dollars 50, dollars 1000, 1000000000000, 0, 0, 0⟩, 0⟩
 
 /-- Two calls do not help either. A trade in A alone needs B up to date, and the refresh is refused too. -/

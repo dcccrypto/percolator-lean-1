@@ -83,6 +83,38 @@ private theorem broke_has_nothing {op : UInt8} (r : PortfolioText.Call op) (l : 
   unfold ownMoney
   omega
 
+/-- What Op 12 calls spent has less than three fifths of its margin, whatever gains there are elsewhere. -/
+private theorem spent_is_below {op : UInt8} (r : PortfolioText.Call op) (h : r.Happened) (isC : r.isClose)
+    (l : Rec.Leg) (member : l ∈ r.mine) (spent : r.Spent l) :
+    ownMoney r.c r.portfolio.key l * 5 < mm l (marketAt r.c l.market) * 3 := by
+  obtain ⟨-, -, some, low, waits, -⟩ := spent
+  have none : r.spare = 0 := by
+    obtain ⟨rfl, -⟩ := id isC
+    exact Proofs.PortfolioThen.spare_none h isC
+  have same : ∀ x, r.debt x = shortBy r.c x := fun _ => rfl
+  have all : r.mine.map r.debt = (positions r.c r.portfolio.key).map (shortBy r.c) :=
+    List.map_congr_left fun x _ => same x
+  have one : shortBy r.c l ≤ ((positions r.c r.portfolio.key).map (shortBy r.c)).sum :=
+    PortfolioMoney.le_sum (f := shortBy r.c) member
+  have part : r.left l - r.kept l + r.paid l ≤ (r.mine.map fun l => r.left l - r.kept l + r.paid l).sum :=
+    PortfolioMoney.le_sum (f := fun l => r.left l - r.kept l + r.paid l) member
+  unfold PortfolioText.Call.spare PortfolioText.Call.free PortfolioText.Call.sum at none
+  rw [all] at none
+  change (portfolioAt r.c r.portfolio.key).capital.toNat + _ - _ = 0 at none
+  have booked_ : booked r.c l = (l.posPnl.toNat : Int) + r.result l := rfl
+  have own : l.lockedMm.toNat + booked r.c l = (r.left l : Int) + r.gain l - shortBy r.c l := by
+    rw [← same, booked_]
+    unfold PortfolioText.Call.left PortfolioText.Call.debt PortfolioText.Call.gain PortfolioText.Call.loss
+    omega
+  have kept : r.kept l ≤ r.left l := Nat.min_le_left _ _
+  have margin : 0 < mm l (marketAt r.c l.market) := some
+  unfold Percolator.Core.Audit.PortfolioText.leastOwn at low
+  change r.kept l < max 1 (min (min _ _) (mm l (marketAt r.c l.market) * 3 / 5)) at low
+  generalize contracts l (r.m l) * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).liqFeeBps.toNat / 10 ^ 4 = fee at low
+  generalize contracts l (r.m l) * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).maxMoveBps.toNat / 10 ^ 4 = step at low
+  unfold ownMoney
+  omega
+
 /-! ### What a takeover takes is below three fifths -/
 
 private theorem booked_eq {c : Chain} {p : Pubkey} (settled : Positions.Settled c p) (l : Rec.Leg)
@@ -215,8 +247,11 @@ private theorem portfolio_keeps {op : UInt8} (r : PortfolioText.Call op) (which 
     have h : r.Happened := ⟨ok, sane⟩
     intro l listed _ _
     obtain ⟨member, side⟩ := List.mem_filter.mp listed
-    by_cases broke : r.Broke l
+    by_cases broke : r.Closes l
     · refine .inr ?_
+      rcases broke with broke | ⟨isC, spent⟩
+      rotate_left
+      · exact spent_is_below r h isC l member spent
       have low := broke_has_nothing r l member broke
       have nonneg : (0 : Int) ≤ (mm l (marketAt r.c l.market) : Int) * 3 :=
         Int.mul_nonneg (Int.natCast_nonneg _) (by decide)

@@ -3,15 +3,16 @@ import LeanSVM.Verify.PassedWalk
 import Percolator.Core.Impl.Portfolio
 
 /-!
-# Refresh (`[10]`) and closing broke positions (`[12]`), for a whole portfolio
+# Refresh (`[10]`) and closing broke and spent positions (`[12]`), for a whole portfolio
 
 Accounts: dex, portfolio, then all markets of the portfolio in ascending market number. Anybody may call.
 Both calls are a `Walk`: it checks every market, and finds the position that names it.
 
 1. The first pass only reads. It adds up the free money and the debts.
-2. More debt than free money: something is broke. Then only `closeBroken` may go on, otherwise only `refresh`.
+2. More debt than free money: something is broke. Then only `closeBroken` may go on. If free money is left, only
+   `refresh` may.
 3. The second pass settles each position, pays its debt and fills its lock from what no debt needs. `closeBroken`
-   closes it if the free money was not enough.
+   closes it if the free money was not enough, or if the position is spent.
 4. The sums in the portfolio are added up again from its positions.
 
 What happens to the numbers is defined in `Impl/Settle.lean` and `Impl/Portfolio.lean`. Here is only what is read and
@@ -65,7 +66,8 @@ def seen (l : Place) : View Rec.Market.size.toNat Seen := do
       rest := {
         contracts := ← View.pair (!short) Rec.Market.oiLongOff, units := ← View.pair (!short) Rec.Market.rawBasisLongOff
         buffer := ← View.u64 Rec.Market.bufferOff, openPositions := ← View.u64 Rec.Market.activeLegsOff
-        mayClose := false }
+        mayClose := false, stepBps := ← View.u64 Rec.Market.maxMoveBpsOff
+        feeBps := ← View.u64 Rec.Market.liqFeeBpsOff }
       trader := { cash := l.lock, units := l.units, entryK := l.entryK, unpaid := l.unpaid, im := 0, mm := 0 }
       debt := 0 } }
 
@@ -103,17 +105,21 @@ def pay (s : State) (m : Seen) (l : Place) : Scalar Written := do
   let (free, spare, q) ← settleAndPayOne s.a s.c m.p
   return paid s m l free spare q
 
-/-- Second pass of the closing call: a position with an unpaid debt is closed. -/
+/-- Second pass of the closing call: a position with an unpaid debt is closed, and one that is spent. -/
 def payOrClose (s : State) (m : Seen) (l : Place) : Scalar Written := do
   let (free, spare, q) ← settleAndPayOne s.a s.c m.p
-  Scalar.ite (q.debt = 0) (Scalar.pure (paid s m l free spare q)) (do
-    let mayClose := m.status == STATUS_WINDDOWN ||
-      (m.status == STATUS_ACTIVE && young m.p.terms.mark s.d m.last m.maxAge)
-    let c ← close { q with rest := { q.rest with mayClose } }
+  let mayClose := m.status == STATUS_WINDDOWN ||
+    (m.status == STATUS_ACTIVE && young m.p.terms.mark s.d m.last m.maxAge)
+  let q := { q with rest := { q.rest with mayClose } }
+  let gone ← mustClose q
+  Scalar.ite (gone = true) (do
+    let q ← giveUp q
+    let c ← close q
     let p := c.pool
     let status := if c.terms.active then STATUS_ACTIVE else STATUS_WINDDOWN
     return ⟨free, spare, s.d, s.b, p.cash, p.insurance, p.owed, p.lent, setByte m.word0 4 status, c.rest.buffer,
       c.rest.openPositions, c.side.contracts, c.side.units, c.rest.contracts, l.side, 0, 0, 0, 0, 0, true⟩)
+    (Scalar.pure (paid s m l free spare q))
 
 /-! ### What is written -/
 
@@ -171,10 +177,10 @@ def refresh := walk 1 (do check ((← ixLen) == 1) Err.invalidInstructionData)
     return { s with c := excess s.a s.b })
   pay fun w => poolWords w .nil
 
-/-- `[12]`: refused if no position is broke. -/
+/-- `[12]`: refused if free money is left when all debts are paid. -/
 def closeBroken := walk 1 (do check ((← ixLen) == 1) Err.invalidInstructionData)
   (fun s => do
-    Scalar.require (s.a < s.b) PErr.positionHealthy
+    Scalar.require (s.a ≤ s.b) PErr.positionHealthy
     return { s with c := excess s.a s.b })
   payOrClose fun w => poolWords w (sideWords w)
 

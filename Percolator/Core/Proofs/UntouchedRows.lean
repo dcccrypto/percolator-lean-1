@@ -271,11 +271,13 @@ theorem potPayout_same (pot : Audit.PotPayout.Pot) : SameOpStep pot.op :=
 /-! ### The refresh and mode 0 -/
 
 /-- With no position before or after, the walk leaves the portfolio's money. -/
-private theorem only_capital (mine mine' : List Rec.Leg) (result : Rec.Leg → Int) (missing : Rec.Leg → Nat)
+private theorem only_capital (mine mine' : List Rec.Leg) (result : Rec.Leg → Int)
+    (missing toBuffer : Rec.Leg → Nat)
     (h h' : Rec.Portfolio) (none : mine = []) (none' : mine' = [])
     (books : (h'.capital.toNat + h'.totalLockedMm.toNat + PortfolioText.Call.sum (·.posPnl.toNat) mine' : Int) =
       (h.capital.toNat + h.totalLockedMm.toNat + PortfolioText.Call.sum (·.posPnl.toNat) mine : Int) +
-        (mine.map result).sum + PortfolioText.Call.sum missing mine) :
+        (mine.map result).sum + PortfolioText.Call.sum missing mine -
+        PortfolioText.Call.sum toBuffer mine) :
     h'.capital.toNat + h'.totalLockedMm.toNat = h.capital.toNat + h.totalLockedMm.toNat := by
   subst none none'
   simp only [PortfolioText.Call.sum, List.map_nil, List.sum_nil] at books
@@ -330,7 +332,7 @@ theorem portfolio_left {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
   have books := Proofs.PortfolioThen.booksOnlyTheResults r which happ
   dsimp only at books
   unfold PortfolioText.Call.mine' PortfolioText.Call.mine at books
-  have kept := only_capital _ _ r.result r.missing r.h r.h' none none' books
+  have kept := only_capital _ _ r.result r.missing r.toBuffer r.h r.h' none none' books
   have now : (r.after.acctOrEmpty r.portfolio.key).data.size = 904 := data.2.2.trans facts.1.2.1
   have eq := Pays.committed_after ok (k := r.portfolio.key) (by rw [now]; decide)
   refine of_after (mid := r.after) eq ?_ ?_

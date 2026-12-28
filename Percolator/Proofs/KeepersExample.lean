@@ -706,7 +706,7 @@ theorem step {d : Chain} {S : List Pubkey} (x : At d S) (p : Pubkey) (m : p ∈ 
     obtain ⟨L, A, table⟩ := Percolator.Core.Proofs.PortfolioThen.refresh_table happened
     obtain ⟨i, hi, ha, isL, isA⟩ := table.records 0 (by decide) taken
     have mem : L[i] ∈ r.mine := table.perm.mem_iff.mp (List.getElem_mem hi)
-    have notBroke := Percolator.Core.Proofs.PortfolioMoney.brokeIsRefused r rfl happened _ mem
+    have notBroke := Percolator.Core.Proofs.PortfolioMoney.refresh_keeps (r := r) rfl happened mem
     have isL : L[i] = slot d p 0 := isL
     have isA : A[i] = slot r.after p 0 := isA
     unfold unpaid

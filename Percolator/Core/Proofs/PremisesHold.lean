@@ -27,7 +27,7 @@ theorem closes {s : Spec} (h : Holds ⟨0, [s]⟩) (active : s.status = STATUS_A
     ∃ r : Call IxOp.liquidate, r.isClose ∧ r.Happened ∧ legOf s ∈ r.mine ∧ r.Broke (legOf s) ∧
       r.m (legOf s) = marketOf s ∧ r.missing (legOf s) = missing ⟨0, [s]⟩ s := by
   have mem : s ∈ (⟨0, [s]⟩ : World).specs := List.mem_cons_self
-  refine ⟨_, rfl, close_happens h fits ⟨s, mem, broke⟩ (fun x m => ?_), in_mine h mem, ?_, m_eq h mem,
+  refine ⟨_, rfl, close_happens h fits (.inl ⟨s, mem, broke⟩) (fun x m => ?_), in_mine h mem, ?_, m_eq h mem,
     missing_eq h mem⟩
   · obtain rfl := List.mem_singleton.mp m
     exact .inr ⟨active, by decide, young⟩
@@ -42,17 +42,16 @@ theorem short_stays_active : ∃ r : Call IxOp.liquidate, r.isClose ∧ r.Happen
     (by decide +kernel) (by decide +kernel)
   have lost : r.missing (legOf shortSide) = 4 := missing.trans (by decide +kernel)
   have buffer := (PortfolioMoney.marketMoney r (.inr close) happened _ mine).2.2.2.1
-  obtain ⟨-, -, status, ends, -, own, -⟩ := PortfolioMoney.othersInTheMarket r close happened _ mine broke
-  rw [m, lost] at buffer
-  rw [m] at status ends own
+  obtain ⟨-, -, status, ends, -⟩ := PortfolioMoney.othersInTheMarket r close happened _ mine (.inl broke)
+  rw [PortfolioMoney.gives_broke broke, Nat.add_zero, m, lost] at buffer
+  rw [m] at status ends
   refine ⟨r, close, happened, _, mine, broke, rfl, status.resolve_right fun down => ?_⟩
-  have gone : (marketAt r.after (legOf shortSide).market).rawBasisShort.toNat = 0 := own
-  rcases ends.mp down with was | empty | ⟨-, cut⟩
+  rcases ends.mp down with was | ⟨-, empty | ⟨-, cut⟩⟩
   · exact absurd was (by decide)
   · rw [empty] at buffer
     exact absurd buffer (by decide)
   · rcases cut with ⟨-, some⟩ | ⟨some, -⟩
-    · exact Nat.ne_of_gt some gone
+    · exact absurd some (by decide)
     · exact absurd some (by decide)
 
 /-- There is no buffer, and the market winds down. -/
@@ -62,10 +61,10 @@ theorem short_winds_down : ∃ r : Call IxOp.liquidate, r.isClose ∧ r.Happened
   obtain ⟨r, close, happened, mine, broke, m, -⟩ := closes shortNoBuffer_ rfl (by decide)
     (by decide +kernel) (by decide +kernel)
   have buffer := (PortfolioMoney.marketMoney r (.inr close) happened _ mine).2.2.2.1
-  have ends := (PortfolioMoney.othersInTheMarket r close happened _ mine broke).2.2.2.1
-  rw [m] at buffer
+  have ends := (PortfolioMoney.othersInTheMarket r close happened _ mine (.inl broke)).2.2.2.1
+  rw [PortfolioMoney.gives_broke broke, Nat.add_zero, m] at buffer
   refine ⟨r, close, happened, _, mine, broke, rfl, (congrArg Rec.Market.status m).trans rfl,
-    ends.mpr (.inr (.inl (UInt64.toNat_inj.mp ?_)))⟩
+    ends.mpr (.inr ⟨broke, .inl (UInt64.toNat_inj.mp ?_)⟩)⟩
   exact (Nat.add_eq_zero_iff.mp (buffer.trans rfl)).1
 
 /-! ### A claim in a resolved market whose buffer has a key -/

@@ -307,22 +307,6 @@ theorem kept_same {a b : Chain} {m p : Pubkey} (same : b.acctOrEmpty p = a.acctO
   unfold gainKept
   rw [positions_same same]
 
-/-- The cut of a gain does not touch a loss. -/
-private theorem loss_uncut (m : Rec.Market) (owed : Nat) (l : Rec.Leg) :
-    (-((l.posPnl.toNat : Int) + PortfolioText.resultOf m owed l)).toNat =
-      (-((l.posPnl.toNat : Int) + max (-(most : Int)) (rawResult m l))).toNat := by
-  unfold PortfolioText.resultOf rawResult
-  have most : (most : Int) = 18446744073709551615 := by decide
-  have fit : l.posPnl.toNat < 2 ^ 64 := l.posPnl.toNat_lt
-  split
-  · omega
-  · dsimp only
-    generalize (l.rawBasis.toNat : Int) * ((index m l.side).toNat - l.entryK.toNat) /
-      (POS_SCALE.toNat * K_SCALE.toNat) = x
-    by_cases neg : x < 0
-    · rw [Int.min_eq_left (by omega)]
-    · rw [Int.toNat_of_nonpos (by omega), Int.toNat_of_nonpos (by omega)]
-
 private theorem rawResult_index {m m' : Rec.Market} (same : ∀ side, index m' side = index m side) (l : Rec.Leg) :
     rawResult m' l = rawResult m l := by
   unfold rawResult
@@ -469,15 +453,13 @@ theorem settle_all {pid dex vault : Pubkey} {markets : List Pubkey} : ∀ (holde
         exact flat₁
       · obtain ⟨flat, legs, money⟩ := holder₂ q member
         refine ⟨flat, legs, ?_⟩
-        have loss : lossNow c₁ q = lossNow c q := by
-          unfold lossNow
-          rw [positions_same (other q member)]
-          refine congrArg List.sum (List.map_congr_left fun l held => ?_)
-          unfold Headline.booked Headline.result
-          rw [loss_uncut, loss_uncut,
-            rawResult_index (market₁ _ (inside q (List.mem_cons_of_mem _ member) l held)).2.2.1]
-        rw [money_same (other q member), loss] at money
-        exact money
+        have loss : lossNow c₁ q ≤ lossNow c q := by
+          have at_ (l) (held : l ∈ positions c q) := market₁ _ (inside q (List.mem_cons_of_mem _ member) l held)
+          refine Proofs.Exit.lossNow_le (other q member) (fun l held => (at_ l held).2.2.1 l.side) fun l held => ?_
+          rw [Proofs.Exit.step_none (by rcases (at_ l held).2.1 with s | s <;> rw [s] <;> decide)]
+          exact Nat.zero_le _
+        rw [money_same (other q member)] at money
+        exact Nat.le_trans money (Nat.add_le_add_left loss _)
     · obtain ⟨down₁, -, index₁, pool₁, cut₁⟩ := market₁ m member
       obtain ⟨down₂, either₂, index₂, pool₂, cut₂⟩ := market₂ m member
       refine ⟨fun x => down₂ (down₁ x), either₂, fun side => (index₂ side).trans (index₁ side),

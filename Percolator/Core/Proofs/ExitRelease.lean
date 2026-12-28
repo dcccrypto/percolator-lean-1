@@ -23,7 +23,7 @@ open Percolator.Core.Audit.Exact Percolator.Core.Audit.Exit Percolator.Core.Audi
 /-- A call keeps the price of a market, and it can only start to wind it down. -/
 def Calm (m m' : Rec.Market) : Prop :=
   m'.markPrice = m.markPrice ∧ m'.lastOracleSlot = m.lastOracleSlot ∧ m'.maxStaleness = m.maxStaleness ∧
-  m'.marketId = m.marketId ∧ (m'.status = m.status ∨ m'.status = STATUS_WINDDOWN) ∧
+  (m'.marketId = m.marketId ∧ m'.maxMoveBps = m.maxMoveBps) ∧ (m'.status = m.status ∨ m'.status = STATUS_WINDDOWN) ∧
   ∀ side, index m' side = index m side
 
 /-- What a call for the portfolio `p` leaves to everybody else. -/
@@ -35,17 +35,131 @@ structure Move (c c' : Chain) (pid dex p : Pubkey) : Prop where
   others : ∀ q, q ≠ p → PortfolioOf c pid dex q → c'.acctOrEmpty q = c.acctOrEmpty q
   dexSame : c'.acctOrEmpty dex = c.acctOrEmpty dex
 
-theorem Calm.refl (m : Rec.Market) : Calm m m := ⟨rfl, rfl, rfl, rfl, .inl rfl, fun _ => rfl⟩
+theorem Calm.refl (m : Rec.Market) : Calm m m := ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩, .inl rfl, fun _ => rfl⟩
 
 theorem Calm.trans {a b c : Rec.Market} (x : Calm a b) (y : Calm b c) : Calm a c := by
   obtain ⟨p1, t1, s1, i1, w1, k1⟩ := x
   obtain ⟨p2, t2, s2, i2, w2, k2⟩ := y
-  refine ⟨p2.trans p1, t2.trans t1, s2.trans s1, i2.trans i1, ?_, fun side => (k2 side).trans (k1 side)⟩
+  refine ⟨p2.trans p1, t2.trans t1, s2.trans s1, ⟨i2.1.trans i1.1, i2.2.trans i1.2⟩, ?_,
+    fun side => (k2 side).trans (k1 side)⟩
   rcases w2 with same | down
   · rcases w1 with first | first
     · exact .inl (same.trans first)
     · exact .inr (same.trans first)
   · exact .inr down
+
+/-- What a spent position can cost does not grow. -/
+theorem Calm.step {c c' : Chain} {l : Rec.Leg} (slot : c'.slot = c.slot)
+    (calm : Calm (marketAt c l.market) (marketAt c' l.market)) : spentStep c' l ≤ spentStep c l := by
+  obtain ⟨price, time, stale, ⟨-, step⟩, status, -⟩ := calm
+  by_cases now : (marketAt c' l.market).status = STATUS_ACTIVE ∧ Young c' (marketAt c' l.market)
+  · have was : (marketAt c l.market).status = STATUS_ACTIVE ∧ Young c (marketAt c l.market) := by
+      refine ⟨?_, ?_⟩
+      · rcases status with same | down
+        · exact same.symm.trans now.1
+        · exact absurd (down.symm.trans now.1) (by decide)
+      · have young := now.2
+        unfold Young at young ⊢
+        rwa [price, time, stale, slot] at young
+    have most_ (d : Chain) (is : (marketAt d l.market).status = STATUS_ACTIVE ∧ Young d (marketAt d l.market)) :
+        spentStep d l = l.rawBasis.toNat * (marketAt d l.market).markPrice.toNat / 10 ^ 6 *
+          (marketAt d l.market).maxMoveBps.toNat / 10 ^ 4 := ite_eq_left is
+    rw [most_ c' now, most_ c was, price, step]
+    exact Nat.le_refl _
+  · rw [show spentStep c' l = 0 from ite_eq_right now]
+    exact Nat.zero_le _
+
+/-- In a market that is not active nothing is spent. -/
+theorem step_none {c : Chain} {l : Rec.Leg} (idle : (marketAt c l.market).status ≠ STATUS_ACTIVE) : spentStep c l = 0 :=
+  ite_eq_right fun is => idle is.1
+
+/-- What `p` can lose does not grow while others are settled. -/
+theorem lossNow_le {c c' : Chain} {p : Pubkey} (account : c'.acctOrEmpty p = c.acctOrEmpty p)
+    (price : ∀ l ∈ positions c p, index (marketAt c' l.market) l.side = index (marketAt c l.market) l.side)
+    (step : ∀ l ∈ positions c p, spentStep c' l ≤ spentStep c l) : lossNow c' p ≤ lossNow c p := by
+  have same : positions c' p = positions c p := by
+    unfold positions
+    rw [account]
+  have loss : ∀ l ∈ positions c p, (-(Headline.booked c' l)).toNat = (-(Headline.booked c l)).toNat := fun l m => by
+    unfold Headline.booked Headline.result
+    exact loss_of_price _ _ _ _ l (price l m)
+  have short : (positions c p).map (Headline.shortBy c') = (positions c p).map (Headline.shortBy c) :=
+    List.map_congr_left fun l m => by
+      unfold Headline.shortBy
+      rw [loss l m]
+  have steps := Proofs.PortfolioWorkable.sum_le _ step
+  unfold lossNow stepsNow portfolioAt
+  rw [same, account, short, List.map_congr_left loss]
+  refine Nat.add_le_add_left ?_ _
+  split
+  · exact steps
+  · exact Nat.le_refl _
+
+/-- What Op 12 takes from a spent position is at most one price step of its value. -/
+theorem toBuffer_le {op : UInt8} (r : Call op) (l : Rec.Leg) : r.toBuffer l ≤ spentStep r.c l := by
+  by_cases goes : r.isClose ∧ r.Spent l
+  · obtain ⟨-, active, young, -, low, -⟩ := id goes
+    have few : contracts l (r.m l) ≤ l.rawBasis.toNat := by
+      unfold contracts
+      split
+      · exact Nat.le_refl _
+      · next cut =>
+        rw [UInt64.le_iff_toNat_le] at cut
+        refine Nat.div_le_of_le_mul ?_
+        rw [Nat.mul_comm (sideUnits l (r.m l)).toNat]
+        exact Nat.mul_le_mul_left _ (by omega)
+    have step : contracts l (r.m l) * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).maxMoveBps.toNat / 10 ^ 4 ≤
+        l.rawBasis.toNat * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).maxMoveBps.toNat / 10 ^ 4 :=
+      Nat.div_le_div_right (Nat.mul_le_mul_right _ (Nat.div_le_div_right (Nat.mul_le_mul_right _ few)))
+    have most_ : spentStep r.c l =
+        l.rawBasis.toNat * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).maxMoveBps.toNat / 10 ^ 4 :=
+      ite_eq_left ⟨active, young⟩
+    rw [most_, show r.toBuffer l = r.kept l from ite_eq_left goes]
+    refine Nat.le_trans ?_ step
+    unfold leastOwn at low
+    dsimp only at low
+    generalize contracts l (r.m l) * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).liqFeeBps.toNat / 10 ^ 4 = fee at low
+    generalize contracts l (r.m l) * (r.m l).markPrice.toNat / 10 ^ 6 * (r.m l).maxMoveBps.toNat / 10 ^ 4 = x at low ⊢
+    omega
+  · rw [show r.toBuffer l = 0 from ite_eq_right goes]
+    exact Nat.zero_le _
+
+/-- A refresh or Op 12 takes no more from the portfolio than `lossNow`. -/
+theorem money_low {op : UInt8} (r : Call op) (which : r.isRefresh ∨ r.isClose) (happ : r.Happened) :
+    Headline.money r.c r.portfolio.key ≤
+      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := by
+  obtain ⟨L, A, table⟩ := Proofs.PortfolioThen.table which happ
+  have all := (table.money which happ).2.2
+  have before : Headline.money r.c r.portfolio.key = r.h.capital.toNat + r.h.totalLockedMm.toNat := rfl
+  have now : Headline.money r.after r.portfolio.key = r.h'.capital.toNat + r.h'.totalLockedMm.toNat := rfl
+  have loss : lossNow r.c r.portfolio.key =
+      Audit.PortfolioText.Call.sum r.loss r.mine + stepsNow r.c r.portfolio.key := rfl
+  have steps : Audit.PortfolioText.Call.sum r.toBuffer r.mine ≤ stepsNow r.c r.portfolio.key := by
+    have each := Proofs.PortfolioWorkable.sum_le r.mine fun l _ => toBuffer_le r l
+    by_cases isC : r.isClose
+    · have none : r.spare = 0 := by
+        obtain ⟨rfl, -⟩ := id isC
+        exact Proofs.PortfolioThen.spare_none happ isC
+      have free : r.free ≤ Audit.PortfolioText.Call.sum r.debt r.mine := by
+        unfold Call.spare at none
+        omega
+      have low : (portfolioAt r.c r.portfolio.key).capital.toNat ≤
+          ((positions r.c r.portfolio.key).map (Headline.shortBy r.c)).sum :=
+        Nat.le_trans (Nat.le_add_right _ _) free
+      unfold stepsNow
+      rw [ite_eq_left low]
+      exact each
+    · have zero : ∀ ls : List Rec.Leg, Audit.PortfolioText.Call.sum r.toBuffer ls = 0 := fun ls => by
+        induction ls with
+        | nil => rfl
+        | cons a ls ih =>
+          have one : r.toBuffer a = 0 := ite_eq_right fun x => isC x.1
+          unfold Audit.PortfolioText.Call.sum at ih ⊢
+          rw [List.map_cons, List.sum_cons, ih, one]
+      rw [zero]
+      exact Nat.zero_le _
+  rw [before, now, loss]
+  omega
 
 theorem Move.refl (c : Chain) (pid dex p : Pubkey) : Move c c pid dex p :=
   ⟨rfl, fun _ is => ⟨is, Calm.refl _⟩, fun _ is => is, fun _ => Iff.rfl, fun _ _ _ => rfl, rfl⟩
@@ -295,14 +409,14 @@ theorem moved {op : UInt8} (keeps : KeepsCounts) {c : Chain} {pid dex vault p : 
         absurd (is.2.1.symm.trans (e ▸ h.is.2.1)) (by decide)
       by_cases mine : k ∈ r.markets.map (·.key)
       · obtain ⟨l, inside, rfl⟩ := h.mem_keys (atKeys ▸ mine)
-        by_cases broke : r.Broke l
-        · have close : r.isClose := which.resolve_left fun refresh =>
-            Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke
+        by_cases broke : r.Closes l
+        · have close : r.isClose := Proofs.PortfolioMoney.is_close which happ inside broke
           obtain ⟨moneyAndSides, -, status, -⟩ :=
             Proofs.PortfolioMoney.othersInTheMarket r close happ l inside broke
           unfold OnlyMoneyAndSides at moneyAndSides
           exact ⟨congrArg (·.markPrice) moneyAndSides, congrArg (·.lastOracleSlot) moneyAndSides,
-            congrArg (·.maxStaleness) moneyAndSides, congrArg (·.marketId) moneyAndSides, status, fun side => by
+            congrArg (·.maxStaleness) moneyAndSides, ⟨congrArg (·.marketId) moneyAndSides,
+              congrArg (·.maxMoveBps) moneyAndSides⟩, status, fun side => by
               unfold index
               rw [show (marketAt r.after l.market).kLong = (r.m l).kLong from congrArg (·.kLong) moneyAndSides,
                 show (marketAt r.after l.market).kShort = (r.m l).kShort from congrArg (·.kShort) moneyAndSides]
@@ -310,7 +424,8 @@ theorem moved {op : UInt8} (keeps : KeepsCounts) {c : Chain} {pid dex vault p : 
         · have money := ((Proofs.PortfolioThen.positionsStay r which happ).1 l inside broke).1
           unfold OnlyMoneyMoved at money
           exact ⟨congrArg (·.markPrice) money, congrArg (·.lastOracleSlot) money,
-            congrArg (·.maxStaleness) money, congrArg (·.marketId) money, .inl (congrArg (·.status) money),
+            congrArg (·.maxStaleness) money, ⟨congrArg (·.marketId) money, congrArg (·.maxMoveBps) money⟩,
+            .inl (congrArg (·.status) money),
             fun side => by
               unfold index
               rw [show (marketAt r.after l.market).kLong = (r.m l).kLong from congrArg (·.kLong) money,
@@ -327,20 +442,14 @@ theorem moved {op : UInt8} (keeps : KeepsCounts) {c : Chain} {pid dex vault p : 
       exact absurd (h.there.2.1.symm.trans (keyMarket _ m).2.1) (by decide)
   obtain ⟨L, A, table⟩ := Proofs.PortfolioThen.table which happ
   have money : Headline.money r.c r.portfolio.key ≤
-      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := by
-    have all := (table.money which happ).2.2
-    have before : Headline.money r.c r.portfolio.key = r.h.capital.toNat + r.h.totalLockedMm.toNat := rfl
-    have now : Headline.money r.after r.portfolio.key = r.h'.capital.toNat + r.h'.totalLockedMm.toNat := rfl
-    have loss : lossNow r.c r.portfolio.key = Audit.PortfolioText.Call.sum r.loss r.mine := rfl
-    rw [before, now, loss]
-    omega
+      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := money_low r which happ
   have paid : ∀ mkt, MarketOf r.c r.pid r.dex.key mkt → (marketAt r.c mkt).status = STATUS_WINDDOWN →
       Paid r.c r.after mkt r.portfolio.key := by
     intro mkt isM winding
     have now : gainKept r.after mkt r.portfolio.key =
         Audit.PortfolioText.Call.sum (fun l => if l.market = mkt then r.gain l - r.paid l else 0) r.mine := by
       refine (sum_here r.mine' mkt _).trans (table.sum_now (f := fun l => if l.market = mkt then l.posPnl.toNat else 0)
-        (by simp [noPosition]) (fun l m g => ?_) fun l _ l' n => ?_)
+        (by simp [noPosition]) (fun l m g => ?_) fun l _ _ l' n => ?_)
       · have none := (Proofs.PortfolioThen.gone_nothing which happ table m g).2
         split
         · exact none
@@ -477,7 +586,7 @@ theorem settle (keeps : KeepsCounts) {c : Chain} {pid dex vault p : Pubkey} (h :
   have works : ∀ (op : UInt8) (ix : ByteArray) (small : ix.size ≤ 2) (long : (0 : UInt64).toNat < ix.size)
       (byte : byteArrayRead ix 0 = op), let r := h.call op ix small long byte
       (ix = ⟨#[IxOp.refreshLeg]⟩ → (∀ l ∈ r.mine, ¬ r.Broke l) → r.ok) ∧
-      (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ r.mine, r.Broke l) → (∀ l ∈ r.mine, r.Broke l →
+      (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ r.mine, r.Broke l) ∨ r.spare = 0 → (∀ l ∈ r.mine, r.Broke l →
         (r.m l).status = STATUS_WINDDOWN ∨ ((r.m l).status = STATUS_ACTIVE ∧ Young r.c (r.m l))) → r.ok) := by
     intro op ix small long byte r
     obtain ⟨up, each, keys⟩ := writableAll op ix small long byte
@@ -492,7 +601,7 @@ theorem settle (keeps : KeepsCounts) {c : Chain} {pid dex vault p : Pubkey} (h :
   let r1 := h.call IxOp.liquidate ⟨#[IxOp.liquidate]⟩ (by decide) (by decide) (by decide)
   by_cases broke : ∃ l ∈ positions c p, r1.Broke l
   · have ok : r1.ok := by
-      refine (works _ _ (by decide) (by decide) (by decide)).2 rfl broke fun l inside isBroke => ?_
+      refine (works _ _ (by decide) (by decide) (by decide)).2 rfl (.inl broke) fun l inside isBroke => ?_
       rcases can l inside with down | resolved | active
       · exact .inl down
       · have open_ : l.side ≠ SIDE_FLAT := fun flat => flat_not_broke r1 flat isBroke
@@ -612,7 +721,7 @@ theorem clear {c : Chain} {pid dex vault p mkt : Pubkey} (h : Holder c pid dex v
           rfl
         rw [eq, ← before]
         exact ⟨(congrArg (·.markPrice) shape :), (congrArg (·.lastOracleSlot) shape :),
-          (congrArg (·.maxStaleness) shape :), (congrArg (·.marketId) shape :),
+          (congrArg (·.maxStaleness) shape :), ⟨(congrArg (·.marketId) shape :), (congrArg (·.maxMoveBps) shape :)⟩,
           .inl (congrArg (·.status) shape :), fun side => by
             unfold index
             rw [show r.m'.kLong = r.m.kLong from (congrArg (·.kLong) shape :),
@@ -734,7 +843,7 @@ theorem Holder.move {c c' : Chain} {pid dex vault p q : Pubkey} (h : Holder c pi
     rw [move.dexSame]
     exact h.there
   · have old := move.back k x
-    rw [(move.market k old).2.2.2.2.1]
+    rw [(move.market k old).2.2.2.2.1.1]
     exact h.numbered k old
 
 /-- What a call for another portfolio leaves to `q`: its positions, and markets that can still be settled. -/
@@ -828,7 +937,7 @@ theorem release (keeps : KeepsCounts) {pid dex vault mkt : Pubkey} : ∀ (todo :
     -- what `p`'s calls leave to the others
     have restSame : ∀ q ∈ rest, positions c1 q = positions c q ∧ Headline.money c1 q = Headline.money c q ∧
         (∀ l ∈ positions c q, ∀ side, index (marketAt c1 l.market) side = index (marketAt c l.market) side) ∧
-        lossNow c1 q = lossNow c q ∧ PortfolioOf c pid dex q := fun q member => by
+        lossNow c1 q ≤ lossNow c q ∧ PortfolioOf c pid dex q := fun q member => by
       have ne : q ≠ p := fun e => apart.1 (e ▸ member)
       have isQ := (each q (List.mem_cons_of_mem _ member)).1
       have hq : Holder c pid dex vault q := ⟨ready, isQ, there, lives, numbers⟩
@@ -836,7 +945,8 @@ theorem release (keeps : KeepsCounts) {pid dex vault mkt : Pubkey} : ∀ (todo :
       have price : ∀ l ∈ positions c q, ∀ side,
           index (marketAt c1 l.market) side = index (marketAt c l.market) side :=
         fun l m => (move1.market l.market (hq.leg m).1).2.2.2.2.2.2
-      refine ⟨positionsSame, ?_, price, lossNow_same positionsSame fun l m => price l m l.side, isQ⟩
+      refine ⟨positionsSame, ?_, price, lossNow_le (move1.others q ne isQ) (fun l m => price l m l.side)
+        fun l m => (move1.market l.market (hq.leg m).1).2.step move1.slot, isQ⟩
       unfold Headline.money portfolioAt
       rw [move1.others q ne isQ]
     have facts : NoGainCut c mkt (p :: rest) → NoGainCut c1 mkt rest ∧ (∀ q ∈ rest, gainNow c1 mkt q =
@@ -963,8 +1073,8 @@ theorem release (keeps : KeepsCounts) {pid dex vault mkt : Pubkey} : ∀ (todo :
         rw [headMoney]
         exact paid.money
       · have same := restSame q member
-        rw [← same.2.1, ← same.2.2.2.1]
-        exact money' q member
+        rw [← same.2.1]
+        exact Nat.le_trans (money' q member) (Nat.add_le_add_left same.2.2.2.1 _)
     · obtain ⟨roomRest, same⟩ := facts room
       intro q member
       rcases List.mem_cons.mp member with first | member
@@ -996,11 +1106,11 @@ theorem windsDown {c : Chain} {pid dex vault mkt p : Pubkey} (ready : Ready c pi
     ∃ n c1, n ≤ 1 ∧ (∀ m c'', Unsigned pid c1 m c'' → Unsigned pid c (n + m) c'') ∧
       Ready c1 pid dex vault ∧ MarketOf c1 pid dex mkt ∧ (marketAt c1 mkt).status = STATUS_WINDDOWN ∧
       DexOf c1 pid dex ∧ (c1.acctOrEmpty dex).lamports ≠ 0 ∧ Numbers c1 pid dex ∧ PortfolioOf c1 pid dex p ∧
-      Settles c1 p ∧ Headline.money c1 p = Headline.money c p ∧ lossNow c1 p = lossNow c p ∧
+      Settles c1 p ∧ Headline.money c1 p = Headline.money c p ∧ lossNow c1 p ≤ lossNow c p ∧
       gainNow c1 mkt p = gainNow c mkt p ∧ (NoGainCut c mkt [p] → NoGainCut c1 mkt [p]) := by
   rcases state with winding | ⟨active, stale⟩
   · refine ⟨0, c, by omega, fun m c'' next => (Nat.zero_add m).symm ▸ next, ready, is, winding, there, lives, numbers,
-      isP, fun l inside => ?_, rfl, rfl, rfl, id⟩
+      isP, fun l inside => ?_, rfl, Nat.le_refl _, rfl, id⟩
     by_cases here : l.market = mkt
     · exact .inl (here ▸ winding)
     · exact others l inside here
@@ -1019,6 +1129,13 @@ theorem windsDown {c : Chain} {pid dex vault mkt p : Pubkey} (ready : Ready c pi
       rfl
     · unfold marketAt
       rw [rest k here]
+  have calm : ∀ k, Calm (marketAt c k) (marketAt d.after k) := fun k => by
+    by_cases here : k = mkt
+    · rw [here, after]
+      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩, .inr rfl, fun _ => rfl⟩
+    · unfold marketAt
+      rw [rest k here]
+      exact Calm.refl _
   have owed : ∀ k, (marketAt d.after k).totalPosPnl = (marketAt c k).totalPosPnl := fun k => by
     by_cases here : k = mkt
     · rw [here, after]
@@ -1038,7 +1155,8 @@ theorem windsDown {c : Chain} {pid dex vault mkt p : Pubkey} (ready : Ready c pi
       exact numbers k old
   refine ⟨1, d.after, Nat.le_refl _, fun m c'' next => ?_, ready1, is1, by rw [after], ?_, dexSame ▸ lives,
     numbers1, ?_,
-    fun l inside => ?_, ?_, lossNow_same positionsSame fun l _ => price _ _, ?_, fun fits => ?_⟩
+    fun l inside => ?_, ?_, lossNow_le mine (fun l _ => price _ _) (fun l _ => (calm l.market).step slot), ?_,
+    fun fits => ?_⟩
   · have step := of_call Percolator.Core.itself d
       nobody ok (atPid ▸ next)
     rw [atC, atPid] at step
@@ -1122,7 +1240,7 @@ theorem wayOut (keeps : KeepsCounts) (c : Chain) (pid dex mkt vault : Pubkey) (h
       DexOf c1 pid dex ∧ (c1.acctOrEmpty dex).lamports ≠ 0 ∧ Numbers c1 pid dex ∧
       (∀ k, PortfolioOf c1 pid dex k ↔ PortfolioOf c pid dex k) ∧
       (∀ p, PortfolioOf c pid dex p → positions c1 p = positions c p) ∧ (∀ p ∈ holders, Settles c1 p) ∧
-      (∀ p, PortfolioOf c pid dex p → Headline.money c1 p = Headline.money c p ∧ lossNow c1 p = lossNow c p ∧
+      (∀ p, PortfolioOf c pid dex p → Headline.money c1 p = Headline.money c p ∧ lossNow c1 p ≤ lossNow c p ∧
         gainNow c1 mkt p = gainNow c mkt p ∧ rawRise c1 mkt p = rawRise c mkt p ∧
         gainKept c1 mkt p = gainKept c mkt p) ∧
       (marketAt c1 mkt).totalPosPnl = (marketAt c mkt).totalPosPnl ∧
@@ -1130,7 +1248,7 @@ theorem wayOut (keeps : KeepsCounts) (c : Chain) (pid dex mkt vault : Pubkey) (h
     rcases state with winding | ⟨active, stale⟩
     · exact ⟨0, c, by omega, fun m c'' next => (Nat.zero_add m).symm ▸ next, ready, is, winding, there, lives,
         numbers, fun _ => Iff.rfl, fun _ _ => rfl, fun p member => canC p member winding,
-        fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, .refl ..⟩
+        fun _ _ => ⟨rfl, Nat.le_refl _, rfl, rfl, rfl⟩, rfl, rfl, .refl ..⟩
     obtain ⟨d, atC, atPid, nobody, ok, ready1, slot, is1, after, rest⟩ := windDown ready is active stale
     have dexSame : d.after.acctOrEmpty dex = c.acctOrEmpty dex :=
       rest dex fun e => absurd (there.2.1.symm.trans (e ▸ is.2.1)) (by decide)
@@ -1195,12 +1313,20 @@ theorem wayOut (keeps : KeepsCounts) (c : Chain) (pid dex mkt vault : Pubkey) (h
         rfl
       · unfold marketAt
         rw [rest k here]
+    have calm : ∀ k, Calm (marketAt c k) (marketAt d.after k) := fun k => by
+      by_cases here : k = mkt
+      · rw [here, after]
+        exact ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩, .inr rfl, fun _ => rfl⟩
+      · unfold marketAt
+        rw [rest k here]
+        exact Calm.refl _
     have owed : ∀ k, (marketAt d.after k).totalPosPnl = (marketAt c k).totalPosPnl := fun k => by
       by_cases here : k = mkt
       · rw [here, after]
       · unfold marketAt
         rw [rest k here]
-    refine ⟨?_, lossNow_same (positionsSame p x) fun l _ => price _ _, ?_, ?_, by
+    refine ⟨?_, lossNow_le (portfolioSame p (.inr x)) (fun l _ => price _ _)
+      (fun l _ => (calm l.market).step slot), ?_, ?_, by
       unfold gainKept
       rw [positionsSame p x]⟩
     · unfold Headline.money portfolioAt
@@ -1319,7 +1445,8 @@ theorem wayOut (keeps : KeepsCounts) (c : Chain) (pid dex mkt vault : Pubkey) (h
       rw [account]
     rw [same, gains2 room1 p member, (same1 p isP).2.2.1]
   have low := money2 p member
-  rw [(same1 p isP).1, (same1 p isP).2.1] at low
+  rw [(same1 p isP).1] at low
+  have less := (same1 p isP).2.1
   rw [num, den, paid p member, before, gain]
   omega
 
@@ -1351,7 +1478,7 @@ theorem ownExit : OwnExit := by
   have down : ∃ n c1, n ≤ 1 ∧ (∀ m c'', Unsigned pid c1 m c'' → Unsigned pid c (n + m) c'') ∧
       Ready c1 pid dex vault ∧ MarketOf c1 pid dex mkt ∧ (marketAt c1 mkt).status = STATUS_WINDDOWN ∧
       DexOf c1 pid dex ∧ (c1.acctOrEmpty dex).lamports ≠ 0 ∧ Numbers c1 pid dex ∧ PortfolioOf c1 pid dex p ∧
-      Settles c1 p ∧ Headline.money c1 p = Headline.money c p ∧ lossNow c1 p = lossNow c p ∧
+      Settles c1 p ∧ Headline.money c1 p = Headline.money c p ∧ lossNow c1 p ≤ lossNow c p ∧
       gainNow c1 mkt p = gainNow c mkt p ∧ (NoGainCut c mkt [p] → NoGainCut c1 mkt [p]) :=
     windsDown ready there lives numbers is state isP others
   obtain ⟨n0, c1, small0, path0, ready1, is1, winding1, there1, lives1, numbers1, isP1, can1, money, loss, gain,
@@ -1363,8 +1490,8 @@ theorem ownExit : OwnExit := by
   have mine := List.mem_singleton.mpr (rfl : p = p)
   refine ⟨n0 + n1, c2, by simp at small1; omega, path0 _ _ (path1 0 c2 (.done c2)), freed p mine, ?_, fun fits => ?_⟩
   · have := low p mine
-    rw [money, loss] at this
-    exact this
+    rw [money] at this
+    exact Nat.le_trans this (Nat.add_le_add_left loss _)
   · rw [kept (room fits) p mine, gain]
 
 /-- What the sentences about every history need of one: every operation is a step of a history (`OpsStep`), and every

@@ -30,6 +30,8 @@ structure Room (q : Position) : Prop where
   mmBps : q.terms.mmBps.toNat ≤ 10000
   imBps : q.terms.imBps.toNat ≤ 10000
   floor : q.terms.minMargin.toNat ≤ 10 ^ 17
+  step : q.rest.stepBps.toNat ≤ 10000
+  fee : q.rest.feeBps.toNat ≤ 10000
 
 /-! ### Settling -/
 
@@ -352,6 +354,60 @@ theorem close_fits {q : Position} (may : q.rest.mayClose = true)
     exact le
   · exact Nat.zero_le _
 
+/-- Whether a position must be closed can always be computed. -/
+theorem mustClose_fits {q : Position} (units : q.trader.units.toNat ≤ q.side.units.toNat)
+    (value : q.side.contracts.toNat * q.terms.mark.toNat ≤ 10 ^ 23) (rate : q.rest.stepBps.toNat ≤ 10000)
+    (fee : q.rest.feeBps.toNat ≤ 10000) : ∃ b, (mustClose q).eval = .ok b := by
+  have down {a b d : UInt64} {n : Nat} (hd : 0 < d.toNat) (le : a.toNat * b.toNat ≤ n * d.toNat) (small : n < 2 ^ 64) :
+      ∃ v, (mulDivFloor a b d).eval = .ok v ∧ v.toNat ≤ n := by
+    have le : a.toNat * b.toNat / d.toNat ≤ n := Nat.div_le_of_le_mul (Nat.mul_comm n _ ▸ le)
+    have lt := Nat.lt_of_le_of_lt le small
+    exact ⟨_, (mulDivFloor_eval_ok_iff ..).mpr ⟨hd, lt, rfl, UInt64.toNat_ofNat_of_lt' lt⟩,
+      (UInt64.toNat_ofNat_of_lt' lt).symm ▸ le⟩
+  unfold mustClose
+  rw [Scalar.eval_ite]
+  split
+  rotate_left
+  · exact ⟨_, rfl⟩
+  unfold spent
+  rw [Scalar.eval_ite]
+  split
+  rotate_left
+  · exact ⟨_, rfl⟩
+  obtain ⟨held, h1, le⟩ : ∃ n, (Scalar.ite (q.side.units ≤ q.side.contracts) (Scalar.pure q.trader.units)
+      (mulDivFloor q.trader.units q.side.contracts q.side.units)).eval = .ok n ∧
+      n.toNat ≤ q.side.contracts.toNat := by
+    rw [Scalar.eval_ite]
+    split
+    · next h =>
+      rw [decide_eq_true_eq, UInt64.le_iff_toNat_le] at h
+      exact ⟨_, rfl, Nat.le_trans units h⟩
+    · next h =>
+      rw [decide_eq_true_eq, UInt64.le_iff_toNat_le] at h
+      exact down (by omega) (Nat.mul_comm q.side.units.toNat _ ▸ Nat.mul_le_mul_right _ units) q.side.contracts.toNat_lt
+  obtain ⟨worth, h2, b2⟩ := down (a := held) (b := q.terms.mark) (d := POS_SCALE) (n := 10 ^ 17) (by decide)
+    (Nat.le_trans (Nat.mul_le_mul_right _ le) (Nat.le_trans value (by decide))) (by decide)
+  have share {bps : UInt64} (rate : bps.toNat ≤ 10000) : ∃ v, (bpsFloor worth bps).eval = .ok v := by
+    have small : worth.toNat * bps.toNat / 10000 < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.div_le_of_le_mul (Nat.mul_comm 10000 _ ▸ Nat.mul_le_mul b2 rate)) (by decide)
+    exact ⟨_, (bpsFloor_eval_ok_iff worth bps _).mpr ⟨small, rfl, UInt64.toNat_ofNat_of_lt' small⟩⟩
+  obtain ⟨_, h3⟩ := share rate
+  obtain ⟨_, h5⟩ := share fee
+  obtain ⟨floor, h4, -⟩ := down (a := q.trader.mm) (b := 3) (d := 5) (n := q.trader.mm.toNat) (by decide)
+    (Nat.mul_le_mul_left _ (by decide)) q.trader.mm.toNat_lt
+  simp only [leastOwn, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
+  exact ⟨_, held, h1, _, ⟨worth, h2, _, h3, _, h5, floor, h4, rfl⟩, _, sub_ok le, _, sub_ok units, rfl⟩
+
+theorem closeNow_fits {q : Position} (may : q.rest.mayClose = true)
+    (money : q.pool.cash.toNat + q.pool.insurance.toNat + (q.rest.buffer.toNat + q.trader.cash.toNat) < 2 ^ 64)
+    (units : q.trader.units.toNat ≤ q.side.units.toNat) (open_ : 0 < q.rest.openPositions.toNat)
+    (both : q.terms.active = true → q.rest.contracts = q.side.contracts) : ∃ q', (closeNow q).eval = .ok q' := by
+  have sum := add_toNat (a := q.rest.buffer) (b := q.trader.cash) (by omega)
+  obtain ⟨q', h⟩ := close_fits (q := { q with
+      rest := { q.rest with buffer := q.rest.buffer + q.trader.cash } }) may (by dsimp only; omega) units open_ both
+  simp only [closeNow, giveUp, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
+  exact ⟨q', _, ⟨_, add_ok (by omega), rfl⟩, h⟩
+
 /-! ### The steps of the walk -/
 
 /-- `settle_whole` the other way round. -/
@@ -378,22 +434,23 @@ theorem pay_fits {s : State} {m : Seen} {l : Place}
   exact ⟨_, _, h, rfl⟩
 
 theorem payOrClose_fits {s : State} {m : Seen} {l : Place} {r : UInt64 × UInt64 × Position}
-    (h : (settleAndPayOne s.a s.c (whole m s.d)).eval = .ok r)
-    (closes : r.2.2.debt ≠ 0 → ∃ q', (close r.2.2).eval = .ok q') : ∃ v, (payOrClose s m l).eval = .ok v := by
+    (h : (settleAndPayOne s.a s.c (whole m s.d)).eval = .ok r) {gone : Bool} (must : (mustClose r.2.2).eval = .ok gone)
+    (closes : gone = true → ∃ q', (closeNow r.2.2).eval = .ok q') : ∃ v, (payOrClose s m l).eval = .ok v := by
   obtain ⟨f, p, q, h'⟩ := of_whole ⟨r, h⟩
   obtain rfl := Except.ok.inj (h.symm.trans (settle_whole (slot := s.d) h').1)
-  dsimp only at closes
+  dsimp only at closes must
   simp only [payOrClose, Scalar.eval_ok_bind]
-  suffices rest : ∃ v, (Scalar.ite (q.debt = 0) (Scalar.pure (paid s m l f p q)) _).eval = .ok v by
+  suffices rest : ∃ v, (Scalar.ite (gone = true) _ (Scalar.pure (paid s m l f p
+      { q with rest := { q.rest with mayClose := (whole m s.d).rest.mayClose } }))).eval = .ok v by
     obtain ⟨v, rest⟩ := rest
-    exact ⟨v, _, h', rest⟩
+    exact ⟨v, _, h', gone, must, rest⟩
   rw [Scalar.eval_ite]
-  by_cases none : q.debt = 0
-  · rw [decide_eq_true none]
-    exact ⟨_, rfl⟩
-  · rw [decide_eq_false none]
-    obtain ⟨c, h2⟩ := closes none
-    simp only [Bool.false_eq_true, ↓reduceIte, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-    exact ⟨_, c, h2, rfl⟩
+  cases gone
+  · exact ⟨_, rfl⟩
+  · obtain ⟨c, h2⟩ := closes rfl
+    simp only [closeNow, Scalar.eval_ok_bind] at h2
+    obtain ⟨g, h3, h4⟩ := h2
+    simp only [decide_true, ↓reduceIte, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
+    exact ⟨_, g, h3, c, h4, rfl⟩
 
 end Percolator.Core.Proofs.PortfolioRoom

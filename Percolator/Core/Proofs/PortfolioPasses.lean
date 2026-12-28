@@ -123,6 +123,19 @@ theorem turn_free {last : Position → Scalar Position} {closed : Position → B
   rw [add_toNat (by omega)]
   omega
 
+/-- No turn makes the money larger that fills the locks. -/
+theorem turn_spare {last : Position → Scalar Position} {closed : Position → Bool} (one : Turn comp last closed)
+    {s : State} {m : Seen} {l : Place} {v : Written} (h : (comp s m l).eval = .ok v) :
+    v.spare.toNat ≤ s.c.toNat := by
+  obtain ⟨free, spare, q, q', settled, -, written⟩ := one h
+  simp only [settleAndPayOne, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at settled
+  obtain ⟨⟨w, q1⟩, -, ⟨f, q2⟩, -, rfl, rfl, rfl⟩ := settled
+  have y := least_toNat s.c (excess q2.trader.mm q2.trader.cash)
+  rw [written.state.2.1]
+  change (s.c - least s.c (excess q2.trader.mm q2.trader.cash)).toNat ≤ _
+  rw [sub_toNat (by omega)]
+  omega
+
 /-- A table in which some records were already settled: they keep their number and their market, or are free. -/
 def Kept (t u : ByteArray) : Prop := ∀ k < 8, (positionIn u k).active ≠ 0 → (positionIn t k).active ≠ 0 ∧
   (positionIn u k).marketId = (positionIn t k).marketId ∧ (positionIn u k).market = (positionIn t k).market
@@ -196,7 +209,7 @@ theorem writes_fit {last : Position → Scalar Position} {closed : Position → 
     g.table.size = 904 → g.state.d = slot → Kept t g.table → (es.map (·.key)).Nodup →
     (∀ e ∈ es, Names t e (recordOf t e.key) ∧ positionIn g.table (recordOf t e.key) = positionIn t (recordOf t e.key)) →
     (∀ pre e post, es = pre ++ e :: post → ∀ s : State, s.d = slot →
-      s.a.toNat = g.state.a.toNat - total debtOf (pre.map (entryPosition t slot)) →
+      s.a.toNat = g.state.a.toNat - total debtOf (pre.map (entryPosition t slot)) → s.c.toNat ≤ g.state.c.toNat →
       ∃ v, (comp s (seenAt t e.key e.acct) (placeAt t (recordOf t e.key))).eval = .ok v) →
     ∃ g', es.foldlM (walk len chk dec comp words).writeStep g = .ok g' := by
   induction es with
@@ -205,20 +218,23 @@ theorem writes_fit {last : Position → Scalar Position} {closed : Position → 
     intro g size now kept distinct each computes
     obtain ⟨names, same⟩ := each e (List.mem_cons_self ..)
     rw [List.map_cons, List.nodup_cons] at distinct
-    obtain ⟨v, computed⟩ := computes [] e es rfl g.state now (Nat.sub_zero _).symm
+    obtain ⟨v, computed⟩ := computes [] e es rfl g.state now (Nat.sub_zero _).symm (Nat.le_refl _)
     obtain ⟨g1, step⟩ := step_ok (len := len) (chk := chk) (dec := dec) (words := words) once kept names same computed
     obtain ⟨size1, next, kept1, legK⟩ := step_did once size kept names same computed step
     obtain ⟨left, isSlot, -⟩ := turn_free one computed
     have free1 : g1.state.a.toNat = g.state.a.toNat - debtOf (entryPosition t slot e) := by
       rw [next, ← now]
       exact left
+    have spare1 : g1.state.c.toNat ≤ g.state.c.toNat := by
+      rw [next]
+      exact turn_spare one computed
     have rest := ih g1 size1 (by rw [next]; exact isSlot.trans now) kept1 distinct.2 (fun a m => by
       obtain ⟨n, s⟩ := each a (List.mem_cons_of_mem _ m)
       refine ⟨n, (legK _ fun eq => ?_).trans s⟩
       have key := n.market
       rw [eq, names.market] at key
-      exact distinct.1 (key ▸ List.mem_map.mpr ⟨a, m, rfl⟩)) (fun pre a post split s isNow isFree => by
-      refine computes (e :: pre) a post (by rw [split]; rfl) s isNow ?_
+      exact distinct.1 (key ▸ List.mem_map.mpr ⟨a, m, rfl⟩)) (fun pre a post split s isNow isFree spare => by
+      refine computes (e :: pre) a post (by rw [split]; rfl) s isNow ?_ (Nat.le_trans spare spare1)
       rw [isFree, free1, List.map_cons, total_cons]
       omega)
     obtain ⟨g', rest⟩ := rest
@@ -238,13 +254,10 @@ theorem pure_shrinks : Shrinks Scalar.pure := fun h => by
   exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
 
 theorem close_shrinks : Shrinks closeIfBroke := fun {q q'} h => by
-  unfold closeIfBroke at h
-  rw [Scalar.eval_ite] at h
-  split at h
-  · cases h
-    exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
-  · simp only [close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
-    obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, rfl⟩ := h
+  rcases last_cases h with ⟨-, rfl⟩ | ⟨-, h⟩
+  · exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
+  · simp only [closeNow, close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
+    obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, _, -, rfl⟩ := h
     exact ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
 
 /-- Three small numbers. -/

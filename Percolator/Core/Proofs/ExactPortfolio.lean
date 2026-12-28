@@ -97,14 +97,14 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
   · obtain ⟨l, m, rfl⟩ := mineIs
     have sides := ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.1
     simp only [own_before which h m]
-    by_cases broke : r.Broke l
+    by_cases broke : r.Closes l
     · simp only [own_gone which h t m (.inl broke)]
-      have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
+      have isC := is_close which h m broke
       obtain ⟨-, legs, -, -, long, short, -⟩ := othersInTheMarket r isC h l m broke
       change _ + 1 = (marketAt r.c l.market).activeLegs.toNat at legs
       change _ = (marketAt r.c l.market).rawBasisLong.toNat - _ at long
       change _ = (marketAt r.c l.market).rawBasisShort.toNat - _ at short
-      have open_ := broke_open broke
+      have open_ := closes_open which h m broke
       have differ : SIDE_SHORT ≠ SIDE_LONG := by decide
       have held (s : UInt8) (bound : Nat) (le : heldIn r.c [r.portfolio.key] l.market (units s) ≤ bound) :
           units s l ≤ bound := by
@@ -172,12 +172,12 @@ private theorem portfolio_covered {op : UInt8} (r : PortfolioText.Call op) (whic
       rw [sides]; rfl
     have den : (marketAt r.after l.market).resolvedDen = (marketAt r.c l.market).resolvedDen := by
       rw [sides]; rfl
-    have status : (marketAt r.c l.market).status = STATUS_RESOLVED ∧ ¬ r.Broke l := by
+    have status : (marketAt r.c l.market).status = STATUS_RESOLVED ∧ ¬ r.Closes l := by
       have differ : STATUS_WINDDOWN ≠ STATUS_RESOLVED := by decide
-      by_cases broke : r.Broke l
-      · have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
+      by_cases broke : r.Closes l
+      · have isC := is_close which h m broke
         have open_ : (marketAt r.c l.market).status ≠ STATUS_RESOLVED :=
-          ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.2.2.1 (broke_open broke)
+          ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.2.2.1 (closes_open which h m broke)
         rcases (othersInTheMarket r isC h l m broke).2.2.1 with same | down
         · exact absurd (same.symm.trans resolved) open_
         · exact absurd (down.symm.trans resolved) differ
@@ -199,9 +199,7 @@ private theorem portfolio_covered {op : UInt8} (r : PortfolioText.Call op) (whic
       unfold Call.loss
       rw [nothing]
       omega
-    have none : r.missing l = 0 := by
-      unfold Call.Broke at fine
-      omega
+    have none : r.missing l = 0 := Nat.eq_zero_of_not_pos fun b => fine (.inl b)
     have money := marketMoney r which h l m
     unfold MarketMoney at money
     obtain ⟨pool, -, -, -, owed⟩ := money

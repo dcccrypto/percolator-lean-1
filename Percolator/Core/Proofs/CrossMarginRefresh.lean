@@ -582,7 +582,8 @@ theorem table_money_of (r : Call IxOp.refreshLeg) (h : r.Happened) {L A : List R
     r.h'.capital.toNat + r.h'.totalLockedMm.toNat + Call.sum r.loss r.mine =
       r.h.capital.toNat + r.h.totalLockedMm.toNat + Call.sum r.paid r.mine + Call.sum r.missing r.mine := by
   have h_use := (Proofs.PortfolioThen.Table.money (.inl rfl) h t).2
-  simp_all only [and_self]
+  rw [Proofs.PortfolioThen.refresh_gives rfl h, Nat.add_zero] at h_use
+  exact h_use
 
 theorem call_table_money (r : Call IxOp.refreshLeg) (h : r.Happened) :
     Call.sum (·.posPnl.toNat) r.mine' = Call.sum (fun l => r.gain l - r.paid l) r.mine ∧
@@ -745,7 +746,8 @@ theorem call_onlyMoneyMoved_of_mem (r : Call IxOp.refreshLeg) (happ : r.Happened
   have mem : l ∈ r.mine := by
     have h_use := call_mine r
     simp_all only
-  have h_use := Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ mem (none l mem)
+  have h_use := Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ mem
+    (Proofs.PortfolioMoney.refresh_keeps rfl happ mem)
   have fwd : ¬r.Broke l := none l mem
   simp_all only [Call.m, not_false_eq_true]
 
@@ -826,7 +828,7 @@ theorem call_index_preserved (r : Call IxOp.refreshLeg) {vault : Pubkey}
       h_use_1 a h_case_19 s
     simp_all only [not_false_eq_true]
 
-theorem call_positions_stay_fwd_of (r : Call IxOp.refreshLeg) (none : ∀ l ∈ r.mine, ¬ r.Broke l)
+theorem call_positions_stay_fwd_of (r : Call IxOp.refreshLeg) (none : ∀ l ∈ r.mine, ¬ r.Closes l)
     {L A : List Rec.Leg} (t : Proofs.PortfolioThen.Table r L A) :
     ∀ l ∈ sided r.c r.portfolio.key, ∃ l' ∈ positions r.after r.portfolio.key,
       l'.market = l.market ∧ l'.side = l.side ∧ l'.rawBasis = l.rawBasis := by
@@ -836,7 +838,7 @@ theorem call_positions_stay_fwd_of (r : Call IxOp.refreshLeg) (none : ∀ l ∈ 
     have h_use := call_mine r
     simp_all only [Call.mine, sided, ne_eq, decide_not, List.mem_filter, Bool.not_eq_eq_eq_not,
       Bool.not_true, decide_eq_false_iff_not]
-  have fine : ¬r.Broke l := by
+  have fine : ¬r.Closes l := by
     have h_use := none l mem
     simp_all only [not_false_eq_true]
   have notDone : ¬r.Done l := by
@@ -869,7 +871,7 @@ theorem call_positions_stay_bwd_of (r : Call IxOp.refreshLeg)
   have mem' : l' ∈ r.mine' := by
     have h_use := call_mine_after r
     simp_all only
-  have ex : ∃ l ∈ r.mine, ¬r.Broke l ∧ ¬r.Done l ∧ Proofs.PortfolioThen.Now r l l' :=
+  have ex : ∃ l ∈ r.mine, ¬r.Closes l ∧ ¬r.Done l ∧ Proofs.PortfolioThen.Now r l l' :=
     by
     have h_use := Proofs.PortfolioThen.Table.back t mem'
     simp_all only
@@ -888,7 +890,7 @@ theorem call_positions_stay_bwd_of (r : Call IxOp.refreshLeg)
   obtain ⟨left_5, right_1⟩ := right_1
   (grind [Proofs.PortfolioThen.Now.id])
 
-theorem call_positions_stay_fwd (r : Call IxOp.refreshLeg) (happ : r.Happened) (none : ∀ l ∈ r.mine, ¬ r.Broke l) :
+theorem call_positions_stay_fwd (r : Call IxOp.refreshLeg) (happ : r.Happened) :
     ∀ l ∈ sided r.c r.portfolio.key, ∃ l' ∈ positions r.after r.portfolio.key,
       l'.market = l.market ∧ l'.side = l.side ∧ l'.rawBasis = l.rawBasis := by
   intro l
@@ -899,7 +901,7 @@ theorem call_positions_stay_fwd (r : Call IxOp.refreshLeg) (happ : r.Happened) (
     ∃ (l' : Rec.Leg),
       l' ∈ positions (Attempt.after r) r.portfolio.key ∧
         l'.market = l.market ∧ l'.side = l.side ∧ l'.rawBasis = l.rawBasis :=
-    call_positions_stay_fwd_of r none h l a
+    call_positions_stay_fwd_of r (fun _ m => Proofs.PortfolioMoney.refresh_keeps rfl happ m) h l a
   simp_all only [Prod.exists]
 
 theorem call_positions_stay_bwd (r : Call IxOp.refreshLeg) (happ : r.Happened) :
@@ -1164,7 +1166,8 @@ theorem refresh_canPay (r : Call IxOp.refreshLeg) (happ : r.Happened)
       (marketAt r.after l.market).maxFrontBps = (r.m l).maxFrontBps :=
     by
     have h_use :=
-      onlyMoneyMoved_status_bps (Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ member fine)
+      onlyMoneyMoved_status_bps (Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ member
+        (Proofs.PortfolioMoney.refresh_keeps rfl happ member))
     simp_all only [Nat.add_right_cancel_iff, and_self]
   have owed : l.posPnl.toNat ≤ (r.m l).totalPosPnl.toNat :=
     by

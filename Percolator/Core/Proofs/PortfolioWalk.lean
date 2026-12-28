@@ -30,7 +30,27 @@ def each (last : Position → Scalar Position) : List Position → Scalar (List 
     return q :: rest
 
 /-- What the closing call does with a position after its debt was paid. The refresh does nothing (`Scalar.pure`). -/
-def closeIfBroke (q : Position) : Scalar Position := Scalar.ite (q.debt = 0) (Scalar.pure q) (close q)
+def closeIfBroke (q : Position) : Scalar Position := do
+  let gone ← mustClose q
+  Scalar.ite (gone = true) (closeNow q) (Scalar.pure q)
+
+/-- The two cases of the closing call. -/
+theorem last_cases {q q' : Position} (h : (closeIfBroke q).eval = .ok q') :
+    (closes q = false ∧ q' = q) ∨ (closes q = true ∧ (closeNow q).eval = .ok q') := by
+  simp only [closeIfBroke, Scalar.eval_ok_bind] at h
+  obtain ⟨gone, must, h⟩ := h
+  rw [closes_of must]
+  rw [Scalar.eval_ite] at h
+  cases gone
+  · exact .inl ⟨rfl, (Except.ok.inj h).symm⟩
+  · exact .inr ⟨rfl, h⟩
+
+/-- Which case it is. -/
+theorem last_iff {q q' : Position} (hn : q.side.contracts.toNat < 2 ^ 50) (h : (closeIfBroke q).eval = .ok q') :
+    closes q = true ↔ q.debt ≠ 0 ∨ Spent q := by
+  simp only [closeIfBroke, Scalar.eval_ok_bind] at h
+  obtain ⟨_, must, -⟩ := h
+  exact closes_iff hn must
 
 theorem closeBroke_each (l : List Position) : closeBroke l = each closeIfBroke l := by
   induction l with
@@ -51,10 +71,10 @@ def refreshWalk (free : UInt64) (l : List Position) : Scalar (UInt64 × List Pos
   let (_, spare, l) ← walk Scalar.pure w.free (excess w.free w.debt) l
   return (spare, l)
 
-/-- Closing the broke positions as the handler does it. -/
+/-- Closing the broke and spent positions as the handler does it. -/
 def closeWalk (free : UInt64) (l : List Position) : Scalar (UInt64 × List Position) := do
   let (w, _) ← settleAll ⟨free, 0⟩ l
-  Scalar.require (w.free < w.debt) PErr.positionHealthy
+  Scalar.require (w.free ≤ w.debt) PErr.positionHealthy
   let (_, spare, l) ← walk closeIfBroke w.free (excess w.free w.debt) l
   return (spare, l)
 
@@ -144,7 +164,7 @@ theorem closeWalk_iff {free free' : UInt64} {l r : List Position} :
   simp only [closeWalk, closeAll, closeBroke_each, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq]
   refine exists_congr fun ⟨w, s⟩ => and_congr_right fun h1 => exists_congr fun u => and_congr_right fun h2 => ?_
   have hd := settleAll_debts h1
-  have hw := UInt64.lt_iff_toNat_lt.mp (require_ok h2)
+  have hw := UInt64.le_iff_toNat_le.mp (require_ok h2)
   have z := zero_toNat
   dsimp only at *
   have e : excess w.free w.debt = 0 := eq_zero (by rw [excess_toNat]; omega)

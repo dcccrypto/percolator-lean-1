@@ -1,4 +1,5 @@
 import Percolator.Core.Proofs.PortfolioThen
+import Percolator.Core.Proofs.DexSol
 
 /-! # Refresh and mode 0: the sums afterwards (sentences 2a and 3) -/
 namespace Percolator.Core.Proofs.PortfolioThen
@@ -92,34 +93,42 @@ theorem broke_short {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {l : Re
   unfold Call.spare
   omega
 
-/-- What is gone held no lock and no gain. -/
+/-- What is gone held no unpaid gain, and no lock except what is left of a spent position's. -/
 theorem gone_nothing {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {L A : List Rec.Leg}
-    (t : Table r L A) {l : Rec.Leg} (member : l ∈ r.mine) (gone : r.Broke l ∨ r.Done l) :
-    lockOf r l = 0 ∧ r.gain l - r.paid l = 0 := by
-  rcases gone with broke | done
-  · obtain ⟨gain, left⟩ := broke_empty broke
-    unfold lockOf Call.kept
-    rw [broke_short t member broke, left, gain]
+    (t : Table r L A) {l : Rec.Leg} (member : l ∈ r.mine) (gone : r.Closes l ∨ r.Done l) :
+    lockOf r l = r.toBuffer l ∧ r.gain l - r.paid l = 0 := by
+  by_cases goes : r.Closes l
+  · obtain ⟨g1, g2⟩ := gives_all goes
+    refine ⟨?_, g2⟩
+    have none : r.spare = 0 := by
+      have isC := is_close which h member goes
+      obtain ⟨rfl, -⟩ := id isC
+      exact spare_none h isC
+    unfold lockOf
+    rw [none, g1]
     omega
-  · have flat := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 _ member).2.2.2.2.1.mp done.1
+  · have done := gone.resolve_left goes
+    have g1 := gives_none goes
+    have flat := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 _ member).2.2.2.2.1.mp done.1
     have none : mm l (r.m l) = 0 := flat_mm flat _
     unfold lockOf Call.kept Call.lacks
-    rw [none, done.2]
+    rw [none, done.2, g1]
     omega
 
 theorem Table.sum_now {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {f g : Rec.Leg → Nat} (zero : f noPosition =
     0)
-    (gone : ∀ l ∈ r.mine, r.Broke l ∨ r.Done l → g l = 0) (stay : ∀ l ∈ r.mine, ∀ l', Now r l l' → f l' = g l) :
+    (gone : ∀ l ∈ r.mine, r.Closes l ∨ r.Done l → g l = 0)
+    (stay : ∀ l ∈ r.mine, ¬ r.Closes l → ∀ l', Now r l l' → f l' = g l) :
     sum f r.mine' = sum g r.mine := by
   have each (i : Nat) (hi : i < L.length) (ha : i < A.length) :
       f A[i] = g L[i] ∧ (A[i].active = 0 → f A[i] = 0) := by
     have member := t.perm.mem_iff.mp (List.getElem_mem hi)
-    by_cases some : r.Broke L[i] ∨ r.Done L[i]
+    by_cases some : r.Closes L[i] ∨ r.Done L[i]
     · rw [t.gone i hi ha some, zero, gone _ member some]
       exact ⟨rfl, fun _ => rfl⟩
     · have ⟨a, b⟩ := not_or.mp some
       have now := t.stays i hi ha a b
-      refine ⟨stay _ member _ now, fun none => ?_⟩
+      refine ⟨stay _ member a _ now, fun none => ?_⟩
       have used := (List.mem_filter.mp member).2
       rw [now.same] at none
       exact absurd none (of_decide_eq_true used)
@@ -158,18 +167,33 @@ theorem active_sum (f : Rec.Leg → UInt64) (d : ByteArray) : sumOf f d =
     · rw [ite_eq_left none, ite_eq_right (by simp [none]), Nat.zero_add]
     · rw [ite_eq_right none, ite_eq_left (by simp [none]), List.map_cons, List.sum_cons]
 
+theorem sum_zero {f : Rec.Leg → Nat} : ∀ {ls : List Rec.Leg}, (∀ l ∈ ls, f l = 0) → sum f ls = 0
+  | [], _ => rfl
+  | a :: ls, zero => by
+    have rest := sum_zero fun l m => zero l (List.mem_cons_of_mem _ m)
+    unfold Call.sum at rest ⊢
+    rw [List.map_cons, List.sum_cons, rest, zero a List.mem_cons_self]
+
+/-- A refresh takes nothing from a spent position: it closes none. -/
+theorem refresh_gives {r : Call op} (isR : r.isRefresh) (h : r.Happened) :
+    sum r.toBuffer r.mine = 0 := sum_zero fun _ m => gives_none (refresh_keeps isR h m)
+
 /-- All my money after the call, from the numbers before it. -/
 theorem Table.money {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {L A : List Rec.Leg}
     (t : Table r L A) :
-    r.h'.totalLockedMm.toNat = sum r.kept r.mine + min r.spare (sum r.lacks r.mine) ∧
+    r.h'.totalLockedMm.toNat + sum r.toBuffer r.mine = sum r.kept r.mine + min r.spare (sum r.lacks r.mine) ∧
     sum (·.posPnl.toNat) r.mine' = sum (fun l => r.gain l - r.paid l) r.mine ∧
-    r.h'.capital.toNat + r.h'.totalLockedMm.toNat + sum r.loss r.mine =
+    r.h'.capital.toNat + r.h'.totalLockedMm.toNat + sum r.loss r.mine + sum r.toBuffer r.mine =
       r.h.capital.toNat + r.h.totalLockedMm.toNat + sum r.paid r.mine + sum r.missing r.mine := by
-  have locked : r.h'.totalLockedMm.toNat = sum r.kept r.mine + min r.spare (sum r.lacks r.mine) := by
-    rw [t.sums.1, ← t.locks]
-    exact t.sum_now rfl (fun l m g => (gone_nothing which h t m g).1) fun _ _ _ n => n.lock
+  have locked : r.h'.totalLockedMm.toNat + sum r.toBuffer r.mine =
+      sum r.kept r.mine + min r.spare (sum r.lacks r.mine) := by
+    rw [t.sums.1, ← t.locks, t.sum_now (g := fun l => lockOf r l - r.toBuffer l) rfl
+      (fun l m g => Nat.sub_eq_zero_of_le (Nat.le_of_eq (gone_nothing which h t m g).1))
+      (fun _ _ fine _ n => by rw [n.lock, gives_none fine, Nat.sub_zero]), ← sum_add]
+    refine sum_same fun l _ => Nat.sub_add_cancel ?_
+    exact Nat.le_trans (gives_le l) (Nat.le_add_right ..)
   have gains : sum (·.posPnl.toNat) r.mine' = sum (fun l => r.gain l - r.paid l) r.mine :=
-    t.sum_now rfl (fun l m g => (gone_nothing which h t m g).2) fun _ _ _ n => n.unpaid
+    t.sum_now rfl (fun l m g => (gone_nothing which h t m g).2) fun _ _ _ _ n => n.unpaid
   refine ⟨locked, gains, ?_⟩
   have before : r.h.totalLockedMm.toNat = sum (·.lockedMm.toNat) r.mine := by
     exact (h.2.2.1 _ (is_portfolio which h)).1.1.trans (active_sum _ _)
@@ -237,7 +261,7 @@ theorem payable_zero (m : Rec.Market) (owed : Nat) : Positions.payable m owed 0 
 
 /-- What a market could not pay of a gain, it cannot pay a second time. -/
 theorem nothing_more {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : Rec.Leg}
-    (member : l ∈ r.mine) (fine : ¬ r.Broke l) (waits : r.paid l < r.gain l) :
+    (member : l ∈ r.mine) (fine : ¬ r.Closes l) (waits : r.paid l < r.gain l) :
     Positions.payable (marketAt r.after l.market) (marketAt r.after l.market).totalPosPnl.toNat
       (r.gain l - r.paid l) = 0 := by
   have money := marketMoney r which h l member
@@ -246,9 +270,7 @@ theorem nothing_more {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Ha
     unfold Call.gain at waits
     unfold Call.loss
     omega
-  have missing : r.missing l = 0 := by
-    unfold Call.Broke at fine
-    omega
+  have missing : r.missing l = 0 := Nat.eq_zero_of_not_pos fun c => fine (.inl c)
   have owes := (held h.2 (is_portfolio which h) member).1
   change _ ≤ (r.m l).totalPosPnl.toNat at owes
   have status : (marketAt r.after l.market).status = (r.m l).status := by rw [moved]
@@ -266,7 +288,7 @@ theorem nothing_more {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Ha
     unfold funds
     omega
   dsimp only at money
-  rw [loss, missing] at money
+  rw [loss, missing, gives_none fine] at money
   simp only [Nat.zero_min, Nat.add_zero, Nat.sub_zero] at money
   obtain ⟨pool, insurance, lent, -, owed⟩ := money
   have low : r.paid l ≤ (r.m l).realizedPool.toNat := by omega
@@ -324,5 +346,42 @@ theorem upToDateAfterwards : UpToDateAfterwards := by
       have lacks : r.lacks l = mm l (r.m l) - r.kept l := rfl
       unfold lockOf
       omega
+
+/-! ### Sentence 11a -/
+
+theorem whoStays : WhoStays := by
+  intro op r isC h l' member
+  obtain ⟨L, A, t⟩ := table (.inr isC) h
+  obtain ⟨l, m, fine, -, n⟩ := t.back member
+  obtain ⟨-, market, side, units⟩ := n.id
+  have moved := onlyMoneyMoves (.inr isC) h m fine
+  have margin := (margin_moved moved side units).1
+  dsimp only
+  rw [← market]
+  intro active young some
+  have least : leastOwn l' (marketAt r.after l.market) = leastOwn l (r.m l) := by
+    unfold Percolator.Core.Audit.PortfolioText.leastOwn
+    rw [margin, moved]
+    unfold contracts sideContracts sideUnits
+    rw [← side, ← units]
+  have cuts : CutsTooFar l' (marketAt r.after l.market) ↔ CutsTooFar l (r.m l) := by
+    unfold CutsTooFar
+    rw [moved]
+    unfold contracts sideContracts sideUnits
+    rw [← side, ← units]
+  rw [margin] at some
+  rw [moved] at active young
+  rw [least, n.lock, cuts]
+  refine Classical.byContradiction fun no => fine (.inr ⟨isC, active, ⟨young.1, ?_⟩, some, ?_, ?_, ?_⟩)
+  · exact Nat.le_trans (Percolator.DexSol.later r h.1) young.2
+  · refine Nat.lt_of_not_le fun enough => no (.inl (Nat.le_trans enough ?_))
+    exact Nat.le_add_right ..
+  · have none : l'.posPnl = 0 := Classical.byContradiction fun z => no (.inr (.inl z))
+    have waits := n.unpaid
+    rw [none] at waits
+    have := paid_le_gain r l
+    change 0 = _ at waits
+    omega
+  · exact fun cut => no (.inr (.inr cut))
 
 end Percolator.Core.Proofs.PortfolioThen

@@ -327,16 +327,17 @@ theorem mine_eq : (seenBy d).rest.map (entryPosition (tableOf d) d.c.slot) = min
   rwa [List.map_map, List.map_map] at this
 
 /-- **A ready call succeeds**, if its decision between the passes does, and if each turn can be computed from the free
-    money that the turns before left. -/
-theorem Ready.works {last : Position → Scalar Position} {closed : Position → Bool} (one : Turn comp last closed)
-    (shrinks : Shrinks last) (wf : (walk len chk dec comp words).WellFormed)
+    money that the turns before left. No turn has more than `top` to fill locks with. -/
+theorem Ready.works {top : Nat} {last : Position → Scalar Position} {closed : Position → Bool}
+    (one : Turn comp last closed) (shrinks : Shrinks last) (wf : (walk len chk dec comp words).WellFormed)
     (runs : entry ACC_MEM_LO d.start = (walk len chk dec comp words).entry getClockSlot ACC_MEM_LO d.start)
     (length : len.toNat ≤ d.ix.size) (data : chk.eval (seenBy d) = .ok ())
     (room : ∀ e ∈ (seenBy d).rest, ∀ slot, Room (entryPosition (tableOf d) slot e)) (small : freeIn d < 2 ^ 64)
     (decides : ∀ s : State, s.d = d.c.slot → s.a.toNat = freeIn d →
-      s.b.toNat = min (2 ^ 64 - 1) (total debtOf (mine d)) → ∃ s', (dec s).eval = .ok s' ∧ s'.a = s.a ∧ s'.d = s.d)
+      s.b.toNat = min (2 ^ 64 - 1) (total debtOf (mine d)) → ∃ s', (dec s).eval = .ok s' ∧ s'.a = s.a ∧ s'.d = s.d ∧
+        s'.c.toNat ≤ top)
     (computes : ∀ pre e post, (seenBy d).rest = pre ++ e :: post → ∀ s : State, s.d = d.c.slot →
-      s.a.toNat = freeIn d - total debtOf (pre.map (entryPosition (tableOf d) d.c.slot)) →
+      s.a.toNat = freeIn d - total debtOf (pre.map (entryPosition (tableOf d) d.c.slot)) → s.c.toNat ≤ top →
       ∃ v, (comp s (seenAt (tableOf d) e.key e.acct) (placeAt (tableOf d) (recordOf (tableOf d) e.key))).eval =
         .ok v) : d.ok := by
   have once := h.once
@@ -361,14 +362,14 @@ theorem Ready.works {last : Position → Scalar Position} {closed : Position →
   dsimp only at free debt
   rw [all, show (0 : UInt64).toNat = 0 from rfl, Nat.zero_add] at debt
   -- the decision and the second pass
-  obtain ⟨s2, decided, sameA, sameD⟩ := decides s1 now free debt
+  obtain ⟨s2, decided, sameA, sameD, sameC⟩ := decides s1 now free debt
   obtain ⟨g, written⟩ := writes_fit (len := len) (chk := chk) (dec := dec) (words := words) one once (seenBy d).rest
     ⟨s2, tableOf d, [], []⟩ size (sameD.trans now) (fun k _ used => ⟨used, rfl, rfl⟩) keys
-    (fun e m => ⟨h.names m, rfl⟩) (fun pre e post split s isNow isFree => computes pre e post split s isNow (by
+    (fun e m => ⟨h.names m, rfl⟩) (fun pre e post split s isNow isFree spare => computes pre e post split s isNow (by
       rw [isFree]
       dsimp only
       rw [sameA, free]
-      rfl))
+      rfl) (Nat.le_trans spare sameC))
   have records := sums_fit one shrinks once (g := ⟨s2, tableOf d, [], []⟩) rfl size keys (h.sane.2.1 _ h.pfl).2.1
     (fun e m => ⟨h.names m, room e m⟩) (fun k hk used => h.covers hk used) written
   have sums : ∀ off ∈ (walk len chk dec comp words).sums,

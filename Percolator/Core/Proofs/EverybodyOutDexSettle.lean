@@ -44,7 +44,7 @@ theorem refresh_call {c : Chain} {pid dex vault p : Pubkey} (h : Proofs.Exit.Hol
   have works : ∀ (op : UInt8) (ix : ByteArray) (small : ix.size ≤ 2) (long : (0 : UInt64).toNat < ix.size)
       (byte : byteArrayRead ix 0 = op), let r := h.call op ix small long byte
       (ix = ⟨#[IxOp.refreshLeg]⟩ → (∀ l ∈ r.mine, ¬ r.Broke l) → r.ok) ∧
-      (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ r.mine, r.Broke l) → (∀ l ∈ r.mine, r.Broke l →
+      (ix = ⟨#[IxOp.liquidate]⟩ → (∃ l ∈ r.mine, r.Broke l) ∨ r.spare = 0 → (∀ l ∈ r.mine, r.Broke l →
         (r.m l).status = STATUS_WINDDOWN ∨ ((r.m l).status = STATUS_ACTIVE ∧ Audit.Positions.Young r.c (r.m l))) →
         r.ok) := by
     intro op ix small long byte r
@@ -60,7 +60,7 @@ theorem refresh_call {c : Chain} {pid dex vault p : Pubkey} (h : Proofs.Exit.Hol
   let r1 := h.call IxOp.liquidate ⟨#[IxOp.liquidate]⟩ (by decide) (by decide) (by decide)
   by_cases broke : ∃ l ∈ positions c p, r1.Broke l
   · have ok : r1.ok := by
-      refine (works _ _ (by decide) (by decide) (by decide)).2 rfl broke fun l inside isBroke => ?_
+      refine (works _ _ (by decide) (by decide) (by decide)).2 rfl (.inl broke) fun l inside isBroke => ?_
       rcases can l inside with down | resolved | active
       · exact .inl down
       · have open_ : l.side ≠ SIDE_FLAT := fun flat => Proofs.Exit.flat_not_broke r1 flat isBroke
@@ -115,20 +115,14 @@ theorem resolved_paid {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefr
     exact fun k a b => r.after_of_onlyChanges ok only fun m => (List.mem_cons.mp m).elim a b
   obtain ⟨L, A, table⟩ := Proofs.PortfolioThen.table which happ
   have money : Headline.money r.c r.portfolio.key ≤
-      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := by
-    have all := (table.money which happ).2.2
-    have before : Headline.money r.c r.portfolio.key = r.h.capital.toNat + r.h.totalLockedMm.toNat := rfl
-    have now : Headline.money r.after r.portfolio.key = r.h'.capital.toNat + r.h'.totalLockedMm.toNat := rfl
-    have loss : lossNow r.c r.portfolio.key = Audit.PortfolioText.Call.sum r.loss r.mine := rfl
-    rw [before, now, loss]
-    omega
+      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := Proofs.Exit.money_low r which happ
   have paid : ∀ mkt, MarketOf r.c r.pid r.dex.key mkt → (marketAt r.c mkt).status = STATUS_RESOLVED →
       Proofs.Exit.Paid r.c r.after mkt r.portfolio.key := by
     intro mkt isM winding
     have now : gainKept r.after mkt r.portfolio.key =
         Audit.PortfolioText.Call.sum (fun l => if l.market = mkt then r.gain l - r.paid l else 0) r.mine := by
       refine (sum_here r.mine' mkt _).trans (table.sum_now (f := fun l => if l.market = mkt then l.posPnl.toNat else 0)
-        (by simp [noPosition]) (fun l m g => ?_) fun l _ l' n => ?_)
+        (by simp [noPosition]) (fun l m g => ?_) fun l _ _ l' n => ?_)
       · have none := (Proofs.PortfolioThen.gone_nothing which happ table m g).2
         split
         · exact none
