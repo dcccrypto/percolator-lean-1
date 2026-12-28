@@ -5,23 +5,21 @@ on:
 permissions: { contents: read }
 concurrency: { group: margin-478, cancel-in-progress: true }
 jobs:
-  other:
+  kernel:
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: [Percolator.Core.Proofs.Program, Percolator.Core.Proofs.QuickKeeperShown, Percolator]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: |
-          git fetch -q --depth 1 https://github.com/aeyakovenko/percolator-lean 9e4374a590d4ae776fb0c6c267776b1debc03db0
-          git checkout -q FETCH_HEAD && git log -1 --format=%H
+        with: { persist-credentials: false, ref: b6dcca0ec56795041845cfd82880608ffc9570b8 }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
-        with: { path: .lake, key: "p478-none", restore-keys: "p478-" }
+        with: { path: .lake, key: "p478-2bfa6c907501b79d0a4e56c330a8cbfbc65e4484-52235101415", fail-on-cache-miss: true }
       - run: |
           set -o pipefail
-          lake build Percolator.Core.Program lean-svm:lean-svm 2>&1 | tail -5
-          mkdir -p build; S=.lake/packages/lean-svm/.lake/build
-          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" $S/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify | tail -3
-          sha256sum build/percolator.so; grep -A1 percolator.so programs.json
-      - uses: actions/upload-artifact@v4
-        with: { name: other-so-certified, path: build/percolator.so, retention-days: 5 }
+          git rev-parse HEAD
+          lake build --wfail ${{ matrix.mod }} 2>&1 | tail -3
+          /usr/bin/time -v ./scripts/check-kernel.sh ${{ matrix.mod }} 2>&1 | grep -vE 'Page|faults|Average|Socket|Signals|Swaps|File system|context' | tail -40
