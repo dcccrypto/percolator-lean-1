@@ -1,5 +1,6 @@
 import Percolator.Core.Proofs.FundingCeiling
 import Percolator.Core.Proofs.StoryFunding
+import Percolator.Core.Proofs.StoryShown
 
 /-!
 # The premises of the page `FundingCeiling` hold together, and there is funding

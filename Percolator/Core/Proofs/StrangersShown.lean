@@ -37,7 +37,7 @@ theorem without_bob {w w' : World} {metas : List TxAccMeta} {sg : List Pubkey} {
     · simp only [UpdatesPrice, decide_eq_true_eq]
       exact fun h => other h.1
     · rw [at_, is]
-      decide
+      exact show STATUS_ACTIVE ≠ STATUS_RESOLVED by decide
     · unfold Exit.NoGainCut
       rw [at_, is]
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, held]
