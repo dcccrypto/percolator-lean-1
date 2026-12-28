@@ -1,0 +1,29 @@
+name: repro-1228
+on:
+  push:
+    branches: ["ci/repro-1228"]
+concurrency: { group: repro-1228, cancel-in-progress: true }
+jobs:
+  # a fresh clone of the public repro branch, on main's own programs
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "lane-${{ github.sha }}", restore-keys: "lane-" }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          git clone -q -b repro/adapter-record-one-slot https://github.com/dcccrypto/percolator-lean.git clone
+          [ -d .lake ] && mv .lake clone/.lake
+          cd clone
+          git log --oneline -2
+          lake build Percolator.Core.Program Percolator.OracleAdapter lean-svm:lean-svm
+          D=.lake/packages/lean-svm; mkdir -p build
+          export LEAN_PATH=$D/.lake/build/lib/lean:.lake/build/lib/lean
+          $D/.lake/build/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so
+          $D/.lake/build/bin/lean-svm build Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch -o build/oracle_adapter.so
+          # the certified bytes of programs.json
+          for f in percolator oracle_adapter; do
+            sum=$(sha256sum build/$f.so | cut -c1-64); echo "$f $sum"; grep -q "$sum" programs.json
+          done
+          cargo test --manifest-path svm-runner/Cargo.toml --release adapter_one_slot -- --nocapture --test-threads=1
