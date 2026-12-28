@@ -6,7 +6,7 @@ defaults: { run: { shell: bash } }
 permissions:
   contents: read
 env:
-  SVM_SHA: edfae08f1e87f23d027eb64e8de700c4d931d553
+  SVM_SHA: 10c8eba30b3403fa89c89e98c39469cf165428ad
   SVM_URL: https://github.com/dcccrypto/lean-svm.git
 jobs:
   base:
@@ -48,9 +48,8 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 12
       matrix:
-        part: [source, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        part: [readback, proofs, steps]
     steps:
       - uses: actions/checkout@v4
       - run: bash .github/prep.sh && bash .github/fence.sh
@@ -61,7 +60,7 @@ jobs:
         continue-on-error: true
         with: { name: 'o-${{ matrix.part }}', path: cert }
       - timeout-minutes: 325
-        run: echo $$ | sudo tee /sys/fs/cgroup/lean/cgroup.procs; python3 .github/parts.py run cert out ${{ matrix.part }}
+        run: echo $$ | sudo tee /sys/fs/cgroup/lean/cgroup.procs; python3 .github/parts.py run cert out ${{ matrix.part }} 3600
       - if: always()
         run: mkdir -p new; for f in $(ls cert/*.olean | sort | comm -13 had.txt -); do mv $f new/; done; ls -la new out
       - if: always()
