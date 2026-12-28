@@ -1,0 +1,55 @@
+name: Check the live exchange
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/recheck-1228*']
+permissions:
+  contents: read
+defaults: { run: { shell: bash } }
+env:
+  COMMIT: 54c7ebe641d4ea6b3f3f0e343fb0c023d74c83cd
+jobs:
+  files:
+    name: The files on the chain are the published source, compiled
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: '${{ env.COMMIT }}', path: src }
+      - run: bash setup.sh
+      - name: Build the source
+        working-directory: src
+        run: |
+          lake build lean-svm:lean-svm $(python3 -c "import json;print(*[p['module'] for p in json.load(open('../programs.json'))['programs']])")
+      - name: Compile the five programs
+        working-directory: src
+        run: |
+          mkdir -p ../built
+          python3 -c "import json;[print(p['module'],p['entry'],p['file']) for p in json.load(open('../programs.json'))['programs']]" |
+          while read -r module entry file; do
+            lake env .lake/packages/lean-svm/.lake/build/bin/lean-svm build "$module" "$entry" -o "../built/$file" --certify < /dev/null
+          done
+      - name: Compare them with the chain, byte by byte
+        run: python3 compare.py built | tee result.txt; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: cat result.txt >> "$GITHUB_STEP_SUMMARY"
+  proof:
+    name: The vault rule is proved
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: '${{ env.COMMIT }}', path: src }
+      - run: bash setup.sh
+      - name: Have Lean check the proof, from the first line
+        working-directory: src
+        run: lake build Percolator.Core.Proofs.HistoryOps
+      - name: Nothing is assumed but Lean's three standard axioms
+        working-directory: src
+        run: |
+          lake env lean -DwarningAsError=true ../proof.lean | tee ../result.txt
+          test "$(tr -d '\n' < ../result.txt | tr -s ' ')" = "'the_vault_rule' depends on axioms: [propext, Classical.choice, Quot.sound]"
+      - if: always()
+        run: cat result.txt >> "$GITHUB_STEP_SUMMARY"

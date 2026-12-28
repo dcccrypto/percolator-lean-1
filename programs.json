@@ -1,0 +1,8 @@
+{"rpc": ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"],
+ "source": {"repository": "aeyakovenko/percolator-lean", "commit": "54c7ebe641d4ea6b3f3f0e343fb0c023d74c83cd"},
+ "programs": [
+  {"file": "percolator.so", "id": "5wKJyhyfQg7gWXkk6s8pMCCLBAFwzXJgsDNozaDDsGcp", "module": "Percolator.Core.Program", "entry": "Percolator.Core.program"},
+  {"file": "insurance_module.so", "id": "Gd4tR9tp52ytHpZBmFUWQtKpRmBeNvzs6hj1tJfAWEMd", "module": "Percolator.InsuranceModule", "entry": "Percolator.InsuranceModule.entrypoint"},
+  {"file": "reward_module.so", "id": "9rTjz8B1BMDeppTZprA8NPGUEL5oNWex7D7drwd4XZez", "module": "Percolator.Reward.Impl.Module", "entry": "Percolator.Reward.Handlers.entrypoint"},
+  {"file": "oracle_adapter.so", "id": "9Lcm7g1dEnyxr1d2LMoaKiU98tMZfBLhHwAiYfTERn1D", "module": "Percolator.Oracle.Impl.Adapter", "entry": "Percolator.Oracle.Adapter.entrypoint"},
+  {"file": "propamm.so", "id": "4WTUSzX5NFGt2v7vwQhrhBCjHSN8C9vWdXFrNQR5NFmR", "module": "Percolator.PropAmm", "entry": "Percolator.PropAmm.entry"}]}
