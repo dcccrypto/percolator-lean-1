@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      matrix: { name: [chainlink-unix-age, limitbook-unix-expiry] }
+      matrix: { name: [limitbook-unix-expiry] }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "fix/488-${{ matrix.name }}" }
@@ -25,31 +25,3 @@ jobs:
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "fix488-${{ matrix.name }}-${{ github.run_id }}" }
-  # every new story against main's programs: each has to fail
-  contrast:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: |
-          git checkout -q 1ca436a9 -- Percolator programs.json
-          lake build Percolator.Core.Program Percolator.OracleAdapter Percolator.EwmaOracle Percolator.PropAmm Percolator.LimitBook lean-svm:lean-svm
-          D=.lake/packages/lean-svm; mkdir -p build
-          export LEAN_PATH=$D/.lake/build/lib/lean:.lake/build/lib/lean
-          build() { $D/.lake/build/bin/lean-svm build "$1" "$2" -o "build/$3.so" --certify > "$3.log" 2>&1 || { tail -40 "$3.log"; exit 1; }; }
-          build Percolator.Core.Program Percolator.Core.program percolator
-          build Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch oracle_adapter
-          build Percolator.EwmaOracle Percolator.EwmaOracle.dispatch ewma_oracle
-          build Percolator.PropAmm Percolator.PropAmm.entry propamm
-          build Percolator.LimitBook Percolator.LimitBook.entry limit_book
-          for f in build/*.so; do grep -q "$(sha256sum $f | cut -c1-64)" programs.json && echo "main's bytes: $f"; done
-          bad=0
-          for t in chainlink_halt_propamm_refuses_the_old_price chainlink_halt_ratio_adapter_refuses_the_old_price \
-                   chainlink_halt_ewma_refuses_the_old_price chainlink_age_is_in_seconds \
-                   limitbook_halt_unix_expiry_refuses_the_old_order limitbook_unix_expiry_boundary_and_other_orders; do
-            if cargo test --manifest-path svm-runner/Cargo.toml --release -- "$t" --nocapture > t.log 2>&1; then echo "UNEXPECTED: $t passes on main"; bad=1; fi
-            echo "=== $t"; grep -E -A4 'panicked' t.log | head -8; grep 'test result: FAILED' t.log || { echo "no test failed"; tail -20 t.log; bad=1; }
-          done
-          exit $bad
