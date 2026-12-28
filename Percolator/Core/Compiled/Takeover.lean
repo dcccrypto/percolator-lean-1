@@ -41,7 +41,7 @@ open Percolator.Core.Impl.TradeWithMatcher (w p positionAt marketAt putPosition)
     Settle.shareDown, DslArith.bpsCeil, DslArith.bpsFloor, DslArith.mulDivCeil, DslArith.mulDivFloor,
     DslArith.checkedAdd, DslArith.checkedSub, Settle.least, Settle.greatest, Settle.most] (askCalc i o)
 
-@[inline, dsl_unroll] def askWork (room run leg data pt pm _at : Ptr) : SolanaM Unit := do
+@[inline, dsl_unroll] def askWork (room run _leg data pt pm _at : Ptr) : SolanaM Unit := do
   copyWords data room
     [(8, 0), (304, 8), (320, 16), (336, 24), (312, 32), (328, 40), (344, 48), (360, 56), (368, 64), (376, 72),
      (384, 80), (280, 88), (208, 96), (216, 104), (256, 112), (0, 120), (288, 128), (264, 136)]
