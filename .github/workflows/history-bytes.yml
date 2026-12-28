@@ -1,0 +1,35 @@
+name: history-bytes
+on:
+  push:
+    branches: ['ci/history-bytes-1228*']
+defaults: { run: { shell: bash } }
+permissions:
+  contents: read
+env:
+  SVM_SHA: 6231d62e4aea70c0d8257a7209b6e83eccdf1423
+  SVM_URL: https://github.com/dcccrypto/lean-svm.git
+jobs:
+  core-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/prep.sh
+      - run: |
+          python3 .github/pin.py "$SVM_SHA" "$SVM_URL"
+          lake build LeanSVM.Svm.ElfCarries Percolator.Core.Audit.Headline Percolator.Core.Audit.Never
+          lake env lean BytesVault.lean
+  governance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/prep.sh
+      - run: |
+          python3 .github/pin.py "$SVM_SHA" "$SVM_URL"
+          lake build lean-svm:lean-svm Percolator.GovernanceModule Percolator.Governance.Proofs.HistoryVault
+      - run: lake env lean -o GovBytes.olean GovBytes.lean
+      - run: bash .github/final.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 30 }
