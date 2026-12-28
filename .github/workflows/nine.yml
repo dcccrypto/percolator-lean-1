@@ -8,44 +8,36 @@ concurrency: { group: nine-1228, cancel-in-progress: false }
 jobs:
   nine:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { what: nine, v: main, sha: 892d62bca191ecb0ac49f83a74c2d1dbbf3779db, url: "https://github.com/aeyakovenko/lean-svm.git" }
-          - { what: nine, v: helpers, sha: fa03a70b0e13c69a7f43b5976f9e7ea7baa896d7, url: "https://github.com/dcccrypto/lean-svm.git" }
-          - { what: library, v: helpers, sha: fa03a70b0e13c69a7f43b5976f9e7ea7baa896d7, url: "https://github.com/dcccrypto/lean-svm.git" }
-    name: '${{ matrix.what }} ${{ matrix.v }}'
-    env: { SHA: '${{ matrix.sha }}', SVM_URL: '${{ matrix.url }}', V: '${{ matrix.v }}', CERTIFY_JOBS: 2 }
+          - { name: programs, args: "programs main helpers" }
+          - { name: programs-272, args: "programs main-272 helpers-272" }
+          - { name: library, args: "library helpers" }
+    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: python3 -B scripts/pin.py
-      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
-      - name: programs, certified
-        if: matrix.what == 'nine'
-        run: |
-          set -o pipefail; mkdir -p build; s=scripts/build-and-test.sh; a=$(grep -n '^LEAN_SVM_DIR=' $s | cut -d: -f1); b=$(grep -n '^echo "=== 2b' $s | cut -d: -f1)
-          lake build Percolator.Core.Program Percolator.PropAmm Percolator.OracleAdapter Percolator.RewardModule Percolator.InsuranceModule Percolator.TestMatcher Percolator.LimitBook Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule Examples.Noop lean-svm:lean-svm
-          { echo 'set -euo pipefail'; sed -n "${a},$((b-1))p" $s; } > /tmp/certify.sh; bash /tmp/certify.sh 2>&1 | tee build/certify.log; sha256sum build/*.so; ls -l build/*.so
-      - name: the library and the axioms
-        if: matrix.what == 'library'
-        run: lake build Percolator && lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; df -h /
+      - run: bash scripts/build.sh ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.what == 'nine'
-        with: { name: 'nine-${{ matrix.v }}', path: build/ }
+        if: always() && matrix.name != 'library'
+        with: { name: 'got-${{ matrix.name }}', path: got/ }
   compare:
     needs: nine
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: got }
+        with: { path: got, merge-multiple: true }
       - run: bash scripts/compare.sh got/nine-main got/nine-helpers
+      - if: ${{ !cancelled() }}
+        run: FAULTS=0 X=-272 bash scripts/compare.sh got/nine-main-272 got/nine-helpers-272
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: cmp, path: out/ }

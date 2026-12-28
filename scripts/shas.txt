@@ -1,0 +1,4 @@
+main 854f6b86af1e762e44678019406deb6e9ef9afcb https://github.com/aeyakovenko/lean-svm.git
+helpers 8ccbf8c2103b2df91468ffe61f8b4a5c1911289f https://github.com/dcccrypto/lean-svm.git
+main-272 15cef59cf0b82a3c186730c77f329dbdd36f5854 https://github.com/dcccrypto/lean-svm.git
+helpers-272 fd5f80c4b880de6d0ed2e060b507a5ccf5836336 https://github.com/dcccrypto/lean-svm.git
