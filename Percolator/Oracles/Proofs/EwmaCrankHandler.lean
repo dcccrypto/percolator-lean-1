@@ -175,14 +175,6 @@ def Fine : Prop :=
   let m := d.market.before
   (o.percProg, o.market, o.dex, o.marketId) = (d.core.key, d.market.key, m.dex, m.marketId)
 
-/-- The premium that the program reads is the one of the page. -/
-theorem premium_is (m : Percolator.Rec.Market) (slot : UInt64) :
-    UInt64.ofNat (PREM_ZERO.toNat + Core.Audit.Funding.premiumAt m slot.toNat).toNat =
-      Core.Proofs.FundingArith.stored m slot := by
-  have h := Core.Proofs.FundingArith.stored_int m slot
-  rw [show (PREM_ZERO.toNat : Int) + Core.Audit.Funding.premiumAt m slot.toNat =
-      ((Core.Proofs.FundingArith.stored m slot).toNat : Int) by omega, Int.toNat_natCast, UInt64.ofNat_toNat]
-
 /-- The view of a crank for which the feed says `q`. -/
 def viewOf (q : Quote) : CrankView := ⟨(d.facts q).cfg, (d.facts q).mkt, q⟩
 
@@ -196,17 +188,11 @@ theorem view_iff {quote : CrankCfg → Query (Fin 5) 2 Quote} {v : CrankView} :
     obtain ⟨⟨h2, h3, hd, hm⟩, q, hq, rfl⟩ := h
     exact ⟨Prod.ext (of_decide_eq_true h2).symm (Prod.ext (of_decide_eq_true h3).symm
       (Prod.ext (of_decide_eq_true hd).symm hm.symm)), q, hq, by
-        unfold viewOf Crank.facts
-        dsimp only
-        rw [premium_is]
         rfl⟩
   · rintro ⟨same, q, hq, rfl⟩
     svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16]
     exact ⟨⟨decide_eq_true (congrArg (·.1) same).symm, decide_eq_true (congrArg (·.2.1) same).symm,
       decide_eq_true (congrArg (·.2.2.1) same).symm, (congrArg (·.2.2.2) same).symm⟩, q, hq, by
-      unfold viewOf Crank.facts
-      dsimp only
-      rw [premium_is]
       rfl⟩
 
 theorem feed_iff {kind : UInt8} : (liveFeedQ (l := 2) kind).eval d.inputs = .ok () ↔

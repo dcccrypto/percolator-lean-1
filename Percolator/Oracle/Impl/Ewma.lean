@@ -75,7 +75,6 @@ structure CrankCfg where
   lastLive : UInt64
   liveSlot : UInt64
   maxDrift : UInt64
-  decay    : UInt64
   horizon  : UInt64
   maxConf  : UInt64
   maxAge   : UInt64
@@ -89,7 +88,8 @@ structure CrankMkt where
   lastSlot : UInt64
   maxMove  : UInt64
   empty    : Bool
-  premium  : UInt64
+  /-- The funding owed now, in premium-slots, stored above `PREM_ZERO` (`Core/Impl/Funding.lean`, `owedAt`). -/
+  owed     : UInt64
 
 /-- A feed reading. `price` and `conf` count only when `fresh`. -/
 structure Quote where
@@ -136,21 +136,16 @@ already past the edge in the direction of the push stays where it is. -/
   let limit ← Query.Scalar.mulDiv i.feed.price i.cfg.maxConf BPS_DEN
   let usable := i.feed.fresh && i.feed.price > 0 && i.feed.conf <= limit
   let target := if i.feed.price < BPS_DEN then BPS_DEN else i.feed.price
-  -- The drift with the feed down: the premium, at most `maxMove` basis points, over `horizon`.
-  let up := m.premium > PREM_ZERO
-  let mag := if m.premium == 0 then 0 else
-    if up then m.premium - PREM_ZERO else PREM_ZERO - m.premium
-  let cap := m.maxMove * 100 * POS_SCALE
-  let prem := if mag < cap then mag else cap
-  let since := i.slot - m.lastSlot
-  let dt := if since < i.cfg.decay then since else i.cfg.decay
-  let perHorizon ← Query.Scalar.mulDiv m.mark prem PREM_FULL
-  -- the whole units that fall into these slots: what one crank leaves of a unit, the next one counts
-  let a := m.lastSlot % i.cfg.horizon
-  let upTo ← Query.Scalar.mulDiv perHorizon (← DslArith.checkedAdd a dt) i.cfg.horizon
-  let before ← Query.Scalar.mulDiv perHorizon a i.cfg.horizon
-  let raw := upTo - before
-  let nudge := if raw < allowed then raw else allowed
+  -- The drift with the feed down: the funding owed, over `horizon`.
+  let up := m.owed > PREM_ZERO
+  let mag := if m.owed == 0 then 0 else
+    if up then m.owed - PREM_ZERO else PREM_ZERO - m.owed
+  -- in the whole index units that Core charges; less than one of them stays owed and moves nothing
+  let due ← Query.Scalar.mulDiv m.mark mag (PREM_FULL / K_SCALE * SLOTS_PER_8H)
+  let raw ← Query.Scalar.mulDiv due SLOTS_PER_8H (← DslArith.checkedMul K_SCALE i.cfg.horizon)
+  -- of the step, leave room for this funding itself: Core charges it in the same update, so it moves the mark only once
+  let most ← Query.Scalar.mulDiv allowed SLOTS_PER_8H (← DslArith.checkedAdd SLOTS_PER_8H i.cfg.horizon)
+  let nudge := if raw < most then raw else most
   let cand := if up then
       (if nudge <= MAX_PRICE - m.mark then m.mark + nudge else MAX_PRICE)
     else
@@ -181,16 +176,16 @@ variable {ι : Type} {l : Nat}
   let lastLive ← Query.word 0 Rec.Oracle.lastLivePriceOff
   let liveSlot ← Query.word 0 Rec.Oracle.lastLiveSlotOff
   let maxDrift ← Query.word 0 Rec.Oracle.maxDriftSlotsOff
-  let decay ← Query.word 0 Rec.Oracle.decaySlotsOff
   let horizon ← Query.word 0 Rec.Oracle.markHorizonSlotsOff
   let maxConf ← Query.word 0 Rec.Oracle.maxConfBpsOff
   let maxAge ← Query.word 0 Rec.Oracle.maxFeedAgeOff
   let band ← queryU16 0 Rec.Oracle.ahBandBpsOff
   let feedKind ← Query.byte 0 Rec.Oracle.feedKindOff
   let bump ← Query.byte 0 Rec.Oracle.pdaBumpOff
-  return { lastLive, liveSlot, maxDrift, decay, horizon, maxConf, maxAge, band, feedKind, bump }
+  return { lastLive, liveSlot, maxDrift, horizon, maxConf, maxAge, band, feedKind, bump }
 
-/-- The premium is what is left of the market's premium at `now` (`Core/Audit/Funding.lean`). -/
+/-- What the market's funding owes at `now`: what trades wrote down, and the premium of the slots since then, with the
+    function that Core's price update charges it with. -/
 @[inline] def crankMktQ (now : UInt64) : Query (Fin 5) l CrankMkt := do
   let mark ← Query.word 1 Percolator.Rec.Market.markPriceOff
   let lastSlot ← Query.word 1 Percolator.Rec.Market.lastOracleSlotOff
@@ -201,10 +196,11 @@ variable {ι : Type} {l : Nat}
   let rS ← Query.word 1 Percolator.Rec.Market.rawBasisShortOff
   let stored ← Query.word 1 Percolator.Rec.Market.premiumEwmaOff
   let since ← Query.word 1 Percolator.Rec.Market.premiumSlotOff
+  let written ← Query.word 1 Percolator.Rec.Market.fundingOwedOff
   let cfg ← Query.word 1 Percolator.Rec.Market.fundingCfgOff
   let speed := Percolator.Core.Impl.Funding.speed cfg (Percolator.Core.Impl.Funding.top cfg maxMove)
   return { mark, lastSlot, maxMove, empty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0,
-           premium := Percolator.Core.Impl.Funding.premiumAt speed stored since now }
+           owed := Percolator.Core.Impl.Funding.owedAt speed stored since written lastSlot now }
 
 /-- The config's program and market. -/
 @[inline] def crankMarketQ : Query (Fin 5) l Unit := do
