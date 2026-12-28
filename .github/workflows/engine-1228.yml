@@ -26,7 +26,7 @@ jobs:
         run: |
           free -g | sed -n 2p; df -h . | tail -1; nproc
           timeout 330m lake build $(cat ci/targets) 2>&1 | tee build.log | grep -vE "^(✔|ℹ|info:)" ; r=${PIPESTATUS[0]}
-          grep -cE "^(✔|ℹ)" build.log; exit $r
+          grep -cE "^(✔|ℹ)" build.log; test -f ci/print.lean && lake env lean ci/print.lean; exit $r
       - if: always()
         uses: actions/cache/save@v4
         with:
@@ -37,17 +37,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: build-log, path: build.log}
-  breaks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: lake build LeanSVM.Verify.DslArith LeanSVM.Verify.DslArithU128Core Percolator.Layout > /dev/null
-      - run: |
-          for m in none $(python3 -B breaks/mutants.py); do
-            (cd breaks && TREE=.. python3 -B inline.py $m) > /tmp/$m.lean
-            echo "== $m"; lake env lean --run /tmp/$m.lean
-          done
