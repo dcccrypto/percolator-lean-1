@@ -186,11 +186,12 @@ theorem filled_mutual (now : UInt64) (s : Orders) (i : Nat) (small : i < 8) (q :
       refine ⟨?_, ?_, rfl⟩ <;> simp
     · exact ⟨rfl, rfl, rfl⟩
 
-theorem answers_mutual (now : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
-    Answers now s rows answers s' → Mutual s → Mutual s'
+theorem answers_mutual (slot time : UInt64) :
+    ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
+    Answers slot time s rows answers s' → Mutual s → Mutual s'
   | [], [], _, _, same, m => same ▸ m
   | _ :: os, _ :: as, s, s', ⟨mid, ⟨_, _, _, i, small, eligible, _, _, _, after⟩, more⟩, m =>
-    answers_mutual now os as mid s' more (after ▸ filled_mutual now s i small _ eligible.1 m)
+    answers_mutual slot time os as mid s' more (after ▸ filled_mutual slot s i small _ eligible.1 m)
   | [], _ :: _, _, _, no, _ => no.elim
   | _ :: _, [], _, _, no, _ => no.elim
 
@@ -315,7 +316,7 @@ theorem Change.mutual {sg : List Pubkey} {old new : ByteArray} (change : Change 
   | quoted d effect olds news =>
     subst olds news
     obtain ⟨answers, s', promised, -, -, orders, -⟩ := effect
-    exact of _ orders (answers_mutual _ _ _ _ _ promised before)
+    exact of _ orders (answers_mutual _ _ _ _ _ _ promised before)
   | cancel d allowed effect olds news _ =>
     subst olds news
     exact of _ effect.2.2.2 (removed_mutual _ _ (allowed : Audit.Cancel.Allowed d).2.2.2.2 before)

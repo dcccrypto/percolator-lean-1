@@ -46,11 +46,11 @@ theorem set_safe (s : Orders) (i : Nat) (o : Order) (safe : SafeOrders s)
   · exact good
   · exact safe n hn
 
-theorem answers_safe (now : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
-    Answers now s rows answers s' → SafeOrders s → SafeOrders s'
+theorem answers_safe (slot time : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
+    Answers slot time s rows answers s' → SafeOrders s → SafeOrders s'
   | [], [], _, _, same, safe => same ▸ safe
   | _ :: os, _ :: as, s, s', ⟨mid, ⟨_, _, _, i, small, _, _, _, _, after⟩, more⟩, safe =>
-    answers_safe now os as mid s' more (after ▸ filled_safe now s i _ safe small)
+    answers_safe slot time os as mid s' more (after ▸ filled_safe slot s i _ safe small)
   | [], _ :: _, _, _, no, _ => no.elim
   | _ :: _, [], _, _, no, _ => no.elim
 
@@ -127,7 +127,7 @@ theorem place_safe_book (d : Place) (allowed : d.Allowed) (effect : d.Effect)
 theorem quote_safe_book (d : Quoting) (effect : d.Effect) (safe : SafeOrders (view d.book.old.data).order) :
     SafeOrders (view d.book.new.data).order := by
   obtain ⟨answers, s', promised, -, -, orders, -⟩ := effect
-  exact of_orders _ _ orders (answers_safe _ _ _ _ _ promised safe)
+  exact of_orders _ _ orders (answers_safe _ _ _ _ _ _ promised safe)
 
 /-! ### Over a history -/
 

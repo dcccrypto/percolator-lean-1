@@ -23,8 +23,14 @@ Spoken of `Percolator.LimitBook.entry`, the program's six operations.
 5. A quote never gives a worse price than the order's limit and never takes more than the order has, over all
    quotes together. This holds whatever the request says. The taker's own limit is not in the request: Core refuses
    a quote that is worse than it, and on purpose does not tell the matcher.
-6. Expiry and TWAP interval are checked against Solana's clock. Trigger and the price of an order without a limit
-   hold for the mark and the band IN THE REQUEST. They are as good as what Percolator's Core writes there.
+6. Expiry and TWAP interval are checked against Solana's clock: expiry in slots by default, or in Unix seconds when
+   the owner sets `EXPIRY_UNIX` (flag bit 5, `32`, requiring a non-negative `Clock.unix_timestamp`); TWAP intervals are
+   in slots. Trigger and the price of an order without a limit hold for the mark and the band IN THE REQUEST. They are
+   as good as what Percolator's Core writes there.
+   WARNING: an order without `EXPIRY_UNIX` expires by slot. A halt of the chain adds only a few slots, however many
+   hours pass, so the order can still be taken after it.
+   WARNING: an order with `EXPIRY_UNIX` can be taken as long as Solana's clock still shows the time before its expiry.
+   After a restart the clock shows the time before the halt for a while (two blocks on 6 February 2024).
 7. A TWAP order is taken only by a row that takes the whole slice, so nobody can restart its waiting time with a
    small fill. An all-or-nothing order is taken whole.
 8. Each row is answered by ONE order: of all that can, the one with the best price for the taker, at equal prices the
@@ -143,7 +149,7 @@ def GoodLink (s : Orders) (r : Request) : Prop :=
     ((s r.link.toNat).link = NONE ∨ (s r.link.toNat).link.toNat = r.slot.toNat)
 
 def Place.order (r : Request) : Order :=
-  { empty with active := 1, kind := r.kind, buys := if r.buys ≠ 0 then 1 else 0, flags := r.flags &&& 0x0F,
+  { empty with active := 1, kind := r.kind, buys := if r.buys ≠ 0 then 1 else 0, flags := r.flags &&& USER_FLAGS,
                link := r.link, market := r.market, limit := r.limit, trigger := r.trigger, remaining := r.qty,
                expiry := r.expiry, param := r.param }
 
@@ -220,12 +226,12 @@ def Quoting.FromPercolator (d : Quoting) : Prop :=
 def Quoting.Allowed (d : Quoting) : Prop :=
   d.metas.length = QuotingAcc.count ∧ d.Distinct ∧ 1 ≤ d.count ∧ d.count ≤ 8 ∧ 16 + d.count * 48 ≤ d.ix.size ∧
   d.book.writable ∧ IsBook d.book.old d.pid ∧ d.FromPercolator ∧
-  ∃ quotes s', Answers d.c.slot (view d.book.old.data).order d.rows quotes s'
+  ∃ quotes s', Answers d.c.slot d.c.unixTimestamp (view d.book.old.data).order d.rows quotes s'
 
 def Quoting.Effect (d : Quoting) : Prop :=
   let old := view d.book.old.data
   let new := view d.book.new.data
-  ∃ quotes s', Answers d.c.slot old.order d.rows quotes s' ∧
+  ∃ quotes s', Answers d.c.slot d.c.unixTimestamp old.order d.rows quotes s' ∧
     byteArrayReadU32 d.book.new.data 0 = Head.marker ∧
     new.head = { old.head with status := 0, seq := d.number } ∧ (∀ i < 8, new.order i = s' i) ∧
     (∀ j < d.count, quotes[j]? = some (new.quote j)) ∧ (∀ j < 8, d.count ≤ j → new.quote j = old.quote j)
@@ -326,7 +332,7 @@ def NeverGrows : Prop := ∀ (dep : Deployment) (c c' : Chain) (k : Pubkey) hist
   let r' := (view (c'.acctOrEmpty k).data).order i
   r'.remaining ≤ r.remaining ∧ (r'.active ≠ 0 → r.active ≠ 0) ∧ r'.kind = r.kind ∧ r'.buys = r.buys ∧
   r'.market = r.market ∧ r'.limit = r.limit ∧ r'.expiry = r.expiry ∧ r'.param = r.param ∧
-  r'.flags &&& 0x0F = r.flags &&& 0x0F ∧ (r.flags &&& FIRED ≠ 0 → r'.flags &&& FIRED ≠ 0) ∧
+  r'.flags &&& USER_FLAGS = r.flags &&& USER_FLAGS ∧ (r.flags &&& FIRED ≠ 0 → r'.flags &&& FIRED ≠ 0) ∧
   -- only a trailing order's watermark moves, and only towards a better price
   (if r.kind = TRAILING then (if r.buys ≠ 0 then r'.trigger ≤ r.trigger else r.trigger ≤ r'.trigger)
     else r'.trigger = r.trigger)
@@ -348,8 +354,8 @@ def NeverBeyondSize : Prop := ∀ (dep : Deployment) (c c' : Chain) (k : Pubkey)
 /-- For the time, mark and band in the request: an order without a limit price trades within its slippage of the
 mark and within the market's band.
 Trailing and TWAP orders trade at the mark. -/
-def MarketOrderPrice : Prop := ∀ (now : UInt64) (r : Order) (a : MatcherRow) (p : Nat), 0 < a.mark →
-  CanAnswer now r a p → r.limit = 0 →
+def MarketOrderPrice : Prop := ∀ (slot time : UInt64) (r : Order) (a : MatcherRow) (p : Nat), 0 < a.mark →
+  CanAnswer slot time r a p → r.limit = 0 →
   let off := (p - a.mark.toNat) + (a.mark.toNat - p)
   off ≤ bps a.mark a.bandBps ∧
   if r.kind = STOP ∨ r.kind = TAKE then off ≤ bps a.mark r.param else off = 0

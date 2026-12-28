@@ -27,6 +27,7 @@ mod ewma_band_tests;
 mod ewma_crank_tests;
 mod governance_and_incentives_tests;
 mod insurance_tests;
+mod limitbook_unix_expiry_tests;
 mod sol_bid_tests;
 mod unfunded_companion_tests;
 mod usdc_like_tests;

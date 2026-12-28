@@ -98,14 +98,20 @@ def Closes (r : Order) (a : MatcherRow) : Prop :=
 def mostFor (r : Order) (a : MatcherRow) : UInt64 :=
   if r.flags &&& REDUCE_ONLY ≠ 0 then min (cap r) a.makerContracts else cap r
 
+/-- Whether order `r` has not expired at `(slot, time)`. `expiry = 0` never expires; with `EXPIRY_UNIX`
+(`flags &&& 32 ≠ 0`), `expiry` is a Unix timestamp in seconds (clock not before 1970); otherwise a slot. -/
+def NotExpired (slot time : UInt64) (r : Order) : Prop :=
+  r.expiry = 0 ∨
+    if r.flags &&& EXPIRY_UNIX ≠ 0 then time.toNat < 2 ^ 63 ∧ time ≤ r.expiry else slot ≤ r.expiry
+
 /-- Order `r` can answer row `a` at price `p`. -/
-def CanAnswer (now : UInt64) (r : Order) (a : MatcherRow) (p : Nat) : Prop :=
-  r.active ≠ 0 ∧ r.market = a.marketId ∧ r.remaining ≠ 0 ∧ (r.expiry = 0 ∨ now ≤ r.expiry) ∧
+def CanAnswer (slot time : UInt64) (r : Order) (a : MatcherRow) (p : Nat) : Prop :=
+  r.active ≠ 0 ∧ r.market = a.marketId ∧ r.remaining ≠ 0 ∧ NotExpired slot time r ∧
   (r.buys ≠ 0) ≠ (a.takerBuys ≠ 0) ∧
   (r.flags &&& REDUCE_ONLY ≠ 0 → Closes r a) ∧
   a.oldPrice = 0 ∧
   (r.flags &&& POST_ONLY ≠ 0 → r.limit ≠ 0 ∧ (if r.buys ≠ 0 then r.limit ≤ a.mark else a.mark ≤ r.limit)) ∧
-  Price now r a.mark a.bandBps p ∧ 0 < p ∧ p ≤ MAX_PRICE.toNat ∧
+  Price slot r a.mark a.bandBps p ∧ 0 < p ∧ p ≤ MAX_PRICE.toNat ∧
   (p - a.mark.toNat) + (a.mark.toNat - p) ≤ bps a.mark a.bandBps ∧
   -- all-or-nothing is taken whole, and not at all if the position is smaller
   (r.flags &&& ALL_OR_NOTHING ≠ 0 → cap r ≤ a.qty ∧ mostFor r a = cap r) ∧
@@ -116,16 +122,16 @@ def CanAnswer (now : UInt64) (r : Order) (a : MatcherRow) (p : Nat) : Prop :=
 def Better (takerBuys : UInt8) (p q : Nat) : Prop := if takerBuys ≠ 0 then p < q else q < p
 
 /-- One row: the best order answers it, the earliest slot at equal price, and nothing else does. -/
-def Answer (now : UInt64) (s : Orders) (a : MatcherRow) (q : Quote) (s' : Orders) : Prop :=
+def Answer (slot time : UInt64) (s : Orders) (a : MatcherRow) (q : Quote) (s' : Orders) : Prop :=
   a.takerBuys ≤ 1 ∧ 0 < a.qty ∧ 0 < a.mark ∧
-  ∃ i < 8, CanAnswer now (s i) a q.price.toNat ∧
-    (∀ k < 8, ∀ p, CanAnswer now (s k) a p → ¬ Better a.takerBuys p q.price.toNat ∧ (p = q.price.toNat → i ≤ k)) ∧
-    q.qty = min a.qty (mostFor (s i) a) ∧ q.qty ≠ 0 ∧ s' = filled now s i q.qty
+  ∃ i < 8, CanAnswer slot time (s i) a q.price.toNat ∧
+    (∀ k < 8, ∀ p, CanAnswer slot time (s k) a p → ¬ Better a.takerBuys p q.price.toNat ∧ (p = q.price.toNat → i ≤ k)) ∧
+    q.qty = min a.qty (mostFor (s i) a) ∧ q.qty ≠ 0 ∧ s' = filled slot s i q.qty
 
 /-- The rows one after the other. -/
-def Answers (now : UInt64) : Orders → List MatcherRow → List Quote → Orders → Prop
+def Answers (slot time : UInt64) : Orders → List MatcherRow → List Quote → Orders → Prop
   | s, [], [], s' => s' = s
-  | s, a :: rows, q :: quotes, s' => ∃ mid, Answer now s a q mid ∧ Answers now mid rows quotes s'
+  | s, a :: rows, q :: quotes, s' => ∃ mid, Answer slot time s a q mid ∧ Answers slot time mid rows quotes s'
   | _, _, _, _ => False
 
 end Percolator.LimitBook.Audit

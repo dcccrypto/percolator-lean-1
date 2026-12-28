@@ -15,6 +15,6 @@
    "sha256": "fb0c9b07788ca3d38985e684ecc06e67ed191b4ce1e770f2469f430d8edd2707"},
   {"entry": "Percolator.PropAmm.entry", "file": "propamm.so", "size": 19744,
    "sha256": "6206942ec33ad99aa42c2f822396f8ea723e20ab0755935514a5ca955b5cb372"},
-  {"entry": "Percolator.LimitBook.entry", "file": "limit_book.so", "size": 24968,
-   "sha256": "3343ade07f6aabef3312b5931936d8369457912fbced80818f69b1674786bc1a"}
+  {"entry": "Percolator.LimitBook.entry", "file": "limit_book.so", "size": 25168,
+   "sha256": "18b293b808b4551787f123f1b8cce02a8180aa887c4e136552117fdcdd125bb6"}
 ]
