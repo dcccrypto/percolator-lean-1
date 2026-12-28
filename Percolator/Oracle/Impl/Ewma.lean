@@ -140,8 +140,9 @@ already past the edge in the direction of the push stays where it is. -/
   let up := m.owed > PREM_ZERO
   let mag := if m.owed == 0 then 0 else
     if up then m.owed - PREM_ZERO else PREM_ZERO - m.owed
-  let perHorizon ← Query.Scalar.mulDiv m.mark mag PREM_FULL
-  let raw ← Query.Scalar.mulDiv perHorizon 1 i.cfg.horizon
+  -- in the whole index units that Core charges; less than one of them stays owed and moves nothing
+  let due ← Query.Scalar.mulDiv m.mark mag (PREM_FULL / K_SCALE * SLOTS_PER_8H)
+  let raw ← Query.Scalar.mulDiv due SLOTS_PER_8H (← DslArith.checkedMul K_SCALE i.cfg.horizon)
   -- of the step, leave room for this funding itself: Core charges it in the same update, so it moves the mark only once
   let most ← Query.Scalar.mulDiv allowed SLOTS_PER_8H (← DslArith.checkedAdd SLOTS_PER_8H i.cfg.horizon)
   let nudge := if raw < most then raw else most

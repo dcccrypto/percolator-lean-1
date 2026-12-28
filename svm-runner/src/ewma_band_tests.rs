@@ -25,7 +25,12 @@ struct Outages {
 }
 
 impl Outages {
+    /// The mark's horizon is 10 slots and the trading fee 0.2%.
     fn new() -> Self {
+        Self::with(10, 20)
+    }
+
+    fn with(horizon: u64, trade_fee_bps: u64) -> Self {
         let mut w = World::new();
         let ewo = Address::new_unique();
         w.svm.add_program(ewo, &elf("ewma_oracle.so")).unwrap();
@@ -37,13 +42,13 @@ impl Outages {
         let (pda, _) = Address::find_program_address(&[b"ewma", cfg.as_ref()], &ewo);
         // at most 5 basis points a step and per 8 hours, a premium that lasts 10 slots, a fee of 0.2%
         let terms = Terms {
-            trade_fee_bps: 20, max_move_bps: 5, max_staleness: 200, funding_cfg: pack_funding_cfg(0, 0, 5, 10),
+            trade_fee_bps, max_move_bps: 5, max_staleness: 200, funding_cfg: pack_funding_cfg(0, 0, 5, 10),
             ..w.terms()
         };
         let m = market_without_price(&mut w.svm, &w.payer, w.core, w.dex, w.mint, pda, &terms);
         w.markets.push(m);
         // band, feed age, feed confidence, horizon, slots of drift
-        let data = init_data(CUSTOM, [476, 60, 500, 10, 10_000], [0; 32]);
+        let data = init_data(CUSTOM, [476, 60, 500, horizon, 10_000], [0; 32]);
         let accounts = vec![
             AccountMeta::new(cfg, true),
             AccountMeta::new_readonly(pda, false),
@@ -162,7 +167,7 @@ fn one_spike() {
 
 /// The story of #455: the last price is 62 slots old when somebody trades 1% above the mark. The crank one slot later
 /// moves the mark by that one slot of the premium, not by as many slots as the price is old. Core charges it as funding
-/// in the same update, so what stays owed is less than one price unit's worth.
+/// in the same update, so what stays owed is less than one index unit's worth.
 #[test]
 fn slots_before_the_trade_do_not_move_the_mark() {
     let mut o = Outages::new();
@@ -173,7 +178,34 @@ fn slots_before_the_trade_do_not_move_the_mark() {
     o.w.wait(1);
     o.crank().unwrap();
     // a quarter of the largest premium of 5 basis points, for one slot, over a horizon of 10
-    assert_eq!(o.mark(), 100_001_250);
+    assert_eq!(o.mark(), 100_001_249);
     let owed = o.w.of_market(o.m, "fundingOwed") as i64 - (1i64 << 62);
     assert!((0..72_000).contains(&owed), "still owed: {owed}");
+}
+
+/// Core charges funding in whole index units, and less than one unit of it stays owed. That rest does not move the
+/// mark: it never goes away, so a mark that moved by it would walk to the edge of the band without any funding.
+/// A horizon of 1 slot and a mark of $101 show it.
+#[test]
+fn what_core_cannot_charge_does_not_move_the_mark() {
+    // a horizon of 1 slot needs a fee of 2%
+    let mut o = Outages::with(1, 200);
+    o.feed_once(101 * U);
+    assert_eq!(o.mark(), 101 * U);
+    o.w.wait(61);
+    let price = o.mark() * 101 / 100;
+    let ix = o.w.trade_ix(o.m, &o.ann, &o.bob, 40 * U, price);
+    o.w.send(ix, &[&o.ann.kp, &o.bob.kp]).unwrap();
+    // the premium fades within 10 slots; after that only the rest is owed
+    for _ in 0..20 {
+        o.w.wait(1);
+        let _ = o.crank();
+    }
+    let stopped = o.mark();
+    assert!(stopped > 101 * U, "the premium has moved the mark: {stopped}");
+    for _ in 0..40 {
+        o.w.wait(1);
+        assert!(o.crank().is_err(), "moved again, from {stopped} to {}", o.mark());
+    }
+    assert_eq!(o.mark(), stopped);
 }

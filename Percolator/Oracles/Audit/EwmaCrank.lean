@@ -17,10 +17,10 @@ cases:
 * The feed is down, that is, its price is too old, from the future or too uncertain. Then the mark drifts with the
   market's funding: by what is owed since the last price, over `horizon` (`Core/Audit/Funding.lean`). So it goes the
   way the premium pointed, which says how far people trade above or below the mark, and each slot of a premium counts
-  once. It stays near the last good price: at
-  first the market's mark at Init, and a crank with a good feed moves it only as far as it must to lie between the new
-  mark and the feed's price. That goes on for the slots that Init
-  chose (`maxDrift`) after that crank, or after Init.
+  once. Less than one index unit of funding, which Core cannot charge, moves nothing. It stays near the last good
+  price: at first the market's mark at Init, and a crank with a good feed moves it only as far as it must to lie between
+  the new mark and the feed's price. That goes on for the slots that Init chose (`maxDrift`) after that crank, or after
+  Init.
   Then every crank is refused until the feed is good again, so the market's price gets old, and anybody can start to
   wind the market down (Core Op 14).
 
@@ -75,8 +75,13 @@ def GoesTo (target next : UInt64) : Prop :=
 /-- The funding that is owed, without its sign: parts of `PREM_FULL` (100% of the mark), one for each slot. -/
 def owedSize : Nat := (x.mkt.owed.toNat - PREM_ZERO.toNat) + (PREM_ZERO.toNat - x.mkt.owed.toNat)
 
-/-- How far what is owed would move the mark: its share of the mark, over the `horizon` slots that Init chose. -/
-def due : Nat := x.mkt.mark.toNat * x.owedSize / PREM_FULL.toNat / x.cfg.horizon.toNat
+/-- What is owed, in Core's whole index units at the mark: that is what a price update can charge (`Price.funding`,
+    `Core/Audit/Cranks.lean`). Less than one index unit counts as nothing. -/
+def chargeable : Nat := x.mkt.mark.toNat * x.owedSize / Cranks.Price.perUnit
+
+/-- How far that moves the mark: `SLOTS_PER_8H / horizon` times as far as the funding, with `horizon` the slots that
+    Init chose. So it is the share of the mark that is owed, over `horizon`. A price unit is `K_SCALE` index units. -/
+def due : Nat := x.chargeable * SLOTS_PER_8H.toNat / (K_SCALE.toNat * x.cfg.horizon.toNat)
 
 /-- The most that the drift takes of a step. The rest of `allowed` stays for the funding of the same update
     (`ChargedWithIt`). -/
@@ -140,13 +145,14 @@ def AlwaysWhenItCan : Prop := ∀ x : Facts, x.InRange → x.Takes → ∃ o, x.
 def NeverStuck : Prop := ∀ (x : Facts) (o : CrankOut), x.decides = .ok o → x.mkt.empty = false →
   x.Good → x.mkt.mark ≠ max x.feed.price BPS_DEN → o.mark ≠ x.mkt.mark
 
-/-- 4. With the feed down, the funding that moved the mark is charged by the same price update: Core takes what is owed,
-    but no more than the move leaves of the step (`Core/Audit/Funding.lean`), and both are enough. So it does not move
-    the mark again. Each crank can leave less than one price unit of it, a millionth of a dollar. -/
+/-- 4. With the feed down, the funding that moved the mark is charged by the same price update. A move of `moved` needs
+    `moved * horizon * K_SCALE / SLOTS_PER_8H` index units of funding. Core takes what is owed, but no more than the
+    move leaves of the step (`Price.funding`, `Core/Audit/Cranks.lean`), and both are enough. So the mark moves only when
+    Core can charge something, and what it charges does not move the mark again. -/
 def ChargedWithIt : Prop := ∀ (x : Facts) (o : CrankOut), x.decides = .ok o → ¬ x.Good →
   let moved := (o.mark.toNat - x.mkt.mark.toNat) + (x.mkt.mark.toNat - o.mark.toNat)
-  moved * x.cfg.horizon.toNat / SLOTS_PER_8H.toNat ≤
-    min (x.mkt.mark.toNat * x.owedSize / PREM_FULL.toNat / SLOTS_PER_8H.toNat) (x.allowed - moved)
+  moved * x.cfg.horizon.toNat * K_SCALE.toNat ≤
+    min x.chargeable ((x.allowed - moved) * K_SCALE.toNat) * SLOTS_PER_8H.toNat
 
 /-! ### The feed -/
 

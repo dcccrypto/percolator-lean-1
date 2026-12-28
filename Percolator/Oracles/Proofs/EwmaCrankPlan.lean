@@ -46,11 +46,12 @@ def outOf (a limit most raw band : UInt64) : CrankOut :=
     if goodOf x limit then x.slot else x.cfg.liveSlot⟩
 
 /-- The products of the decision. -/
-structure Products (a limit per raw most band : UInt64) : Prop where
+structure Products (a limit units raw most band : UInt64) : Prop where
   isAllowed : (Scalar.mulDiv x.mkt.mark (moveOf x) BPS_DEN).eval = .ok a
   isLimit : (Scalar.mulDiv x.feed.price x.cfg.maxConf BPS_DEN).eval = .ok limit
-  isPer : (Scalar.mulDiv x.mkt.mark (magOf x) PREM_FULL).eval = .ok per
-  isRaw : (Scalar.mulDiv per 1 x.cfg.horizon).eval = .ok raw
+  isUnits : (Scalar.mulDiv x.mkt.mark (magOf x) (PREM_FULL / K_SCALE * SLOTS_PER_8H)).eval = .ok units
+  isRaw : ∃ span, (DslArith.checkedMul K_SCALE x.cfg.horizon).eval = .ok span ∧
+    (Scalar.mulDiv units SLOTS_PER_8H span).eval = .ok raw
   isMost : ∃ sum, (DslArith.checkedAdd SLOTS_PER_8H x.cfg.horizon).eval = .ok sum ∧
     (Scalar.mulDiv a SLOTS_PER_8H sum).eval = .ok most
   isBand : (Scalar.mulDiv x.cfg.lastLive x.cfg.band.toUInt64 BPS_DEN).eval = .ok band
@@ -65,7 +66,7 @@ structure Checks (limit most raw band : UInt64) : Prop where
     decide (x.slot - x.cfg.liveSlot <= x.cfg.maxDrift))) = true
 
 theorem plan_iff {o : CrankOut} : x.decides = .ok o ↔
-    ∃ a limit per raw most band, Products x a limit per raw most band ∧ Checks x limit most raw band ∧
+    ∃ a limit units raw most band, Products x a limit units raw most band ∧ Checks x limit most raw band ∧
       outOf x a limit most raw band = o := by
   unfold Facts.decides crankPlan
   constructor
@@ -75,24 +76,26 @@ theorem plan_iff {o : CrankOut} : x.decides = .ok o ↔
     obtain ⟨_, once, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨a, h1, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨limit, h2, h⟩ := Scalar.eval_ok_bind.mp h
-    obtain ⟨per, h3, h⟩ := Scalar.eval_ok_bind.mp h
+    obtain ⟨units, h3, h⟩ := Scalar.eval_ok_bind.mp h
+    obtain ⟨span, h8, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨raw, h4, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨sum, h6, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨most, h7, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨band, h5, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨_, moves, h⟩ := Scalar.eval_ok_bind.mp h
-    exact ⟨a, limit, per, raw, most, band, ⟨h1, h2, h3, h4, ⟨sum, h6, h7⟩, h5⟩,
+    exact ⟨a, limit, units, raw, most, band, ⟨h1, h2, h3, ⟨span, h8, h4⟩, ⟨sum, h6, h7⟩, h5⟩,
       ⟨Scalar.eval_ok_require.mp market, Scalar.eval_ok_require.mp first,
         Scalar.eval_ok_require.mp once, Scalar.eval_ok_require.mp moves⟩,
       Scalar.eval_ok_pure.mp h⟩
-  · rintro ⟨a, limit, per, raw, most, band, ⟨h1, h2, h3, h4, ⟨sum, h6, h7⟩, h5⟩,
+  · rintro ⟨a, limit, units, raw, most, band, ⟨h1, h2, h3, ⟨span, h8, h4⟩, ⟨sum, h6, h7⟩, h5⟩,
       ⟨market, first, once, moves⟩, is⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr market, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr first, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr once, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨a, h1, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨limit, h2, ?_⟩
-    refine Scalar.eval_ok_bind.mpr ⟨per, h3, ?_⟩
+    refine Scalar.eval_ok_bind.mpr ⟨units, h3, ?_⟩
+    refine Scalar.eval_ok_bind.mpr ⟨span, h8, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨raw, h4, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨sum, h6, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨most, h7, ?_⟩
@@ -102,7 +105,8 @@ theorem plan_iff {o : CrankOut} : x.decides = .ok o ↔
 
 variable {x}
 
-theorem allowed_eq {a limit per raw most band : UInt64} (p : Products x a limit per raw most band) : a.toNat = x.allowed := by
+theorem allowed_eq {a limit units raw most band : UInt64} (p : Products x a limit units raw most band) :
+    a.toNat = x.allowed := by
   rw [mulDiv_ok p.isAllowed, bps_nat]
   unfold Facts.allowed moveOf
   simp only [beq_iff_eq]
@@ -111,7 +115,7 @@ theorem allowed_eq {a limit per raw most band : UInt64} (p : Products x a limit 
     simp [Nat.shiftRight_eq_div_pow]
   · rfl
 
-theorem good_iff {a limit per raw most band : UInt64} (p : Products x a limit per raw most band) :
+theorem good_iff {a limit units raw most band : UInt64} (p : Products x a limit units raw most band) :
     goodOf x limit = true ↔ x.Good := by
   have limit_ : limit.toNat = x.feed.price.toNat * x.cfg.maxConf.toNat / 10000 := mulDiv_ok p.isLimit
   unfold goodOf Facts.Good
@@ -142,12 +146,18 @@ theorem mag_eq (some_ : x.mkt.owed ≠ 0) : (magOf x).toNat = x.owedSize := by
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
     omega
 
-theorem raw_eq {a limit per raw most band : UInt64} (p : Products x a limit per raw most band)
-    (some_ : x.mkt.owed ≠ 0) : raw.toNat = x.due := by
-  unfold Facts.due
-  rw [mulDiv_ok p.isRaw, show (1 : UInt64).toNat = 1 from rfl, Nat.mul_one, mulDiv_ok p.isPer, mag_eq some_]
+/-- The program's index unit is Core's. -/
+theorem perUnit_nat : (PREM_FULL / K_SCALE * SLOTS_PER_8H).toNat = Percolator.Core.Audit.Cranks.Price.perUnit := by
+  decide
 
-theorem most_eq {a limit per raw most band : UInt64} (p : Products x a limit per raw most band) :
+theorem raw_eq {a limit units raw most band : UInt64} (p : Products x a limit units raw most band)
+    (some_ : x.mkt.owed ≠ 0) : raw.toNat = x.due := by
+  obtain ⟨span, h1, h2⟩ := p.isRaw
+  have span_ := (DslArith.checkedMul_exact h1).2.2
+  unfold Facts.due Facts.chargeable
+  rw [mulDiv_ok h2, span_, mulDiv_ok p.isUnits, perUnit_nat, mag_eq some_]
+
+theorem most_eq {a limit units raw most band : UInt64} (p : Products x a limit units raw most band) :
     most.toNat = x.most := by
   obtain ⟨sum, h1, h2⟩ := p.isMost
   have sum_ := (DslArith.checkedAdd_exact h1).2.2
@@ -155,7 +165,7 @@ theorem most_eq {a limit per raw most band : UInt64} (p : Products x a limit per
   rw [mulDiv_ok h2, sum_, allowed_eq p]
 
 /-- The program's drift is the one of the page. -/
-theorem drift_eq {a limit per raw most band : UInt64} (p : Products x a limit per raw most band)
+theorem drift_eq {a limit units raw most band : UInt64} (p : Products x a limit units raw most band)
     (low : BPS_DEN ≤ x.mkt.mark) (high : x.mkt.mark ≤ MAX_PRICE) : (driftOf x most raw band).toNat = x.drift := by
   have hB := bps_nat
   have low' := UInt64.le_iff_toNat_le.mp low
@@ -171,11 +181,12 @@ theorem drift_eq {a limit per raw most band : UInt64} (p : Products x a limit pe
         dsimp only
         rw [none_]
         rfl
-      have per_ : per.toNat = 0 := by
-        rw [mulDiv_ok p.isPer, nothing]
+      have units_ : units.toNat = 0 := by
+        rw [mulDiv_ok p.isUnits, nothing]
         simp
       have raw_ : raw.toNat = 0 := by
-        rw [mulDiv_ok p.isRaw, per_]
+        obtain ⟨span, _, h2⟩ := p.isRaw
+        rw [mulDiv_ok h2, units_]
         simp
       rw [← pushed, ite_min, raw_]
       simp
@@ -207,7 +218,7 @@ theorem drift_eq {a limit per raw most band : UInt64} (p : Products x a limit pe
       rw [clamp_down _ _ _ _ (.inl (Nat.le_trans (Nat.le_of_eq next) (by omega))) low, next, push_, band_]
       omega
 
-theorem checks_iff {a limit per raw most band : UInt64} (p : Products x a limit per raw most band) :
+theorem checks_iff {a limit units raw most band : UInt64} (p : Products x a limit units raw most band) :
     Checks x limit most raw band ↔ x.Takes := by
   have good := good_iff p
   have moves (high : x.mkt.mark ≤ MAX_PRICE)
@@ -250,7 +261,7 @@ end
 
 theorem thePrice : ThePrice := by
   intro x o h
-  obtain ⟨a, limit, per, raw, most, band, p, checks, rfl⟩ := (plan_iff x).mp h
+  obtain ⟨a, limit, units, raw, most, band, p, checks, rfl⟩ := (plan_iff x).mp h
   have takes := (checks_iff p).mp checks
   have good := good_iff p
   refine ⟨takes, fun g => ?_, fun g => ?_⟩
@@ -278,8 +289,14 @@ theorem share_le {a b d : Nat} (le : b ≤ d) : a * b / d ≤ a :=
 
 theorem most_le (x : Facts) : x.most ≤ x.allowed := share_le (Nat.le_add_right _ _)
 
+/-- `u` index units, at a mark of at most `MAX_PRICE` and `g` premium-slots. -/
+theorem units_fit {u g : Nat} (h : u * 7200000000000 ≤ 1000000000000 * g) : u * 72000 ≤ 10000 * g := by
+  refine Nat.le_of_mul_le_mul_right (c := 100000000) ?_ (by decide)
+  rw [Nat.mul_assoc, Nat.mul_right_comm 10000]
+  exact h
+
 theorem products {x : Facts} (range : x.InRange) (takes : x.Takes) :
-    ∃ a limit per raw most band, Products x a limit per raw most band := by
+    ∃ a limit units raw most band, Products x a limit units raw most band := by
   obtain ⟨conf, horizon, far, last⟩ := range
   obtain ⟨_, high, _, small, _⟩ := takes
   have conf := UInt64.le_iff_toNat_le.mp conf
@@ -300,14 +317,33 @@ theorem products {x : Facts} (range : x.InRange) (takes : x.Takes) :
     (Nat.lt_of_le_of_lt (share_le (by omega)) x.mkt.mark.toNat_lt)
   obtain ⟨limit, hl⟩ := mulDiv_some (a := x.feed.price) (b := x.cfg.maxConf) (d := BPS_DEN) (by decide)
     (Nat.lt_of_le_of_lt (share_le conf) x.feed.price.toNat_lt)
-  have full : PREM_FULL.toNat = 1000000000000 := by decide
-  obtain ⟨per, hp⟩ := mulDiv_some (a := x.mkt.mark) (b := magOf x) (d := PREM_FULL) (by decide)
-    (Nat.lt_of_le_of_lt (by rw [Nat.mul_comm]; exact share_le (by omega)) (magOf x).toNat_lt)
-  obtain ⟨raw, hr⟩ := mulDiv_some (a := per) (b := 1) (d := x.cfg.horizon) horizon
-    (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (by
-      rw [show (1 : UInt64).toNat = 1 from rfl, Nat.mul_one]
-      exact per.toNat_lt))
+  have unit : (PREM_FULL / K_SCALE * SLOTS_PER_8H).toNat = 7200000000000 := by decide
+  obtain ⟨units, hp⟩ := mulDiv_some (a := x.mkt.mark) (b := magOf x) (d := PREM_FULL / K_SCALE * SLOTS_PER_8H)
+    (by decide) (Nat.lt_of_le_of_lt (by rw [Nat.mul_comm]; exact share_le (by omega)) (magOf x).toNat_lt)
   have slots : SLOTS_PER_8H.toNat = 72000 := by decide
+  have scale : K_SCALE.toNat = 10000 := by decide
+  have some_h : x.cfg.horizon.toNat ≠ 0 := fun z => horizon (UInt64.toNat_inj.mp z)
+  have fits : K_SCALE.toNat * x.cfg.horizon.toNat < 2 ^ 64 := by
+    rw [scale]
+    omega
+  have timed : (DslArith.checkedMul K_SCALE x.cfg.horizon).eval = .ok (K_SCALE * x.cfg.horizon) := ite_eq_left fits
+  have span := (DslArith.checkedMul_exact timed).2.2
+  have span_some : K_SCALE * x.cfg.horizon ≠ 0 := fun z => by
+    rw [z, scale] at span
+    change 0 = _ at span
+    omega
+  have units_le : units.toNat * 72000 ≤ 10000 * (magOf x).toNat := by
+    have whole : units.toNat * 7200000000000 ≤ x.mkt.mark.toNat * (magOf x).toNat := by
+      rw [mulDiv_ok hp, unit]
+      exact Nat.div_mul_le_self _ _
+    exact units_fit (Nat.le_trans whole (Nat.mul_le_mul_right _ high))
+  have wide : 10000 ≤ (K_SCALE * x.cfg.horizon).toNat := by
+    rw [span, scale]
+    omega
+  obtain ⟨raw, hr⟩ := mulDiv_some (a := units) (b := SLOTS_PER_8H) (d := K_SCALE * x.cfg.horizon) span_some
+    (Nat.lt_of_le_of_lt (Nat.div_le_of_le_mul (by
+      rw [slots]
+      exact Nat.le_trans units_le (Nat.mul_le_mul_right _ wide))) (magOf x).toNat_lt)
   have room : SLOTS_PER_8H.toNat + x.cfg.horizon.toNat < 2 ^ 64 := by omega
   have added : (DslArith.checkedAdd SLOTS_PER_8H x.cfg.horizon).eval =
       .ok (SLOTS_PER_8H + x.cfg.horizon) := ite_eq_left room
@@ -322,11 +358,11 @@ theorem products {x : Facts} (range : x.InRange) (takes : x.Takes) :
     (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (by
       rw [UInt16.toNat_toUInt64]
       exact Nat.lt_of_le_of_lt (Nat.mul_le_mul last (Nat.le_of_lt x.cfg.band.toNat_lt)) (by decide)))
-  exact ⟨a, limit, per, raw, most, band, ha, hl, hp, hr, ⟨_, added, hm⟩, hb⟩
+  exact ⟨a, limit, units, raw, most, band, ha, hl, hp, ⟨_, timed, hr⟩, ⟨_, added, hm⟩, hb⟩
 
 theorem alwaysWhenItCan : AlwaysWhenItCan := fun x range takes => by
-  obtain ⟨a, limit, per, raw, most, band, p⟩ := products range takes
-  exact ⟨_, (plan_iff x).mpr ⟨a, limit, per, raw, most, band, p, (checks_iff p).mpr takes, rfl⟩⟩
+  obtain ⟨a, limit, units, raw, most, band, p⟩ := products range takes
+  exact ⟨_, (plan_iff x).mpr ⟨a, limit, units, raw, most, band, p, (checks_iff p).mpr takes, rfl⟩⟩
 
 section
 variable {x : Facts} {o : CrankOut} (decided : x.decides = .ok o)
@@ -435,7 +471,7 @@ theorem nearest_same (p b : UInt64) : Facts.nearest p b p = p := by
 
 theorem flatFeedStays : FlatFeedStays := by
   intro x o h same
-  obtain ⟨a, limit, per, raw, most, band, _, _, rfl⟩ := (plan_iff x).mp h
+  obtain ⟨a, limit, units, raw, most, band, _, _, rfl⟩ := (plan_iff x).mp h
   unfold outOf
   dsimp only
   split
@@ -475,8 +511,15 @@ theorem chargedWithIt : ChargedWithIt := by
   have near := drift_near x
   generalize (x.drift - x.mkt.mark.toNat) + (x.mkt.mark.toNat - x.drift) = moved at near ⊢
   have slots : SLOTS_PER_8H.toNat = 72000 := by decide
-  have owed : moved * x.cfg.horizon.toNat ≤ x.mkt.mark.toNat * x.owedSize / PREM_FULL.toNat :=
-    Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans near (Nat.min_le_right _ _))) (Nat.div_mul_le_self _ _)
+  have scale : K_SCALE.toNat = 10000 := by decide
+  have owed : moved * x.cfg.horizon.toNat * 10000 ≤ x.chargeable * 72000 := by
+    have le : moved ≤ x.due := Nat.le_trans near (Nat.min_le_right _ _)
+    have fits : x.due * (10000 * x.cfg.horizon.toNat) ≤ x.chargeable * 72000 := by
+      unfold Facts.due
+      rw [slots, scale]
+      exact Nat.div_mul_le_self _ _
+    refine Nat.le_trans (Nat.le_of_eq ?_) (Nat.le_trans (Nat.mul_le_mul_right _ le) fits)
+    rw [Nat.mul_assoc, Nat.mul_comm x.cfg.horizon.toNat]
   have within : x.push ≤ x.allowed := Nat.le_trans (Nat.min_le_left _ _) (most_le x)
   have room : x.push * x.cfg.horizon.toNat ≤ (x.allowed - x.push) * 72000 := by
     have fits : x.push * (72000 + x.cfg.horizon.toNat) ≤ x.allowed * 72000 := by
@@ -490,8 +533,13 @@ theorem chargedWithIt : ChargedWithIt := by
   have beside : moved * x.cfg.horizon.toNat ≤ (x.allowed - moved) * 72000 :=
     Nat.le_trans (Nat.mul_le_mul_right _ near)
       (Nat.le_trans room (Nat.mul_le_mul_right _ (Nat.sub_le_sub_left near _)))
-  rw [slots]
-  refine Nat.le_min.mpr ⟨Nat.div_le_div_right owed, ?_⟩
-  exact Nat.div_le_of_le_mul (by rw [Nat.mul_comm 72000]; exact beside)
+  have room_units := Nat.mul_le_mul_right 10000 beside
+  rw [Nat.mul_right_comm (x.allowed - moved) 72000] at room_units
+  rw [slots, scale]
+  rcases Nat.le_total x.chargeable ((x.allowed - moved) * 10000) with less | less
+  · rw [Nat.min_eq_left less]
+    exact owed
+  · rw [Nat.min_eq_right less]
+    exact room_units
 
 end Percolator.Oracles.Proofs.EwmaCrankPlan
