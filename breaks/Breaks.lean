@@ -102,6 +102,7 @@ def main : IO Unit := do
   refreshes "a loss against an unpaid gain" (K0 - 80000 * K_SCALE - 7) K0 1000000007 529000000 5000 rich
   refreshes "a gain, paid" (K0 + 80000 * K_SCALE + 3) K0 1000000007 529000000 0 rich
   refreshes "a gain, pool too small" (K0 + 80000 * K_SCALE) K0 1000000007 529000000 0 ⟨30000000, 0, 50000000, 0⟩
+  refreshes "a gain, paid in part" (K0 + 80000 * K_SCALE) K0 1000000007 529000000 0 ⟨60000000, 0, 50000000, 0⟩
   clears
   IO.println "-- Funding ceiling"
   -- cap 30 basis points per 8 hours, no fade, and the premium at its cap
@@ -110,5 +111,10 @@ def main : IO Unit := do
   let ups : List (UInt64 × UInt64) := (List.range 40).map fun i =>
     (1000 + 3 * (UInt64.ofNat i + 1), 1000000 + UInt64.ofNat (i * 7919 % 13))
   updates "40 quick updates" 1000000 cfg 800 prem ups
+  let market : TradeStep.Terms := { terms with mark := 1000000, premium := true, premTop := Funding.top cfg 800 }
+  let traded := (List.range 50).foldl (fun old _ => TradeStep.movePremium market 1000000 1000000 1050000 old) K0
+  updates "50 trades at 5% above the mark, then 40 updates" 1000000 cfg 800 traded ups
+  updates "40 updates at a mark of a million dollars" 999999999989 cfg 800 prem
+    ((List.range 40).map fun i => (1000 + 3 * (UInt64.ofNat i + 1), 999999999989))
   updates "one late update" 1000003 cfg 800 prem [(73001, 1000100)]
   silence cfg 800 prem 2000000
