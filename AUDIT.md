@@ -186,7 +186,6 @@ a process.
 * [a gain elsewhere protects a position only down to three fifths of its own margin](Percolator/Core/Audit/Takeover.lean) (`CanBeTaken`)
 * [how old a "young" price can be](Percolator/Core/Audit/Portfolio.lean) (`ClosedAtAYoungPrice`)
 * [a stranger may choose when a dead position ends](Percolator/Core/Audit/ClearPosition.lean) (`OnlyDeadOrWindingDown`)
-* [credit for unpaid gains is an estimate, not a reservation](Percolator/Core/Audit/TradeWords.lean) (`credit`)
 * [a second market with an old price can hold up your exit](Percolator/Core/Audit/Exit.lean) (`OthersAreYoung`)
 * [what is left of cross margin](Percolator/Core/Audit/Headline.lean) ("WHAT IS LEFT" at the top)
 

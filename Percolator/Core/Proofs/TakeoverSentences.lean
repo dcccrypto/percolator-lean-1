@@ -16,7 +16,7 @@ open Percolator.Core.Proofs.TradeSides (Moved worth)
 attribute [local irreducible] TradeDone.read TradeDone.purseOf positionAt marketAt portfolioAt
 
 /-- Either everything goes, or at least the smallest piece goes and more than that is left. -/
-theorem amount_rule {h : Hit} {gains other : UInt64} {o : Output} {b : Between} (op : Opened h gains other o b)
+theorem amount_rule {h : Hit} {gains : UInt64} {o : Output} {b : Between} (op : Opened h gains o b)
     (am : Amounts h b) : h.qty ≤ h.held ∧ 1 ≤ h.smallest ∧ (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧
       h.smallest ≤ (h.held - h.qty) / 2)) ∧ (h.qty = h.held ∨ (h.smallest ≤ h.qty ∧ h.smallest + h.qty < h.held)) := by
   have le := UInt64.le_iff_toNat_le.mp op.facts.qty.2.1
@@ -41,7 +41,7 @@ theorem amount_rule {h : Hit} {gains other : UInt64} {o : Output} {b : Between} 
 theorem takesWhatIsNeeded {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) : h.qty ≤ h.held ∧
     h.held ≤ contracts h.x' h.m' + h.qty + 1 ∧ contracts h.x' h.m' + h.qty ≤ h.held + 1 ∧
     (h.x'.side = SIDE_FLAT ↔ h.qty = h.held) := by
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨-, -, am, s, s', took, added, see, -⟩ := seen done sane op
   obtain ⟨le, one, -, rule⟩ := amount_rule op am
   obtain ⟨r1, r2, -⟩ := see.moved.remover
@@ -70,13 +70,13 @@ theorem takesWhatIsNeeded {h : Hit} (done : Done h) (sane : Sane h.before h.pid 
 /-- 4. -/
 theorem everyPieceHelps {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) : h.x'.side = SIDE_FLAT ∨
     (lacks h.x' < lacks h.x ∧ (h.needed ≤ h.asks.toNat → h.x'.lockedMm = h.x'.cachedMm)) := by
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨nx, -, am, s, s', took, added, see, -⟩ := seen done sane op
   have fine := op.fine
   have run := steps_iff.mpr ⟨b, op.steps⟩
   have helps := TakeoverPiece.takeOver_helps fine.limits fine.mark op.facts.one fine.loser.part fine.loser.now
     fine.taker.now.quiet run
-  have ex : (inputOf h gains other).x = positionOf h.x := read_is _ _ _
+  have ex : (inputOf h gains).x = positionOf h.x := read_is _ _ _
   rcases helps with gone | ⟨-, less, full⟩
   · exact .inl (see.tidyX.empty.mpr (nx.numbers.1.trans gone))
   · right
@@ -93,7 +93,7 @@ theorem everyPieceHelps {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
 theorem noTinyPieces {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) (rest : h.x'.side ≠ SIDE_FLAT) :
     h.smallest ≤ h.qty ∧ h.smallest ≤ contracts h.x' h.m' := by
   obtain ⟨-, low, -, flat⟩ := takesWhatIsNeeded done sane
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨-, -, am, -⟩ := seen done sane op
   obtain ⟨-, -, -, rule⟩ := amount_rule op am
   rcases rule with e | ⟨a, c⟩
@@ -107,7 +107,7 @@ theorem fee_paid {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     TakeoverText.cash (portfolioAt h.after h.loser) + fee = TakeoverText.cash (portfolioAt h.before h.loser) ∧
     TakeoverText.cash (portfolioAt h.after h.taker) = TakeoverText.cash (portfolioAt h.before h.taker) + fee ∧
     (h.x'.lockedMm < h.x'.cachedMm → h.x'.lockedMm.toNat + fee = h.x.lockedMm.toNat) := by
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨nx, -, am, s, s', took, added, see, fee⟩ := seen done sane op
   have gone : h.gone = took.toNat := by
     have := see.rawX
@@ -117,10 +117,10 @@ theorem fee_paid {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
   have ef : f = b.fee.toNat := by
     rw [fee, ← gone]
   rw [ef]
-  have p0 : ((inputOf h gains other).p.free = (portfolioAt h.before h.loser).capital ∧
-      (inputOf h gains other).p.locked = (portfolioAt h.before h.loser).totalLockedMm) ∧
-      (inputOf h gains other).q.free = (portfolioAt h.before h.taker).capital ∧
-      (inputOf h gains other).q.locked = (portfolioAt h.before h.taker).totalLockedMm := by
+  have p0 : ((inputOf h gains).p.free = (portfolioAt h.before h.loser).capital ∧
+      (inputOf h gains).p.locked = (portfolioAt h.before h.loser).totalLockedMm) ∧
+      (inputOf h gains).q.free = (portfolioAt h.before h.taker).capital ∧
+      (inputOf h gains).q.locked = (portfolioAt h.before h.taker).totalLockedMm := by
     unfold inputOf TradeDone.purseOf
     exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨⟨p1, p2⟩, q1, q2⟩ := p0
@@ -138,7 +138,7 @@ theorem fee_paid {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
   -- a lock that is short before and after: there is no free money
   obtain ⟨-, -, mm, -, lock⟩ := nx.numbers
   rw [mm, lock, UInt64.lt_iff_toNat_lt] at short
-  have ex : (inputOf h gains other).x = positionOf h.x := read_is _ _ _
+  have ex : (inputOf h gains).x = positionOf h.x := read_is _ _ _
   have ezero : o.p.free = 0 := by
     have same := congrArg (·.mm) l.same
     dsimp only at same
@@ -187,9 +187,9 @@ theorem theFee {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
 /-- Who is taken over: the lock is short, and the position has units. -/
 theorem short_lock {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     h.x.side ≠ SIDE_FLAT ∧ h.x.lockedMm < h.x.cachedMm := by
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨-, -, -, s, s', took, added, see, -⟩ := seen done sane op
-  have ex : (inputOf h gains other).x = positionOf h.x := read_is _ _ _
+  have ex : (inputOf h gains).x = positionOf h.x := read_is _ _ _
   have lack := op.steps.allowed
   simp only [Impl.Takeover.allowed, Query.Scalar.eval_ok_bind, Query.Scalar.eval_ok_pure] at lack
   obtain ⟨_, -, _, -, _, -, can⟩ := lack
@@ -212,9 +212,9 @@ theorem piecesCostNoMore {h g : Hit} (first : Done h) (second : Done g) (sane : 
   obtain ⟨some, short⟩ := short_lock second sane'
   rw [start] at short some
   have lock := a2 short
-  obtain ⟨gains, other, o, b, op⟩ := opened first sane
+  obtain ⟨gains, o, b, op⟩ := opened first sane
   obtain ⟨-, -, -, s, s', took, added, see, -⟩ := seen first sane op
-  obtain ⟨_, _, _, _, op'⟩ := opened second sane'
+  obtain ⟨_, _, _, op'⟩ := opened second sane'
   obtain ⟨-, -, -, _, _, took', _, see', -⟩ := seen second sane' op'
   have gone : h.gone = took.toNat := by
     have := see.rawX
@@ -271,10 +271,10 @@ theorem onlyThisPositionMoves {h : Hit} (done : Done h) (sane : Sane h.before h.
     contracts h.y' h.m' ≤ contracts h.y h.m + h.qty + 1 ∧ contracts h.y h.m + h.qty ≤ contracts h.y' h.m' + 1 ∧
     h.x'.posPnl = h.x.posPnl ∧ h.y'.posPnl = h.y.posPnl ∧
     ∀ p ∈ [h.loser, h.taker], ∀ l, l.market ≠ h.market → (l ∈ positions h.before p ↔ l ∈ positions h.after p) := by
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨nx, ny, -, s, s', took, added, see, -⟩ := seen done sane op
-  have ex : (inputOf h gains other).x = positionOf h.x := read_is _ _ _
-  have ey : (inputOf h gains other).y = positionOf h.y := read_is _ _ _
+  have ex : (inputOf h gains).x = positionOf h.x := read_is _ _ _
+  have ey : (inputOf h gains).y = positionOf h.y := read_is _ _ _
   have gone : h.gone = took.toNat := by
     have := see.rawX
     unfold Hit.gone

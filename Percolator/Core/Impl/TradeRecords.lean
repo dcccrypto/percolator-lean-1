@@ -38,13 +38,13 @@ structure Read where
   (capT capM seq : UInt64)
 
 /-- The sums over the traded markets, `T` for the taker and `M` for the maker: debts, freed money, gains and payments
-(see `TradeFill.Tally`), and what the unpaid gains count as margin. -/
+(see `TradeFill.Tally`). -/
 structure St where
   (dT fT gT pT : UInt64)
   /-- Fills of the taker that need initial margin, plus `65536` times those of the maker, plus `2^32` if a market of
   the taker has no young price, plus `2^33` for the maker. -/
   counts : UInt64
-  (dM fM gM pM slot credT credM : UInt64)
+  (dM fM gM pM slot : UInt64)
 
 /-- What the top-up reads of a record. -/
 structure Held where
@@ -154,12 +154,6 @@ record with a gain that is still to be paid must not stop the trader from tradin
   Scalar.require (p.lock ≤ p.mm) Err.invalidAccountData
   if capital != 0 then Scalar.require (p.lock == p.mm) Err.invalidAccountData
 
-/-- What an unpaid gain in this market counts towards the initial margin (`Settle.credit`). -/
-@[inline] def creditOf (m : MarketAsk) (unpaid : UInt64) : Scalar UInt64 :=
-  Settle.credit { mark := 0, imBps := 0, mmBps := 0, minMargin := 0, lendBps := m.word0 >>> 48,
-                  active := isActive m.word0 }
-    ⟨m.cash, m.insurance, m.owed, m.lent⟩ unpaid
-
 /-- 1 if the market is active and has no young price. -/
 @[inline] def staleOf (m : MarketAsk) (slot : UInt64) : UInt64 :=
   if isActive m.word0 && !(Portfolio.young m.mark slot m.lastSlot m.maxStale) then 1 else 0
@@ -179,14 +173,14 @@ record with a gain that is still to be paid must not stop the trader from tradin
   ⟨⟨w.kL, w.cL, w.uL⟩, ⟨w.kS, w.cS, w.uS⟩, ⟨w.cash, w.insurance, w.owed, w.lent⟩, w.openLegs, w.fees, w.premium,
     w.premiumSlot, w.fundingOwed⟩
 
-/-- What a fill gives: the market, both positions, both tallies and the two credits. -/
+/-- What a fill gives: the market, both positions, and both tallies. -/
 structure Filled where
-  (book : Book) (a b : Position) (n k : Tally) (creditA creditB : UInt64)
+  (book : Book) (a b : Position) (n k : Tally)
 
 structure Stepped where
   (filled : Filled) (next : St)
 
-/-- Both tallies and credits of one fill, added to the sums. -/
+/-- Both tallies of one fill, added to the sums. -/
 def tally (s : St) (v : Filled) : Scalar Stepped := do
   let dT ← checkedAdd s.dT v.n.debt
   let fT ← checkedAdd s.fT v.n.freed
@@ -198,9 +192,7 @@ def tally (s : St) (v : Filled) : Scalar Stepped := do
   let fM ← checkedAdd s.fM v.k.freed
   let gM ← checkedAdd s.gM v.k.gets
   let pM ← checkedAdd s.pM v.k.pays
-  let credT ← checkedAdd s.credT v.creditA
-  let credM ← checkedAdd s.credM v.creditB
-  return ⟨v, ⟨dT, fT, gT, pT, counts, dM, fM, gM, pM, s.slot, credT, credM⟩⟩
+  return ⟨v, ⟨dT, fT, gT, pT, counts, dM, fM, gM, pM, s.slot⟩⟩
 
 /-! ### What is written back -/
 
@@ -247,15 +239,15 @@ def topUp : TopUp 96 St Held (Top St) where
     let free := if maker then s.fM else s.fT
     let (purse, x) := TradeFill.topUp ⟨free, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩ ⟨0, 0, 0, 0, p.mm, 0, p.lock⟩
     Scalar.pure ⟨x.lock, p.raw, p.unpaid, ⟨s.dT, if maker then s.fT else purse.free, s.gT, s.pT, s.counts, s.dM,
-      if maker then purse.free else s.fM, s.gM, s.pM, s.slot, s.credT, s.credM⟩⟩
+      if maker then purse.free else s.fM, s.gM, s.pM, s.slot⟩⟩
   next t := t.s
   words t := .put Rec.Leg.lockedMmOff t.lock .nil
   empty t := t.lock == 0 && t.raw == 0 && t.unpaid == 0
 
 /-- One side, after all fills (`TradeFill.Purse.check`). `need`: how many of its fills need initial margin. `stale`:
 1 if one of its markets has no young price. -/
-@[inline] def check (need gets pays stale free locked allMm allIm credit : UInt64) : Scalar Unit :=
-  TradeFill.Purse.check ⟨free, locked, allMm, allIm, ⟨0, 0, gets, pays, need != 0⟩⟩ (stale == 0) credit
+@[inline] def check (need gets pays stale free locked allMm allIm : UInt64) : Scalar Unit :=
+  TradeFill.Purse.check ⟨free, locked, allMm, allIm, ⟨0, 0, gets, pays, need != 0⟩⟩ (stale == 0)
 
 /-- Both sides are settled, the locks are filled up, both are checked, and the header of each portfolio gets its free
 money and its three sums over the records. -/
@@ -263,15 +255,15 @@ def atEnd : AtEnd 96 Read Held Unit St (Top St) Sums where
   settle s a _ := do
     let t ← settled a.capT s.dT s.fT s.gT s.pT
     let m ← settled a.capM s.dM s.fM s.gM s.pM
-    return ⟨s.dT, t, s.gT, s.pT, s.counts, s.dM, m, s.gM, s.pM, s.slot, s.credT, s.credM⟩
+    return ⟨s.dT, t, s.gT, s.pT, s.counts, s.dM, m, s.gM, s.pM, s.slot⟩
   topUp := some topUp
   takerSums := legSums
   makerSums := legSums
   check s _ _ t m :=
     match t, m with
     | [lockT, mmT, imT], [lockM, mmM, imM] => do
-      check (s.counts &&& 0xFFFF) s.gT s.pT ((s.counts >>> 32) &&& 1) s.fT lockT mmT imT s.credT
-      check ((s.counts >>> 16) &&& 0xFFFF) s.gM s.pM ((s.counts >>> 33) &&& 1) s.fM lockM mmM imM s.credM
+      check (s.counts &&& 0xFFFF) s.gT s.pT ((s.counts >>> 32) &&& 1) s.fT lockT mmT imT
+      check ((s.counts >>> 16) &&& 0xFFFF) s.gM s.pM ((s.counts >>> 33) &&& 1) s.fM lockM mmM imM
       return ⟨s.fT, lockT, mmT, imT, s.fM, lockM, mmM, imM⟩
     | _, _ => Scalar.pure ⟨0, 0, 0, 0, 0, 0, 0, 0⟩
   takerHead c := headWords c.capT c.lockT c.mmT c.imT

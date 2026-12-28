@@ -122,17 +122,6 @@ theorem after_data (t : Call) (hc : t.c = chain) (hm : t.metas = metas) (hs : t.
 
 /-! ### The sentences are about something -/
 
-theorem short : cash trade.after (key 20) < TradeText.initialMargins trade.after (key 20) := by
-  obtain ⟨o, b, before, after, keys, less, -⟩ := checked
-  have same : ∀ k, (trade.after.acctOrEmpty k).data = ((afterOf o).acctOrEmpty k).data := fun k => by
-    rw [after_data trade rfl rfl rfl rfl rfl ok before after keys]
-  have money : cash trade.after (key 20) = cash (afterOf o) (key 20) := by
-    simp only [cash, portfolioAt, same]
-  have margins : TradeText.initialMargins trade.after (key 20) = TradeText.initialMargins (afterOf o) (key 20) := by
-    simp only [TradeText.initialMargins, Positions.positions, marketAt, same]
-  rw [money, margins]
-  exact less
-
 /-- Sentence 8 is about something: market A has funding and a fee, the trade hands over or opens contracts in it,
     and its premium goes from nothing to a quarter of 0.75%. -/
 theorem premiumMoved : ∃ f ∈ trade.fills, f.market = key 11 ∧ (f.m trade.c).tradeFeeBps ≠ 0 ∧
@@ -143,7 +132,7 @@ theorem premiumMoved : ∃ f ∈ trade.fills, f.market = key 11 ∧ (f.m trade.c
     kernel_facts [Fill.bothClose, Fill.bothOpen, Fill.handedOver, Fill.m, position, legsIn, Funding.premium]
   obtain ⟨f, mem, isA, fee, moved, was⟩ := met
   refine ⟨f, mem, isA, fee, moved, was, ?_⟩
-  obtain ⟨o, b, before, after, keys, -, premium⟩ := checked
+  obtain ⟨o, b, before, after, keys, premium⟩ := checked
   have same := after_data trade rfl rfl rfl rfl rfl ok before after keys (key 11)
   have now : f.m trade.after = marketAt (afterOf o) (key 11) := by
     unfold Fill.m marketAt

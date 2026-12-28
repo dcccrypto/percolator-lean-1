@@ -21,7 +21,7 @@ open Percolator.Core.Audit.TradeText
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith
 open Percolator.Core.Proofs.TradeDone
 open Percolator.Core.Impl.TradeFill (Purse)
-open Percolator.Core.Proofs.TradeBatch (whole batch_iff takers lps)
+open Percolator.Core.Proofs.TradeBatch (batch batch_iff takers lps)
 open Percolator.Core.Proofs.TradePurse (addAll topAll settled_iff)
 
 variable {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex)
@@ -53,7 +53,7 @@ theorem marketMoney : MarketMoney d := fun _ mem => market_money done sane mem
 theorem othersKeepTheirs : OthersKeepTheirs d := TradeDone.othersKeepTheirs done sane
 
 theorem nothingElseChanges : NothingElseChanges d matcher := by
-  obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
+  obtain ⟨_, _, _, -, written⟩ := done.calculation
   have ⟨rest, markets⟩ := TradeDone.nothingElseChanges done sane
   exact ⟨written.only, rest, fun f mem =>
     have ⟨legs, long, short, more⟩ := markets f mem
@@ -71,9 +71,7 @@ theorem accountsStay : AccountsStay d := by
 omit sane in
 theorem tradesNothing : TradesNothing d := by
   intro nothing p hp
-  obtain ⟨_, _, rs, a, b, -, -, calculated, written⟩ := done.calculation
-  simp only [whole, Scalar.eval_ok_bind] at calculated
-  obtain ⟨-, -, _, -, _, -, run⟩ := calculated
+  obtain ⟨rs, a, b, run, written⟩ := done.calculation
   obtain ⟨offers, -, ⟨p1, p2, add1, settled1, top1, -⟩, q1, q2, add2, settled2, top2, -⟩ := batch_iff.mp run
   rw [nothing, List.map_nil, List.map_eq_nil_iff] at offers
   subst offers
@@ -105,45 +103,5 @@ theorem sentences : Sentences d matcher :=
     accountsStay done, tradesNothing done⟩
 
 omit done sane
-
-/-- Shares of parts of what is owed add up to at most the whole share. -/
-theorem shares_le (a owed : Nat) : ∀ gains : List Nat,
-    (gains.map fun x => x * a / owed).sum * owed ≤ gains.sum * a
-  | [] => by simp
-  | x :: xs => by
-    simp only [List.map_cons, List.sum_cons, Nat.add_mul]
-    exact Nat.add_le_add (Nat.div_mul_le_self _ _) (shares_le a owed xs)
-
-theorem share_sum (m : Rec.Market) (gains : List Nat) (le : gains.sum ≤ m.totalPosPnl.toNat) :
-    (gains.map fun g => share m g m.totalPosPnl.toNat).sum ≤ funds m := by
-  unfold share
-  split
-  · generalize m.totalPosPnl.toNat = owed at le ⊢
-    by_cases zero : owed = 0
-    · subst zero
-      simp only [Nat.mul_zero, Nat.div_zero, List.map_const', List.sum_replicate_nat, Nat.zero_le]
-    refine Nat.le_trans ?_ (Nat.min_le_left (funds m) owed)
-    refine Nat.le_of_mul_le_mul_right ?_ (Nat.pos_of_ne_zero zero)
-    refine Nat.le_trans (shares_le _ owed gains) ?_
-    rw [Nat.mul_comm (min _ _)]
-    exact Nat.mul_le_mul_right _ le
-  · rw [List.map_const']
-    simp
-
-theorem sum_flat {α β : Type} (f : β → Nat) (g : α → List β) : ∀ l : List α,
-    (l.map fun x => ((g x).map f).sum).sum = ((l.flatMap g).map f).sum
-  | [] => rfl
-  | x :: xs => by
-    simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.map_append, List.sum_append_nat, sum_flat f g xs]
-
-/-- 19 needs no call: it holds in every DEX in which what is always true holds. -/
-theorem creditIsThere : CreditIsThere := by
-  intro c pid dex k sane mk ps once all
-  have owed := (sane.1 ps once all k mk).2.2.1
-  unfold heldIn at owed
-  rw [sum_flat] at owed ⊢
-  have := share_sum (marketAt c k) _ owed
-  rw [List.map_map] at this
-  exact this
 
 end Percolator.Core.Proofs.TradePage

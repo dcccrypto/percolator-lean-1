@@ -77,9 +77,9 @@ theorem named (r : Call) (a : r.TheseAccounts) (one : r.asked.length = 1) :
 /-- In a call as sentence 2 describes it, the calculation accepts. -/
 theorem accepts (r : Call) (vault : Pubkey) (sane : Sane r.c r.pid r.dex.key)
     (covers : VaultCovers r.c r.pid r.dex.key vault) (a : r.Allowed) (t : r.TakerIsReady)
-    (legs : r.hit.m.activeLegs.toNat < 2 ^ 63) {gains other : UInt64}
+    (legs : r.hit.m.activeLegs.toNat < 2 ^ 63) {gains : UInt64}
     (gainsAre : gains.toNat = min (r.hit.gains r.hit.loser) (2 ^ 64 - 1)) :
-    ∃ x, (Impl.Takeover.takeOver (TradeDone.termsOf r.hit.m) r.hit.m.liqFeeBps r.hit.asks gains true other
+    ∃ x, (Impl.Takeover.takeOver (TradeDone.termsOf r.hit.m) r.hit.m.liqFeeBps r.hit.asks gains true
       (TradeDone.bookOf r.hit.m) (TradeDone.read r.c r.hit.loser r.hit.market)
       (TradeDone.read r.c r.hit.taker r.hit.market)
       (TradeDone.purseOf r.c r.hit.loser) (TradeDone.purseOf r.c r.hit.taker)).eval = .ok x := by
@@ -174,9 +174,9 @@ theorem works : Works := by
   obtain ⟨l, held, key⟩ := holds_one can.1
   rw [market] at activeE youngE
   obtain ⟨out, after⟩ := TakeoverRan.after_works r.enough r.fits R activeE youngE priced
-    ⟨l, held, key.trans market⟩ ready.2.1 (fun gains other is => by
+    ⟨l, held, key.trans market⟩ ready.2.1 (fun gains is => by
       have ok : ∃ x, (Impl.Takeover.takeOver (TradeDone.termsOf (marketAt r.c r.hit.market))
-          (marketAt r.c r.hit.market).liqFeeBps r.hit.asks gains true other
+          (marketAt r.c r.hit.market).liqFeeBps r.hit.asks gains true
           (TradeDone.bookOf (marketAt r.c r.hit.market)) (TradeDone.read r.c r.loser.key r.hit.market)
           (TradeDone.read r.c r.taker.key r.hit.market) (TradeDone.purseOf r.c r.loser.key)
           (TradeDone.purseOf r.c r.taker.key)).eval = .ok x := runs is

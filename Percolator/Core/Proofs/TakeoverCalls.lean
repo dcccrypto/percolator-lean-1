@@ -240,7 +240,7 @@ theorem does (r : Call) (happened : r.Happened) : Does r := by
     · have was : (r.committed.acctOrEmpty k).lamports = (r.c.acctOrEmpty k).lamports ∧
           (r.c.acctOrEmpty k).lamports ≠ 0 := by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at mine
-        obtain ⟨_, _, _, _, _, _, _, -, -, -, account, -, first, second, -⟩ := done.calculation
+        obtain ⟨_, _, _, _, _, _, -, -, account, -, first, second, -⟩ := done.calculation
         rcases mine with h | h | h
         · rw [h]
           exact ⟨account.2.1, rich _ (.inl (dexK ▸ done.records.2.2))⟩

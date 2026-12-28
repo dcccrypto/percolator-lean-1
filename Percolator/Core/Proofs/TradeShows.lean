@@ -153,7 +153,7 @@ theorem IsTakeover.over {d : Attempt run op 0} (ok : d.ok) {h : TakeoverText.Hit
     TakeoverDone.Signed (hitOf d h) (entryOf d) := by
   have still := after_committed ok is.only fun k mem => by
     rw [← is.after]
-    obtain ⟨_, _, _, _, _, _, _, -, -, -, account, -, loser, taker, -⟩ := is.done.calculation
+    obtain ⟨_, _, _, _, _, _, -, -, account, -, loser, taker, -⟩ := is.done.calculation
     obtain ⟨isLoser, isTaker, isMarket⟩ := is.done.records
     simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
     rcases mem with rfl | rfl | rfl

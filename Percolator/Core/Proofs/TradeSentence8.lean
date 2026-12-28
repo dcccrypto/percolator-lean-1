@@ -14,7 +14,7 @@ namespace Percolator.Core.Proofs.TradeDone
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole batch batch_iff)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch batch_iff)
 open Percolator.Core.Proofs.TradePurse (topAll)
 open Percolator.Core.Proofs.TradeFill (fillTaker_eq)
 

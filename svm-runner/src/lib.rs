@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod amm;
+mod borrowed_margin_tests;
 mod new_market;
 mod prop_amm_price_tests;
 mod world;
