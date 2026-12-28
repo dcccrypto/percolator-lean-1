@@ -395,6 +395,21 @@ theorem crankExample : ∀ k ∈ [(FEED_CUSTOM, false), (FEED_PYTH_V2, false), (
         (by decide +kernel))
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
+/-- After hours: the feed last published in slot 100, the average has its price and so has the mark. -/
+def arrived : Percolator.Oracles.Audit.AdapterCrank.Facts where
+  side _ := ⟨1, true, 1, 100_000_000, 0, 100, 200⟩
+  pyth _ := false
+  hasQuote := false
+  average := ⟨100_000_000, 100⟩
+  limits := ⟨50, 100, true, true, 1000⟩
+  market := ⟨100_000_000, 100, 100, false⟩
+  now := ⟨200, 1000⟩
+
+/-- No crank of it: it would only make the old price look new. While the mark is still on the way, there is one. -/
+theorem arrivedIsRefused : arrived.decides = .error Percolator.OracleAdapter.OErr.feedStale ∧
+    ({ arrived with market := ⟨99_000_000, 100, 100, false⟩ }).decides = .ok 99_990_000 ∧
+    ({ arrived with market := ⟨99_900_000, 100, 100, false⟩ }).decides = .ok 100_000_000 := ⟨rfl, rfl, rfl⟩
+
 #print axioms initExample
 #print axioms recordExample
 #print axioms crankExample

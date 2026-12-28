@@ -166,15 +166,48 @@ theorem steps {x : Facts} {target u : UInt64}
   rw [← Scalar.eval_ok_pure.mp h]
   exact next
 
+/-- The mark stays exactly when the price is the mark. -/
+theorem stays_iff {x : Facts} {p u : UInt64} (gets : x.Gets p u)
+    (go : x.market.empty = true ∨ p = x.market.mark ∨ 0 < x.allowed) : u = x.market.mark ↔ p = x.market.mark := by
+  unfold Facts.Gets at gets
+  dsimp only at gets
+  cases e : x.market.empty
+  rotate_left
+  · rw [e, ite_eq_left rfl] at gets
+    rw [gets]
+  rw [e] at gets go
+  rw [ite_eq_right (by simp)] at gets
+  have go : p = x.market.mark ∨ 0 < x.allowed := go.resolve_left (by decide)
+  have go : p.toNat = x.market.mark.toNat ∨ 0 < x.allowed := go.imp (congrArg UInt64.toNat) id
+  unfold Facts.moved at gets
+  dsimp only at gets
+  rw [← UInt64.toNat_inj, ← UInt64.toNat_inj]
+  split at gets
+  · rename_i up
+    rw [UInt64.le_iff_toNat_le] at up
+    omega
+  · rename_i up
+    rw [UInt64.le_iff_toNat_le] at up
+    omega
+
 theorem thePrice : ThePrice := by
   intro x u h
   unfold Facts.decides adapterCrank at h
   obtain ⟨target, ht, hs⟩ := Scalar.eval_ok_bind.mp h
   obtain ⟨_, hf, hs⟩ := Scalar.eval_ok_bind.mp hs
+  obtain ⟨next, hs, hr⟩ := Scalar.eval_ok_bind.mp hs
+  obtain ⟨_, hr, hu⟩ := Scalar.eval_ok_bind.mp hr
+  rw [Scalar.eval_ok_pure.mp hu] at hs hr
+  have hr := Scalar.eval_ok_require.mp hr
+  have fresh : x.limits.hybrid = true → target = x.market.mark → x.Good false := by
+    intro hy same
+    rw [(stays_iff (steps hs) (step_goes hs)).mpr same, hy] at hr
+    simp only [Bool.not_true, Bool.false_or, bne_self_eq_false, Bool.or_false] at hr
+    exact good_of hr
   have floor : x.market.mark = 0 → x.market.empty = true ∧ BPS_DEN ≤ target := fun z => by
     have := Scalar.eval_ok_require.mp hf
     simpa [z] using this
-  refine ⟨target, ?_, ⟨floor, step_goes hs⟩, steps hs⟩
+  refine ⟨target, ?_, ⟨floor, step_goes hs, fresh⟩, steps hs⟩
   unfold targetPrice at ht
   obtain ⟨b, hb, ht⟩ := Scalar.eval_ok_bind.mp ht
   obtain ⟨_, hz, ht⟩ := Scalar.eval_ok_bind.mp ht
@@ -283,9 +316,17 @@ theorem base_ok {x : Facts} {b : UInt64} (conf : x.limits.maxConf ≤ BPS_DEN) (
     exact ⟨⟨⟨looked, nz⟩, past⟩, near⟩
 
 theorem alwaysWhenThereIsOne : AlwaysWhenThereIsOne := by
-  intro x target ⟨conf, mark, move⟩ ⟨b, hb, ⟨b0, bm⟩, ⟨t0, tm⟩, hq⟩ ⟨fl, go⟩
+  intro x target ⟨conf, mark, move⟩ ⟨b, hb, ⟨b0, bm⟩, ⟨t0, tm⟩, hq⟩ ⟨fl, go, fresh⟩
   obtain ⟨u, hu⟩ := step_fits x target mark move go
   refine ⟨u, ?_⟩
+  have keeps : (!x.limits.hybrid || liveNow (x.side false) (x.pyth false) x.limits x.now || u != x.market.mark) =
+      true := by
+    simp only [Bool.or_eq_true, Bool.not_eq_true', bne_iff_ne]
+    cases hy : x.limits.hybrid
+    · exact .inl (.inl rfl)
+    by_cases same : u = x.market.mark
+    · exact .inl (.inr (live_of conf (fresh hy ((stays_iff (steps hu) go).mp same))))
+    · exact .inr same
   unfold Facts.decides adapterCrank
   have floor : (x.market.mark != 0 || (x.market.empty && decide (target >= BPS_DEN))) = true := by
     simp only [Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ge_iff_le, decide_eq_true_eq]
@@ -293,7 +334,9 @@ theorem alwaysWhenThereIsOne : AlwaysWhenThereIsOne := by
     · exact .inr (fl z)
     · exact .inl z
   refine Scalar.eval_ok_bind.mpr
-    ⟨target, ?_, Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr floor, hu⟩⟩
+    ⟨target, ?_, Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr floor,
+      Scalar.eval_ok_bind.mpr ⟨u, hu, Scalar.eval_ok_bind.mpr
+        ⟨(), Scalar.eval_ok_require.mpr keeps, Scalar.eval_ok_pure.mpr rfl⟩⟩⟩⟩
   unfold targetPrice
   refine Scalar.eval_ok_bind.mpr ⟨b, base_ok conf hb, ?_⟩
   have bz : b ≠ 0 := fun e => absurd (e ▸ b0) (by decide)
@@ -321,6 +364,16 @@ theorem alwaysWhenThereIsOne : AlwaysWhenThereIsOne := by
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr ?_, Scalar.eval_ok_pure.mpr e⟩
     simp only [Bool.and_eq_true, decide_eq_true_eq, e]
     exact ⟨UInt64.lt_iff_toNat_lt.mpr t0, tm⟩
+
+theorem stoppedFeedMoves : StoppedFeedMoves := by
+  intro x u h stale same
+  obtain ⟨p, ⟨b, base, _⟩, ⟨_, go, fresh⟩, gets⟩ := thePrice x u h
+  cases hy : x.limits.hybrid
+  · unfold Facts.Base at base
+    dsimp only at base
+    rw [hy, ite_eq_right Bool.false_ne_true] at base
+    exact stale base.1
+  · exact stale (fresh hy ((stays_iff gets go).mp same))
 
 /-! ### What follows from the page -/
 

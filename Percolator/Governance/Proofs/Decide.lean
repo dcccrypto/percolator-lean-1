@@ -60,6 +60,15 @@ theorem veto_majority (yes recorded current other : UInt64) : strictVetoMajority
     LeanSVM.Verify.maxU64_toNat, LeanSVM.Verify.minU64_toNat, UInt64.toNat_div, UInt64.reduceToNat]
   grind [LeanSVM.Verify.maxU64_toNat, UInt64.toNat_sub_of_le, UInt64.le_iff_toNat_le]
 
+theorem toBeat_le (yes opened counted : Nat) : toBeat yes opened counted ≤ yes := by
+  unfold toBeat
+  split
+  · rename_i fewer
+    refine Nat.div_le_of_le_mul ?_
+    rw [Nat.mul_comm opened]
+    exact Nat.mul_le_mul (Nat.le_refl _) (Nat.le_of_lt fewer)
+  · exact Nat.le_refl _
+
 /-- `dsl_unpack` for the two handlers and what they share. -/
 local macro "open_decide" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| (
   svm_query_ok [finalizeHandler, vetoHandler, ballot, Ballot.inTime] $[$loc]?
@@ -222,7 +231,8 @@ theorem veto_member : ((9 : UInt8), exactly 4 (Handler.entry vetoHandler getCloc
 /-- What the handler reads. -/
 abbrev VetoRead : Vetoed :=
   ⟨ballotOf d.veto.before d.realm.before d.mint.old (byteArrayReadU64 d.veto.old.data 0),
-    byteArrayReadU64 d.proposal.old.data 0, d.proposal.before.proposalId, d.proposal.before.yesVotes⟩
+    byteArrayReadU64 d.proposal.old.data 0, d.proposal.before.proposalId, d.proposal.before.yesVotes,
+    d.proposal.before.snapshotSupply⟩
 
 theorem veto_read (v : Vetoed) : (vetoHandler d.c.slot).read.eval d.inputs = .ok v ↔
     d.veto.before.actionKind = VETO ∧ d.veto.before.realm = d.realm.key ∧ d.realm.before.mint = d.mint.key ∧
@@ -237,14 +247,56 @@ theorem veto_read (v : Vetoed) : (vetoHandler d.c.slot).read.eval d.inputs = .ok
     exact ⟨kind, _, ⟨vetoRealm, mint, undecided, rfl⟩, rest⟩
 
 theorem veto_compute (now slot : UInt64) (p : GovProposal) (r : GovRealm) (mint : ChainAcct)
-    (first other number yes : UInt64) :
-    ((vetoHandler now).compute ⟨ballotOf p r mint first, other, number, yes⟩ slot).eval = .ok () ↔
+    (first other number yes supply : UInt64) :
+    ((vetoHandler now).compute ⟨ballotOf p r mint first, other, number, yes, supply⟩ slot).eval = .ok () ↔
       InTime p r slot ∧ 0 < coins p mint ∧ coins p mint < 2 * p.yesVotes.toNat ∧
-        (yes < p.yesVotes ∨ coins p mint ≤ p.yesVotes.toNat) := by
+        (toBeat yes.toNat supply.toNat (coins p mint) < p.yesVotes.toNat ∨ coins p mint ≤ p.yesVotes.toNat) := by
   rw [← inTime_iff p r mint first slot]
-  open_decide
-  rw [veto_majority]
-  exact Iff.rfl
+  have counted : (maxU64 p.snapshotSupply mint.splSupply).toNat = coins p mint := by
+    rw [LeanSVM.Verify.maxU64_toNat]
+    rfl
+  have small : toBeat yes.toNat supply.toNat (coins p mint) < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (toBeat_le _ _ _) yes.toNat_lt
+  have barNat : (UInt64.ofNat (toBeat yes.toNat supply.toNat (coins p mint))).toNat =
+      toBeat yes.toNat supply.toNat (coins p mint) := UInt64.toNat_ofNat_of_lt' small
+  have bar : (Scalar.ite (decide (maxU64 p.snapshotSupply mint.splSupply < supply))
+      (Scalar.mulDiv yes (maxU64 p.snapshotSupply mint.splSupply) supply) (Scalar.pure yes)).eval =
+      .ok (UInt64.ofNat (toBeat yes.toNat supply.toNat (coins p mint))) := by
+    rw [Scalar.eval_ite, ← counted]
+    unfold toBeat
+    by_cases fewer : maxU64 p.snapshotSupply mint.splSupply < supply
+    · have less := UInt64.lt_iff_toNat_lt.mp fewer
+      have fits : yes.toNat * (maxU64 p.snapshotSupply mint.splSupply).toNat / supply.toNat < 2 ^ 64 := by
+        have le := toBeat_le yes.toNat supply.toNat (maxU64 p.snapshotSupply mint.splSupply).toNat
+        unfold toBeat at le
+        rw [ite_eq_left less] at le
+        exact Nat.lt_of_le_of_lt le yes.toNat_lt
+      have nz : supply ≠ 0 := fun z => by
+        rw [z, UInt64.toNat_zero] at less
+        omega
+      rw [ite_eq_left (decide_eq_true fewer), ite_eq_left less]
+      exact ite_eq_left ⟨nz, fits⟩
+    · have more : ¬ (maxU64 p.snapshotSupply mint.splSupply).toNat < supply.toNat := fun h =>
+        fewer (UInt64.lt_iff_toNat_lt.mpr h)
+      rw [ite_eq_right (by simpa using fewer), ite_eq_right more, UInt64.ofNat_toNat]
+      rfl
+  change ((ballotOf p r mint first).inTime slot >>= fun _ =>
+      Scalar.ite (decide (maxU64 p.snapshotSupply mint.splSupply < supply))
+          (Scalar.mulDiv yes (maxU64 p.snapshotSupply mint.splSupply) supply) (Scalar.pure yes) >>= fun b =>
+        Scalar.require (strictVetoMajority p.yesVotes p.snapshotSupply mint.splSupply b) GErr.noMajority).eval =
+      .ok () ↔ _
+  rw [Scalar.eval_ok_bind]
+  constructor
+  · rintro ⟨⟨⟩, time, rest⟩
+    obtain ⟨b, isBar, enough⟩ := Scalar.eval_ok_bind.mp rest
+    cases bar.symm.trans isBar
+    have enough := (veto_majority _ _ _ _).mp (Scalar.eval_ok_require.mp enough)
+    rw [UInt64.lt_iff_toNat_lt, barNat] at enough
+    exact ⟨time, enough⟩
+  · rintro ⟨time, enough⟩
+    refine ⟨(), time, Scalar.eval_ok_bind.mpr ⟨_, bar, Scalar.eval_ok_require.mpr ((veto_majority _ _ _ _).mpr ?_)⟩⟩
+    rw [UInt64.lt_iff_toNat_lt, barNat]
+    exact enough
 
 theorem veto_specs : (∀ p ∈ (vetoHandler d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
     (d.veto.writable ∧ IsRecord d.veto.old d.pid GovProposal.size GOV_PROP_MAGIC) ∧
@@ -270,7 +322,7 @@ theorem veto_meets_iff : d.Meets (vetoHandler d.c.slot) ↔ d.Allowed := by
   constructor
   · rintro ⟨count, distinct, sat, v, new, read, computed⟩
     obtain ⟨kind, vetoRealm, mint, undecided, sameRealm, target, number, other, passed, rfl⟩ := (veto_read d v).mp read
-    obtain ⟨time, majority⟩ := (veto_compute _ _ _ _ _ _ _ _ _).mp computed
+    obtain ⟨time, majority⟩ := (veto_compute _ _ _ _ _ _ _ _ _ _).mp computed
     obtain ⟨veto, proposal, realm, size⟩ := (veto_specs d).mp sat
     exact ⟨⟨count, distinct⟩, veto, proposal, ⟨realm, vetoRealm, sameRealm⟩, ⟨mint, size⟩, ⟨target, number⟩,
       ⟨undecided, kind⟩, ⟨passed, other⟩, time, majority⟩
@@ -278,7 +330,7 @@ theorem veto_meets_iff : d.Meets (vetoHandler d.c.slot) ↔ d.Allowed := by
       ⟨undecided, kind⟩, ⟨passed, other⟩, time, majority⟩
     exact ⟨count, distinct, (veto_specs d).mpr ⟨veto, proposal, realm, size⟩, _, (),
       (veto_read d _).mpr ⟨kind, vetoRealm, mint, undecided, sameRealm, target, number, other, passed, rfl⟩,
-      (veto_compute _ _ _ _ _ _ _ _ _).mpr ⟨time, majority⟩⟩
+      (veto_compute _ _ _ _ _ _ _ _ _ _).mpr ⟨time, majority⟩⟩
 
 theorem veto_whoCan : Veto.WhoCan := by
   intro d

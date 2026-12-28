@@ -82,10 +82,12 @@ def allowed : Nat :=
 
 /-- The market can take the price. Its first price is at least $0.01, and comes before the first position. With open
     positions a price away from the mark is refused if `allowed` rounds to 0: a crank that cannot move does not keep the
-    old price looking new. -/
+    old price looking new. For the same reason the price that the mark already has is taken only while the base price is
+    `Good`: after hours a feed that has stopped gives no crank once the mark has reached its average. -/
 def Takes (p : UInt64) : Prop :=
   (x.market.mark = 0 → x.market.empty = true ∧ BPS_DEN ≤ p) ∧
-  (x.market.empty = true ∨ p = x.market.mark ∨ 0 < x.allowed)
+  (x.market.empty = true ∨ p = x.market.mark ∨ 0 < x.allowed) ∧
+  (x.limits.hybrid = true → p = x.market.mark → x.Good false)
 
 /-- How far the mark moves: to the price, but no more than `allowed`. -/
 def moved (p : UInt64) : Nat :=
@@ -111,6 +113,11 @@ def ThePrice : Prop := ∀ (x : Facts) (u : UInt64), x.decides = .ok u → ∃ p
 /-- 2. And whenever there is a price and the market can take it, it gets it. -/
 def AlwaysWhenThereIsOne : Prop := ∀ (x : Facts) (p : UInt64),
   x.InRange → x.Price p → x.Takes p → ∃ u, x.decides = .ok u
+
+/-- 3. A price that has stopped does not stay young: while the base price cannot be used, every crank that succeeds
+    moves the mark. So the cranks of one stopped average end, and from the last of them the market's own limit on age
+    counts (`Core/Audit/Portfolio.lean`, `Young`). (With `hybrid` off every crank needs a `Good` base anyway.) -/
+def StoppedFeedMoves : Prop := ∀ (x : Facts) (u : UInt64), x.decides = .ok u → ¬ x.Good false → u ≠ x.market.mark
 
 /-! ### The program -/
 
@@ -163,7 +170,7 @@ def TheRealCoreTakesIt : Prop := d.market.old.executable = false ∧ ∀ u, d.fa
   CoreAnswers d.cpi d.c d.pid d.core.key d.market.key d.authority.key [] (request u)
 end Crank
 
-/-- 3. Anybody can crank, and only when it is allowed. The signer for Core is the adapter itself, or somebody who has
+/-- 4. Anybody can crank, and only when it is allowed. The signer for Core is the adapter itself, or somebody who has
     signed this transaction, so nobody else can be made to sign. When it is allowed and Core accepts, it succeeds. That
     is promised only for the adapter's own address as the signer: with somebody else's signature it may work, and
     nothing is said about it. -/
@@ -171,19 +178,19 @@ def WhoCan : Prop := Crank.AtLeastThisManyAccounts ∧ ∀ d : Crank,
   (d.ok → d.Allowed ∧ (d.SignsAsItself ∨ d.authority.signed)) ∧
   (d.Allowed → d.SignsAsItself → d.CoreAccepts → d.ok)
 
-/-- 4. If Core is the real one, it is enough that Core's own conditions hold. -/
+/-- 5. If Core is the real one, it is enough that Core's own conditions hold. -/
 def SucceedsWithTheRealCore : Prop := ∀ d : Crank, d.Allowed → d.SignsAsItself → d.TheRealCoreTakesIt → d.ok
 
-/-- 5. Core is asked once, for exactly the update that was decided. Right after a record that is what the record stored
+/-- 6. Core is asked once, for exactly the update that was decided. Right after a record that is what the record stored
     (`crankUsesRecord` in `Proofs/AdapterHistory.lean`). -/
 def AsksCoreForThePrice : Prop := ∀ d : Crank, d.ok → ∃ u made, d.facts.decides = .ok u ∧ d.calls = [made] ∧
   made.Is d.core.key d.asked (request u)
 
-/-- 6. Only the market changes, by Core's hand. The adapter does not. -/
+/-- 7. Only the market changes, by Core's hand. The adapter does not. -/
 def NothingElse : Prop := ∀ d : Crank, d.ok → d.OnlyChanges [d.market.key]
 
-/-- 7. There are examples that work: with a custom feed, with a Pyth feed, and after hours with a price that is too old
-    otherwise. And one with the real Core that meets all that 4 asks. In all of them the adapter's address is the one
+/-- 8. There are examples that work: with a custom feed, with a Pyth feed, and after hours with a price that is too old
+    otherwise. And one with the real Core that meets all that 5 asks. In all of them the adapter's address is the one
     that Init asks for (`CanonicalBump`). It meets `SignsAsItself` (`of_canonical` in
     `Proofs/AdapterCrankPromises.lean`). -/
 def SomeCallSucceeds : Prop :=
@@ -196,6 +203,6 @@ def SomeCallSucceeds : Prop :=
     Deployed d.core.key Percolator.Core.program d.cpi d.linked
 
 def Promises : Prop :=
-  ThePrice ∧ AlwaysWhenThereIsOne ∧ WhoCan ∧ SucceedsWithTheRealCore ∧ AsksCoreForThePrice ∧ NothingElse ∧
+  ThePrice ∧ AlwaysWhenThereIsOne ∧ StoppedFeedMoves ∧ WhoCan ∧ SucceedsWithTheRealCore ∧ AsksCoreForThePrice ∧ NothingElse ∧
   SomeCallSucceeds
 end Percolator.Oracles.Audit.AdapterCrank

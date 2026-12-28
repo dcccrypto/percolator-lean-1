@@ -200,7 +200,8 @@ theorem realExample : ∃ d : Crank, d.Allowed ∧
     exact isEntry ▸ isCore ▸ real.deployed
 
 theorem promises : Audit.AdapterCrank.Promises :=
-  ⟨AdapterCrank.thePrice, AdapterCrank.alwaysWhenThereIsOne, AdapterCrankPromises.whoCan, succeedsWithTheRealCore,
+  ⟨AdapterCrank.thePrice, AdapterCrank.alwaysWhenThereIsOne,
+    AdapterCrank.stoppedFeedMoves, AdapterCrankPromises.whoCan, succeedsWithTheRealCore,
     AdapterCrankPromises.asksCoreForThePrice, AdapterCrankPromises.nothingElse, crankExample, realExample⟩
 
 #print axioms promises

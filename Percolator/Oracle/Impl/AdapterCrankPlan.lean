@@ -84,6 +84,10 @@ of it in the next slot). Refused: a price away from the mark when that share of 
   let target ← targetPrice base basePyth hasQuote quote quotePyth a lim now
   -- without a price yet: only an empty market, and never a first price below $0.01
   Query.Scalar.require (m.mark != 0 || (m.empty && target >= BPS_DEN)) PErr.invalidParams
-  step m target now.slot
+  let next ← step m target now.slot
+  -- with the base stopped, the mark again would keep the old price looking new
+  Query.Scalar.require (!lim.hybrid || liveNow base basePyth lim now || next != m.mark)
+    Percolator.OracleAdapter.OErr.feedStale
+  return next
 
 end Percolator.Oracle
