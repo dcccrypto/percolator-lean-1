@@ -20,9 +20,8 @@ open Percolator.Core.Impl.TradeMoney (split Split.charged Split.takenOff pay)
 open Percolator.Core.Impl.TradeSides (move)
 open Percolator.Core.Impl.TradeBook (bookBoth)
 
-/-- `x` if `b` is not 0, otherwise `y`. Its own function, because the certifier cannot follow two such choices on the
-    same number (lean-svm #214). -/
-@[noinline] def pick (b x y : UInt64) : UInt64 := if b != 0 then x else y
+/-- `x` if `b` is not 0, otherwise `y`. -/
+@[inline] def pick (b x y : UInt64) : UInt64 := if b != 0 then x else y
 
 /-- What the traders agreed on. Price 0 means the mark price. -/
 structure Order where

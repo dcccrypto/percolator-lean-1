@@ -40,8 +40,8 @@ funding; an empty market has none. -/
     let most ← checkedMul budget K_SCALE Err.arithmeticOverflow
     return most - diff * K_SCALE
 
-/-- A choice as a call: several choices on one condition do not certify inline. -/
-@[noinline] def choose (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
+/-- `a` if `c`, otherwise `b`. -/
+@[inline] def choose (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
 
 /-- The new index and remainder of one side. `rem` of `raw` parts of the next unit of index are owed to the side.
 Afterwards `raw * index + rem` is larger by `oi * step` if the side wins, smaller by it if it pays, and `rem < raw`.

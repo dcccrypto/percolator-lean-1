@@ -101,7 +101,7 @@ open LeanSVM LeanSVM.Math LeanSVM.Verify LeanSVM.Verify.PassedWalk Percolator
   if price == 0 then 0
   else (if takerBuys != 0 then MAX_PRICE - price else price) * 16 + (8 - i) + 1
 
-@[noinline] def bigger (a b : UInt64) : UInt64 := if a < b then b else a
+@[inline] def bigger (a b : UInt64) : UInt64 := if a < b then b else a
 
 def best (d item : Ptr) (now : UInt64) (takerBuys : UInt8) (i found : UInt64) : SolanaM UInt64 := do
   if h : i < 8 then

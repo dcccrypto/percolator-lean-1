@@ -50,8 +50,8 @@ structure Closed where
   (oiLong oiShort rawLong rawShort activeLegs : UInt64)
   (capital totalLocked totalMm totalIm : UInt64)
 
-/-- A choice as a call: several choices on one condition do not certify inline. -/
-@[noinline] def pick (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
+/-- `a` if `c`, otherwise `b`. -/
+@[inline] def pick (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
 
 /-- The contracts of the position leave its side only if the market winds down. -/
 @[inline] def closeOne (s : Seen) : Scalar Closed := do

@@ -51,7 +51,7 @@ structure RecordView where
 /-! The record step, word by word: the certifier follows selects between words, not between
 records. `after_eq` states what it computes. -/
 
-@[noinline] def pick (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
+@[inline] def pick (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
 
 @[inline] def recordWords (s : Side) (r : Reading) (slot : UInt64) : Side :=
   -- a publication at least as new as every one before, and then a usable one
