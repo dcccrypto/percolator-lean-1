@@ -14,7 +14,8 @@ has to be added up on the way.
 
 Example: the funding cap is 10 basis points per eight hours and the mark stays at or below $100. Then somebody who is
 long one coin for a day (three times eight hours) pays at most 30 cents of funding, and what was owed already when they
-came. No trade can push it higher, and no order of price updates can.
+came. No trade can push it higher, and no order of price updates can. The program counts slots: here eight hours are
+72,000 slots, whatever a clock says.
 
 These sentences are about markets where no side is cut. On a cut side a unit stands for less than a contract, and its
 index moves by less.
@@ -63,9 +64,9 @@ def OneSidePaysTheOther : Prop :=
   MarketOf c' dep.progId dex k → m'.marketId = m.marketId → m'.status ≠ STATUS_RESOLVED →
   longsGot m m' + shortsGot m m' = 0
 
-/-- **3. A silent price key costs at most 80 hours.** Between two price updates, trades may move the premium as often as
-anybody likes. What is owed grows by at most the cap for the time that passed, and by no more than ten times eight hours
-of it, however long the silence is. Here a side may be cut. -/
+/-- **3. A silent price key costs at most 80 hours**, which are 720,000 slots. Between two price updates, trades may
+move the premium as often as anybody likes. What is owed grows by at most the cap for the time that passed, and by no
+more than ten times eight hours of it, however long the silence is. Here a side may be cut. -/
 def SilenceIsCapped : Prop :=
   ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (es : List TxEntry),
   Reached Percolator.Core.program dep c → MarketOf c dep.progId dex k →

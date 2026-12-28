@@ -54,3 +54,10 @@ jobs:
           tail -1 build.log
           lake env lean scripts/AxiomAudit.lean
           python3 scripts/check_orphans.py; python3 scripts/check_docs.py
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.elan
+            .lake
+          key: te-full-${{ github.sha }}-${{ github.run_attempt }}
