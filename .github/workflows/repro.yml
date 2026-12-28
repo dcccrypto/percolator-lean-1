@@ -20,8 +20,8 @@ jobs:
           lake build Percolator.Core.Program Percolator.OracleAdapter lean-svm:lean-svm
           D=.lake/packages/lean-svm; mkdir -p build
           export LEAN_PATH=$D/.lake/build/lib/lean:.lake/build/lib/lean
-          $D/.lake/build/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so
-          $D/.lake/build/bin/lean-svm build Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch -o build/oracle_adapter.so
+          $D/.lake/build/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify
+          $D/.lake/build/bin/lean-svm build Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch -o build/oracle_adapter.so --certify
           # the certified bytes of programs.json
           for f in percolator oracle_adapter; do
             sum=$(sha256sum build/$f.so | cut -c1-64); echo "$f $sum"; grep -q "$sum" programs.json
