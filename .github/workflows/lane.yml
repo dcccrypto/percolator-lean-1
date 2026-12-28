@@ -11,6 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "lane-${{ github.sha }}", restore-keys: "lane-" }
       - run: |
           lake build \
             Percolator.EwmaOracle Percolator.Verify.ImplCheck.EwmaOracle \
@@ -101,6 +103,8 @@ jobs:
           if t ewma > ewma.log; then echo "UNEXPECTED: the old oracle passes"; exit 1; fi
           grep -E -m40 'panicked|^test .*FAILED|test result' ewma.log
           if [ "${{ matrix.side }}" = main-vm ]; then
+            # the old oracle fails the new story and nothing else: the band stories are not weaker
+            grep -q 'test result: FAILED. 5 passed; 1 failed' ewma.log
             if t a_veto_stops_a_pending_change > veto.log; then echo "UNEXPECTED: the old veto passes"; exit 1; fi
             grep -E -m10 -A6 'panicked' veto.log
           fi
