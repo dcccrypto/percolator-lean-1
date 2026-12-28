@@ -74,8 +74,9 @@ def mkEwoLoadedMarketAcct (markPrice lastSlot oiLong premEwma : UInt64) : ChainA
     , (Percolator.Rec.Market.maxStalenessOff.toNat,   u64ToLeBytes 500)
     , (Percolator.Rec.Market.oiLongOff.toNat,         u64ToLeBytes oiLong)
     , (Percolator.Rec.Market.premiumEwmaOff.toNat,    u64ToLeBytes premEwma)
-    -- set in the crank's slot, so none of it has faded
-    , (Percolator.Rec.Market.premiumSlotOff.toNat,    u64ToLeBytes 200)
+    -- set in the slot of the last price, and nothing owed from before
+    , (Percolator.Rec.Market.premiumSlotOff.toNat,    u64ToLeBytes 100)
+    , (Percolator.Rec.Market.fundingOwedOff.toNat,    u64ToLeBytes PREM_ZERO)
     , (Percolator.Rec.Market.fundingCfgOff.toNat,     u64ToLeBytes ewoFundingCfg) ]
   ⟨ewoMktKey, ewoPercKey, 1, data, false⟩
 
@@ -216,7 +217,7 @@ theorem afterHours : ∃ (d : Crank) (q : Quote), d.ok ∧
     CanonicalBump (EwmaInit.seeds d.oracle.key) d.pid d.authority.key d.oracle.before.pdaBump ∧
     d.kind = FEED_PYTH_V2 ∧ d.Reads q ∧ q.fresh = false :=
   cranks (c := ewoPythChain 10_200_000_000 210 (PREM_ZERO + 10_000_000_000)) (q := ⟨false, 102_000_000, 100_000⟩)
-    (o := ⟨100_100_000, 100_000_000, 100⟩) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide)
+    (o := ⟨100_020_500, 100_000_000, 100⟩) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide)
     (by ready!) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by feeds! ⟨true, false, 1_700_000_090, 1_700_000_090, 102_000_000, 100_000⟩) (by decide +kernel)
 
@@ -230,11 +231,11 @@ theorem refused_fails :
   decide +kernel
 
 /-- **A market drifts down too:** the feed is down, the premium is below zero, and the mark falls. -/
-theorem feedDownBelow : ∃ (x : Facts) (o : CrankOut), ¬ x.Good ∧ x.mkt.premium < PREM_ZERO ∧
+theorem feedDownBelow : ∃ (x : Facts) (o : CrankOut), ¬ x.Good ∧ x.mkt.owed < PREM_ZERO ∧
     x.decides = .ok o ∧ o.mark < x.mkt.mark := by
-  refine ⟨⟨⟨100_000_000, 100, 1_000, 200, 1_000, 500, 100, 500, FEED_PYTH_V2, 255⟩,
-    ⟨100_000_000, 100, 500, false, PREM_ZERO - 10_000_000_000⟩, 200,
-    ⟨false, 0, 0⟩⟩, ⟨99_900_000, 100_000_000, 100⟩,
+  refine ⟨⟨⟨100_000_000, 100, 1_000, 1_000, 500, 100, 500, FEED_PYTH_V2, 255⟩,
+    ⟨100_000_000, 100, 500, false, PREM_ZERO - 205_000_000_000⟩, 200,
+    ⟨false, 0, 0⟩⟩, ⟨99_979_500, 100_000_000, 100⟩,
     ?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
   unfold Facts.Good
   decide +kernel

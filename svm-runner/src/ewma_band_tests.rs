@@ -156,3 +156,21 @@ fn one_spike() {
     o.crank().unwrap();
     assert_eq!((o.mark(), o.last_good()), (100 * U, 100 * U));
 }
+
+/// The story of #455: the last price is 62 slots old when somebody trades 1% above the mark. The crank one slot later
+/// moves the mark by that one slot of the premium, not by as many slots as the price is old. Core charges it as funding
+/// in the same update, so what stays owed is less than one price unit's worth.
+#[test]
+fn slots_before_the_trade_do_not_move_the_mark() {
+    let mut o = Outages::new();
+    o.w.wait(61);
+    let price = o.mark() * 101 / 100;
+    let ix = o.w.trade_ix(o.m, &o.ann, &o.bob, 40 * U, price);
+    o.w.send(ix, &[&o.ann.kp, &o.bob.kp]).unwrap();
+    o.w.wait(1);
+    o.crank().unwrap();
+    // a quarter of the largest premium of 5 basis points, for one slot, over a horizon of 10
+    assert_eq!(o.mark(), 100_001_250);
+    let owed = o.w.of_market(o.m, "fundingOwed") as i64 - (1i64 << 62);
+    assert!((0..72_000).contains(&owed), "still owed: {owed}");
+}

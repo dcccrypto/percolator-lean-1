@@ -1,4 +1,5 @@
 import Percolator.Core.Proofs.PriceAnswers
+import Percolator.Core.Proofs.PriceArith
 import Percolator.Oracles.Proofs.EwmaRuns
 
 /-!
@@ -201,11 +202,15 @@ theorem someCallSucceeds : SomeCallSucceeds := by
   · exact pyth
   · exact afterHours
 
+theorem owedAsCoreCountsIt : OwedAsCoreCountsIt := fun d _ limits =>
+  have within := Percolator.Core.Proofs.PriceArith.within limits
+  Percolator.Core.Proofs.FundingArith.owedAt_int d.market.before d.c.slot within.2.1 within.1
+
 theorem promises : Audit.EwmaCrank.Promises :=
-  ⟨EwmaCrankPlan.thePrice, EwmaCrankPlan.alwaysWhenItCan, EwmaCrankPlan.neverStuck, EwmaCrankPlan.cranksAddUp,
+  ⟨EwmaCrankPlan.thePrice, EwmaCrankPlan.alwaysWhenItCan, EwmaCrankPlan.neverStuck, EwmaCrankPlan.chargedWithIt,
     EwmaCrankPromises.whoCan, EwmaCrankPromises.succeedsWithTheRealCore, EwmaCrankPromises.asksCoreForThePrice,
     EwmaCrankPromises.nothingElse,
-    someCallSucceeds, EwmaCrankPlan.flatFeedStays⟩
+    someCallSucceeds, EwmaCrankPlan.flatFeedStays, owedAsCoreCountsIt⟩
 
 #print axioms promises
 
