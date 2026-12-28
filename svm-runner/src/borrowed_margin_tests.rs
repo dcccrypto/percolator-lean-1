@@ -2,7 +2,7 @@
 //! her own she holds a gain that nobody has paid. For one transaction she puts borrowed money behind it.
 use super::*;
 use crate::amm::*;
-use crate::new_market::Terms;
+use crate::new_market::{NOBODY, Terms};
 use crate::world::*;
 
 /// Eve has $1,000, enough for 100 coins at $100. `btc` is everybody's market, `own` is hers: she signs its prices (here
@@ -20,15 +20,18 @@ struct Scene {
 }
 
 fn scene() -> Scene {
-    scene_with(true)
+    scene_with(true, true)
 }
 
-/// `dans`: Dan and his loser are in the market too.
-fn scene_with(dans: bool) -> Scene {
+/// `dans`: Dan and his loser are in the market too. `keyed`: Eve holds the key of the insurance. Without a key it goes to
+/// the receiver of the fees at the end, and that is Eve.
+fn scene_with(dans: bool, keyed: bool) -> Scene {
     let mut w = World::new();
     let btc = w.market();
     let (eve, bob) = (w.owner(1_000 * U), w.owner(100_000 * U));
-    let own = w.market_with(&Terms { insurance_auth: eve.kp.pubkey(), max_front_bps: 10_000, ..w.terms() });
+    let insurance_auth = if keyed { eve.kp.pubkey() } else { NOBODY };
+    let terms = Terms { insurance_auth, reward_recipient: eve.kp.pubkey(), max_front_bps: 10_000, ..w.terms() };
+    let own = w.market_with(&terms);
     let (dan, cat) = (w.owner(200 * U), w.owner(1_000 * U));
     let losers = [w.owner(100 * U), w.owner(100 * U)];
     w.trade(own, &eve, &losers[0], 10 * U).unwrap();
@@ -148,8 +151,20 @@ fn a_losers_money_for_one_transaction() {
 /// 3. The market is over before the transaction is: nobody holds a position, it owes nothing, and its insurance is free.
 #[test]
 fn the_market_ends_in_the_same_transaction() {
-    let mut s = scene_with(false);
+    ends_with_it(true);
+}
+
+/// The same without a key for the insurance, so nothing leaves through Op 9: it comes back as fees (Op 21).
+#[test]
+fn the_market_ends_and_pays_it_out_as_fees() {
+    ends_with_it(false);
+}
+
+fn ends_with_it(keyed: bool) {
+    let mut s = scene_with(false, keyed);
     let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    let (w, key) = (&s.w, s.eve.kp.pubkey());
+    let fees = ix_claim_reward(w.core, w.dex, own, key, tok, w.mint, w.vault, TOKEN_PROGRAM_ID, 1_000 * U);
     let ixs = [
         s.pay(DEPOSIT_INSURANCE, own, tok, 1_000),
         s.buys(200),
@@ -157,7 +172,7 @@ fn the_market_ends_in_the_same_transaction() {
         s.w.clear_ix(own, s.cat.pfl),
         s.w.market_ix(RESOLVE, own),
         s.w.claim_ix(own, s.eve.pfl),
-        s.pay(WITHDRAW_INSURANCE, own, tok, 1_000),
+        if keyed { s.pay(WITHDRAW_INSURANCE, own, tok, 1_000) } else { fees },
     ];
     let sent = s.send(&ixs);
     if sent.is_ok() {
@@ -226,7 +241,7 @@ fn insurance_that_stays_a_while() {
 /// insurance does not come out while the losers owe it.
 #[test]
 fn the_loan_pays_her_gain() {
-    let mut s = scene_with(false);
+    let mut s = scene_with(false, true);
     let (tok, own) = (s.borrowed(1_000 * U), s.own);
     let ixs = [
         s.pay(DEPOSIT_INSURANCE, own, tok, 1_000),
