@@ -21,7 +21,7 @@ jobs:
           set -o pipefail
           lake build Percolator.Core.Program lean-svm:lean-svm 2>&1 | tail -5
           mkdir -p build; S=.lake/packages/lean-svm/.lake/build
-          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" $S/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so
+          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" $S/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify | tail -3
           sha256sum build/percolator.so; grep -A1 percolator.so programs.json
       - uses: actions/upload-artifact@v4
-        with: { name: other-so, path: build/percolator.so, retention-days: 5 }
+        with: { name: other-so-certified, path: build/percolator.so, retention-days: 5 }
