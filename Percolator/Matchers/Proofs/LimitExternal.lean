@@ -125,9 +125,11 @@ private theorem both (notSystem : pid ≠ Pubkey.zero) (notSpl : pid ≠ splToke
   · exact five _ init_safe init_bounded (fun _ _ _ => rfl) _ (by decide) done
   · exact five _ place_safe place_bounded (fun _ _ _ => rfl) _ (by decide) done
   · obtain ⟨-, done⟩ := exactly_ok bounds same done (by decide)
+    have done := Handler.untimed_run (fun now => quoteSteps now.unixTime now.slot) bounds same rfl rfl done (by decide)
     obtain ⟨count, a, new, table, sat, -, -, -, -, changes, -⟩ :=
-      StepHandler.ran_at quoteHandler (quoteLoop 0 Batch.now Batch.count) quote_safe
-        quote_bounded (quote_refines 0 Batch.now Batch.count) quote_checked
+      StepHandler.ran_at (fun slot => quoteHandler slot c.unixTimestamp)
+        (quoteLoop 0 Batch.slot Batch.time Batch.count) (fun _ => quote_safe _ _)
+        (fun _ => quote_bounded _ _) (quote_refines 0 Batch.slot Batch.time Batch.count) (quote_checked _)
         (st := serializeTxWithCpi c ms sg ix pid hCpi) bounds rfl rfl rfl rfl done (by decide)
     have owned := (sat (0, Head.accountOf bookSize { writable := true }) (List.mem_cons_self ..)).owner
     have saw := Saw.of_inputs (c := c) (sg := sg) (ix := ix) (pid := pid) count

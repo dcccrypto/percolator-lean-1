@@ -23,9 +23,9 @@ theorem emptyRefused : Audit.EmptyRefused := by
 
 /-- A market order trades within its slippage of the mark and within the market's band. -/
 theorem marketOrderPrice : Audit.MarketOrderPrice := by
-  intro now r a p positive eligible none off
+  intro slot time r a p positive eligible none off
   have mark : 0 < a.mark.toNat := UInt64.lt_iff_toNat_lt.mp positive
-  have price : Price now r a.mark a.bandBps p := eligible.2.2.2.2.2.2.2.2.1
+  have price : Price slot r a.mark a.bandBps p := eligible.2.2.2.2.2.2.2.2.1
   -- the raw price is within `slip` of the mark
   have within : ∀ (buys : Bool) (slip : Nat),
       p = marketPrice buys a.mark r.limit slip →
@@ -62,7 +62,7 @@ def Shrinks (s s' : Orders) : Prop := ∀ n,
   (s' n).kind = (s n).kind ∧ (s' n).buys = (s n).buys ∧ (s' n).market = (s n).market ∧ (s' n).limit = (s n).limit ∧
   (s' n).expiry = (s n).expiry ∧ (s' n).param = (s n).param ∧ (s' n).trigger = (s n).trigger ∧
   (s' n).remaining ≤ (s n).remaining ∧ ((s' n).active ≠ 0 → (s n).active ≠ 0) ∧
-  (s' n).flags &&& 0x0F = (s n).flags &&& 0x0F ∧ ((s n).flags &&& FIRED ≠ 0 → (s' n).flags &&& FIRED ≠ 0)
+  (s' n).flags &&& USER_FLAGS = (s n).flags &&& USER_FLAGS ∧ ((s n).flags &&& FIRED ≠ 0 → (s' n).flags &&& FIRED ≠ 0)
 
 theorem Shrinks.refl (s : Orders) : Shrinks s s := fun _ =>
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, UInt64.le_refl _, id, rfl, id⟩
@@ -83,8 +83,8 @@ theorem min_le_right' (q r : UInt64) : min q r ≤ r := by
   · assumption
   · exact UInt64.le_refl _
 
-theorem fired_low (f : UInt8) : (f ||| FIRED) &&& 0x0F = f &&& 0x0F ∧ (f ||| FIRED) &&& FIRED ≠ 0 := by
-  have all : ∀ n < 256, (UInt8.ofNat n ||| FIRED) &&& 0x0F = UInt8.ofNat n &&& 0x0F ∧
+theorem fired_low (f : UInt8) : (f ||| FIRED) &&& USER_FLAGS = f &&& USER_FLAGS ∧ (f ||| FIRED) &&& FIRED ≠ 0 := by
+  have all : ∀ n < 256, (UInt8.ofNat n ||| FIRED) &&& USER_FLAGS = UInt8.ofNat n &&& USER_FLAGS ∧
       (UInt8.ofNat n ||| FIRED) &&& FIRED ≠ 0 := by decide +kernel
   have := all f.toNat f.toNat_lt
   rwa [UInt8.ofNat_toNat] at this
@@ -94,7 +94,7 @@ def Smaller (o o' : Order) : Prop :=
   o'.kind = o.kind ∧ o'.buys = o.buys ∧ o'.market = o.market ∧ o'.limit = o.limit ∧
   o'.expiry = o.expiry ∧ o'.param = o.param ∧ o'.trigger = o.trigger ∧
   o'.remaining ≤ o.remaining ∧ (o'.active ≠ 0 → o.active ≠ 0) ∧
-  o'.flags &&& 0x0F = o.flags &&& 0x0F ∧ (o.flags &&& FIRED ≠ 0 → o'.flags &&& FIRED ≠ 0)
+  o'.flags &&& USER_FLAGS = o.flags &&& USER_FLAGS ∧ (o.flags &&& FIRED ≠ 0 → o'.flags &&& FIRED ≠ 0)
 
 theorem shrinks_set (s : Orders) (k : Nat) (o : Order) (small : Smaller (s k) o) : Shrinks s (Audit.set s k o) := by
   intro n
@@ -215,8 +215,8 @@ theorem price_within (now : UInt64) (r : Order) (mark band : UInt64) (p : Nat) (
   · exact market _ price.2.2.2
 
 /-- One row takes from one order, within its terms. -/
-theorem answer_takes (now : UInt64) (s s' : Orders) (a : MatcherRow) (q : LimitBook.Quote)
-    (one : Answer now s a q s') :
+theorem answer_takes (slot time : UInt64) (s s' : Orders) (a : MatcherRow) (q : LimitBook.Quote)
+    (one : Answer slot time s a q s') :
     ∃ i < 8, Within (s i) q ∧ Shrinks s s' ∧ q.qty.toNat + (s' i).remaining.toNat = (s i).remaining.toNat := by
   obtain ⟨-, -, -, i, small, eligible, -, qty, nonzero, after⟩ := one
   have capped : mostFor (s i) a ≤ (s i).remaining := by
@@ -237,11 +237,11 @@ theorem answer_takes (now : UInt64) (s s' : Orders) (a : MatcherRow) (q : LimitB
     rw [qty]
     refine UInt64.le_trans ?_ capped
     exact min_le_right' _ _
-  obtain ⟨shrinks, left⟩ := filled_shrinks now s i q.qty enough
+  obtain ⟨shrinks, left⟩ := filled_shrinks slot s i q.qty enough
   have positive : 0 < q.price.toNat := eligible.2.2.2.2.2.2.2.2.2.1
   refine ⟨i, small, ⟨eligible.1, ?_, fun limited => ?_⟩, after ▸ shrinks, ?_⟩
   · exact UInt64.pos_iff_ne_zero.mpr nonzero
-  · have := price_within now (s i) a.mark a.bandBps _ positive eligible.2.2.2.2.2.2.2.2.1 limited
+  · have := price_within slot (s i) a.mark a.bandBps _ positive eligible.2.2.2.2.2.2.2.2.1 limited
     split
     · next buys =>
       rw [ite_eq_left buys] at this
@@ -257,16 +257,16 @@ theorem answer_takes (now : UInt64) (s s' : Orders) (a : MatcherRow) (q : LimitB
 def takenFrom (answers : List LimitBook.Quote) (slots : List Nat) (i : Nat) : Nat :=
   (((answers.zip slots).filter (·.2 = i)).map (·.1.qty.toNat)).sum
 
-theorem answers_take (now : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
-    Answers now s rows answers s' → ∃ slots : List Nat, slots.length = answers.length ∧
+theorem answers_take (slot time : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
+    Answers slot time s rows answers s' → ∃ slots : List Nat, slots.length = answers.length ∧
       (∀ x ∈ answers.zip slots, x.2 < 8 ∧ Within (s x.2) x.1) ∧ Shrinks s s' ∧
       ∀ i, takenFrom answers slots i + (s' i).remaining.toNat ≤ (s i).remaining.toNat
   | [], [], s, s', same => by
     subst same
     exact ⟨[], rfl, (fun _ m => nomatch m), Shrinks.refl _, fun i => by simp [takenFrom]⟩
   | _ :: os, a :: as, s, s', ⟨mid, one, more⟩ => by
-    obtain ⟨i, small, within, first, took⟩ := answer_takes now s mid _ a one
-    obtain ⟨slots, length, each, rest, sums⟩ := answers_take now os as mid s' more
+    obtain ⟨i, small, within, first, took⟩ := answer_takes slot time s mid _ a one
+    obtain ⟨slots, length, each, rest, sums⟩ := answers_take slot time os as mid s' more
     refine ⟨i :: slots, congrArg (· + 1) length, fun x member => ?_, first.trans rest, fun k => ?_⟩
     · rcases List.mem_cons.mp member with rfl | member
       · exact ⟨small, within⟩
@@ -288,19 +288,20 @@ theorem answers_take (now : UInt64) : ∀ (rows : List MatcherRow) (answers : Li
   | [], _ :: _, _, _, no => no.elim
   | _ :: _, [], _, _, no => no.elim
 
-theorem answers_length (now : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
-    Answers now s rows answers s' → answers.length = rows.length
+theorem answers_length (slot time : UInt64) :
+    ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
+    Answers slot time s rows answers s' → answers.length = rows.length
   | [], [], _, _, _ => rfl
-  | _ :: os, _ :: as, _, _, ⟨mid, _, more⟩ => congrArg (· + 1) (answers_length now os as mid _ more)
+  | _ :: os, _ :: as, _, _, ⟨mid, _, more⟩ => congrArg (· + 1) (answers_length slot time os as mid _ more)
   | [], _ :: _, _, _, no => no.elim
   | _ :: _, [], _, _, no => no.elim
 
 theorem limitAndSize : Audit.LimitAndSize := by
   intro d ok
   obtain ⟨-, ⟨answers, s', promised, -, -, orders, quotes, -⟩, -⟩ := quote_both d ok
-  obtain ⟨slots, length, each, -, sums⟩ := answers_take _ _ _ _ _ promised
+  obtain ⟨slots, length, each, -, sums⟩ := answers_take _ _ _ _ _ _ promised
   have many : answers.length = d.count := by
-    rw [answers_length _ _ _ _ _ promised]
+    rw [answers_length _ _ _ _ _ _ promised]
     simp [Audit.Quoting.rows]
   have listed : answers = (List.range d.count).map (view d.book.new.data).quote := by
     refine List.ext_getElem? fun j => ?_
@@ -324,8 +325,9 @@ theorem limitAndSize : Audit.LimitAndSize := by
     exact this
 
 /-- The quantity and price that one row gets are ones Percolator accepts. -/
-theorem answers_good (now : UInt64) : ∀ (rows : List MatcherRow) (quotes : List LimitBook.Quote) (s s' : Orders),
-    Answers now s rows quotes s' → ∀ (j : Nat) (a : MatcherRow) (q : LimitBook.Quote), rows[j]? = some a →
+theorem answers_good (slot time : UInt64) :
+    ∀ (rows : List MatcherRow) (quotes : List LimitBook.Quote) (s s' : Orders),
+    Answers slot time s rows quotes s' → ∀ (j : Nat) (a : MatcherRow) (q : LimitBook.Quote), rows[j]? = some a →
       quotes[j]? = some q → 0 < q.price ∧ q.price ≤ MAX_PRICE ∧ 0 < q.qty ∧ q.qty ≤ a.qty
   | [], [], _, _, _, _, _, _, row, _ => nomatch row
   | _ :: rows, _ :: quotes, s, s', ⟨mid, one, more⟩, j, a', q', row, quoted => by
@@ -342,7 +344,7 @@ theorem answers_good (now : UInt64) : ∀ (rows : List MatcherRow) (quotes : Lis
       split
       · exact UInt64.le_refl _
       · next more => exact UInt64.le_of_lt (UInt64.not_le.mp more)
-    | succ j => exact answers_good now rows quotes mid s' more j a' q' row quoted
+    | succ j => exact answers_good slot time rows quotes mid s' more j a' q' row quoted
   | [], _ :: _, _, _, no, _, _, _, _, _ => no.elim
   | _ :: _, [], _, _, no, _, _, _, _, _ => no.elim
 
@@ -370,7 +372,7 @@ theorem quoteGoodAnswer : Audit.QuoteGoodAnswer := by
     congrArg (byteArrayReadU64 d.book.new.data) (at_ j lt).1
   have qty : ((view d.book.new.data).quote j).qty = byteArrayReadU64 d.book.new.data (MatcherAnswerAt.qty j) :=
     congrArg (byteArrayReadU64 d.book.new.data) (at_ j lt).2
-  have good := answers_good _ _ _ _ _ promised j _ _ row (told j small)
+  have good := answers_good _ _ _ _ _ _ promised j _ _ row (told j small)
   rw [price, qty] at good
   exact good
 

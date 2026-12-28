@@ -12,11 +12,12 @@ set_option autoImplicit false
 
 namespace Percolator.LimitBook
 open LeanSVM LeanSVM.Verify Percolator
+open LeanSVM.Verify.Handler (ClockNow getClockNow)
 
 def initEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry (fun _ => initHandler) getClockSlot PErr.aliasedAccounts input
 def quoteEntry (input : Ptr) : SolanaM Unit :=
-  dsl_entry quoteSteps getClockSlot PErr.aliasedAccounts input
+  dsl_entry (fun now : ClockNow => quoteSteps now.unixTime now.slot) getClockNow PErr.aliasedAccounts input
 def cancelEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry (fun _ => cancelHandler) getClockSlot PErr.aliasedAccounts input
 def cancelAllEntry (input : Ptr) : SolanaM Unit :=

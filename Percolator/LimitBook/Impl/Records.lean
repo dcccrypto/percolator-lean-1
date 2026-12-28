@@ -72,6 +72,10 @@ def REDUCE_ONLY : UInt8 := 4
 def BETTER_PRICE : UInt8 := 8
 /-- Set by the program after the first fill of a stop, take-profit or trailing order. -/
 def FIRED : UInt8 := 16
+/-- `expiry` is a Unix timestamp in seconds, not a slot. -/
+def EXPIRY_UNIX : UInt8 := 32
+/-- Flag bits that the owner sets at `PlaceOrder` (`FIRED` is the program's own). -/
+def USER_FLAGS : UInt8 := 0x2F
 
 /-- No order of the book can answer an offer. -/
 def noMatchingOrder : UInt64 := 301

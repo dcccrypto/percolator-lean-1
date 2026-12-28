@@ -214,8 +214,9 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
   have idle : ∀ k < 8, 2 ≤ k → ((view quoteCall.book.old.data).order k).active = 0 := fun k small big => by
     rw [old4, two.2.2 k small big]
     decide +kernel
-  have can : CanAnswer quoteCall.c.slot { stopOrder with link := 1 } (MatcherRequest.row quoteData 0) 990000 := by
-    unfold CanAnswer
+  have can : CanAnswer quoteCall.c.slot quoteCall.c.unixTimestamp { stopOrder with link := 1 }
+      (MatcherRequest.row quoteData 0) 990000 := by
+    unfold CanAnswer NotExpired
     refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, Or.inl (by decide +kernel),
       by decide +kernel, fun h => absurd (by decide +kernel) h, by decide +kernel,
       fun h => absurd (by decide +kernel) h, ?_, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -225,20 +226,22 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
     refine ⟨Or.inr ?_, by decide +kernel⟩
     rw [ite_eq_left (by decide +kernel), ite_eq_right (by decide +kernel)]
     decide +kernel
-  have price0 : ∀ p, CanAnswer quoteCall.c.slot { stopOrder with link := 1 } (MatcherRequest.row quoteData 0) p →
-      p = 990000 := by
+  have price0 : ∀ p, CanAnswer quoteCall.c.slot quoteCall.c.unixTimestamp { stopOrder with link := 1 }
+      (MatcherRequest.row quoteData 0) p → p = 990000 := by
     intro p other
     have price := other.2.2.2.2.2.2.2.2.1
     unfold Price at price
     rw [ite_eq_right (by decide +kernel), ite_eq_left (by decide +kernel)] at price
     exact price.2.trans (by decide +kernel)
-  have price1 : ∀ p, CanAnswer quoteCall.c.slot linkedOrder (MatcherRequest.row quoteData 0) p → p = 1000000 := by
+  have price1 : ∀ p, CanAnswer quoteCall.c.slot quoteCall.c.unixTimestamp linkedOrder
+      (MatcherRequest.row quoteData 0) p → p = 1000000 := by
     intro p other
     have price := other.2.2.2.2.2.2.2.2.1
     unfold Price at price
     rw [ite_eq_left (by decide +kernel)] at price
     exact price.2.trans (by decide +kernel)
-  have which : ∀ k < 8, ∀ p, CanAnswer quoteCall.c.slot ((view quoteCall.book.old.data).order k)
+  have which : ∀ k < 8, ∀ p, CanAnswer quoteCall.c.slot quoteCall.c.unixTimestamp
+      ((view quoteCall.book.old.data).order k)
       (MatcherRequest.row quoteData 0) p → k = 0 ∧ p = 990000 ∨ k = 1 ∧ p = 1000000 := by
     intro k small p answers
     by_cases zero : k = 0
@@ -337,9 +340,9 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
 
 /-- A stop order without a limit price that can answer a row: what `MarketOrderPrice` assumes. -/
 theorem marketOrder : ∃ (r : Order) (a : MatcherRow) (p : Nat),
-    0 < a.mark ∧ CanAnswer 10 r a p ∧ r.limit = 0 := by
+    0 < a.mark ∧ CanAnswer 10 0 r a p ∧ r.limit = 0 := by
   refine ⟨stopOrder, MatcherRequest.row quoteData 0, 990000, by decide +kernel, ?_, by decide +kernel⟩
-  unfold CanAnswer
+  unfold CanAnswer NotExpired
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, Or.inl (by decide +kernel),
     by decide +kernel, fun h => absurd (by decide +kernel) h, by decide +kernel,
     fun h => absurd (by decide +kernel) h, ?_, by decide +kernel, by decide +kernel, by decide +kernel,

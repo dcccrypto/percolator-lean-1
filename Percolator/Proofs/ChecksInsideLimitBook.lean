@@ -19,7 +19,7 @@ theorem limitBookChecksInside : LimitBookChecksInside := by
   · rw [placeEntry_eq]
     exact .exactly _ _ (.handler _ _ fun _ => place_bounded)
   · rw [quoteEntry_eq]
-    exact .exactly _ _ (.handler _ _ fun slot => quote_bounded slot)
+    exact .exactly _ _ (.timed _ _ fun now => quote_bounded now.slot now.unixTime)
   · rw [cancelEntry_eq]
     exact .exactly _ _ (.handler _ _ fun _ => cancel_bounded)
   · rw [cancelAllEntry_eq]
