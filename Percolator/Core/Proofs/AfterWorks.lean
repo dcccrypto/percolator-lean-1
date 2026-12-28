@@ -44,7 +44,7 @@ theorem state_sums {vs : List (Offer × Filled)} {s₀ s : St} {oldT oldM : Bool
     Sums (lps (results vs)) s.dM s.fM s.gM s.pM ((s.counts >>> 16) &&& 0xFFFF != 0) ∧
     (((s.counts >>> 32) &&& 1) == 0) = !oldT ∧ (((s.counts >>> 33) &&& 1) == 0) = !oldM := by
   obtain ⟨z1, z2, z3, z4, z5, z6, z7, z8⟩ := zero
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, -, -, -⟩ := added
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, -⟩ := added
   have z : (0 : UInt64).toNat = 0 := rfl
   rw [z1, z, Nat.zero_add] at a1
   rw [z2, z, Nat.zero_add] at a2
