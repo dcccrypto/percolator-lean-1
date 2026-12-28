@@ -294,6 +294,34 @@ theorem settled_adds (c : Chain) (l : Rec.Leg)
   unfold adds rawResult
   rw [ite_eq_right flat, settled flat, Int.sub_self, Int.mul_zero, Int.zero_ediv, Int.add_zero]
 
+/-- Eight places, of which one changes: any sum over the used ones changes by that one. -/
+theorem places_sum {before after : Nat → Rec.Leg} {i : Nat} (small : i < 8)
+    (others : ∀ j < 8, j ≠ i → after j = before j) (used : (before i).active ≠ 0) (g : Rec.Leg → Nat) :
+    ((((List.range 8).map after).filter (·.active ≠ 0)).map g).sum + g (before i) =
+      ((((List.range 8).map before).filter (·.active ≠ 0)).map g).sum +
+        if (after i).active ≠ 0 then g (after i) else 0 := by
+  rw [sum_places, sum_places]
+  have h := Proofs.ClearPosition.sum_change_lt (a := fun j => if (before j).active ≠ 0 then g (before j) else 0)
+    (b := fun j => if (after j).active ≠ 0 then g (after j) else 0) small fun j hj ne => by simp only [others j hj ne]
+  simp only [ite_eq_left used] at h
+  exact h
+
+/-- Any sum over the positions: the cleared one leaves it, and its unpaid gain stays. -/
+theorem cleared_sum {r : Audit.ClearPosition.Call} {i : Nat} {l : Rec.Leg} {n' : Proofs.ClearPosition.Numbers}
+    (f : Proofs.ClearPosition.Facts r i l n') (g : Rec.Leg → Nat) :
+    ((positions r.after r.pfl.key).map g).sum + g l =
+      ((positions r.c r.pfl.key).map g).sum + if l.posPnl = 0 then 0 else g (ClearPosition.flatOf l) := by
+  obtain ⟨others, stays, gone⟩ := f.places
+  have h := places_sum f.small others (by rw [f.here]; exact f.used) g
+  rw [f.here] at h
+  by_cases none_ : l.posPnl = 0
+  · rw [gone none_, ite_eq_right (show ¬ noPosition.active ≠ 0 from fun no => no rfl)] at h
+    rw [ite_eq_left none_]
+    exact h
+  · rw [stays none_, ite_eq_left (show (ClearPosition.flatOf l).active ≠ 0 from f.used)] at h
+    rw [ite_eq_right none_]
+    exact h
+
 theorem clear_fair : FairOpStep IxOp.clearDeadLeg :=
   of_each Percolator.Core.itself fun d ok sane _ dex p is now _ _ => by
     let r : Audit.ClearPosition.Call :=
@@ -310,25 +338,7 @@ theorem clear_fair : FairOpStep IxOp.clearDeadLeg :=
       exact long
     refine Fair.data (mid := r.after) ?_ (congrArg (·.data)
       (Pays.committed_after ok (k := r.pfl.key) (by rw [show d.after = r.after from rfl, size]; decide)))
-    obtain ⟨others, stays, gone⟩ := f.places
-    -- any sum: the cleared position leaves it, and its unpaid gain stays
-    have change : ∀ g : Rec.Leg → Nat, ((positions r.after r.pfl.key).map g).sum + g l =
-        ((positions r.c r.pfl.key).map g).sum + if l.posPnl = 0 then 0 else g (ClearPosition.flatOf l) := by
-      intro g
-      unfold positions
-      rw [sum_places, sum_places]
-      have h := Proofs.ClearPosition.sum_change_lt
-        (a := fun j => if (positionIn (r.c.acctOrEmpty r.pfl.key).data j).active ≠ 0 then
-          g (positionIn (r.c.acctOrEmpty r.pfl.key).data j) else 0)
-        (b := fun j => if (positionIn (r.after.acctOrEmpty r.pfl.key).data j).active ≠ 0 then
-          g (positionIn (r.after.acctOrEmpty r.pfl.key).data j) else 0) f.small
-        fun j hj ne => by simp only [others j hj ne]
-      rw [f.here, ite_eq_left f.used] at h
-      rw [h]
-      congr 1
-      by_cases none_ : l.posPnl = 0
-      · rw [ite_eq_left none_, gone none_, ite_eq_right (show ¬ noPosition.active ≠ 0 from fun no => no rfl)]
-      · rw [ite_eq_right none_, stays none_, ite_eq_left (show (ClearPosition.flatOf l).active ≠ 0 from f.used)]
+    have change := cleared_sum f
     have at_ : marketAt r.c l.market = r.m := congrArg (marketAt r.c) f.market
     have here : adds r.c l = l.posPnl.toNat := settled_adds r.c l fun _ => by
       rw [at_]
@@ -559,7 +569,6 @@ theorem takeover_fair {h : Hit} (done : Done h) (sane : ∀ dex, Sane h.before h
     unfold fee
     change (0 : UInt64).toNat * _ * _ = 0
     rw [show (0 : UInt64).toNat = 0 from rfl, Nat.zero_mul, Nat.zero_mul])
-  dsimp only at gains_
   rw [gain] at gains_
   have feeX : fee h.before h.x = h.x.rawBasis.toNat * h.m.markPrice.toNat * h.m.liqFeeBps.toNat := by
     unfold fee
