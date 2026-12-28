@@ -82,7 +82,8 @@ impl Outages {
     /// The feed gets old. People trade at `percent` of the mark and somebody cranks, until no crank moves the mark.
     fn outage(&mut self, percent: u64) {
         self.w.wait(61);
-        for _ in 0..200 {
+        // a crank moves by what is owed, about half of the premium for each of these rounds
+        for _ in 0..400 {
             self.w.wait(10);
             // the premium has faded: eight trades, each a quarter of the way, bring it most of the way back
             for _ in 0..8 {
@@ -92,6 +93,8 @@ impl Outages {
                 let ix = self.w.trade_ix(self.m, buyer, seller, 40 * U, price);
                 self.w.send(ix, &[&buyer.kp, &seller.kp]).unwrap();
             }
+            // one slot later: a premium that was set in this slot owes nothing yet
+            self.w.wait(1);
             if self.crank().is_err() {
                 return;
             }
