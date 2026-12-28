@@ -12,10 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: main, sha: c408dffcec4b727b6761f3386c7b393b588ebd4f, url: "https://github.com/aeyakovenko/lean-svm.git" }
-          - { v: helpers, sha: 33f6fbfa7bc21e3ff70b65df7e1c99da027901f1, url: "https://github.com/dcccrypto/lean-svm.git" }
-          - { v: main-272, sha: 37737ac8edc94370539b4d6bb626275b4d1f8276, url: "https://github.com/dcccrypto/lean-svm.git" }
-          - { v: helpers-272, sha: eb82f6cc36f8ba34d08e951e72421d8d0a2ad7a9, url: "https://github.com/dcccrypto/lean-svm.git" }
+          - { v: main, sha: 892d62bca191ecb0ac49f83a74c2d1dbbf3779db, url: "https://github.com/aeyakovenko/lean-svm.git" }
+          - { v: helpers, sha: fa03a70b0e13c69a7f43b5976f9e7ea7baa896d7, url: "https://github.com/dcccrypto/lean-svm.git" }
+          - { v: main-272, sha: 7f02d6eb24e8641803d42f67f91533fc1922ee52, url: "https://github.com/dcccrypto/lean-svm.git" }
+          - { v: helpers-272, sha: 5bbd442ec24cce42a3d2969dfd3bba3c3be58c5b, url: "https://github.com/dcccrypto/lean-svm.git" }
     env: { SHA: '${{ matrix.sha }}', SVM_URL: '${{ matrix.url }}', V: '${{ matrix.v }}', CERTIFY_JOBS: 2 }
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,7 @@ jobs:
   library:
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    env: { SHA: '33f6fbfa7bc21e3ff70b65df7e1c99da027901f1', SVM_URL: "https://github.com/dcccrypto/lean-svm.git", V: helpers }
+    env: { SHA: 'fa03a70b0e13c69a7f43b5976f9e7ea7baa896d7', SVM_URL: "https://github.com/dcccrypto/lean-svm.git", V: helpers }
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
