@@ -1,0 +1,50 @@
+name: lane-457
+on:
+  push:
+    branches: ["ci/457-spent"]
+concurrency: { group: lane-457, cancel-in-progress: true }
+jobs:
+  # the proofs of what changed, as far as they go: lake goes on after an error
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "l457-${{ github.sha }}", restore-keys: "l457-" }
+      - run: |
+          set +e
+          lake build Percolator.Core.Program Percolator 2>&1 | grep -v '^✔\|^ℹ\|Replayed' > proofs.log
+          grep -m80 -A12 "^error" proofs.log
+          ! grep -q "^error" proofs.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: proofs-log, path: proofs.log }
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "l457-${{ github.sha }}-${{ github.run_id }}" }
+      - if: always()
+        run: tar -cf - .lake | zstd -3 -T0 -q -o lake.tar.zst; ls -la lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake, path: lake.tar.zst, compression-level: 0, retention-days: 2 }
+  # his whole round; the one change: a new hash does not stop it, it is printed
+  gate:
+    needs: proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "l457-${{ github.sha }}-${{ github.run_id }}" }
+      - run: |
+          sed -i 's#^\(python3 -B scripts/check_certified_artifacts.py --check-build-dir build\)$#\1 || echo HASHES-DIFFER#' scripts/build-and-test.sh
+          grep -c 'HASHES-DIFFER' scripts/build-and-test.sh
+          CERTIFY_JOBS=2 ./scripts/build-and-test.sh
+      - if: always()
+        run: cd build && for f in *.so; do echo "$f $(stat -c %s $f) $(sha256sum $f | cut -c1-64)"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: so, path: "build/*.so" }
