@@ -61,6 +61,25 @@ jobs:
           git checkout -q 26b0e06d -- Percolator/Oracle/Impl/AdapterCrankPlan.lean
           if lake build Percolator.Oracles.Proofs.AdapterRuns > log 2>&1; then echo "UNEXPECTED: old program passes"; exit 1; fi
           grep -m20 -A3 '^error' log
+          # and the old program itself takes the stopped average once more
+          lake build Percolator.Oracles.Audit.AdapterCrank
+          cat > Old.lean <<'L'
+          import Percolator.Oracles.Audit.AdapterCrank
+          open Percolator Percolator.Oracle Percolator.OracleAdapter
+
+          def arrived : Percolator.Oracles.Audit.AdapterCrank.Facts where
+            side _ := ⟨1, true, 1, 100_000_000, 0, 100, 200⟩
+            pyth _ := false
+            hasQuote := false
+            average := ⟨100_000_000, 100⟩
+            limits := ⟨50, 100, true, true, 1000⟩
+            market := ⟨100_000_000, 100, 100, false⟩
+            now := ⟨200, 1000⟩
+
+          example : arrived.decides = .ok 100_000_000 := rfl
+          L
+          lake env lean Old.lean
+          echo "old program: the frozen average is taken again"
       - name: old programs on the virtual machine
         if: matrix.side != 'adapter-old'
         run: |
