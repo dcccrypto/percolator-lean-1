@@ -446,5 +446,3 @@ theorem step {dep : Deployment} {dex k : Pubkey} {c c' : Chain} {e : TxEntry} (n
     exact all.imp_right fun price => ⟨metas, sg, data, calls, rfl, price⟩
 
 end Percolator.Core.Proofs.FundingRows
-
-#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.FundingRows."

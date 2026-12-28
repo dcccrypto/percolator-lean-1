@@ -114,11 +114,17 @@ theorem Fair.data {c mid c' : Chain} {p : Pubkey} (fair : Fair c mid p)
   have paid : money c' p = money mid p := by
     unfold money portfolioAt
     rw [same]
-  refine ⟨held ▸ fair.still, ?_⟩
-  have cost := fair.cost
-  unfold worthAt feeAt at cost ⊢
-  rw [held, paid]
-  exact cost
+  have worths : worthAt c c' p = worthAt c mid p := by
+    unfold worthAt
+    rw [held, paid]
+  have fees : feeAt c c' p = feeAt c mid p := by
+    unfold feeAt
+    rw [held]
+  refine ⟨fun l' mem => ?_, ?_⟩
+  · rw [held] at mem
+    exact fair.still l' mem
+  · rw [worths, fees]
+    exact fair.cost
 
 /-- What `StepWithout` asks of my markets. -/
 def Calm (c : Chain) (p : Pubkey) : Prop := ∀ l ∈ positions c p,
@@ -317,7 +323,6 @@ theorem clear_fair : FairOpStep IxOp.clearDeadLeg :=
         (b := fun j => if (positionIn (r.after.acctOrEmpty r.pfl.key).data j).active ≠ 0 then
           g (positionIn (r.after.acctOrEmpty r.pfl.key).data j) else 0) f.small
         fun j hj ne => by simp only [others j hj ne]
-      dsimp only at h
       rw [f.here, ite_eq_left f.used] at h
       rw [h]
       congr 1
@@ -336,7 +341,6 @@ theorem clear_fair : FairOpStep IxOp.clearDeadLeg :=
       unfold fee
       change (0 : UInt64).toNat * _ * _ = 0
       rw [show (0 : UInt64).toNat = 0 from rfl, Nat.zero_mul, Nat.zero_mul]
-    dsimp only at up down
     rw [here, flat] at up down
     rw [none_, ite_self] at fees
     have paid : money r.after r.pfl.key = money r.c r.pfl.key := by
@@ -390,7 +394,7 @@ theorem portfolio_fair {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
   obtain ⟨only, data, -⟩ := Proofs.PortfolioRan.onlyTheseAccounts r which ok
   have happ : r.Happened := ⟨ok, sane _⟩
   have whole := Proofs.PortfolioRan.wholePortfolio r which happ
-  refine of_keys (r.portfolio.key :: r.markets.map (·.key)) only fun m => ?_
+  refine of_keys (r.portfolio.key :: r.markets.map (·.key)) (fun k out => only k out) fun m => ?_
   rcases List.mem_cons.mp m with rfl | listed
   rotate_left
   · obtain ⟨l, held, same⟩ := List.mem_map.mp (whole.2.2.1.mem_iff.mp listed)
@@ -408,7 +412,7 @@ theorem portfolio_fair {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
     intro l' mem
     obtain ⟨l, inside, fine, -, n⟩ := t.back mem
     refine settled_adds r.c l' fun side => ?_
-    have settled := ((Proofs.PortfolioTotals.upToDateAfterwards r which happ).1 l' mem side).1
+    have settled := ((Proofs.PortfolioThen.upToDateAfterwards r which happ).1 l' mem side).1
     have moved := ((Proofs.PortfolioThen.positionsStay r which happ).1 l inside fine).1
     unfold OnlyMoneyMoved at moved
     rw [n.id.2.1] at moved
@@ -426,7 +430,7 @@ theorem portfolio_fair {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
       refine .inr ⟨l, inside, n.id.1, Nat.le_of_eq ?_⟩
       unfold fee
       rw [n.id.2.1, n.id.2.2.2]
-  have books := Proofs.PortfolioTotals.booksOnlyTheResults r which happ
+  have books := Proofs.PortfolioThen.booksOnlyTheResults r which happ
   dsimp only at books
   have results : (r.mine.map fun l => rawResult (marketAt r.c l.market) l).sum ≤ (r.mine.map r.result).sum := by
     refine sum_le_each fun l mem => ?_
@@ -501,7 +505,6 @@ theorem takeover_fair {h : Hit} (done : Done h) (sane : ∀ dex, Sane h.before h
   have kept := others h.loser List.mem_cons_self
   obtain ⟨some, -⟩ := short_lock done (sane _)
   have paid := (theFee done (sane _)).1
-  dsimp only at paid
   obtain ⟨gains, other, o, b, op⟩ := opened done (sane _)
   obtain ⟨-, -, -, s, s', took, added, see, -⟩ := seen done (sane _) op
   -- the position that is taken over is a record
@@ -614,22 +617,29 @@ theorem takeover_fair {h : Hit} (done : Done h) (sane : ∀ dex, Sane h.before h
   rw [ten]
   omega
 
+/-- What a takeover does to a portfolio whose owner did not sign it. -/
+theorem taken {h : TakeoverText.Hit} {e : TxEntry} {dex p : Pubkey} (done : TakeoverDone.Done h)
+    (signed : TakeoverDone.Signed h e) (sane : ∀ dex, Sane h.before h.pid dex) (after : ∀ dex, Sane h.after h.pid dex)
+    (is : PortfolioOf h.before h.pid dex p) (now : PortfolioOf h.after h.pid dex p)
+    (no : ¬ Audit.Never.Consented h.before p e) : Fair h.before h.after p := by
+  have taker : p ≠ h.taker := fun same => no (same ▸ TakeoverDone.consented signed)
+  by_cases loser : p = h.loser
+  · subst loser
+    have here : dex = h.dex := OtherDexes.one_dex (.inr is) (.inr done.records.1)
+    subst here
+    exact takeover_fair done sane after now
+  · obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, rest⟩ := done.calculation
+    refine .left (Untouch.same_data (congrArg (·.data) (rest p ?_)))
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
+    exact ⟨fun same => not_sized is same done.records.2.2.2.1 (by decide), loser, taker⟩
+
 theorem of_takes {op : UInt8} {run : Ptr → SolanaM Unit} (routed : Attempt.Routes Percolator.Core.program op run)
     (shows : ∀ d : Attempt run op 0, d.ok → TradeAttempts.Takes d) : FairOpStep op :=
   of_each routed fun d ok sane after dex p is now no _ => by
     obtain ⟨home, -, there⟩ := shows d ok
     obtain ⟨h, -, isTakeover⟩ := there (sane home)
     obtain ⟨-, done, signed⟩ := isTakeover.over ok
-    have taker : p ≠ h.taker := fun same => no (same ▸ TakeoverDone.consented signed)
-    by_cases loser : p = h.loser
-    · subst loser
-      have here : dex = h.dex := OtherDexes.one_dex (.inr is) (.inr done.records.1)
-      subst here
-      exact takeover_fair done sane after now
-    · obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, rest⟩ := done.calculation
-      refine .left (Untouch.same_data (congrArg (·.data) (rest p ?_)))
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
-      exact ⟨fun e => absurd (is.2.1.symm.trans (e ▸ done.records.2.2.2.1)) (by decide), loser, taker⟩
+    exact taken (h := TradeAttempts.hitOf d h) done signed sane after is now no
 
 /-! ### Every row -/
 
