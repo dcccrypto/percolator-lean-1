@@ -1,0 +1,27 @@
+name: kernel-1228
+on:
+  push:
+    branches: ["ci/kernel-1228"]
+permissions: { contents: read }
+concurrency: { group: kernel-1228, cancel-in-progress: true }
+jobs:
+  # scripts/certify-programs.sh, unchanged, on the two oracle programs that the branches change
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: [Percolator.EwmaOracle.dispatch, Percolator.Oracle.Adapter.dispatch]
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more swap
+        run: |
+          sudo fallocate -l 40G /mnt/more || sudo fallocate -l 30G /more
+          f=/mnt/more; [ -e $f ] || f=/more
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; free -g; df -h / /mnt | tail -2
+      - name: certify --kernel-proof
+        run: PARALLEL=1 MIN_GB=10 CERTIFY_JOBS=1 ./scripts/certify-programs.sh ${{ matrix.entry }}
+      - if: always()
+        run: tail -n 40 build/certify-programs/*.log
