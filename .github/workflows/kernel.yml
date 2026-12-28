@@ -13,8 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: limit-book, module: Percolator.LimitBook, entry: LimitBook }
-          - { name: propamm, module: Percolator.PropAmm, entry: PropAmm }
+          - { name: oracle, modules: "Percolator.OracleAdapter" }
+          - { name: incentives-reward, modules: "Percolator.RewardModule Percolator.IncentivesModule" }
+          - { name: ewma-insurance, modules: "Percolator.InsuranceModule Percolator.EwmaOracle" }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -23,10 +24,13 @@ jobs:
       - name: Lean's kernel checks the compiled bytes
         run: |
           set -euo pipefail; read -r V SHA SVM_URL < <(grep '^helpers ' scripts/shas.txt); export V SHA SVM_URL; echo "$SHA"; python3 -B scripts/pin.py
-          M=${{ matrix.module }}; E=$(grep -oE "^build $M [^ ]+" scripts/build-and-test.sh | awk '{print $3}'); test -n "$E"; echo "$M $E"
-          lake build lean-svm:lean-svm $M; mkdir -p build
-          /usr/bin/time -v lake env .lake/packages/lean-svm/.lake/build/bin/lean-svm certify $M $E --kernel-proof --jobs 2 2>&1 | tee build/kernel.log
-          grep '^kernel-proof PASS: [^ ]*\.certifiedElf_so ' build/kernel.log
+          mkdir -p build; lake build lean-svm:lean-svm ${{ matrix.modules }}; bad=0
+          for M in ${{ matrix.modules }}; do
+            E=$(grep -oE "^build $M [^ ]+" scripts/build-and-test.sh | awk '{print $3}'); test -n "$E"; echo "=== $M $E"
+            /usr/bin/time -v lake env .lake/packages/lean-svm/.lake/build/bin/lean-svm certify $M $E --kernel-proof --jobs 2 > build/$M.log 2>&1 || true
+            grep "SHA-256\|^axioms\|error\|Elapsed\|Maximum res" build/$M.log | cut -c1-300 | head -20
+            grep '^kernel-proof PASS: [^ ]*\.certifiedElf_so ' build/$M.log || { echo "NO PASS $M"; bad=1; }
+          done; exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'kernel-${{ matrix.name }}', path: build/kernel.log }
+        with: { name: 'kernel-${{ matrix.name }}', path: build/ }
