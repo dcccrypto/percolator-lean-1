@@ -83,7 +83,7 @@ def allowed : Nat :=
 /-- The market can take the price. Its first price is at least $0.01, and comes before the first position. With open
     positions a price away from the mark is refused if `allowed` rounds to 0: a crank that cannot move does not keep the
     old price looking new. For the same reason the price that the mark already has is taken only while the base price is
-    `Good`: after hours a feed that has stopped gives no crank once the mark has reached its average. -/
+    `Good`: after hours a feed that has stopped gives no crank once the mark has reached the price. -/
 def Takes (p : UInt64) : Prop :=
   (x.market.mark = 0 → x.market.empty = true ∧ BPS_DEN ≤ p) ∧
   (x.market.empty = true ∨ p = x.market.mark ∨ 0 < x.allowed) ∧
@@ -114,9 +114,13 @@ def ThePrice : Prop := ∀ (x : Facts) (u : UInt64), x.decides = .ok u → ∃ p
 def AlwaysWhenThereIsOne : Prop := ∀ (x : Facts) (p : UInt64),
   x.InRange → x.Price p → x.Takes p → ∃ u, x.decides = .ok u
 
-/-- 3. A price that has stopped does not stay young: while the base price cannot be used, every crank that succeeds
-    moves the mark. So the cranks of one stopped average end, and from the last of them the market's own limit on age
-    counts (`Core/Audit/Portfolio.lean`, `Young`). (With `hybrid` off every crank needs a `Good` base anyway.) -/
+/-- 3. With the base stopped, the same mark again does not keep a price looking new: while the base price cannot be
+    used, every crank that succeeds moves the mark. So once the mark has the price, no crank succeeds until the price
+    itself changes, and it changes only while the average lasts, at most the market's limit on age after it last moved.
+    Until then a mark on its way moves on, and in a ratio market each new price of the quote can move it. From the last
+    such crank the market's limit on age counts once more (`Core/Audit/Portfolio.lean`, `Young`), so after the base has
+    stopped a price can stay young for up to twice that limit. (With `hybrid` off every crank needs a `Good` base
+    anyway.) -/
 def StoppedFeedMoves : Prop := ∀ (x : Facts) (u : UInt64), x.decides = .ok u → ¬ x.Good false → u ≠ x.market.mark
 
 /-! ### The program -/
