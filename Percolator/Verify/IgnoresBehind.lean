@@ -271,7 +271,7 @@ structure EwmaOps : Prop where
   /-- 1, Crank -/
   crankCustom (now : UInt64) : (EwmaOracle.crank EwmaOracle.customRead now).IgnoresBehind
   crankPyth (ts now : UInt64) : (EwmaOracle.crank (EwmaOracle.pythRead ts) now).IgnoresBehind
-  crankChainlink (now : UInt64) : (EwmaOracle.crank EwmaOracle.chainlinkRead now).IgnoresBehind
+  crankChainlink (ts now : UInt64) : (EwmaOracle.crank (EwmaOracle.chainlinkRead ts) now).IgnoresBehind
   crankSwitchboard (now : UInt64) : (EwmaOracle.crank EwmaOracle.switchboardRead now).IgnoresBehind
 theorem ewmaOps : EwmaOps where
   crankCustom :=
@@ -281,8 +281,8 @@ theorem ewmaOps : EwmaOps where
     fun ts now => (EwmaOracle.crank (EwmaOracle.pythRead ts) now).behind_ignored
       (Oracles.Proofs.EwmaCrankHandler.pyth_bounded ts now)
   crankChainlink :=
-    fun now => (EwmaOracle.crank EwmaOracle.chainlinkRead now).behind_ignored
-      (Oracles.Proofs.EwmaCrankHandler.chainlink_bounded now)
+    fun ts now => (EwmaOracle.crank (EwmaOracle.chainlinkRead ts) now).behind_ignored
+      (Oracles.Proofs.EwmaCrankHandler.chainlink_bounded ts now)
   crankSwitchboard :=
     fun now => (EwmaOracle.crank EwmaOracle.switchboardRead now).behind_ignored
       (Oracles.Proofs.EwmaCrankHandler.switchboard_bounded now)

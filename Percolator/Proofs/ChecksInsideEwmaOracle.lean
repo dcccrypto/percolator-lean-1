@@ -30,10 +30,11 @@ private theorem ewmaCrank : ChecksInside handleCrank := by
       funext fun _ => DslEvent.verifiedBody_eq _ _
     rw [run]
     exact .timed _ _ fun now => Oracles.Proofs.EwmaCrankHandler.pyth_bounded _ _
-  · have run : crankChainlink = Handler.entry (crank chainlinkRead) getClockSlot PErr.aliasedAccounts :=
+  · have run : crankChainlink = Handler.entryTimed (fun now => crank (chainlinkRead now.unixTime) now.slot)
+        Handler.getClockNow PErr.aliasedAccounts :=
       funext fun _ => DslEvent.verifiedBody_eq _ _
     rw [run]
-    exact .handler _ _ fun now => Oracles.Proofs.EwmaCrankHandler.chainlink_bounded now
+    exact .timed _ _ fun now => Oracles.Proofs.EwmaCrankHandler.chainlink_bounded _ _
   · have run : crankSwitchboard = Handler.entry (crank switchboardRead) getClockSlot PErr.aliasedAccounts :=
       funext fun _ => DslEvent.verifiedBody_eq _ _
     rw [run]

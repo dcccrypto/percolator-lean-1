@@ -23,8 +23,8 @@ def crankCustom (input : Ptr) : SolanaM Unit := do
       keyPtrExt] (Handler.entry (crank customRead) getClockSlot PErr.aliasedAccounts input)
 
 def crankChainlink (input : Ptr) : SolanaM Unit := do
-  unroll_entry [CallSigner.write, PdaSpecN.write,
-      keyPtrExt] (Handler.entry (crank chainlinkRead) getClockSlot PErr.aliasedAccounts input)
+  unroll_entry [CallSigner.write, PdaSpecN.write, keyPtrExt] (Handler.entryTimed
+    (fun now => crank (chainlinkRead now.unixTime) now.slot) Handler.getClockNow PErr.aliasedAccounts input)
 
 def crankSwitchboard (input : Ptr) : SolanaM Unit := do
   unroll_entry [CallSigner.write, PdaSpecN.write,

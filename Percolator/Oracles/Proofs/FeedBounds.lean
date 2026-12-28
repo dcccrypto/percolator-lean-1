@@ -44,8 +44,13 @@ theorem seeChainlink_bounded (now : Now) : (seeChainlink (l := l) i now).bounded
     refine ChainlinkBounds.entry_fits _ (ChainlinkBounds.ring_index_if _ _) _ ?_ within
     svm_query_ok [Nat.add_zero, beq_iff_eq] at fits
     exact fits
-  refine bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨inside _ (by decide),
-    fun _ _ => bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨trivial, fun _ _ => trivial⟩⟩⟩⟩
+  have inside4 : ∀ off : UInt64, off.toNat + 8 ≤ ChainlinkOff.entrySize.toNat →
+      (ChainlinkOff.headerTotal + (if len == 0 then 0 else (cur.toUInt64 + len.toUInt64 - 1) % len.toUInt64) *
+          ChainlinkOff.entrySize + off).toNat + 4 ≤ (UInt64.ofNat (x.acct i).data.size).toNat :=
+    fun off within => Nat.le_trans (by omega) (inside off within)
+  refine bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨inside4 _ (by decide),
+    fun _ _ => bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨inside _ (by decide),
+    fun _ _ => bounded_bind.mpr ⟨trivial, fun _ _ => trivial⟩⟩⟩⟩⟩
 
 theorem seeSwitchboard_bounded (now : Now) : (seeSwitchboard (l := l) i now).bounded x := by
   unfold seeSwitchboard
@@ -60,8 +65,8 @@ theorem customQuote_bounded (now maxAge : UInt64) :
     (quoteOf (l := l) false ⟨now, 0⟩ maxAge (seeCustom i)).bounded x :=
   quoteOf_bounded x _ _ _ _ (seeCustom_bounded x i _)
 
-theorem chainlinkQuote_bounded (now maxAge : UInt64) :
-    (quoteOf (l := l) false ⟨now, 0⟩ maxAge (seeChainlink i)).bounded x :=
+theorem chainlinkQuote_bounded (now : Now) (maxAge : UInt64) :
+    (quoteOf (l := l) true now maxAge (seeChainlink i)).bounded x :=
   quoteOf_bounded x _ _ _ _ (seeChainlink_bounded x i _)
 
 theorem switchboardQuote_bounded (now maxAge : UInt64) :

@@ -19,6 +19,10 @@ Core knows no dollars: it counts in the DEX's token. A market on a USDC DEX with
 USDC/USD.
 
 Accounts: adapter, market (writable), the adapter's signing address, Percolator Core. Data: `[1]`.
+
+WARNING: `maxFeedAge` counts Unix seconds for Pyth and Chainlink, and slots for Custom and Switchboard. In a ratio market
+with one feed of each kind, the one number means two different lengths of time. After a halt of the chain a price from
+before it can still crank Core: see `AdapterRead`.
 -/
 set_option autoImplicit false
 
@@ -37,7 +41,7 @@ svm_call Crank accounts CrankAccounts entry Percolator.Oracle.Adapter.dispatch o
 /-- All that decides the price. For the sides `false` is the base and `true` the quote. -/
 structure Facts where
   side       : Bool → Side
-  /-- The feed is a Pyth feed. -/
+  /-- The feed counts age in Unix seconds (Pyth or Chainlink). -/
   pyth       : Bool → Bool
   hasQuote   : Bool
   average    : Average
@@ -125,7 +129,7 @@ def facts : Facts :=
   let a := d.adapter.before
   let m := d.market.before
   let afterHours := a.flags &&& FLAG_HYBRID_AH != 0
-  { side := side a, pyth := fun quote => (feedOf a quote).1 == FEED_PYTH_V2, hasQuote := a.flags &&& FLAG_HAS_QUOTE != 0
+  { side := side a, pyth := fun quote => usesUnixTime (feedOf a quote).1, hasQuote := a.flags &&& FLAG_HAS_QUOTE != 0
     average := ⟨a.average, a.movedAt⟩, now := ⟨d.c.slot, d.c.unixTimestamp⟩
     limits := {
       maxAge := a.maxFeedAge, maxConf := a.maxConfBps, smoothed := a.ewmaAlphaBps != 0 || afterHours

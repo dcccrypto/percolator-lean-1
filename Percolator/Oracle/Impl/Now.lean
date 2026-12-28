@@ -10,7 +10,7 @@ structure Now where
   slot : UInt64
   time : UInt64
 
-/-- Age by the feed's own time: seconds for Pyth (at most 30 ahead), slots for the other formats. -/
+/-- Age by the feed's own time: seconds for Pyth and Chainlink (at most 30 ahead), slots for the other formats. -/
 @[inline] def freshAt (pyth : Bool) (now : Now) (time maxAge : UInt64) : Bool :=
   if pyth then
     let ahead := if time > now.time then time - now.time else 0

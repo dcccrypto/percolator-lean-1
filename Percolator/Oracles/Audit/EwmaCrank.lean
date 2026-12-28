@@ -27,6 +27,9 @@ The oracle takes the feed's price as it is: it has no ratio.
 
 Accounts: oracle (writable), market (writable), feed, the oracle's signing address, Percolator Core.
 Data: `[1, format of the feed]`.
+
+WARNING: `maxFeedAge` counts Unix seconds for Pyth and Chainlink, and slots for Custom and Switchboard. After a halt of
+the chain a price from before it can still crank Core: see `AdapterRead`.
 -/
 set_option autoImplicit false
 
@@ -187,7 +190,7 @@ def Reads (q : Quote) : Prop :=
   let now : Now := ⟨d.c.slot, d.c.unixTimestamp⟩
   (o.feedKind, o.liveFeed, o.liveFeedOwner) = (d.kind, d.feed.key, d.feed.old.owner) ∧
     ∃ s, (reader d.kind 2 (.field 0 Rec.Oracle.liveFeedIdOff) now).eval d.inputs = .ok s ∧
-      Judged (d.kind == FEED_PYTH_V2) now o.maxFeedAge s q
+      Judged (usesUnixTime d.kind) now o.maxFeedAge s q
 
 /-- What it reads in the oracle and in the market, with what the feed says. The premium is what is left of it at this
     slot after the market's fade. -/

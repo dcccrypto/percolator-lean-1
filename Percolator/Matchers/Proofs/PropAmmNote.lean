@@ -11,7 +11,7 @@ open LeanSVM.Verify.DslLifecycle (applyWordsBytes)
 open Percolator.Declared
 open LeanSVM.Verify.Handler (ClockNow getClockNow)
 open Percolator.Oracle (Now freshAt)
-open Percolator.OracleAdapter (FLAG_HAS_QUOTE FLAG_HYBRID_AH FEED_PYTH_V2)
+open Percolator.OracleAdapter (FLAG_HAS_QUOTE FLAG_HYBRID_AH usesUnixTime)
 
 namespace Percolator.PropAmm.Steps
 
@@ -21,9 +21,9 @@ abbrev indexOf (x : Inputs (Fin 2)) : Nat := (byteArrayRead x.ix 1).toNat
 /-- What the adapter holds at byte `off`. -/
 abbrev held (x : Inputs (Fin 2)) (off : UInt64) : UInt64 := byteArrayReadU64 (x.acct 1).data off.toNat
 
-/-- Whether the adapter's base feed is a Pyth feed. -/
+/-- Whether the adapter's base feed counts age in Unix seconds (Pyth or Chainlink). -/
 abbrev pythOf (x : Inputs (Fin 2)) : Bool :=
-  byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat == FEED_PYTH_V2
+  usesUnixTime (byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat)
 
 /-- What the read gives. -/
 def notingOf (x : Inputs (Fin 2)) : Noting :=
@@ -83,15 +83,8 @@ theorem note_read (at_ : Now) (x : Inputs (Fin 2)) (v : Noting) :
           held x Oracle.Rec.Adapter.baseTimeOff) ∧
       { index := (byteArrayRead x.ix 1).toUInt64, price := held x Oracle.Rec.Adapter.basePriceOff,
         published := held x Oracle.Rec.Adapter.baseTimeOff,
-        clock := if byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat = FEED_PYTH_V2 then 1
-          else 0 } = v) ↔ Noteable at_ x ∧ v = notingOf x
-  have clock : (if byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat = FEED_PYTH_V2 then (1 : UInt64)
-      else 0) = if pythOf x then 1 else 0 := by
-    unfold pythOf
-    by_cases h : byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat = FEED_PYTH_V2
-    · simp [h]
-    · simp [h]
-  rw [counted, clock]
+        clock := if pythOf x then 1 else 0 } = v) ↔ Noteable at_ x ∧ v = notingOf x
+  rw [counted]
   -- with a listed place, the program's addresses are the page's
   have addresses : indexOf x < 8 →
       (328 + (byteArrayRead x.ix 1).toUInt64 * 32).toNat = 328 + 32 * indexOf x ∧

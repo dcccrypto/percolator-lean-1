@@ -222,7 +222,7 @@ theorem note_call_works (c : Chain) (fresh : Fresh (c.acctOrEmpty contextKey))
     rw [before]
     decide +kernel
   have pyth : n.pyth = true := by
-    change (n.adapter.before.feedType == Percolator.OracleAdapter.FEED_PYTH_V2) = true
+    change Percolator.OracleAdapter.usesUnixTime n.adapter.before.feedType = true
     rw [before]
     decide +kernel
   have settings : n.settings = view (c.acctOrEmpty contextKey).data := congrArg (fun a : ChainAcct => view a.data) old

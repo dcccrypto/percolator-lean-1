@@ -87,7 +87,7 @@ structure CrankState where
   let oiS ← Query.word 1 Percolator.Rec.Market.oiShortOff
   let rL ← Query.word 1 Percolator.Rec.Market.rawBasisLongOff
   let rS ← Query.word 1 Percolator.Rec.Market.rawBasisShortOff
-  return ⟨flags, feedType == FEED_PYTH_V2, quoteType == FEED_PYTH_V2, base, quote,
+  return ⟨flags, usesUnixTime feedType, usesUnixTime quoteType, base, quote,
     ⟨value, movedAt⟩, maxAge, maxConf, alpha, horizon,
     ⟨mark, maxMove, lastSlot, oiL == 0 && oiS == 0 && rL == 0 && rS == 0⟩, bump⟩
 
