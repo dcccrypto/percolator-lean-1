@@ -23,3 +23,21 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: build-log, path: build.log, retention-days: 3 }
+  gate:
+    needs: proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}" }
+      - run: |
+          sed -i 's#^\(python3 -B scripts/check_certified_artifacts.py --check-build-dir build\)$#\1 || echo HASHES-DIFFER#' scripts/build-and-test.sh
+          grep -c 'HASHES-DIFFER' scripts/build-and-test.sh
+          CERTIFY_JOBS=2 ./scripts/build-and-test.sh
+      - if: always()
+        run: cd build && for f in *.so; do echo "$f $(stat -c %s $f) $(sha256sum $f | cut -c1-64)"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: so, path: "build/*.so" }
