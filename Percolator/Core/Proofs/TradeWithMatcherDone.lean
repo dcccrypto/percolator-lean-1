@@ -57,7 +57,7 @@ theorem means {a b : Pubkey} (two : a ≠ b) : Means Good offer a b (fill a b) w
     dsimp only
     rw [UInt64.ofNat_toNat, UInt64.ofNat_toNat, side]
   good sl o q k d x y v good := by
-    obtain ⟨⟨mark, status⟩, ⟨had, worth, accepted⟩, -, -, -⟩ := good
+    obtain ⟨⟨mark, status⟩, ⟨had, worth, accepted⟩, -⟩ := good
     have book := TradeViews.book_eval d
     have status : (Rec.Market.readBytes d).status = STATUS_ACTIVE ∨
         (Rec.Market.readBytes d).status = STATUS_WINDDOWN := by
@@ -193,7 +193,7 @@ theorem done_call (t : Call) (ok : t.ok) (sane : Sane t.c t.pid t.dex.key) :
   · rw [orders_are t count, List.zipIdx_map] at hp
     obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
     obtain ⟨_, _, _, _, good⟩ := quotes q hq
-    obtain ⟨-, ⟨_, -, accepted⟩, -, -, -⟩ := good
+    obtain ⟨-, ⟨_, -, accepted⟩, -⟩ := good
     rw [quote_of, ← new] at accepted
     refine ⟨accepted.real.1, accepted.real.2, accepted.some.1, accepted.some.2, ?_⟩
     have within := accepted.within
