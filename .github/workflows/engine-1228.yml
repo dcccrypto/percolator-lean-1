@@ -6,34 +6,51 @@ concurrency:
   group: engine-1228
   cancel-in-progress: true
 jobs:
-  proofs:
+  proofs-refuse:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [s, f]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
-        id: cache
         with:
           path: |
             ~/.elan
             .lake
-          key: te-${{ github.sha }}
+          key: te-none
           restore-keys: te-
       - run: |
-          command -v ~/.elan/bin/lake || curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: build
+      - name: each proof must fail
         run: |
-          free -g | sed -n 2p; df -h . | tail -1; nproc
-          timeout 330m lake build $(cat ci/targets) 2>&1 | tee build.log | grep -vE "^(✔|ℹ|info:)" ; r=${PIPESTATUS[0]}
-          grep -cE "^(✔|ℹ)" build.log; test -f ci/print.lean && lake env lean ci/print.lean; exit $r
-      - if: always()
-        uses: actions/cache/save@v4
+          case ${{ matrix.page }} in s) t="Percolator.Core.Proofs.Strangers" ;; f) t="Percolator.Core.Proofs.FundingCeiling" ;; esac
+          lake build $t > /dev/null || { echo "the unbroken proof fails"; exit 1; }
+          bad=0
+          for m in $(python3 -B breaks/mutants.py | grep "^${{ matrix.page }}"); do
+            git checkout -q -- Percolator; python3 -B breaks/mutants.py $m .
+            if timeout 60m lake build $t > build.log 2>&1; then echo "== $m: THE PROOF STILL PASSES"; bad=1
+            else echo "== $m: refused"; grep -E "^(✖|error: Perc)" build.log | head -8; grep -q "^✖" build.log || bad=1; fi
+          done
+          exit $bad
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.elan
             .lake
-          key: te-${{ github.sha }}-${{ github.run_attempt }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: build-log, path: build.log}
+          key: te-none
+          restore-keys: te-
+      - run: echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: whole tree, axioms, pages
+        run: |
+          lake build > build.log 2>&1 || { grep -vE "^(✔|ℹ|info:)" build.log; exit 1; }
+          tail -1 build.log
+          lake env lean scripts/AxiomAudit.lean
+          python3 scripts/check_orphans.py; python3 scripts/check_docs.py

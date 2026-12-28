@@ -6,8 +6,8 @@ import Percolator.Core.Proofs.StoryShown
 # The premises of the page `FundingCeiling` hold together, and there is funding
 
 From `fundedPriced`, Ann buys 10 coins from Cleo above the mark, 720 slots pass, and the price comes again. Each coin of
-Ann pays 25,000 index units, which are 2.5 of the smallest unit, and each coin of Cleo gets them. The ceiling is 100,000:
-one trade moves the premium a quarter of the way to its cap.
+Ann pays 25,000 index units, which are 2.5 of the smallest unit, and each coin of Cleo gets them. The ceiling is
+100,000: one trade moves the premium a quarter of the way to its cap.
 -/
 set_option autoImplicit false
 
