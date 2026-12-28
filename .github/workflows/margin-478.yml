@@ -5,19 +5,47 @@ on:
 permissions: { contents: read }
 concurrency: { group: margin-478, cancel-in-progress: true }
 jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: 4a6cc518aeaf7adbd4fcc7b95c5a30f0da8ef2b6 }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}", restore-keys: "p478-" }
+      - run: |
+          set -o pipefail
+          python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
+          lake build --wfail Percolator 2>&1 | tail -5
+      - uses: actions/cache/save@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}" }
+  gate:
+    needs: proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: 4a6cc518aeaf7adbd4fcc7b95c5a30f0da8ef2b6 }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
+      - run: git rev-parse HEAD; CERTIFY_JOBS=2 ./scripts/build-and-test.sh
   kernel:
+    needs: proofs
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         mod: [Percolator.Core.Proofs.Program, Percolator.Core.Proofs.QuickKeeperShown, Percolator]
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: b6dcca0ec56795041845cfd82880608ffc9570b8 }
+        with: { persist-credentials: false, ref: 4a6cc518aeaf7adbd4fcc7b95c5a30f0da8ef2b6 }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
-        with: { path: .lake, key: "p478-2bfa6c907501b79d0a4e56c330a8cbfbc65e4484-52235101415", fail-on-cache-miss: true }
+        with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
       - run: |
           set -o pipefail
           git rev-parse HEAD
