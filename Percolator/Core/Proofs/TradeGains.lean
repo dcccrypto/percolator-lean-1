@@ -94,9 +94,9 @@ theorem booked_owed {k : UInt64} {p p' : Pool} {x : Trader} (h : p.owed = p'.owe
 
 /-- What a trader has after `book`: the booked gain, and the cash less the loss, plus what he owes beyond it. -/
 theorem book_trader {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
-    (h : (TradeBook.book k p x).eval = .ok (p', x', debt)) :
+    (h : (book k p x).eval = .ok (p', x', debt)) :
     x'.unpaid.toNat = gainOf k p x ∧ x'.cash.toNat + lossOf k p x = x.cash.toNat + debt.toNat := by
-  simp only [TradeBook.book, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
+  simp only [book, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨⟨p1, x1, d⟩, h1, p2, h2, rfl, rfl, rfl⟩ := h
   obtain ⟨got, lost, owed, booked_, one, f1, f2, h3, h4, rfl, rfl⟩ := settle_split h1
   have a1 := add_toNat (a := x.unpaid) (b := got) f2
