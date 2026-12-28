@@ -375,9 +375,12 @@ theorem clear_fair : FairOpStep IxOp.clearDeadLeg :=
     · rcases ((Proofs.ClearPosition.money_free f).2.2 x).mp mem with ⟨old, -⟩ | ⟨rfl, -⟩
       · exact ⟨x, old, rfl⟩
       · exact ⟨l, f.member, rfl⟩
-    · change (worthAt r.c r.c r.pfl.key - worthAt r.c r.after r.pfl.key) * 10 ^ 10 ≤ _
+    · have less : feeAt r.c r.after r.pfl.key ≤ feeAt r.c r.c r.pfl.key := by
+        unfold feeAt
+        omega
+      change (worthAt r.c r.c r.pfl.key - worthAt r.c r.after r.pfl.key) * 10 ^ 10 ≤
+        (feeAt r.c r.c r.pfl.key : Int) - feeAt r.c r.after r.pfl.key
       rw [equal, Int.sub_self, Int.zero_mul]
-      unfold feeAt
       omega
 
 /-! ### The refresh and mode 0 -/
@@ -594,12 +597,12 @@ theorem takeover_fair {h : Hit} (done : Done h) (sane : ∀ dex, Sane h.before h
       rfl
   refine ⟨still, ?_⟩
   have worthB : worthAt h.before h.before h.loser =
-      money h.before h.loser + (((positions h.before h.loser).map (·.posPnl.toNat)).sum : Int) := by
+      money h.before h.loser + (((positions h.before h.loser).map (·.posPnl.toNat)).sum : Nat) := by
     unfold worthAt
     rw [← sum_cast]
     exact congrArg (fun x => (money h.before h.loser : Int) + List.sum x) (List.map_congr_left before)
   have worthA : worthAt h.before h.after h.loser =
-      money h.after h.loser + (((positions h.after h.loser).map (·.posPnl.toNat)).sum : Int) := by
+      money h.after h.loser + (((positions h.after h.loser).map (·.posPnl.toNat)).sum : Nat) := by
     unfold worthAt
     rw [← sum_cast]
     exact congrArg (fun x => (money h.after h.loser : Int) + List.sum x) (List.map_congr_left later)
