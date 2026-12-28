@@ -62,7 +62,7 @@ def TheseAccounts : Prop :=
     - All your money and all your unpaid gains, in full, in active markets with a young price, are less than your
       maintenance margins together.
     - Your free money, this position's lock and its own unpaid gain are less than three fifths of its margin.
-    Opening counts only what a market can pay now, because opening can wait. Here the whole gain counts, because a
+    Opening counts only money that is paid, because opening can wait. Here the whole gain counts, because a
     takeover cannot be undone, and the gain is usually paid as soon as the losers are refreshed.
     WARNING: a gain in another market protects you down to three fifths of this margin, not further, and only while that
     market is active and has a young price. So a hedge can lose its losing side while your worth is positive. Anybody
