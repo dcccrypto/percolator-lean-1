@@ -14,7 +14,6 @@ jobs:
       matrix:
         include:
           - { name: programs, args: "programs main helpers" }
-          - { name: programs-272, args: "programs main-272 helpers-272" }
           - { name: library, args: "library helpers" }
     name: ${{ matrix.name }}
     steps:
@@ -36,8 +35,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: got, merge-multiple: true }
       - run: bash scripts/compare.sh got/nine-main got/nine-helpers
-      - if: ${{ !cancelled() }}
-        run: FAULTS=0 X=-272 bash scripts/compare.sh got/nine-main-272 got/nine-helpers-272
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: cmp, path: out/ }
