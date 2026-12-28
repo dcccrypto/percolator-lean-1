@@ -42,8 +42,7 @@ def fillOut (v : Filled) : Contract.Words :=
   posWords 160 v.a ++ posWords 240 v.b ++
   [(320, v.n.debt), (328, v.n.freed), (336, v.n.gets), (344, v.n.pays), (352, (if v.n.needsInitial then 1 else 0) +
     if v.k.needsInitial then 65536 else 0),
-    (360, v.k.debt), (368, v.k.freed), (376, v.k.gets), (384, v.k.pays),
-    (400, v.creditA), (408, v.creditB)]
+    (360, v.k.debt), (368, v.k.freed), (376, v.k.gets), (384, v.k.pays)]
 
 theorem fillWords_run (i o : Ptr) (s : SvmState) :
     fillWords i o s = ((fillIn s i).run >>= fun v => fun t => .ok () (Contract.writeWords o t (fillOut v))) s := rfl

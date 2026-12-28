@@ -5,7 +5,7 @@ import Percolator.Core.Proofs.TradeSums
 # One traded market of Op 23
 
 `step_ok`: if the program fills a quote, the quote is within the taker's order, and the fill is the one of the
-calculation (`TradeBatch.Offer.run`), with the credits that both traders' unpaid gains give afterwards.
+calculation (`TradeBatch.Offer.run`).
 -/
 set_option autoImplicit false
 
@@ -50,8 +50,6 @@ structure FilledWell (buys onlyReduce most limit price size slot : UInt64) (w : 
   order : ∃ had, (worth ⟨pick buys w.kS w.kL, pick buys w.cS w.cL, pick buys w.uS w.uL⟩
     (pick buys x.short x.long)).eval = .ok had ∧ Accepted buys onlyReduce most limit price size had
   run : (offerOf buys price size slot w x y).run.eval = .ok (resultOf v)
-  creditA : ((resultOf v).credit (offerOf buys price size slot w x y) v.a).eval = .ok v.creditA
-  creditB : ((resultOf v).credit (offerOf buys price size slot w x y) v.b).eval = .ok v.creditB
 
 theorem fillCalc_ok {buys onlyReduce most limit price size slot : UInt64} {w : TradeRecords.Market} {x y : Position}
     {v : Filled}
@@ -59,8 +57,8 @@ theorem fillCalc_ok {buys onlyReduce most limit price size slot : UInt64} {w : T
     FilledWell buys onlyReduce most limit price size slot w x y v := by
   simp only [fillCalc, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Scalar.eval_ok_require, Bool.and_eq_true, bne_iff_ne,
     decide_eq_true_eq] at h
-  obtain ⟨_, h1, had, h2, _, h3, ⟨m, ⟨a, n⟩, b, k⟩, h4, cA, h5, cB, h6, rfl⟩ := h
-  refine ⟨h1, ⟨had, h2, accept_ok h3⟩, ?_, h5, h6⟩
+  obtain ⟨_, h1, had, h2, _, h3, ⟨m, ⟨a, n⟩, b, k⟩, h4, rfl⟩ := h
+  refine ⟨h1, ⟨had, h2, accept_ok h3⟩, ?_⟩
   simp only [Offer.run, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
   exact ⟨_, h4, rfl⟩
 

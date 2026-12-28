@@ -194,40 +194,6 @@ theorem same_entry {α β : Type} {f : α → β} : ∀ {l : List α}, (l.map f)
     · exact absurd (List.mem_map.mpr ⟨a, h1, by rw [same, h2]⟩) nodup.1
     · exact same_entry nodup.2 h1 h2 same
 
-theorem sum_split {α : Type} (g : α → Nat) (p q r : α → Bool) (both : ∀ x, r x = (p x || q x))
-    (not : ∀ x, ¬ (p x = true ∧ q x = true)) : ∀ l : List α,
-    ((l.filter r).map g).sum = ((l.filter p).map g).sum + ((l.filter q).map g).sum
-  | [] => rfl
-  | x :: l => by
-    have ih := sum_split g p q r both not l
-    have nx := not x
-    have bx := both x
-    simp only [List.filter_cons, bx]
-    cases hp : p x <;> cases hq : q x
-    all_goals simp only [hp, hq, Bool.or_false, Bool.or_true, ite_true, Bool.false_eq_true, ite_false,
-      List.map_cons, List.sum_cons] at nx ⊢
-    · exact ih
-    · omega
-    · omega
-    · exact (nx ⟨trivial, trivial⟩).elim
-
-/-- Position by position is market by market, if no market is listed twice. -/
-theorem sum_by_key {α : Type} (key : α → Pubkey) (g : α → Nat) (l : List α) : ∀ {K : List Pubkey}, K.Nodup →
-    (K.map fun k => ((l.filter fun x => key x = k).map g).sum).sum =
-      ((l.filter fun x => key x ∈ K).map g).sum
-  | [], _ => by
-    have none_ : (l.filter fun x => key x ∈ ([] : List Pubkey)) = [] :=
-      List.filter_eq_nil_iff.mpr fun x _ => by simp
-    rw [none_]
-    rfl
-  | k :: K, nodup => by
-    rw [List.nodup_cons] at nodup
-    rw [List.map_cons, List.sum_cons, sum_by_key key g l nodup.2]
-    refine (sum_split g _ _ _ (fun x => ?_) (fun x both => ?_) l).symm
-    · simp only [List.mem_cons, Bool.decide_or]
-    · simp only [decide_eq_true_eq] at both
-      exact nodup.1 (both.1 ▸ both.2)
-
 theorem nodup_keys {α : Type} (key : α → Pubkey) : ∀ {l : List α},
     (∀ k, (l.filter fun x => key x = k).length ≤ 1) → (l.map key).Nodup
   | [], _ => List.nodup_nil
@@ -296,10 +262,6 @@ theorem units_read {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (is 
   have s0 : (positionOf l).short = 0 := Decidable.byContradiction fun h => no (.inr h)
   rw [l0, s0] at units
   exact some (flat.mpr units.symm)
-
-theorem share_none (m : Rec.Market) (total : Nat) : share m 0 total = 0 := by
-  unfold share
-  simp
 
 /-! ### The calculation -/
 
@@ -433,9 +395,9 @@ theorem market_fine {T M : ByteArray} {e : TrailEntry} {t : Impl.TradeStep.Terms
 
 /-- A side with an old price passes its check only if none of its fills adds. -/
 theorem quiet_side {w p1 p2 : Purse} {l : List TradePurse.Fill} {ys : List Position} {X : Purse × List Position}
-    {young : Bool} {credit : UInt64} (added : (TradePurse.addAll w l).eval = .ok p1)
+    {young : Bool} (added : (TradePurse.addAll w l).eval = .ok p1)
     (settled : p1.settled.eval = .ok p2) (top : TradePurse.topAll p2 ys = X)
-    (check : (X.1.check young credit).eval = .ok ()) (old : young = false) {f : TradePurse.Fill} (mem : f ∈ l) :
+    (check : (X.1.check young).eval = .ok ()) (old : young = false) {f : TradePurse.Fill} (mem : f ∈ l) :
     ¬ f.tally.needsInitial = true := fun adds => by
   have needs := needs_added added (.inr ⟨f, mem, adds⟩)
   have later : X.1.sum.needsInitial = true := by
@@ -594,69 +556,6 @@ theorem freshFor (P : Passing t x done_) (O : Owner t x p c)
   have fresh_ := TradeLook.fresh_ok kind upTo
   rw [← same] at fresh_
   exact fresh_
-
-theorem creditFor (P : Passing t x done_) (O : Owner t x p c) :
-    ((x.rest.zipIdx.filter fun q => !call.traded x q.2).map fun q =>
-      TradeFirstPass.creditIn (x.acct c).data q.1).sum = TradeDone.otherCredit t.c p (t.fills.map (·.market)) := by
-  let g : Rec.Leg → Nat := fun l =>
-    share (marketAt t.c l.market) l.posPnl.toNat (marketAt t.c l.market).totalPosPnl.toNat
-  let K := (x.rest.zipIdx.filter fun q => !call.traded x q.2).map fun q => q.1.key
-  have one (e : TrailEntry) (he : e ∈ x.rest) : TradeFirstPass.creditIn (x.acct c).data e =
-      (((positions t.c p).filter fun l => l.market = e.key).map g).sum := by
-    have same : marketAt t.c e.key = Rec.Market.readBytes e.acct.data := by
-      unfold marketAt
-      rw [← (P.marketAll e he).1]
-    unfold TradeFirstPass.creditIn
-    dsimp only
-    rw [P.heldIs O e he, ← same]
-    change _ = ((legsIn t.c p e.key).map g).sum
-    unfold TradeDone.read
-    rcases TradeDone.one_record (k := e.key) P.sane O.is with h | ⟨l, h, -, -⟩
-    · rw [h]
-      exact share_none _ _
-    · have at_ : l.market = e.key := by
-        have : l ∈ legsIn t.c p e.key := h ▸ List.mem_cons_self
-        exact of_decide_eq_true (List.mem_filter.mp this).2
-      rw [h, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-      change _ = share (marketAt t.c l.market) l.posPnl.toNat (marketAt t.c l.market).totalPosPnl.toNat
-      rw [at_]
-      rfl
-  have allKeys : x.rest.zipIdx.map (fun q => q.1.key) = x.rest.map (·.key) := by
-    have := List.zipIdx_map_fst 0 x.rest
-    conv => rhs; rw [← this, List.map_map]
-    rfl
-  have zipNodup : (x.rest.zipIdx.map fun q => q.1.key).Nodup := allKeys ▸ P.keysNodup
-  have KNodup : K.Nodup := zipNodup.sublist (List.filter_sublist.map _)
-  have left : ((x.rest.zipIdx.filter fun q => !call.traded x q.2).map fun q =>
-        TradeFirstPass.creditIn (x.acct c).data q.1) =
-      K.map fun k => (((positions t.c p).filter fun l => l.market = k).map g).sum := by
-    rw [List.map_map]
-    refine List.map_congr_left fun q hq => ?_
-    have inList : q ∈ x.rest.zipIdx := (List.mem_filter.mp hq).1
-    have inRest_ : q.1 ∈ x.rest := List.fst_mem_of_mem_zipIdx inList
-    rw [Function.comp_apply]
-    exact one q.1 inRest_
-  rw [left, sum_by_key (fun l : Rec.Leg => l.market) g _ KNodup]
-  unfold TradeDone.otherCredit
-  refine congrArg (fun L => (L.map g).sum) (List.filter_congr fun l mem => decide_eq_decide.mpr ?_)
-  constructor
-  · intro inK traded
-    obtain ⟨q, hq, qKey⟩ := List.mem_map.mp inK
-    obtain ⟨qIn, still⟩ := List.mem_filter.mp hq
-    rw [P.markets] at traded
-    obtain ⟨z, hz, zKey⟩ := List.mem_map.mp traded
-    have same : q = (z.e, z.i) :=
-      same_entry zipNodup qIn (P.member z hz).1 (qKey.trans zKey.symm)
-    rw [same, (P.member z hz).2] at still
-    exact Bool.noConfusion still
-  · intro notTraded
-    obtain ⟨e, he, market⟩ := List.mem_map.mp (O.all l mem)
-    obtain ⟨i, at_⟩ := entry_of e he
-    have still : call.traded x i = false := by
-      refine Bool.eq_false_iff.mpr fun traded => ?_
-      obtain ⟨f, hf, is_⟩ := P.tradedIn e i at_ traded
-      exact notTraded (List.mem_map.mpr ⟨f, hf, is_.trans market⟩)
-    exact List.mem_map.mpr ⟨(e, i), List.mem_filter.mpr ⟨at_, by rw [still]; rfl⟩, market⟩
 
 theorem once (P : Passing t x done_) (O : Owner t x p c) (w : Purse) (ys : List Position)
     (len : ys.length = done_.length) (trader : TradeDone.Trader t.deal p w ys) :
@@ -1246,13 +1145,10 @@ theorem done (t : Call) (ok : t.ok) (sane : Sane t.c t.pid t.dex.key) :
   have runOf : ∀ p ∈ done_.zipIdx,
       (TradeAfter.offerAt call (TradeSignedAfter.offer t.c.slot) x x (x.acct 1).data (x.acct 2).data p).run.eval =
         .ok (TradeSums.resultOf p.1.v) := fun p hp =>
-    ((TradeSignedAfter.runs t.c.slot).run _ _ _ _ _ _ (came.good p hp)).1
+    (TradeSignedAfter.runs t.c.slot).run _ _ _ _ _ _ (came.good p hp)
   have whole_ := came.whole
-  have calculated := came.whole
-  simp only [TradeBatch.whole, Scalar.eval_ok_bind] at calculated
-  obtain ⟨-, -, cA, -, cB, -, batched⟩ := calculated
   obtain ⟨-, -, ⟨p1, p2, addT, settledT, topT, checkT⟩, q1, q2, addM, settledM, topM, checkM⟩ :=
-    TradeBatch.batch_iff.mp batched
+    TradeBatch.batch_iff.mp whole_
   have runsFine : ∀ r ∈ done_.zipIdx.map (fun p =>
       (TradeAfter.offerAt call (TradeSignedAfter.offer t.c.slot) x x (x.acct 1).data (x.acct 2).data p,
         TradeSums.resultOf p.1.v)), TradeTops.Fine r.2.x ∧ TradeTops.Fine r.2.y := by
@@ -1352,20 +1248,6 @@ theorem done (t : Call) (ok : t.ok) (sane : Sane t.c t.pid t.dex.key) :
     have := checked.walked.second q hq
     rw [capM, Bool.or_false] at this
     exact this
-  have creditA : b.state.credT.toNat =
-      min (TradeDone.otherCredit t.c A (t.fills.map (·.market))) (2 ^ 64 - 1) := by
-    have is := checked.walked.credT
-    rw [creditFor P OA] at is
-    change b.state.credT.toNat = 0 + _ at is
-    have := b.state.credT.toNat_lt
-    omega
-  have creditB : b.state.credM.toNat =
-      min (TradeDone.otherCredit t.c B (t.fills.map (·.market))) (2 ^ 64 - 1) := by
-    have is := checked.walked.credM
-    rw [creditFor P OB] at is
-    change b.state.credM.toNat = 0 + _ at is
-    have := b.state.credM.toNat_lt
-    omega
   -- afterwards no market is held twice
   have lenX : X.2.length = done_.length := came.lengths.1
   have lenY : Y.2.length = done_.length := came.lengths.2
@@ -1424,14 +1306,9 @@ theorem done (t : Call) (ok : t.ok) (sane : Sane t.c t.pid t.dex.key) :
     rw [keyA, keyB]
     exact ⟨freshA, freshB⟩
   case calculation =>
-    refine ⟨b.state.credT, b.state.credM, _, X, Y, ?_, ?_, ?_, written⟩
-    · rw [keyA]
-      exact creditA
-    · rw [keyB]
-      exact creditB
-    · change (TradeBatch.whole (decide (YoungFor t.c t.deal.a t.fills)) (decide (YoungFor t.c t.deal.b t.fills))
-        b.state.credT b.state.credM (purseOf t.c t.deal.a) (purseOf t.c t.deal.b)
-        (t.fills.map (TradeDone.offerOf t.deal))).eval = _
+    refine ⟨_, X, Y, ?_, written⟩
+    · change (TradeBatch.batch (decide (YoungFor t.c t.deal.a t.fills)) (decide (YoungFor t.c t.deal.b t.fills))
+        (purseOf t.c t.deal.a) (purseOf t.c t.deal.b) (t.fills.map (TradeDone.offerOf t.deal))).eval = _
       rw [keyA, keyB, youngA, youngB, ← offers]
       exact whole_
   case consent =>

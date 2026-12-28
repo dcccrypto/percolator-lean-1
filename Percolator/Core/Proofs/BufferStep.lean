@@ -223,7 +223,7 @@ open Percolator.Core.Proofs.TakeoverDone Percolator.Core.Proofs.TradeDone in
 /-- **Op 15.** -/
 theorem takeover {h : Hit} (done : TakeoverDone.Done h) {metas : List TxAccMeta} {dex k : Pubkey}
     (is : MarketOf h.before h.pid dex k) : Falls h.before h.after h.pid dex k metas := by
-  obtain ⟨gains, other, m', x', y', p', q', -, -, -, -, market, -, -, rest⟩ := done.calculation
+  obtain ⟨gains, m', x', y', p', q', -, -, -, market, -, -, rest⟩ := done.calculation
   by_cases here : k = h.market
   · subst here
     exact .of_le (by rw [market]; exact Nat.le_refl _)

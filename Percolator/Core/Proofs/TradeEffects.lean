@@ -1,6 +1,6 @@
 import Percolator.Core.Proofs.PortfolioAmounts
 import Percolator.Core.Proofs.TradeBatch
-import Percolator.Core.Proofs.TradeCredit
+import Percolator.Core.Proofs.TradeGains
 import Percolator.Core.Proofs.TradeMoney
 import Percolator.Core.Proofs.TradeSides
 import Percolator.Core.Proofs.Share
@@ -31,8 +31,8 @@ open Percolator.Core.Proofs.TradePurse
 open Percolator.Core.Proofs.TradeBatch (Fits)
 open Percolator.Core.Proofs.TradeBook (payGains_iff)
 open Percolator.Core.Proofs.Portfolio (collect_flows payGains_exact)
-open Percolator.Core.Proofs.TradeCredit (gainOf book_trader booked_owed)
-open Percolator.Core.Proofs.CreditSafe
+open Percolator.Core.Proofs.TradeGains (gainOf book_trader booked_owed)
+open Percolator.Core.Proofs.TradeGains
 
 /-! ### Positions and open interest (2, 7) -/
 
@@ -373,7 +373,7 @@ theorem fill_money {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' 
     pa, pb, -⟩ := (fill_ok h).parts
   change (Impl.TradeBook.bookBoth t.toTerms (indexOf m a) (indexOf m b) m.pool (asTrader a) (asTrader b)).eval =
     .ok (m'.pool, x, y, ta.debt, tb.debt) at h10
-  obtain ⟨p1, p2, a1, b1, h1, h2, paid⟩ := bookBoth_credit h10
+  obtain ⟨p1, p2, a1, b1, h1, h2, paid⟩ := bookBoth_gains h10
   have ka := book_trader h1
   have kb := book_trader h2
   have both : x.cash.toNat + x.unpaid.toNat = a1.cash.toNat + a1.unpaid.toNat ∧
@@ -535,11 +535,11 @@ theorem opens_alive {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m'
 
 /-- **More needs all** (4): a trade in which a trader needs initial margin or pays more than they get works only if the
     handler said their prices are young and every maintenance lock is full; and for who needs initial margin, free and
-    locked money with the credit cover the initial margin of all positions. -/
-theorem more_needs_all {p : Purse} {young : Bool} {credit : UInt64} (h : (p.check young credit).eval = .ok ())
+    locked money cover the initial margin of all positions. -/
+theorem more_needs_all {p : Purse} {young : Bool} (h : (p.check young).eval = .ok ())
     (more : p.sum.needsInitial = true ∨ p.sum.gets.toNat < p.sum.pays.toNat) :
     young = true ∧ p.locked = p.allMm ∧
-      (p.sum.needsInitial = true → p.allIm.toNat ≤ p.free.toNat + p.locked.toNat + credit.toNat) :=
+      (p.sum.needsInitial = true → p.allIm.toNat ≤ p.free.toNat + p.locked.toNat) :=
   let c := (check_iff.mp h).2 more
   ⟨c.1, c.2⟩
 
@@ -787,7 +787,7 @@ theorem fill_gains {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' 
   change (Impl.TradeBook.bookBoth t.toTerms (indexOf m a) (indexOf m b) m.pool (asTrader a) (asTrader b)).eval =
     .ok (m'.pool, x, y, ta.debt, tb.debt) at h10
   have owed := (book_both h10).2
-  obtain ⟨p1, p2, a1, b1, h1, h2, paid⟩ := bookBoth_credit h10
+  obtain ⟨p1, p2, a1, b1, h1, h2, paid⟩ := bookBoth_gains h10
   refine ⟨p1, a1, ta.debt, h1, ?_, ?_⟩
   · rw [pa.unpaid, pb.unpaid]
     rcases paid with ⟨u, v, -⟩ | ⟨rfl, rfl, -⟩
@@ -813,7 +813,7 @@ theorem fill_settled {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m
     pa, pb, -⟩ := (fill_ok h).parts
   change (Impl.TradeBook.bookBoth t.toTerms (indexOf m a) (indexOf m b) m.pool (asTrader a) (asTrader b)).eval =
     .ok (m'.pool, x, y, ta.debt, tb.debt) at h10
-  obtain ⟨p1, p2, a1, b1, h1, h2, -⟩ := bookBoth_credit h10
+  obtain ⟨p1, p2, a1, b1, h1, h2, -⟩ := bookBoth_gains h10
   refine ⟨p1, a1, ta.debt, h1, (book_pool h1).1, (book_pool h2).1, ?_, ?_, ?_, ?_⟩
   · rw [pa.units.1, pa.units.2]
     exact pa.entryK

@@ -87,7 +87,7 @@ def Allowed : Prop := let h := r.hit
   (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.held - h.qty) / 2))
 
 /-- Enough to take over, not the exact limit (that is 11): nothing in this market yet, a free place, all locks full,
-    and money without any credit for the initial margin that the whole position needs now. -/
+    and money for the initial margin that the whole position needs now. -/
 def TakerIsReady : Prop := let p := r.taker.before
   r.hit.y = noPosition ∧ (positions r.c r.taker.key).length < 8 ∧ p.totalLockedMm = p.totalMm ∧
   p.totalIm.toNat + r.hit.x.cachedIm.toNat ≤ cash p
@@ -171,11 +171,10 @@ def OthersKeepTheirs : Prop := ∀ r : Call, r.Happened → ∀ p, PortfolioOf r
     new ≤ onSide r.c SIDE_LONG r.hit.market p + onSide r.c SIDE_SHORT r.hit.market p
 
 /-- 11. The taker needs what somebody who opens a position needs: afterwards all the taker's locks are full with paid
-    money, and the initial margins of all positions are covered by money and by the credit for unpaid gains, the same
-    `credit` as in a trade. -/
+    money, and money covers the initial margins of all positions. As in a trade, unpaid gains count for nothing. -/
 def TakerCanCarryIt : Prop := ∀ r : Call, r.Happened → let t := r.taker.after
   t.totalLockedMm = t.totalMm ∧
-  TradeText.initialMargins r.after r.taker.key ≤ cash t + TradeText.credit r.after r.taker.key
+  TradeText.initialMargins r.after r.taker.key ≤ cash t
 
 /-- 12. Only the market and the two portfolios change, and of them only the data: they keep their SOL, their owner and
     their size. No tokens move. They are still a market and portfolios of this DEX, and the rest of both portfolios
@@ -204,8 +203,6 @@ def PromisesNV : Prop :=
     ∃ vault, 0 < tokens r.c vault ∧ VaultCovers r.c r.pid r.dex.key vault) ∧
   -- money and unpaid gains cover all margins: only the rule of three fifths allows this one
   (∃ r : Call, r.Happened ∧ r.loser.before.totalMm.toNat ≤ cash r.loser.before + r.hit.gains r.loser.key) ∧
-  -- the taker can carry it only with an unpaid gain: the money is less than the initial margins
-  (∃ r : Call, r.Happened ∧ cash r.taker.after < TradeText.initialMargins r.after r.taker.key) ∧
   -- the loser has a position in a second market, and a third portfolio holds the market that is taken
   (∃ r : Call, r.Happened ∧ (∃ l ∈ positions r.c r.loser.key, l.side ≠ SIDE_FLAT ∧ l.market ≠ r.hit.market) ∧
     ∃ p, PortfolioOf r.c r.pid r.dex.key p ∧ p ≠ r.loser.key ∧ p ≠ r.taker.key ∧

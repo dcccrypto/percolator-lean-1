@@ -1,10 +1,10 @@
 import Percolator.Core.Proofs.TakeoverExample
 
-/-! The accounts of the example where the taker needs an unpaid gain, and what is always true there. -/
+/-! The accounts of the example where everything needed is taken, and what is always true there. -/
 
 set_option autoImplicit false
 
-namespace Percolator.Core.Proofs.TakeoverExample.Credit
+namespace Percolator.Core.Proofs.TakeoverExample.Needed
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.TakeoverText
 open LeanSVM.Verify.OfferCall Percolator.Core.Proofs.KernelPut Percolator.Core.Proofs.KernelRecords
@@ -13,7 +13,7 @@ open LeanSVM.Verify.OfferCall Percolator.Core.Proofs.KernelPut Percolator.Core.P
 def accounts : List ChainAcct :=
   [dex,
     portfolio 20 30 0 40000000 50000000 100000000 (leg SIDE_LONG 1 11 10000000 0 50000000 100000000 40000000),
-    portfolio 21 31 15000000 0 0 0 (leg SIDE_FLAT 3 13 0 20000000 0 0 0),
+    portfolio 21 31 40000000 0 0 0 (leg SIDE_FLAT 3 13 0 20000000 0 0 0),
     portfolio 22 32 100000000 50000000 50000000 100000000
       (leg SIDE_SHORT 1 11 10000000 0 50000000 100000000 50000000),
     market 11 1 10000000 10000000 2 0 0, market 13 3 0 0 1 20000000 40000000]
@@ -57,4 +57,4 @@ theorem sane : Sane chain (key 1) (key 10) :=
 theorem fits : AgaveTxBounds chain (metas passed) signers (data asked passed) :=
   ⟨by decide, by decide +kernel, by decide +kernel⟩
 
-end Percolator.Core.Proofs.TakeoverExample.Credit
+end Percolator.Core.Proofs.TakeoverExample.Needed

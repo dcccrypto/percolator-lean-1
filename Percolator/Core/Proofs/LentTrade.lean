@@ -21,7 +21,7 @@ open Percolator.Core.Impl (Settle.Side Settle.Pool TradeStep.Terms)
 open Percolator.Core.Impl.TradeFill Percolator.Core.Impl.Settle
 open Percolator.Core.Proofs.Lent
 open Percolator.Core.Proofs.TradeReduces (asTrader)
-open Percolator.Core.Proofs.TradeCredit (gainOf book_trader)
+open Percolator.Core.Proofs.TradeGains (gainOf book_trader)
 open Percolator.Core.Proofs.TradeWorks (lossOf)
 open Percolator.Core.Proofs.TradeEffects (Conserved indexOf)
 
@@ -174,7 +174,7 @@ theorem lentInsuranceComesBack {d : Deal} {matcher : List Pubkey} (done : Done d
   intro is active
   have was := was_market done is
   have apart : Rec.Portfolio.accountSize.toNat ≠ Rec.Market.size.toNat := by decide
-  obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
+  obtain ⟨_, _, _, -, written⟩ := done.calculation
   have notPortfolio : ∀ p, PortfolioOf d.before d.pid d.dex p → k ≠ p := fun p before e =>
     apart (before.2.1.symm.trans (e ▸ was.2.1))
   have others : (∀ s, index (marketAt d.after k) s = index (marketAt d.before k) s) → ∀ q,

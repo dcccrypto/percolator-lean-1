@@ -10,7 +10,7 @@ namespace Percolator.Core.Proofs.TradeDone
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole takers lps)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch takers lps)
 open Percolator.Core.Proofs.TradePurse (total total_cons topAll)
 
 /-- The money of a market in the calculation: pool, insurance and fees. -/
@@ -125,9 +125,7 @@ private theorem sum_along {α β : Type} {l : List α} {z : List (α × β)} {F 
 theorem records_kept {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex) :
     owedByAll d.after d.pid d.dex (d.a :: d.b :: d.fills.map (·.market)) =
       owedByAll d.before d.pid d.dex (d.a :: d.b :: d.fills.map (·.market)) := by
-  obtain ⟨_, _, rs, a, b, -, -, calc_, written⟩ := done.calculation
-  simp only [whole, Scalar.eval_ok_bind] at calc_
-  obtain ⟨-, -, cA, -, cB, -, run⟩ := calc_
+  obtain ⟨rs, a, b, run, written⟩ := done.calculation
   obtain ⟨offers, each, ⟨p1, p2, add1, settled1, top1, -⟩, q1, q2, add2, settled2, top2, -⟩ :=
     Proofs.TradeBatch.batch_iff.mp run
   have len : rs.length = d.fills.length := by simpa using congrArg List.length offers

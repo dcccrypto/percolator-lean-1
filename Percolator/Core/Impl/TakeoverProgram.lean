@@ -16,8 +16,8 @@ bytes per passed market: 0 in all but one, and there the contracts asked for. No
 The call runs in this order.
 
 1. Checks on the accounts (`reads`).
-2. First pass over the markets (`lookCalc`): the records of both are up to date; the loser's unpaid gains and the
-   taker's credit in the other markets are added up.
+2. First pass over the markets (`lookCalc`): the records of both are up to date; the loser's unpaid gains are
+   added up.
 3. The one market that is asked for (`stepCalc`, by `Takeover.takeOver`).
 4. At the end (`atEnd`): records with nothing in them are erased, and the two headers are written.
 
@@ -31,7 +31,7 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith LeanSVM
 open LeanSVM.Verify.PassedWalk (View)
 open Percolator.Core.Impl.TradeFill (Position Book Purse pick)
 open Percolator.Core.Impl.TradeRecords (MarketAsk marketAsk Market market position holdings portfolioSpec dexSpec
-  marketSpec upToDate creditOf isActive termsOf bookOf positionWords bookWords MAX_PASSED_MARKETS Held Top held legSums headWords)
+  marketSpec upToDate isActive termsOf bookOf positionWords bookWords MAX_PASSED_MARKETS Held Top held legSums headWords)
 
 /-! ### What is carried -/
 
@@ -44,8 +44,6 @@ structure St where
   (capT lockT mmT imT capL lockL mmL imL : UInt64)
   /-- The loser's unpaid gains in active markets with a young price. -/
   gains : UInt64
-  /-- What the taker's unpaid gains in the other markets count as margin. -/
-  other : UInt64
   slot : UInt64
   /-- The number of markets that are asked for, plus `65536` times the number passed, plus `2^32` if a market in which
   the taker has a position is active and has no young price. -/
@@ -103,27 +101,24 @@ def reads : Reads 4 1 96 456 8 Read MarketAsk Position UInt64 where
     Settle.payable true (isActive m.word0) pool funds loser
   Scalar.require (paid == 0) Err.invalidAccountData
 
-/-- One market, `p` the taker's position and `q` the loser's. `asks` is what is asked for here. Returns the new
-`gains`, `other` and `flags`. -/
-@[inline] def lookCalc (capT capL asks slot gains other flags : UInt64) (m : MarketAsk) (p q : Position) :
-    Scalar (UInt64 × UInt64 × UInt64) := do
+/-- One market, `p` the taker's position and `q` the loser's. Returns the new `gains` and `flags`. -/
+@[inline] def lookCalc (capT capL slot gains flags : UInt64) (m : MarketAsk) (p q : Position) :
+    Scalar (UInt64 × UInt64) := do
   upToDate m p capT
   upToDate m q capL
   noPayableGain m p.unpaid q.unpaid
   let young := Portfolio.young m.mark slot m.lastSlot m.maxStale
   let counts := isActive m.word0 && young
   let gains := Settle.plus gains (if counts then q.unpaid else 0)
-  let credit ← creditOf m p.unpaid
-  let other := Settle.plus other (if asks == 0 then credit else 0)
   let stale := isActive m.word0 && !young && (p.long ||| p.short) != 0
-  return (gains, other, (flags + 65536) ||| (if stale then 0x100000000 else 0))
+  return (gains, (flags + 65536) ||| (if stale then 0x100000000 else 0))
 
 /-- Nothing is asked and no one is called. -/
 def asks : Asks 4 1 0 Read MarketAsk Position UInt64 Unit Unit St Unit :=
-  .nobody (fun a slot => ⟨a.capT, a.lockT, a.mmT, a.imT, a.capL, a.lockL, a.mmL, a.imL, 0, 0, slot, 0⟩)
-    fun s a asks m p q => do
-      let (gains, other, flags) ← lookCalc a.capT a.capL asks s.slot s.gains s.other s.flags m p q
-      return { s with gains, other, flags }
+  .nobody (fun a slot => ⟨a.capT, a.lockT, a.mmT, a.imT, a.capL, a.lockL, a.mmL, a.imL, 0, slot, 0⟩)
+    fun s a _ m p q => do
+      let (gains, flags) ← lookCalc a.capT a.capL s.slot s.gains s.flags m p q
+      return { s with gains, flags }
 
 /-! ### The takeover -/
 
@@ -132,12 +127,12 @@ structure Took where
   (book : Book) (y x : Position) (freeT freeL : UInt64)
 
 /-- `y` is the taker's position, `x` the loser's. -/
-@[inline] def takeCalc (slot asks flags gains other capT lockT mmT imT capL lockL mmL imL lastSlot maxStale
+@[inline] def takeCalc (slot asks flags gains capT lockT mmT imT capL lockL mmL imL lastSlot maxStale
     liqFeeBps : UInt64) (w : TradeRecords.Market) (y x : Position) : Scalar Took := do
   let t := termsOf w
   Scalar.require (isActive w.word0) Err.invalidAccountData
   let young := ((flags >>> 32) &&& 1) == 0 && Portfolio.young t.mark slot lastSlot maxStale
-  let (m, (x, p), (y, q)) ← Takeover.takeOver t liqFeeBps asks gains young other (bookOf w) x y
+  let (m, (x, p), (y, q)) ← Takeover.takeOver t liqFeeBps asks gains young (bookOf w) x y
     ⟨capL, lockL, mmL, imL, ⟨0, 0, 0, 0, false⟩⟩ ⟨capT, lockT, mmT, imT, ⟨0, 0, 0, 0, false⟩⟩
   return ⟨m, y, x, q.free, p.free⟩
 
@@ -145,7 +140,7 @@ structure Stepped where
   (took : Took) (next : St)
 
 def stepCalc (s : St) (asks : UInt64) (r : Row) (y x : Position) : Scalar Stepped := do
-  let v ← takeCalc s.slot asks s.flags s.gains s.other s.capT s.lockT s.mmT s.imT s.capL s.lockL s.mmL s.imL
+  let v ← takeCalc s.slot asks s.flags s.gains s.capT s.lockT s.mmT s.imT s.capL s.lockL s.mmL s.imL
     r.lastSlot r.maxStale r.liqFeeBps r.w y x
   return ⟨v, { s with capT := v.freeT, capL := v.freeL, flags := s.flags + 1 }⟩
 

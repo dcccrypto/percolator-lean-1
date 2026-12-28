@@ -114,17 +114,18 @@ def ExactCost (d : Deal) : Prop :=
 /-- 4. **At the mark you can always get out.** Otherwise:
 - if the call costs you money, or you open or take over anything: every active market where you have a position,
   before or after, has a young price, and every position has its maintenance margin locked;
-- if you open or take over anything, or pay a price outside the band around the mark: your cash and `credit` together
-  also cover all initial margins (both as they are after the call, the traded markets included).
+- if you open or take over anything, or pay a price outside the band around the mark: your cash also covers all
+  initial margins (both as they are after the call, the traded markets included).
 
 So who only reduces at a price inside the band needs no initial margin: that frees at least the initial margin that it
-costs, apart from rounding. Credit never counts for a loss, a maintenance margin that has to be locked, or a
-withdrawal. A portfolio has eight places: a ninth market is refused.
+costs, apart from rounding. An unpaid gain counts for nothing here: money that backs it can be in its market for one
+transaction only (insurance paid in, a trade, insurance taken out), and the position would stay. Refresh those who
+lost, and the gain becomes cash as far as they can pay (`Headline`, 1d). A portfolio has eight places: a ninth market is refused.
 WARNING: one silent market stops you from opening anywhere, until its price returns or you leave it at the mark. -/
 def MoreNeedsAll (d : Deal) : Prop := ∀ p ∈ [d.a, d.b],
   (NeedsInitial d.before p d.fills ∨ 0 < (d.fills.map (·.cost d.before p)).sum →
     Priced d.before p ∧ Priced d.after p ∧ ∀ l ∈ positions d.after p, l.cachedMm ≤ l.lockedMm) ∧
-  (NeedsInitial d.before p d.fills → (initialMargins d.after p : Int) ≤ cash d.after p + credit d.after p)
+  (NeedsInitial d.before p d.fills → (initialMargins d.after p : Int) ≤ cash d.after p)
 
 /-- 5. **No trade with a hidden loss.** Both were `Ready`: the call settles the traded markets by itself, but if a price
 moved elsewhere, refresh both in the same transaction. Afterwards both are settled everywhere. Who cannot pay the
@@ -239,14 +240,5 @@ def Sentences (d : Deal) (written : List Pubkey) : Prop :=
   OnlyWhatFits d ∧ PositionsMove d ∧ ExactCost d ∧ MoreNeedsAll d ∧ NoHiddenLoss d ∧ BothGainsOrNone d ∧
   OpenInterest d ∧ PremiumMoves d ∧ MarketMoney d ∧ OthersKeepTheirs d ∧
   NothingElseChanges d written ∧ AccountsStay d ∧ TradesNothing d
-
-/-! ### The credit that opening may count -/
-
-/-- 19. **At any one moment the credit is there**: the credits of all portfolios in one market add up to at most what
-the market can pay. (Over time it is not reserved, see `credit`.) -/
-def CreditIsThere : Prop := ∀ c pid dex k, Sane c pid dex → MarketOf c pid dex k →
-  ∀ ps : List Pubkey, ps.Nodup → (∀ p ∈ ps, PortfolioOf c pid dex p) →
-  (ps.map fun p => ((legsIn c p k).map fun l =>
-    share (marketAt c k) l.posPnl.toNat (marketAt c k).totalPosPnl.toNat).sum).sum ≤ funds (marketAt c k)
 
 end Percolator.Core.Audit.TradeText

@@ -105,10 +105,6 @@ theorem well {count : 7 ≤ t.metas.length} {asked : OfferCall.Asked Impl.TradeR
     ∀ z ∈ (AfterWorks.tradedOf call (seen t count)).zipIdx, ∀ v,
       (AfterWorks.offerFor call (TradeWithMatcherAfter.offer t.c.slot) (seen t count) y ((seen t count).acct 1).data
         ((seen t count).acct 3).data z).run.eval = .ok (TradeSums.resultOf v) →
-      ((TradeSums.resultOf v).credit (AfterWorks.offerFor call (TradeWithMatcherAfter.offer t.c.slot) (seen t count) y
-        ((seen t count).acct 1).data ((seen t count).acct 3).data z) v.a).eval = .ok v.creditA →
-      ((TradeSums.resultOf v).credit (AfterWorks.offerFor call (TradeWithMatcherAfter.offer t.c.slot) (seen t count) y
-        ((seen t count).acct 1).data ((seen t count).acct 3).data z) v.b).eval = .ok v.creditB →
       TradeWithMatcherAfter.Good t.c.slot (call.legOf (seen t count) z.1.2) (TradeAfter.answerAt call y z.2)
         (Impl.TradeRecords.market.eval z.1.1.acct.data)
         (TradeRows.held ((seen t count).acct 1).data (TradeFolds.idAt z.1.1))
@@ -127,16 +123,16 @@ theorem well {count : 7 ≤ t.metas.length} {asked : OfferCall.Asked Impl.TradeR
   rw [at1, at3]
   clear quotes headers at1 at3 s
   generalize seen t count = x at *
-  intro z mem v run creditA creditB
+  intro z mem v run
   have inRest : z.1.1 ∈ x.rest := List.fst_mem_of_mem_zipIdx (List.mem_filter.mp (List.fst_mem_of_mem_zipIdx mem)).1
   have market : Rec.Market.readBytes z.1.1.acct.data = marketAt t.c z.1.1.key := by
     unfold marketAt
     rw [← rest _ inRest]
-  unfold AfterWorks.offerFor at run creditA creditB
-  rw [sa.held_is inRest, sb.held_is inRest] at run creditA creditB ⊢
+  unfold AfterWorks.offerFor at run
+  rw [sa.held_is inRest, sb.held_is inRest] at run ⊢
   obtain ⟨size, price, within⟩ := quote_fits (order z mem)
   exact TradeWithMatcherAnswers.good_fill sane ⟨sa.portfolio, sb.portfolio⟩ two (markets _ inRest).2.2 market
-    (header z mem) size price within run creditA creditB
+    (header z mem) size price within run
 
 /-- **18. A call succeeds if the matcher answers well.** -/
 theorem answeredTradesWork : TradeOp23.AnsweredTradesWork := by

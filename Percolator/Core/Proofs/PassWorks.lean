@@ -142,12 +142,10 @@ structure Fits (s : St) (vs : List Filled) : Prop where
   fM : s.fM.toNat + (vs.map (·.k.freed.toNat)).sum < 2 ^ 64
   gM : s.gM.toNat + (vs.map (·.k.gets.toNat)).sum < 2 ^ 64
   pM : s.pM.toNat + (vs.map (·.k.pays.toNat)).sum < 2 ^ 64
-  credT : s.credT.toNat + (vs.map (·.creditA.toNat)).sum < 2 ^ 64
-  credM : s.credM.toNat + (vs.map (·.creditB.toNat)).sum < 2 ^ 64
 
 theorem Fits.first {s : St} {v : Filled} {vs : List Filled} (fits : Fits s (v :: vs)) : Fits s [v] := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := fits
-  simp only [List.map_cons, List.sum_cons] at a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := fits
+  simp only [List.map_cons, List.sum_cons] at a1 a2 a3 a4 a5 a6 a7 a8 a9
   constructor
   all_goals
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
@@ -155,10 +153,10 @@ theorem Fits.first {s : St} {v : Filled} {vs : List Filled} (fits : Fits s (v ::
 
 theorem Fits.next {s s' : St} {v : Filled} {vs : List Filled} (fits : Fits s (v :: vs)) (one : Added s s' [v]) :
     Fits s' vs := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := fits
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, -, b11, b12⟩ := one
-  simp only [List.map_cons, List.sum_cons] at a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at b1 b2 b3 b4 b5 b6 b7 b8 b9 b11 b12
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := fits
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, -⟩ := one
+  simp only [List.map_cons, List.sum_cons] at a1 a2 a3 a4 a5 a6 a7 a8 a9
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at b1 b2 b3 b4 b5 b6 b7 b8 b9
   constructor
   all_goals omega
 
@@ -172,15 +170,11 @@ theorem fill_same (runs : ∀ slot, Runs (Good slot) (offer slot)) {slot : UInt6
     {w : Impl.TradeRecords.Market} {x y : Position}
     {v v' : Filled} (one : Good slot l q w x y v)
     (two : Good slot l q w x y v') : v = v' := by
-  obtain ⟨r, c, k⟩ := (runs slot).run _ _ _ _ _ _ one
-  obtain ⟨r', c', k'⟩ := (runs slot).run _ _ _ _ _ _ two
-  have same := Except.ok.inj (r.symm.trans r')
-  obtain ⟨m, a, b, n, i, ca, cb⟩ := v
-  obtain ⟨m', a', b', n', i', ca', cb'⟩ := v'
+  have same := Except.ok.inj (((runs slot).run _ _ _ _ _ _ one).symm.trans ((runs slot).run _ _ _ _ _ _ two))
+  obtain ⟨m, a, b, n, i⟩ := v
+  obtain ⟨m', a', b', n', i'⟩ := v'
   simp only [resultOf, TradeBatch.Result.mk.injEq] at same
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := same
-  cases Except.ok.inj (c.symm.trans c')
-  cases Except.ok.inj (k.symm.trans k')
   rfl
 
 /-- **Every fill is written.** `T` and `M` are the two portfolios before the call. -/

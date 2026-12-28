@@ -39,9 +39,9 @@ theorem fill_lock {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' :
   change (Impl.TradeBook.bookBoth t.toTerms (Proofs.TradeEffects.indexOf m a) (Proofs.TradeEffects.indexOf m b) m.pool
     (Proofs.TradeReduces.asTrader a) (Proofs.TradeReduces.asTrader b)).eval = .ok (m'.pool, x, y, ta.debt, tb.debt)
     at h10
-  obtain ⟨p1, p2, a1, b1, h1, h2, paid⟩ := Proofs.CreditSafe.bookBoth_credit h10
-  have ka := (Proofs.TradeCredit.book_trader h1).2
-  have kb := (Proofs.TradeCredit.book_trader h2).2
+  obtain ⟨p1, p2, a1, b1, h1, h2, paid⟩ := Proofs.TradeGains.bookBoth_gains h10
+  have ka := (Proofs.TradeGains.book_trader h1).2
+  have kb := (Proofs.TradeGains.book_trader h2).2
   have cash : a1.cash.toNat ≤ x.cash.toNat ∧ b1.cash.toNat ≤ y.cash.toNat := by
     rcases paid with ⟨u, v, c, d⟩ | ⟨rfl, rfl, -⟩
     · have ux : x.unpaid.toNat = 0 := by rw [u]; rfl
