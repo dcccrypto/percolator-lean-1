@@ -30,6 +30,9 @@ open Percolator.Core.Proofs.TradeAttempts (entryOf)
 
 /-! ### Sums over positions -/
 
+theorem ten : (10 : Int) ^ 10 = 10000000000 := by decide
+theorem ten_nat : (10 : Nat) ^ 10 = 10000000000 := by decide
+
 /-- Every position on the left has its own on the right that counts at least as much, or counts nothing. -/
 theorem sum_le_by (f g : Rec.Leg → Nat) : ∀ {L' L : List Rec.Leg}, (L'.map (·.marketId)).Nodup →
     (∀ x ∈ L', f x = 0 ∨ ∃ y ∈ L, y.marketId = x.marketId ∧ f x ≤ g y) → (L'.map f).sum ≤ (L.map g).sum
@@ -100,7 +103,7 @@ theorem Fair.left {c c' : Chain} {p : Pubkey} (left : Untouch.Left c c' p) : Fai
   obtain ⟨same, more⟩ := left
   refine ⟨fun l' mem => ⟨l', same ▸ mem, rfl⟩, ?_⟩
   unfold worthAt feeAt
-  rw [same]
+  rw [same, ten]
   omega
 
 theorem Fair.data {c mid c' : Chain} {p : Pubkey} (fair : Fair c mid p)
@@ -319,11 +322,9 @@ theorem clear_fair : FairOpStep IxOp.clearDeadLeg :=
       rw [h]
       congr 1
       by_cases none_ : l.posPnl = 0
-      · rw [ite_eq_left none_, gone none_, ite_eq_right (fun no => no rfl)]
+      · rw [ite_eq_left none_, gone none_, ite_eq_right (show ¬ noPosition.active ≠ 0 from fun no => no rfl)]
       · rw [ite_eq_right none_, stays none_, ite_eq_left (show (ClearPosition.flatOf l).active ≠ 0 from f.used)]
-    have at_ : marketAt r.c l.market = r.m := by
-      rw [f.market]
-      rfl
+    have at_ : marketAt r.c l.market = r.m := congrArg (marketAt r.c) f.market
     have here : adds r.c l = l.posPnl.toNat := settled_adds r.c l fun _ => by
       rw [at_]
       exact f.settled
@@ -374,8 +375,7 @@ theorem raw_le_result (m : Rec.Market) (l : Rec.Leg) (own : l.posPnl.toNat ≤ m
   unfold rawResult at room ⊢
   unfold PortfolioText.resultOf
   by_cases flat : l.side = SIDE_FLAT
-  · rw [ite_eq_left flat, ite_eq_left flat]
-    exact Int.le_refl _
+  · exact Int.le_of_eq (by rw [ite_eq_left flat, ite_eq_left flat])
   rw [ite_eq_right flat] at room ⊢
   rw [ite_eq_right flat]
   dsimp only
@@ -455,6 +455,7 @@ theorem portfolio_fair {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
     unfold money
     rw [show portfolioAt r.after r.portfolio.key = r.h' from rfl, show portfolioAt r.c r.portfolio.key = r.h from rfl]
     omega
+  rw [ten]
   omega
 
 theorem refresh_fair : FairOpStep IxOp.refreshLeg :=
@@ -609,6 +610,8 @@ theorem takeover_fair {h : Hit} (done : Done h) (sane : ∀ dex, Sane h.before h
     (h.x.lockedMm.toNat * h.gone / h.x.rawBasis.toNat) = taken at paid part
   generalize h.qty * h.m.markPrice.toNat / 10 ^ 6 * h.m.liqFeeBps.toNat / 10 ^ 4 = share at small part
   generalize h.qty * h.m.markPrice.toNat * h.m.liqFeeBps.toNat = all at small value
+  rw [ten_nat] at small
+  rw [ten]
   omega
 
 theorem of_takes {op : UInt8} {run : Ptr → SolanaM Unit} (routed : Attempt.Routes Percolator.Core.program op run)
@@ -673,7 +676,7 @@ structure Kept (p : Pubkey) (a b : Chain) : Prop where
   cost : (worth a p - worth b p) * 10 ^ 10 ≤ (feeOnAll a p : Int) - feeOnAll b p
 
 theorem Kept.refl (p : Pubkey) (a : Chain) : Kept p a a :=
-  ⟨fun l mem => ⟨l, mem, rfl, rfl, rfl, rfl⟩, by omega⟩
+  ⟨fun l mem => ⟨l, mem, rfl, rfl, rfl, rfl⟩, by simp⟩
 
 theorem Kept.trans {p : Pubkey} {a b c : Chain} (one : Kept p a b) (two : Kept p b c) : Kept p a c := by
   refine ⟨fun l mem => ?_, ?_⟩
@@ -681,8 +684,9 @@ theorem Kept.trans {p : Pubkey} {a b c : Chain} (one : Kept p a b) (two : Kept p
     obtain ⟨n, hn, k', i', mark', rate'⟩ := one.still m hm
     rw [k] at mark' rate'
     exact ⟨n, hn, k'.trans k, i'.trans i, mark.trans mark', rate.trans rate'⟩
-  · have := one.cost
-    have := two.cost
+  · have first := one.cost
+    have then_ := two.cost
+    rw [ten] at first then_ ⊢
     omega
 
 /-- The prices of my markets are the same after the step. -/
@@ -818,6 +822,7 @@ theorem allUnitsNoCost : AllUnitsNoCost := by
       refine .inr ⟨l', now, id_, Nat.le_of_eq ?_⟩
       rw [units, mark, rate, k]
   have cost := whole.cost
+  rw [ten] at cost
   omega
 
 end Percolator.Core.Proofs.Strangers
