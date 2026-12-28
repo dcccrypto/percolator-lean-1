@@ -14,7 +14,7 @@ positions in eight places at the end or before.
 - Markets 14 to 18: the taker is long 1. Markets 19 to 24: the maker is long 1. Nobody trades there.
 - Market 25: neither holds anything.
 
-The taker has 63 of cash and needs 60 of initial margin afterwards; the gain in market C does not count.
+The taker has 65 of cash and needs 60 of initial margin afterwards; the gain in market C does not count.
 
 The kernel evaluates the whole calculation once, in `checked`.
 -/
@@ -32,7 +32,7 @@ def portfolio (k owner ctx capital locked mm im : UInt64) (legs : List UInt8) : 
 /-- Long 1 in the market with number `id`, with a full lock. -/
 def long (id : UInt64) : List UInt8 := leg SIDE_LONG id (10 + id) 1000000 0 5000000 10000000 5000000
 
-def taker : ChainAcct := portfolio 50 30 0 30000000 33000000 35000000 70000000
+def taker : ChainAcct := portfolio 50 30 0 32000000 33000000 35000000 70000000
   (leg SIDE_SHORT 1 11 1000000 0 5000000 10000000 5000000 ++
    leg SIDE_SHORT 2 12 1000000 0 5000000 10000000 3000000 ++
    leg SIDE_FLAT 3 13 0 20000000 0 0 0 ++ [4, 5, 6, 7, 8].flatMap long)
