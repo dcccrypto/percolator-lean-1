@@ -26,7 +26,8 @@ out, want = sys.argv[3], sys.argv[4]
 limit = sys.argv[5] if len(sys.argv) > 5 else "20000"
 env = dict(os.environ, LEAN_PATH=d)
 todo = [n for n in order if part(n) == want]
-if want != "base": todo.sort(key=lambda n: size[n])
+big = re.compile(r"theorem machHelperFast_(22|37|53)[A-Z]")
+if want != "base": todo.sort(key=lambda n: (want == "proofs" and not big.search(open(f"{d}/{n}.lean").read()), size[n]))
 have = lambda n: os.path.exists(f"{d}/{n}.olean")
 left = [n for n in todo if not have(n)]
 print("have", len(todo) - len(left), "to do", len(left), flush=True)

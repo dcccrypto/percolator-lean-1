@@ -6,7 +6,7 @@ defaults: { run: { shell: bash } }
 permissions:
   contents: read
 env:
-  SVM_SHA: 10c8eba30b3403fa89c89e98c39469cf165428ad
+  SVM_SHA: 8d880970ec831658827c23a6cd2f51f892f62b6c
   SVM_URL: https://github.com/dcccrypto/lean-svm.git
 jobs:
   base:
