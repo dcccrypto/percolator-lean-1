@@ -115,7 +115,8 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
   here that ties a promise to the bytes: that is
   [lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173) ([more](README.md#programs-and-bytes)). For the
   programs named under [How to check](#6-how-to-check), Lean's kernel can check that the `.so` does what its Lean entry
-  does; no theorem here yet carries a promise over to the `.so`.
+  does. The theorem that carries the promises over to such a `.so`, `elf_carries`, is in lean-svm and is the same for
+  every program ([what it does not carry](#5-what-is-not-covered)).
 * A failed transaction changes no account, except the fee that Solana takes. This is how Solana works, and the model
   defines it so (`committed`), so no program has a theorem for it. No code controls which transactions reach a block.
 
@@ -125,6 +126,14 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
   ([ChecksInside](Percolator/Audit/ChecksInside.lean)). Not: address checks, loops after the checks, matcher quotes,
   calls, compiled code ([lean-svm#136](https://github.com/aeyakovenko/lean-svm/issues/136)); `TestMatcher` alone has a
   compiled certificate, for a call with at least one account and none passed twice.
+* **What a certificate of the bytes does not carry.** `elf_carries` of lean-svm turns the theorem about a `.so`
+  (`certify --kernel-proof`) into the same words about the bytes: calls, histories, steps, called programs. 27 sentences
+  of the pages are in no such word. The nine of [ChecksInside](Percolator/Audit/ChecksInside.lean) are about the
+  program's text and are not carried. 18 sentences on the pages of the oracles
+  ([record](Percolator/Oracles/Audit/AdapterRecord.lean), [reading a feed](Percolator/Oracles/Audit/AdapterRead.lean),
+  the cranks of the [adapter](Percolator/Oracles/Audit/AdapterCrank.lean) and the
+  [EWMA](Percolator/Oracles/Audit/EwmaCrank.lean)) speak of the functions and formulas that the sentences about the entry
+  name. Read them after those; the sentence about the entry is what carries to the bytes.
 * **Writes to accounts of others.** Solana fails an instruction whose program changes the data of an account it does not
   own, takes lamports from one, or changes an account passed read-only. The model checks only the rules for owners and
   lengths, so there such a run can succeed ([lean-svm#267](https://github.com/aeyakovenko/lean-svm/issues/267)).
@@ -171,9 +180,9 @@ The kernel check of the compiled bytes takes long and is run apart. With `./scri
 checks that a program's `.so` does what its Lean entry does: where the `.so` succeeds, the entry succeeds with the same
 account memory and calls, and where the entry succeeds, so does the `.so`, given enough compute units (they are not
 counted), on lean-svm's model of the runtime and of the programs it calls. PropAMM, the limit order book, Governance,
-Insurance, Reward and Incentives have passed it; the others are open work
-([lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173)). It takes about an hour a program and up to 30 GB
-a process.
+Insurance, Reward, Incentives and both oracles have passed it; the others are open work
+([lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173)). It takes 10 to 45 minutes a
+program on a 64-core machine, and up to 14 GB a process.
 
 ## 7. Warnings
 
