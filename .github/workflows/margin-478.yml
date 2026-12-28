@@ -5,32 +5,45 @@ on:
 permissions: { contents: read, actions: read }
 concurrency: { group: margin-478, cancel-in-progress: true }
 jobs:
-  # the attacks against the program of his main (hash checked), each story on its own
-  attacks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry", key: "cargo-478-${{ hashFiles('svm-runner/Cargo.lock') }}" }
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh run download 52210104709 -n so -D build
-          echo "66e481611c5b5c295e50e5b0b9704564c3973d0c4a5dd17260407e4a7f498ccd  build/percolator.so" | sha256sum -c
-          rustup toolchain install 1.97.1 --profile minimal
-          cargo +1.97.1 test --manifest-path svm-runner/Cargo.toml --release --no-run 2>&1 | tail -5
-          cargo +1.97.1 test --manifest-path svm-runner/Cargo.toml --release -- borrowed_margin 2>&1 | tee log || true
-          grep -E 'panicked|^test |200 coins|test result' log
-  # his main, built once, for the work on the proofs
-  base:
+  proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: lake build Percolator.Core.Proofs.Program Percolator.Core.Program lean-svm:lean-svm 2>&1 | tail -3
-      - uses: actions/cache/save@v4
-        with: { path: .lake, key: "c478-base-${{ github.run_id }}" }
-      - run: tar --zstd -cf lake.tar.zst .lake && ls -la lake.tar.zst
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}", restore-keys: "p478-\nc478-base-" }
+      - run: |
+          set -o pipefail
+          lake build Percolator.Core.Proofs.Program Percolator.Core.Program 2>&1 | tee build.log | grep -E '^(✖|error|warning)|^Some|^- |Build completed' | cut -c1-400 | head -400
+      - if: always()
+        uses: actions/cache/save@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: build-log, path: build.log, retention-days: 3 }
+  vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "p478-${{ github.sha }}", restore-keys: "p478-\nc478-base-" }
+      - run: |
+          set -o pipefail
+          lake build Percolator.Core.Program lean-svm:lean-svm 2>&1 | grep -E '^(✖|error|warning)|^Some|^- |Build completed' | cut -c1-600 | head -200
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 52210104709 -n so -D build
+          mv build/percolator.so build/percolator-main.so
+          LEAN_PATH=.lake/packages/lean-svm/.lake/build/lib/lean:.lake/build/lib/lean .lake/packages/lean-svm/.lake/build/bin/lean-svm \
+            build Percolator.Core.Program Percolator.Core.program -o build/percolator.so 2>&1 | tail -5
+          sha256sum build/*.so; ls -l build
       - uses: actions/upload-artifact@v4
-        with: { name: lake-base, path: lake.tar.zst, retention-days: 2, compression-level: 0 }
+        with: { name: so-fix, path: build/percolator.so, retention-days: 5 }
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry", key: "cargo-478-${{ hashFiles('svm-runner/Cargo.lock') }}" }
+      - run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          cargo +1.97.1 test --manifest-path svm-runner/Cargo.toml --release 2>&1 | tee log | grep -E '^error|panicked|FAILED|200 coins|test result|\[core\]' || true
