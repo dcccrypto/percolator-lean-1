@@ -18,7 +18,7 @@ open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit
 open Percolator.Core.Impl.TradeFill
 open Percolator.Core.Impl.Takeover
 open Percolator.Core.Proofs.TakeoverSteps (Input Output Between Steps steps_iff)
-open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf Stored SameAccount otherCredit)
+open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf Stored SameAccount)
 
 end Percolator.Core.Proofs.TakeoverDone
 
@@ -47,7 +47,7 @@ open Percolator.Core.Audit.TakeoverText (Hit)
 open Percolator.Core.Impl.TradeFill
 open Percolator.Core.Impl.Takeover
 open Percolator.Core.Proofs.TakeoverSteps (Input Output Between Steps steps_iff)
-open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf Stored SameAccount otherCredit)
+open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf Stored SameAccount)
 
 /-- **`Opened`, and the hand-over as a fill** between the buyer and the seller. -/
 structure Filled (h : Hit) (gains : UInt64) (o : Output) (b : Between) : Prop

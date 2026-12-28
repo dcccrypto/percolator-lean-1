@@ -29,7 +29,7 @@ open Percolator.Core.Proofs.TradeFirstPass (IsLook Walked flags flags_nat old)
 open Percolator.Core.Proofs.TradeBefore (Checked before_ok)
 open Percolator.Core.Proofs.TradeChain (FromChain Markets market_ok)
 open Percolator.Core.Proofs.TradeSide (Passed Side tradedKeys)
-open Percolator.Core.Proofs.TradeDone (Done YoungFor purseOf offerOf otherCredit read)
+open Percolator.Core.Proofs.TradeDone (Done YoungFor purseOf offerOf read)
 open Percolator.Core.Proofs.TradeHeader (Checks header_ok young_for_one)
 
 /-! ### What an operation supplies -/

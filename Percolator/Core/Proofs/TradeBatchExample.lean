@@ -58,14 +58,14 @@ theorem both_open : ∃ r, (batch true true ⟨dollars 100, 0, 0, 0, ⟨0, 0, 0,
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
 
-/-- A market that owes this trader a gain of 100 dollars and has all of it. -/
-def owes : Book := { fell 0 with pool := ⟨dollars 100, 0, dollars 100, 0⟩ }
+/-- A market that owes 200 dollars, 100 of them to this trader, and has 100. -/
+def owes : Book := { fell 0 with pool := ⟨dollars 100, 0, dollars 200, 0⟩ }
 /-- With 10 dollars free and 50 locked he buys 100 contracts more. All 1100 then need 110 dollars of initial margin. -/
 def more (book : Book) (gain : UInt64) : Offer :=
   ⟨terms, ⟨dollars 100, 0⟩, 0, book, true, { held 1000 0 with unpaid := dollars gain }, held 0 1000⟩
 def holder (free : UInt64) : Purse := ⟨dollars free, dollars 50, dollars 50, dollars 100, ⟨0, 0, 0, 0, false⟩⟩
 
-/-- **A gain that is not paid yet does not count**, even if the market has all of it. -/
+/-- **A gain that is not paid does not count**, even if the market has as much money. -/
 theorem unpaid_gain_does_not_count :
     (batch true true (holder 10) (purse 1000) [more owes 100]).eval = .error PErr.insufficientMargin := by
   rfl

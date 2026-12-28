@@ -214,7 +214,7 @@ theorem piecesCostNoMore {h g : Hit} (first : Done h) (second : Done g) (sane : 
   have lock := a2 short
   obtain ⟨gains, o, b, op⟩ := opened first sane
   obtain ⟨-, -, -, s, s', took, added, see, -⟩ := seen first sane op
-  obtain ⟨_, _, _, _, op'⟩ := opened second sane'
+  obtain ⟨_, _, _, op'⟩ := opened second sane'
   obtain ⟨-, -, -, _, _, took', _, see', -⟩ := seen second sane' op'
   have gone : h.gone = took.toNat := by
     have := see.rawX

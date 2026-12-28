@@ -70,6 +70,8 @@ theorem deal_works {f : Offer} (r : Reducing f)
       fill_reduces (slot := slot) limits some high la un ha hb ow legs mo
     rw [price, diff_mark] at redA redB
     rw [Int.neg_zero] at redB
+    have dA := redA.debt
+    have dB := redB.debt
     have zero (v : UInt64) (h : v.toNat = 0) : v = 0 := UInt64.toNat_inj.mp h
     have need (w : Bool) : (w && decide ((0 : Int) < 0)) = false := Bool.and_false _
     have fA := redA.freed
