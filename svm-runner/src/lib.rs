@@ -16,6 +16,7 @@ mod core_matcher_tests;
 mod core_money_tests;
 mod core_reward_tests;
 mod core_runtime_tests;
+mod core_spent_tests;
 mod core_takeover_more_tests;
 mod core_takeover_tests;
 mod core_trade_tests;
