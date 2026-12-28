@@ -3,7 +3,7 @@ import Percolator.Core.Audit.Portfolio
 
 /-! # The words of a trade (Op 11 and Op 23)
 
-What a position, cash, a fill, its cost and the credit are, read from the chain. The sentences about the trade are
+What a position, cash, a fill and its cost are, read from the chain. The sentences about the trade are
 written with these words. -/
 namespace Percolator.Core.Audit.TradeText
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.ConstructiveChainAuto Percolator Percolator.Core Percolator.Core.Impl
@@ -22,22 +22,6 @@ def cash (c : Chain) (p : Pubkey) : Int := (portfolioAt c p).capital.toNat + (po
 def unpaid (c : Chain) (p k : Pubkey) : Int := ((legsIn c p k).map (·.posPnl.toNat)).sum
 /-- Settled money: cash and all gains that are booked but not paid. -/
 def equity (c : Chain) (p : Pubkey) : Int := cash c p + ((positions c p).map (·.posPnl.toNat)).sum
-
-/-- The part of a gain that its market has money for now: of everything that it owes (`totalPosPnl`) it can pay
-    `funds`, and each gain counts in that share. A market that is not active counts nothing. -/
-def share (m : Rec.Market) (gain owed : Nat) : Nat :=
-  if m.status = STATUS_ACTIVE then gain * min (funds m) owed / owed else 0
-/-- **Credit**: what the unpaid gains of `p` count towards the initial margins, over all of `p`'s positions.
-    Unlike a takeover, which counts gains only at a young price, this counts a gain at an old price too, also of a
-    position that is closed: the gain is booked, and only money that is in the market now is counted.
-    WARNING: it is an estimate, not a reservation. The same money in a market can be counted by several traders who
-    open one after the other (in a model up to 1.8 times). Credit may fill the whole room down to maintenance margin,
-    so the same paid money carries up to `imBps / mmBps` times the position (twice at 10% and 5%). It shrinks when
-    others are paid first or the price turns; then nothing is closed, `p` only cannot open more, and the market may
-    never pay it. At opening, maintenance margin is always locked from paid money. Later the same gain also holds off a
-    takeover, down to three fifths of a position's margin, and the traders of that position's market carry this. -/
-def credit (c : Chain) (p : Pubkey) : Nat := ((positions c p).map fun l =>
-  share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat).sum
 
 /-- The initial margins of all open positions of `p`, each at its market's mark price. -/
 def initialMargins (c : Chain) (p : Pubkey) : Nat :=
@@ -151,10 +135,9 @@ def Fill.sizeAfter (f : Fill) (c : Chain) (p : Pubkey) : Nat :=
   (position c p f.market + if p = f.buyer then (f.qty : Int) else -(f.qty : Int)).natAbs
 
 /-- What `p` needs to pay for these trades and to carry the positions that they leave: the losses, the costs, and the
-    margins of all positions, the traded ones at their new size. Unpaid gains help with initial margins only, as
-    `credit` does, and are asked only if `p` needs them (`NeedsInitial`). `a` and `b` are the two traders. Nothing, if
-    `p` adds nothing and pays nothing. -/
-def Affords (c : Chain) (a b p : Pubkey) (fills : List Fill) : Prop :=
+    margins of all positions, the traded ones at their new size. The initial margins are asked only if `p` needs them
+    (`NeedsInitial`). An unpaid gain never counts. Nothing, if `p` adds nothing and pays nothing. -/
+def Affords (c : Chain) (p : Pubkey) (fills : List Fill) : Prop :=
   let cost := (fills.map (·.cost c p)).sum
   NeedsInitial c p fills ∨ 0 < cost →
     let others := (positions c p).filter (·.market ∉ fills.map (·.market))
@@ -163,13 +146,8 @@ def Affords (c : Chain) (a b p : Pubkey) (fills : List Fill) : Prop :=
       (fills.map fun f => marginOf (f.m c) (f.sizeAfter c p) (bps (f.m c))).sum
     let lost : Int := (fills.map (·.loss c p)).sum + cost
     Priced c p ∧ (∀ l ∈ others, l.lockedMm = l.cachedMm) ∧
-    -- credit: of the other positions as they are; in a traded market of the gain that the booking leaves unpaid
-    let otherCredit : Nat := (others.map fun l =>
-      share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat).sum
-    let tradedCredit : Nat := (fills.map fun f => share (f.m c) (f.gain c p)
-      ((f.m c).totalPosPnl.toNat - unpaid c a f.market - unpaid c b f.market + f.gain c a + f.gain c b).toNat).sum
     (NeedsInitial c p fills → lost + (others.map fun l => im l (marketAt c l.market)).sum + new (·.imBps) ≤
-      cash c p + otherCredit + tradedCredit) ∧
+      cash c p) ∧
     lost + new (·.mmBps) ≤ (portfolioAt c p).capital.toNat + (here.map (·.lockedMm.toNat)).sum
 
 /-- **Both traders can do these trades.** More may be possible than this says. -/
@@ -180,7 +158,7 @@ def CanTrade (c : Chain) (a b : Pubkey) (fills : List Fill) : Prop :=
     (f.m c).rewardAccrued.toNat + (f.priceDiff c).natAbs + f.fee c f.buyer + f.fee c f.seller : Int)).sum < 2 ^ 64 ∧
   -- no market's count of positions is near 64 bits (never the case in practice)
   (∀ f ∈ fills, (f.m c).activeLegs.toNat ≤ 2 ^ 62) ∧
-  ∀ p ∈ [a, b], Ready c p fills ∧ Affords c a b p fills ∧
+  ∀ p ∈ [a, b], Ready c p fills ∧ Affords c p fills ∧
     ((positions c p).map (·.market) ++ fills.map (·.market)).eraseDups.length ≤ 8
 
 /-- One successful call: two portfolios `a` and `b` and what they traded, each fill in another market. -/

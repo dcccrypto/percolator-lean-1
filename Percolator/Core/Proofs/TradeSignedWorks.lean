@@ -42,30 +42,30 @@ open Percolator.Core.Proofs.PassWorks (Fits)
 theorem fillCalc_works {buyerOnly sellerOnly size price slot : UInt64} {w : Impl.TradeRecords.Market} {x y : Position}
     {v : Filled} (h : FilledWell buyerOnly sellerOnly size price slot w x y v) :
     (fillCalc buyerOnly sellerOnly size price slot w x y).eval = .ok v := by
-  obtain ⟨market, price_le, ⟨short, worthShort, onlyBuyer⟩, ⟨long, worthLong, onlySeller⟩, run, creditA, creditB⟩ := h
+  obtain ⟨market, price_le, ⟨short, worthShort, onlyBuyer⟩, ⟨long, worthLong, onlySeller⟩, run⟩ := h
   simp only [offerOf, Offer.run, TradeFill.fillTaker_eq, ite_true, Scalar.eval_ok_bind,
     Scalar.eval_ok_pure] at run
   obtain ⟨_, ⟨⟨m, ⟨a, n⟩, b, k⟩, filled, rfl⟩, is⟩ := run
-  obtain ⟨m', a', b', n', k', ca, cb⟩ := v
+  obtain ⟨m', a', b', n', k'⟩ := v
   simp only [TradeSums.resultOf, TradeBatch.Result.mk.injEq] at is
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := is
   simp only [fillCalc, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Scalar.eval_ok_require, Bool.and_eq_true,
     Bool.or_eq_true, bne_iff_ne, beq_iff_eq, decide_eq_true_eq]
   exact ⟨(), market, (), price_le, short, worthShort, long, worthLong, (), onlyBuyer, (), onlySeller, _, filled,
-    ca, creditA, cb, creditB, rfl⟩
+    rfl⟩
 
 /-- A good fill whose sums fit is done. -/
 theorem step (s : St) (g : Unit) (o : Order) (q : Unit) (w : Impl.TradeRecords.Market) (x y : Position) (v : Filled)
     (good : Good s.slot o q w x y v)
     (fits : Fits s [v]) : ∃ r, (call.perAnswer.step s g o q w x y).eval = .ok r := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := fits
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := fits
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at a1 a2 a3 a4 a5 a6 a7
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at a8 a9 a10 a11
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at a8 a9
   have word : ((if v.n.needsInitial then (1 : UInt64) else 0) + (if v.k.needsInitial then 65536 else 0)).toNat =
       TradeSums.ofBool v.n.needsInitial + 65536 * TradeSums.ofBool v.k.needsInitial := by
     cases v.n.needsInitial <;> cases v.k.needsInitial <;> rfl
   have room : Percolator.Core.Impl.TradeWithMatcher.Room s v :=
-    ⟨a1, a2, a3, a4, by rw [word]; omega, a6, a7, a8, a9, a10, a11⟩
+    ⟨a1, a2, a3, a4, by rw [word]; omega, a6, a7, a8, a9⟩
   refine ⟨⟨v, Impl.TradeWithMatcher.summed s v⟩, ?_⟩
   change (stepCalc s o w x y).eval = _
   simp only [stepCalc, Scalar.eval_ok_bind]
@@ -86,7 +86,7 @@ theorem means (a b : Pubkey) : Means Good offer a b (fill a b) where
     dsimp only
     rw [UInt64.ofNat_toNat, UInt64.ofNat_toNat, decide_eq_true rfl]
   good _ o q k d x y v good := by
-    obtain ⟨⟨mark, status⟩, price_le, ⟨short, worthShort, onlyBuyer⟩, ⟨long, worthLong, onlySeller⟩, -, -, -⟩ := good
+    obtain ⟨⟨mark, status⟩, price_le, ⟨short, worthShort, onlyBuyer⟩, ⟨long, worthLong, onlySeller⟩, -⟩ := good
     have book := TradeViews.book_eval d
     have status : (Rec.Market.readBytes d).status = STATUS_ACTIVE ∨
         (Rec.Market.readBytes d).status = STATUS_WINDDOWN := by
@@ -118,11 +118,7 @@ theorem good_fill {c : Chain} {pid dex p q k : Pubkey} (sane : Sane c pid dex)
     {o : Order} {a : Unit} {d : ByteArray} (market : Rec.Market.readBytes d = marketAt c k)
     (header : Header c (fill p q o a k)) {v : Filled} {slot : UInt64}
     (run : (offer slot o a (Impl.TradeRecords.market.eval d) (read c p k) (read c q k)).run.eval =
-      .ok (TradeSums.resultOf v))
-    (creditA : ((TradeSums.resultOf v).credit (offer slot o a (Impl.TradeRecords.market.eval d) (read c p k)
-      (read c q k)) v.a).eval = .ok v.creditA)
-    (creditB : ((TradeSums.resultOf v).credit (offer slot o a (Impl.TradeRecords.market.eval d) (read c p k)
-      (read c q k)) v.b).eval = .ok v.creditB) :
+      .ok (TradeSums.resultOf v)) :
     Good slot o a (Impl.TradeRecords.market.eval d) (read c p k) (read c q k) v := by
   have sound := TradeDone.sound_of sane records.1 records.2 two isM
   have mineA := TradeDone.position_before (k := k) sane records.1
@@ -143,7 +139,7 @@ theorem good_fill {c : Chain} {pid dex p q k : Pubkey} (sane : Sane c pid dex)
   obtain ⟨long, worthLong⟩ := TradeReduces.worth_works (s := (bookOf (marketAt c k)).long)
     (units := (read c q k).long) (by omega)
   refine ⟨⟨(UInt64.pos_iff_ne_zero.mp price :), ?_⟩, UInt64.le_iff_toNat_le.mpr header.sizes.2,
-    ⟨short, book ▸ worthShort, ?_⟩, ⟨long, book ▸ worthLong, ?_⟩, run, creditA, creditB⟩
+    ⟨short, book ▸ worthShort, ?_⟩, ⟨long, book ▸ worthLong, ?_⟩, run⟩
   · have byte := TradeViews.byte4_of d 0
     exact byte ▸ (TradeWithMatcherDone.low_status _).mpr status
   · by_cases only : o.buyerOnly = 0
@@ -210,16 +206,16 @@ theorem allowed_succeeds (t : Call) (vault : Pubkey) (allowed : t.Allowed) (sane
   obtain ⟨sa, sb⟩ := TradeSucceeds.sides_of sane passes.records trades from_ rfl keys before caps
   have two := passes.two
   refine TradeSucceeds.after_passes (h := call) (fill := fill t.buyer.key t.seller.key) sane backed trades
-    (means _ _) step from_ rfl keys before caps passes eight fun z mem v run creditA creditB => ?_
+    (means _ _) step from_ rfl keys before caps passes eight fun z mem v run => ?_
   have inRest : z.1.1 ∈ (seen t count).rest :=
     List.fst_mem_of_mem_zipIdx (List.mem_filter.mp (List.fst_mem_of_mem_zipIdx mem)).1
   have market : Rec.Market.readBytes z.1.1.acct.data = marketAt t.c z.1.1.key := by
     unfold marketAt
     rw [← sa.passed.acct _ inRest]
   have header := passes.header _ (List.mem_map_of_mem mem)
-  unfold AfterWorks.offerFor at run creditA creditB
-  rw [at1, at2, sa.held_is inRest, sb.held_is inRest] at run creditA creditB ⊢
-  exact good_fill sane passes.records two (sa.passed.market _ inRest) market header run creditA creditB
+  unfold AfterWorks.offerFor at run
+  rw [at1, at2, sa.held_is inRest, sb.held_is inRest] at run ⊢
+  exact good_fill sane passes.records two (sa.passed.market _ inRest) market header run
 
 /-- The traded markets are passed, each once. -/
 theorem fills_passed (t : Call) (count : 5 ≤ t.metas.length) : (t.fills.map (·.market)).Sublist t.keys := by
@@ -269,7 +265,7 @@ theorem reducingAtTheMarkWorks : TradeOp11.ReducingAtTheMarkWorks := by
   obtain ⟨zero, buys, sells⟩ := only f hf
   exact ⟨some, zero, priced, status, buys, sells⟩
 
-/-- **17. Every other trade works too**, with the same credit (`CanTrade`). -/
+/-- **17. Every other trade works too**, with the money it needs (`CanTrade`). -/
 theorem tradingWorks : TradeOp11.TradingWorks := by
   intro t vault allowed sane backed setup can
   obtain ⟨isA, isB, two, markets, once, listed⟩ := asked_of t allowed
@@ -283,7 +279,7 @@ theorem refreshed_for (r : Percolator.Core.Audit.PortfolioText.Call IxOp.refresh
 
 /-- **Everything that `Audit/TradeOp11` promises of Op 11.** -/
 theorem promises : TradeOp11.Promises :=
-  ⟨TradeSignedDone.onlyIf, TradeSignedDone.whatItDoes, reducingAtTheMarkWorks, tradingWorks, TradePage.creditIsThere⟩
+  ⟨TradeSignedDone.onlyIf, TradeSignedDone.whatItDoes, reducingAtTheMarkWorks, tradingWorks⟩
 
 end Percolator.Core.Proofs.TradeSignedWorks
 

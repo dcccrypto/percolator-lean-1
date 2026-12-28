@@ -161,14 +161,13 @@ structure Purse where
     price outside the band) needs money for the initial margin of all positions too. A close inside the band
     costs at most `im - mm` of what it closes and frees `im` of it, so it does not leave anybody shorter of
     initial margin (`close_in_band`: but for rounding dust, a rest at the minimum margin, and cut sides).
-    Towards the initial margin unpaid gains count as `credit` says (`Settle.credit`, added up over all
-    positions); they never count for a loss or a maintenance margin. -/
-@[inline] def Purse.check (p : Purse) (young : Bool) (credit : UInt64) : Scalar Unit := do
+    Only paid money counts, never an unpaid gain. -/
+@[inline] def Purse.check (p : Purse) (young : Bool) : Scalar Unit := do
   let free := !(p.sum.needsInitial || p.sum.gets < p.sum.pays)
   let money ← checkedAdd p.free p.locked
   Scalar.require (free || young) PErr.oracleStale
   -- one condition per `require`: the certifier refuses them as one
   Scalar.require (free || p.locked = p.allMm) PErr.insufficientMargin
-  Scalar.require (!p.sum.needsInitial || excess p.allIm money ≤ credit) PErr.insufficientMargin
+  Scalar.require (!p.sum.needsInitial || p.allIm ≤ money) PErr.insufficientMargin
 
 end Percolator.Core.Impl.TradeFill

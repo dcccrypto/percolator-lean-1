@@ -654,71 +654,20 @@ theorem accepted (bounds : AgaveTxBounds c ms sg ix) {b : OfferCall.Asked Read S
       refine same_ite ?_ _ _
       rw [Bool.and_eq_true, beq_iff_eq, young_iff]
     · exact same_ite Iff.rfl _ _
-  have other_ : b.state.other.toNat = min (TradeDone.otherCredit c p [e.key]) (2 ^ 64 - 1) := by
-    have zero : (call.asks.start b.read c.slot).other = 0 := rfl
-    rw [B.passed.other (by rw [zero]; exact Nat.zero_le _), zero, UInt64.toNat_zero, Nat.zero_add]
-    refine congrArg (Nat.min · _) ?_
-    let F : Pubkey → UInt64 → Nat := fun k u => if k = e.key then 0
-      else TradeText.share (marketAt c k) u.toNat (marketAt c k).totalPosPnl.toNat
-    have asked : ∀ y ∈ x.rest.zipIdx, (call.legOf x y.2 = 0 ↔ y.1.key ≠ e.key) := by
-      rintro ⟨f, k⟩ mem
-      have fAt := List.mem_zipIdx' mem
-      have eAt := List.mem_zipIdx' A.at_
-      constructor
-      · intro zero same
-        have : f = e := inj_of_nodup _ once f (fAt.2 ▸ List.getElem_mem ..) e at_ same
-        have nodup : x.rest.Nodup := (List.pairwise_map.mp once).imp fun {u v} (ne : u.key ≠ v.key) (h : u = v) =>
-          ne (congrArg TrailEntry.key h)
-        have : k = i := (List.Nodup.getElem_inj nodup).mp
-          (fAt.2.symm.trans (this.trans eAt.2))
-        exact A.asked (this ▸ zero)
-      · intro ne
-        by_cases zero : call.legOf x k = 0
-        · exact zero
-        have : (f, k) ∈ x.rest.zipIdx.filter fun a => call.traded x a.2 :=
-          List.mem_filter.mpr ⟨mem, bne_iff_ne.mpr zero⟩
-        rw [A.only, List.mem_singleton, Prod.mk.injEq] at this
-        exact absurd (congrArg TrailEntry.key this.1) ne
-    have passed_ := sum_passed sane B.taker (a := 2) (x := x) B.accts once B.coveredT F (fun k => by
-      dsimp only [F]
-      split
-      · rfl
-      unfold TradeText.share
-      split
-      · rw [UInt64.toNat_zero, Nat.zero_mul, Nat.zero_div]
-      · rfl)
-    have over : (x.rest.zipIdx.map fun y => if call.legOf x y.2 = 0 then creditAt c p y.1 else 0) =
-        x.rest.zipIdx.map fun y => F y.1.key (TradeDone.read c p y.1.key).unpaid := by
-      refine List.map_congr_left fun y mem => ?_
-      dsimp only [F]
-      by_cases same : y.1.key = e.key
-      · rw [ite_eq_left same, ite_eq_right fun zero => (asked y mem).mp zero same]
-      · rw [ite_eq_right same, ite_eq_left ((asked y mem).mpr same)]
-        rfl
-    have firsts : (x.rest.zipIdx.map fun y => F y.1.key (TradeDone.read c p y.1.key).unpaid) =
-        x.rest.map fun f => F f.key (TradeDone.read c p f.key).unpaid := by
-      conv => rhs; rw [← List.zipIdx_map_fst 0 x.rest]
-      rw [List.map_map]
-      rfl
-    rw [over, firsts, passed_]
-    unfold TradeDone.otherCredit
-    exact sum_without e.key fun l => TradeText.share (marketAt c l.market) l.posPnl.toNat
-      (marketAt c l.market).totalPosPnl.toNat
   -- the takeover, in the words of the records
   rw [terms, book, fee] at run
   rw [terms] at young_
   rw [young_, purseP, purseQ] at run
   generalize b.state.gains = gains at run gains_
-  generalize b.state.other = other at run other_
   have facts_ := TakeoverSteps.steps_iff (i := ⟨TradeDone.termsOf (marketAt c e.key), (marketAt c e.key).liqFeeBps,
-    call.legOf x i, gains, decide (Positions.Young c (marketAt c e.key) ∧ Positions.Priced c p), other,
+    call.legOf x i, gains, decide (Positions.Young c (marketAt c e.key) ∧ Positions.Priced c p),
     TradeDone.bookOf (marketAt c e.key), TradeDone.read c q e.key, TradeDone.read c p e.key, TradeDone.purseOf c q,
     TradeDone.purseOf c p⟩) (o := ⟨m', x', p', y', q'⟩) |>.mp run
   obtain ⟨between, steps⟩ := facts_
   have young := steps.young
   have priced : (marketAt c e.key).markPrice ≠ 0 := (of_decide_eq_true young).1.1
   have fine : TakeoverMoney.Fine ⟨TradeDone.termsOf (marketAt c e.key), (marketAt c e.key).liqFeeBps,
-      call.legOf x i, gains, decide (Positions.Young c (marketAt c e.key) ∧ Positions.Priced c p), other,
+      call.legOf x i, gains, decide (Positions.Young c (marketAt c e.key) ∧ Positions.Priced c p),
       TradeDone.bookOf (marketAt c e.key), TradeDone.read c q e.key, TradeDone.read c p e.key, TradeDone.purseOf c q,
       TradeDone.purseOf c p⟩ :=
     ⟨TakeoverDone.limits_of (sane.limits _ isM),
@@ -917,7 +866,7 @@ theorem accepted (bounds : AgaveTxBounds c ms sg ix) {b : OfferCall.Asked Read S
         records := ⟨B.loser, B.taker, isM⟩
         active := ⟨?_, A.asked⟩
         upToDate := ⟨upQ, upP⟩
-        calculation := ⟨gains, other, m', x', y', p', q', gains_, other_, ?_, ?_, ?_, sidesQ, sidesP, ?_⟩ }
+        calculation := ⟨gains, m', x', y', p', q', gains_, ?_, ?_, ?_, sidesQ, sidesP, ?_⟩ }
     · exact isActive_
     · unfold TakeoverText.Hit.m
       exact run

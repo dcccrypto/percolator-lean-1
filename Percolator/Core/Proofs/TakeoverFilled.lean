@@ -50,8 +50,8 @@ open Percolator.Core.Proofs.TakeoverSteps (Input Output Between Steps steps_iff)
 open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf Stored SameAccount otherCredit)
 
 /-- **`Opened`, and the hand-over as a fill** between the buyer and the seller. -/
-structure Filled (h : Hit) (gains other : UInt64) (o : Output) (b : Between) : Prop
-    extends Opened h gains other o b where
+structure Filled (h : Hit) (gains : UInt64) (o : Output) (b : Between) : Prop
+    extends Opened h gains o b where
   run : (fill h.fillTerms ⟨b.qty, 0⟩ 0 (bookOf h.m) (h.start b.fee h.buyer) (h.start b.fee h.seller)).eval =
     .ok (o.m, (if h.pos.long = 0 then b.x else b.y, if h.pos.long = 0 then b.tx else b.ty),
       (if h.pos.long = 0 then b.y else b.x, if h.pos.long = 0 then b.ty else b.tx))
@@ -60,9 +60,9 @@ structure Filled (h : Hit) (gains other : UInt64) (o : Output) (b : Between) : P
 attribute [local irreducible] TradeDone.read TradeDone.purseOf TradeDone.termsOf TradeDone.bookOf
 
 theorem filled {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
-    ∃ gains other o b, Filled h gains other o b := by
-  obtain ⟨gains, other, o, b, opened_⟩ := opened done sane
-  refine ⟨gains, other, o, b, opened_, ?_⟩
+    ∃ gains o b, Filled h gains o b := by
+  obtain ⟨gains, o, b, opened_⟩ := opened done sane
+  refine ⟨gains, o, b, opened_, ?_⟩
   obtain ⟨m', x', p', y', q'⟩ := o
   have s := opened_.steps
   have fill_ := s.fill

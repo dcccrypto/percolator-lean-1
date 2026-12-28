@@ -19,7 +19,7 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
       call that I did not sign can take or close a live position of mine only if the position's own money is below
       three fifths of its margin. Its own money: my free money after my other losses, its lock and its own result
       (`CoveredByGains`).
-   c) A new position asks for the initial margins, nothing more: my money and my credit must cover them.
+   c) A new position asks for the initial margins, nothing more: my paid money must cover them.
    d) If every position is in an active market and every trader's paid money covers that trader's losses, anybody
       can turn every gain into cash, over all markets together (`EveryGainBecomesCash`).
    A gain is paid at once and in full, and then counts like any money, if the market is active and (fields of the
@@ -27,8 +27,8 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
        totalPosPnl <= realizedPool + min(insurance, (insurance + insFronted) * maxFrontBps / 10000 - insFronted)
    Otherwise an active market pays what its pool holds beyond what it owes everybody else:
        my gain - (totalPosPnl - realizedPool), or nothing if that is not above 0
-   What is not paid stays booked for me (`PortfolioText.GainsPaidOrKept`). Until it is paid it counts as credit for
-   opening, up to what its market can pay now, and never for a withdrawal.
+   What is not paid stays booked for me (`PortfolioText.GainsPaidOrKept`). Until it is paid it counts neither for
+   opening nor for a withdrawal.
 2. ISOLATION. A market pays only out of its own money. When a loser cannot pay, its buffer pays; when that is empty,
    it winds down. A portfolio with no position in it is not touched.
 3. PERMISSIONLESS. Anybody can create a market, whatever markets exist already (`CreateMarket.Works`: the call succeeds
@@ -179,7 +179,7 @@ def NobodyTakesWhatIsCovered : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (
 
 /-! **1a** is proved (`nobodyTakesWhatIsCovered` in `Proofs/CoveredRows.lean`). **1b** is at the end of this page.
 
-**1c.** What a trade asks of a trader over all markets, unpaid gains included as credit, is the sentence
+**1c.** What a trade asks of a trader over all markets is the sentence
 `MoreNeedsAll` of the trade page (`Audit/Trade.lean`). -/
 
 /-! ## 2. Isolation -/

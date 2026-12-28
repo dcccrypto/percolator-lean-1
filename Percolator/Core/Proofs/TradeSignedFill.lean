@@ -6,7 +6,7 @@ import Percolator.Core.Proofs.TradeMoney
 # One traded market of Op 11
 
 `step_ok`: if the program fills an order, the order's conditions hold, and the fill is the one of the calculation
-(`TradeBatch.Offer.run`, the buyer taking), with the credits that both traders' unpaid gains give afterwards.
+(`TradeBatch.Offer.run`, the buyer taking).
 -/
 set_option autoImplicit false
 
@@ -32,16 +32,14 @@ structure FilledWell (buyerOnly sellerOnly size price slot : UInt64) (w : TradeR
   buyer : ∃ held, (worth (bookOf w).short x.short).eval = .ok held ∧ (buyerOnly = 0 ∨ size ≤ held)
   seller : ∃ held, (worth (bookOf w).long y.long).eval = .ok held ∧ (sellerOnly = 0 ∨ size ≤ held)
   run : (offerOf price size slot w x y).run.eval = .ok (resultOf v)
-  creditA : ((resultOf v).credit (offerOf price size slot w x y) v.a).eval = .ok v.creditA
-  creditB : ((resultOf v).credit (offerOf price size slot w x y) v.b).eval = .ok v.creditB
 
 theorem fillCalc_ok {buyerOnly sellerOnly size price slot : UInt64} {w : TradeRecords.Market} {x y : Position}
     {v : Filled} (h : (fillCalc buyerOnly sellerOnly size price slot w x y).eval = .ok v) :
     FilledWell buyerOnly sellerOnly size price slot w x y v := by
   simp only [fillCalc, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Scalar.eval_ok_require, Bool.and_eq_true,
     Bool.or_eq_true, bne_iff_ne, beq_iff_eq, decide_eq_true_eq] at h
-  obtain ⟨_, h1, _, h2, short, h3, long, h4, _, h5, _, h6, ⟨m, ⟨a, n⟩, b, k⟩, h7, cA, h8, cB, h9, rfl⟩ := h
-  refine ⟨h1, h2, ⟨short, h3, h5⟩, ⟨long, h4, h6⟩, ?_, h8, h9⟩
+  obtain ⟨_, h1, _, h2, short, h3, long, h4, _, h5, _, h6, ⟨m, ⟨a, n⟩, b, k⟩, h7, rfl⟩ := h
+  refine ⟨h1, h2, ⟨short, h3, h5⟩, ⟨long, h4, h6⟩, ?_⟩
   simp only [offerOf, Offer.run, TradeFill.fillTaker_eq, ite_true, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
   exact ⟨_, ⟨_, h7, rfl⟩, rfl⟩
 

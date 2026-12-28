@@ -36,17 +36,16 @@ def fills (p q : Purse) : List Offer → Scalar (List (Offer × Result) × Purse
     let (rs, p, q) ← fills p q l
     return ((f, r) :: rs, p, q)
 
-/-- The whole trade: the fills, and both purses with the traded positions. The credit for unpaid gains, in the traded
-    markets and elsewhere, is given here as one number for each trader. -/
-def batch (youngTaker youngLp : Bool) (creditTaker creditLp : UInt64) (p q : Purse) (l : List Offer) :
+/-- The whole trade: the fills, and both purses with the traded positions. -/
+def batch (youngTaker youngLp : Bool) (p q : Purse) (l : List Offer) :
     Scalar (List (Offer × Result) × (Purse × List Position) × (Purse × List Position)) := do
   let (rs, p, q) ← fills p q l
   let p ← p.settled
   let q ← q.settled
   let x := topAll p (rs.map (·.2.x))
   let y := topAll q (rs.map (·.2.y))
-  x.1.check youngTaker creditTaker
-  y.1.check youngLp creditLp
+  x.1.check youngTaker
+  y.1.check youngLp
   return (rs, x, y)
 
 /-- What the fills mean for the taker, and for the LP. -/
@@ -86,13 +85,13 @@ theorem fills_iff {l : List Offer} {p q p' q' : Purse} {rs : List (Offer × Resu
         ih.mpr ⟨e', fun x hx => all x (List.mem_cons_of_mem _ hx), h5, h6⟩, rfl, rfl, rfl⟩
 
 /-- **The whole trade, taken apart.** -/
-theorem batch_iff {yT yL : Bool} {cT cL : UInt64} {p q : Purse} {l : List Offer} {rs : List (Offer × Result)}
-    {x y : Purse × List Position} : (batch yT yL cT cL p q l).eval = .ok (rs, x, y) ↔
+theorem batch_iff {yT yL : Bool} {p q : Purse} {l : List Offer} {rs : List (Offer × Result)}
+    {x y : Purse × List Position} : (batch yT yL p q l).eval = .ok (rs, x, y) ↔
       rs.map (·.1) = l ∧ (∀ r ∈ rs, r.1.run.eval = .ok r.2) ∧
       (∃ p1 p2, (addAll p (takers rs)).eval = .ok p1 ∧ p1.settled.eval = .ok p2 ∧
-        topAll p2 (rs.map (·.2.x)) = x ∧ (x.1.check yT cT).eval = .ok ()) ∧
+        topAll p2 (rs.map (·.2.x)) = x ∧ (x.1.check yT).eval = .ok ()) ∧
       ∃ q1 q2, (addAll q (lps rs)).eval = .ok q1 ∧ q1.settled.eval = .ok q2 ∧
-        topAll q2 (rs.map (·.2.y)) = y ∧ (y.1.check yL cL).eval = .ok () := by
+        topAll q2 (rs.map (·.2.y)) = y ∧ (y.1.check yL).eval = .ok () := by
   simp only [batch, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq]
   constructor
   · rintro ⟨⟨rs, p1, q1⟩, h1, p2, h2, q2, h3, _, h4, _, h5, rfl, rfl, rfl⟩
@@ -110,11 +109,11 @@ structure Fits (p : Purse) (l : List Fill) : Prop where
     2 ^ 64 + total l (·.old.lock)
 
 /-- What happens to one purse after the fills does not depend on their order. -/
-theorem purse_free {p p1 p2 : Purse} {l l' : List Fill} {young : Bool} {credit : UInt64} (same : l.Perm l') (w : Fits p l)
+theorem purse_free {p p1 p2 : Purse} {l l' : List Fill} {young : Bool} (same : l.Perm l') (w : Fits p l)
     (start : p.sum = ⟨0, 0, 0, 0, false⟩) (h1 : (addAll p l).eval = .ok p1) (h2 : p1.settled.eval = .ok p2)
-    (h3 : ((topAll p2 (l.map (·.new))).1.check young credit).eval = .ok ()) :
+    (h3 : ((topAll p2 (l.map (·.new))).1.check young).eval = .ok ()) :
     (addAll p l').eval = .ok p1 ∧ (topAll p2 (l'.map (·.new))).1 = (topAll p2 (l.map (·.new))).1 ∧
-      ((topAll p2 (l'.map (·.new))).1.check young credit).eval = .ok () := by
+      ((topAll p2 (l'.map (·.new))).1.check young).eval = .ok () := by
   have s := (addAll_iff w.within).mp h1
   obtain ⟨-, -, -, e, money⟩ := settled_iff.mp h2
   have locked : p2.locked = p1.locked := by rw [e]
@@ -168,11 +167,11 @@ theorem perm_lift {α β : Type} {f : α → β} {l l' : List β} (h : l.Perm l'
 /-- **The order of the fills does not matter.** If the trade works in one order, it works in every order. Each fill then
     has the same result (`rs'` is a reordering of `rs`), and both traders end with the same free money, locked money and
     margins. -/
-theorem order_free {yT yL : Bool} {cT cL : UInt64} {p q : Purse} {l l' : List Offer} {rs : List (Offer × Result)}
-    {x y : Purse × List Position} (same : l.Perm l') (h : (batch yT yL cT cL p q l).eval = .ok (rs, x, y))
+theorem order_free {yT yL : Bool} {p q : Purse} {l l' : List Offer} {rs : List (Offer × Result)}
+    {x y : Purse × List Position} (same : l.Perm l') (h : (batch yT yL p q l).eval = .ok (rs, x, y))
     (fitT : Fits p (takers rs)) (fitL : Fits q (lps rs))
     (startT : p.sum = ⟨0, 0, 0, 0, false⟩) (startL : q.sum = ⟨0, 0, 0, 0, false⟩) :
-    ∃ rs' x' y', (batch yT yL cT cL p q l').eval = .ok (rs', x', y') ∧ rs.Perm rs' ∧ x'.1 = x.1 ∧ y'.1 = y.1 := by
+    ∃ rs' x' y', (batch yT yL p q l').eval = .ok (rs', x', y') ∧ rs.Perm rs' ∧ x'.1 = x.1 ∧ y'.1 = y.1 := by
   obtain ⟨e, all, ⟨p1, p2, h1, h2, rfl, h3⟩, q1, q2, h4, h5, rfl, h6⟩ := batch_iff.mp h
   obtain ⟨rs', perm, e'⟩ := perm_lift same e
   have mapT (rs : List (Offer × Result)) : rs.map (·.2.x) = (takers rs).map (·.new) := by

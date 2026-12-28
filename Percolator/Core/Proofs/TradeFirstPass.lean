@@ -5,8 +5,7 @@ import Percolator.Core.Proofs.TradeFolds
 # The first pass of Op 11 and Op 23
 
 `IsLook`: what the first passes of the two operations have in common. `walk_ok`: what an accepted pass over the passed
-markets has checked (`Walked`), and what it hands on: the credits of the markets that are not traded and the two flags
-"a market has no young price".
+markets has checked (`Walked`), and what it hands on: the two flags "a market has no young price".
 -/
 set_option autoImplicit false
 
@@ -15,12 +14,10 @@ namespace Percolator.Core.Proofs.TradeFirstPass
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith
 open LeanSVM.Verify.OfferCall (OfferCall)
 open Percolator Percolator.Core Percolator.Core.Audit
-open Percolator.Core.Audit.TradeText (share)
 open Percolator.Core.Impl.TradeFill (Position pick)
-open Percolator.Core.Impl.TradeRecords (holdings MarketAsk marketAsk upToDate creditOf staleOf)
+open Percolator.Core.Impl.TradeRecords (holdings MarketAsk marketAsk upToDate staleOf)
 open Percolator.Core.Proofs.TradeTable Percolator.Core.Proofs.TradeRows Percolator.Core.Proofs.TradeViews
 open Percolator.Core.Proofs.TradeFolds (Trade idAt ok_bind)
-open Percolator.Core.Proofs.TradeLook (credit_ok)
 open Percolator.Core.Proofs.TradeSums (ofBool)
 
 /-! ### One market -/
@@ -31,12 +28,8 @@ structure Looked (both : Bool) (r : Impl.TradeRecords.Read) (qty : UInt64) (s s'
     (m : MarketAsk) (p q : Position) : Prop where
   state : s' = { s with
     counts := s.counts ||| ((staleOf m s.slot &&& pick (p.long ||| p.short ||| qty) 1 0) <<< 32) |||
-      ((staleOf m s.slot &&& pick (q.long ||| q.short ||| qty) 1 0) <<< 33)
-    credT := s'.credT, credM := s'.credM }
-  other : qty = 0 → (upToDate m p r.capT).eval = .ok () ∧ (upToDate m q r.capM).eval = .ok () ∧
-    ∃ t k, (creditOf m p.unpaid).eval = .ok t ∧ (creditOf m q.unpaid).eval = .ok k ∧
-      s'.credT.toNat = s.credT.toNat + t.toNat ∧ s'.credM.toNat = s.credM.toNat + k.toNat
-  traded : qty ≠ 0 → s'.credT = s.credT ∧ s'.credM = s.credM
+      ((staleOf m s.slot &&& pick (q.long ||| q.short ||| qty) 1 0) <<< 33) }
+  other : qty = 0 → (upToDate m p r.capT).eval = .ok () ∧ (upToDate m q r.capM).eval = .ok ()
   maker : both = true → (upToDate m q r.capM).eval = .ok ()
 
 variable {n : Nat} {len : UInt64} {la : Nat} {L A γ o : Type}
@@ -47,7 +40,7 @@ structure IsLook (h : Trade n len la L A γ o) (a b : Fin n) (both : Bool) : Pro
   maker : h.reads.maker = holdings b
   position : h.reads.position = Impl.TradeRecords.position
   row : h.reads.row = marketAsk
-  start : ∀ r slot, h.asks.start r slot = ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot, 0, 0⟩
+  start : ∀ r slot, h.asks.start r slot = ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot⟩
   look : ∀ s r l m p q s', (h.asks.look s r l m p q).eval = .ok s' → Looked both r (h.reads.size l) s s' m p q
 
 variable {h : Trade n len la L A γ o} {a b : Fin n} {both : Bool}
@@ -111,11 +104,6 @@ theorem in_bit (x y qty : UInt64) :
 
 /-! ### All markets -/
 
-/-- What the unpaid gain in this market counts. -/
-def creditIn (d : ByteArray) (e : TrailEntry) : Nat :=
-  let m := Rec.Market.readBytes e.acct.data
-  share m (held d (idAt e)).unpaid.toNat m.totalPosPnl.toNat
-
 /-- What has been checked of one passed market, for the portfolio `d` with this free money. -/
 structure Seen (d : ByteArray) (capital : UInt64) (must : Bool) (e : TrailEntry) : Prop where
   key : ∀ j < 8, (positionIn d j).active ≠ 0 → (positionIn d j).marketId = idAt e → (positionIn d j).market = e.key
@@ -124,11 +112,9 @@ structure Seen (d : ByteArray) (capital : UInt64) (must : Bool) (e : TrailEntry)
 /-- The state `s'` after the pass over `l`, from `s`. -/
 structure Walked (both : Bool) (r : Impl.TradeRecords.Read) (T M : ByteArray) (traded : Nat → Bool)
     (l : List (TrailEntry × Nat)) (s s' : Impl.TradeRecords.St) : Prop where
-  state : s' = { s with counts := s'.counts, credT := s'.credT, credM := s'.credM }
+  state : s' = { s with counts := s'.counts }
   counts : ∀ x y, s.counts = flags x y →
     s'.counts = flags (x || l.any (old T s.slot traded)) (y || l.any (old M s.slot traded))
-  credT : s'.credT.toNat = s.credT.toNat + ((l.filter fun p => !traded p.2).map fun p => creditIn T p.1).sum
-  credM : s'.credM.toNat = s.credM.toNat + ((l.filter fun p => !traded p.2).map fun p => creditIn M p.1).sum
   first : ∀ p ∈ l, Seen T r.capT (!traded p.2) p.1
   second : ∀ p ∈ l, Seen M r.capM (!traded p.2 || both) p.1
 
@@ -161,36 +147,20 @@ theorem look_one (is : IsLook h a b both) {x : Query.Inputs (Fin n)} (goodT : Tr
     rw [t] at size
     simpa using size
   have walked : Walked both c.read (x.acct a).data (x.acct b).data (h.traded x) [(e, i)] c.state s' := by
-    refine ⟨?_, fun u v eq => ?_, ?_, ?_, fun p hp => ?_, fun p hp => ?_⟩
+    refine ⟨?_, fun u v eq => ?_, fun p hp => ?_, fun p hp => ?_⟩
     · rw [l.state]
     · rw [l.state]
       dsimp only
       rw [in_bit, in_bit, stale_bit, size, eq, flags_step]
       simp only [List.any_cons, List.any_nil, Bool.or_false]
       rfl
-    · cases t : h.traded x i with
-      | true =>
-        rw [(l.traded (bne_iff_ne.mp (size.trans t))).1]
-        simp [t]
-      | false =>
-        obtain ⟨-, -, t', k', h1, -, h2, -⟩ := l.other (off t)
-        rw [h2, credit_ok h1]
-        simp [t, creditIn]
-    · cases t : h.traded x i with
-      | true =>
-        rw [(l.traded (bne_iff_ne.mp (size.trans t))).2]
-        simp [t]
-      | false =>
-        obtain ⟨-, -, t', k', -, h1, -, h2⟩ := l.other (off t)
-        rw [h2, credit_ok h1]
-        simp [t, creditIn]
     · obtain rfl := List.mem_singleton.mp hp
       refine ⟨k1, fun must => ?_⟩
       exact (l.other (off (by simpa using must))).1
     · obtain rfl := List.mem_singleton.mp hp
       refine ⟨k2, fun must => ?_⟩
       rcases Bool.or_eq_true _ _ ▸ must with t | t
-      · exact (l.other (off (by simpa using t))).2.1
+      · exact (l.other (off (by simpa using t))).2
       · exact l.maker t
   by_cases t : h.traded x i = true
   · rw [ite_eq_left t] at run
@@ -205,18 +175,16 @@ theorem look_one (is : IsLook h a b both) {x : Query.Inputs (Fin n)} (goodT : Tr
 
 theorem Walked.nil {r : Impl.TradeRecords.Read} {T M : ByteArray} {traded : Nat → Bool}
     (s : Impl.TradeRecords.St) : Walked both r T M traded [] s s :=
-  ⟨rfl, fun x y eq => by simpa using eq, rfl, rfl, fun _ no => absurd no List.not_mem_nil,
+  ⟨rfl, fun x y eq => by simpa using eq, fun _ no => absurd no List.not_mem_nil,
     fun _ no => absurd no List.not_mem_nil⟩
 
 theorem Walked.append {r : Impl.TradeRecords.Read} {T M : ByteArray} {traded : Nat → Bool}
     {l l' : List (TrailEntry × Nat)} {s s' s'' : Impl.TradeRecords.St} (one : Walked both r T M traded l s s')
     (two : Walked both r T M traded l' s' s'') : Walked both r T M traded (l ++ l') s s'' := by
   have slot : s'.slot = s.slot := by rw [one.state]
-  refine ⟨?_, fun x y eq => ?_, ?_, ?_, fun p hp => ?_, fun p hp => ?_⟩
+  refine ⟨?_, fun x y eq => ?_, fun p hp => ?_, fun p hp => ?_⟩
   · rw [two.state, one.state]
   · rw [two.counts _ _ (one.counts x y eq), slot, List.any_append, List.any_append, Bool.or_assoc, Bool.or_assoc]
-  · rw [two.credT, one.credT, List.filter_append, List.map_append, List.sum_append, Nat.add_assoc]
-  · rw [two.credM, one.credM, List.filter_append, List.map_append, List.sum_append, Nat.add_assoc]
   · exact (List.mem_append.mp hp).elim (one.first p) (two.first p)
   · exact (List.mem_append.mp hp).elim (one.second p) (two.second p)
 

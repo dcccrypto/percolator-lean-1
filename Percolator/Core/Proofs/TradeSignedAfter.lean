@@ -40,7 +40,7 @@ theorem atEnd : call.atEnd = Impl.TradeRecords.atEnd := rfl
 
 theorem runs (slot : UInt64) : TradeAfter.Runs (Good slot) (offer slot) where
   sides _ _ _ _ _ := ⟨rfl, rfl⟩
-  run _ _ _ _ _ _ good := ⟨good.run, good.creditA, good.creditB⟩
+  run _ _ _ _ _ _ good := good.run
 
 /-! ### The first pass -/
 
@@ -51,8 +51,8 @@ theorem isLook : TradeFirstPass.IsLook call 1 2 false where
   row := rfl
   start _ _ := rfl
   look s r l m p q s' ok := by
-    change ((Impl.Trade.lookCalc r.capT r.capM l.qty s.slot s.counts s.credT s.credM m p q >>= fun v =>
-      Pure.pure { s with counts := v.1, credT := v.2.1, credM := v.2.2 }) : Scalar Impl.TradeRecords.St).eval =
+    change ((Impl.Trade.lookCalc r.capT r.capM l.qty s.slot s.counts m p q >>= fun v =>
+      Pure.pure { s with counts := v }) : Scalar Impl.TradeRecords.St).eval =
         .ok s' at ok
     rw [Scalar.eval_ok_bind] at ok
     obtain ⟨v, look, ok⟩ := ok
@@ -62,11 +62,10 @@ theorem isLook : TradeFirstPass.IsLook call 1 2 false where
     by_cases none : l.qty = 0
     · rw [ite_eq_left (beq_iff_eq.mpr none)] at look
       simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at look
-      obtain ⟨_, taker, _, maker, t, h1, k, h2, c1, h3, c2, h4, rfl⟩ := look
-      exact ⟨rfl, fun _ => ⟨taker, maker, t, k, h1, h2, (checkedAdd_exact h3).2.2, (checkedAdd_exact h4).2.2⟩,
-        fun some => absurd none some, fun no => nomatch no⟩
+      obtain ⟨_, taker, _, maker, rfl⟩ := look
+      exact ⟨rfl, fun _ => ⟨taker, maker⟩, fun no => nomatch no⟩
     · rw [ite_eq_right fun h => none (beq_iff_eq.mp h), Scalar.eval_ok_pure] at look
       subst look
-      exact ⟨rfl, fun h => absurd h none, fun _ => ⟨rfl, rfl⟩, fun no => nomatch no⟩
+      exact ⟨rfl, fun h => absurd h none, fun no => nomatch no⟩
 
 end Percolator.Core.Proofs.TradeSignedAfter

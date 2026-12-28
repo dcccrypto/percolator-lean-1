@@ -36,7 +36,7 @@ private theorem answered {pid x k : Pubkey} {c c' : Chain} (before : (c.acctOrEm
 /-- **Ops 11 and 23.** -/
 theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) :
     OneDex d.pid d.before d.after ∧ TokensStay d.before d.after := by
-  obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
+  obtain ⟨_, _, _, -, written⟩ := done.calculation
   have each : ∀ k, Kind d.dex d.before d.after k ∨ k ∈ matcher := by
     intro k
     by_cases one : k = d.a ∨ k = d.b
@@ -64,7 +64,7 @@ theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) :
 /-- **Op 15.** -/
 theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) :
     OneDex h.pid h.before h.after ∧ TokensStay h.before h.after := by
-  obtain ⟨_, _, _, _, _, _, _, -, -, -, account, market, loser, taker, rest⟩ := done.calculation
+  obtain ⟨_, _, _, _, _, _, -, -, account, market, loser, taker, rest⟩ := done.calculation
   obtain ⟨isLoser, isTaker, isMarket⟩ := done.records
   refine of_kinds (x := h.dex) (kinds [h.market, h.loser, h.taker] rest fun k m => ?_)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at m

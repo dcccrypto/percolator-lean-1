@@ -171,7 +171,7 @@ theorem trade_noFall {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
   by_cases theirs : v ∈ matcher
   · refine Nat.le_trans (Nat.le_of_eq (ite_eq_right fun token => ?_)) (Nat.zero_le _)
     exact token.elim (done.plain v theirs).1 (done.plain v theirs).2
-  · obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
+  · obtain ⟨_, _, _, -, written⟩ := done.calculation
     exact fall_account (written.only v (by simp_all))
 
 open Percolator.Core.Audit.TradeText Percolator.Core.Proofs.TradeDone in
@@ -190,7 +190,7 @@ open Percolator.Core.Proofs.TakeoverDone in
 /-- **Op 15**, whoever signs. -/
 theorem takeover {h : TakeoverText.Hit} (done : Done h) {dex p : Pubkey} (is : PortfolioOf h.before h.pid dex p) :
     Mine h.pid dex p h.before h.after := by
-  obtain ⟨_, _, _, _, _, _, _, -, -, -, account, market, loser, taker, rest⟩ := done.calculation
+  obtain ⟨_, _, _, _, _, _, -, -, account, market, loser, taker, rest⟩ := done.calculation
   have one : ∀ {q w y}, Side h q w y → PortfolioOf h.before h.pid h.dex q →
       PortfolioOf h.after h.pid h.dex q ∧ OnlySums (portfolioAt h.before q) (portfolioAt h.after q) := by
     intro q w y side was

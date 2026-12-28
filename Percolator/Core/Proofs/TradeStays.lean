@@ -12,7 +12,7 @@ namespace Percolator.Core.Proofs.TradeDone
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole batch_iff)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch batch_iff)
 open Percolator.Core.Proofs.TradePurse (topAll)
 open Percolator.Core.Proofs.TradeFill (fillTaker_eq)
 
@@ -60,9 +60,7 @@ no free money is left. So the margin that a trade frees is free money. -/
 theorem locks_filled {d : Deal} {matcher : List Pubkey} (done : Done d matcher) : ∀ p ∈ [d.a, d.b],
     ∀ l ∈ positions d.after p, l.market ∈ d.fills.map (·.market) →
       l.lockedMm ≤ l.cachedMm ∧ ((portfolioAt d.after p).capital = 0 ∨ l.lockedMm = l.cachedMm) := by
-  obtain ⟨oA, oB, rs, a, b, -, -, calc_, written⟩ := done.calculation
-  simp only [whole, Scalar.eval_ok_bind] at calc_
-  obtain ⟨-, -, cA, -, cB, -, run⟩ := calc_
+  obtain ⟨rs, a, b, run, written⟩ := done.calculation
   obtain ⟨offers, each, ⟨p1, p2, -, -, top1, -⟩, q1, q2, -, -, top2, -⟩ := batch_iff.mp run
   have len : rs.length = d.fills.length := by simpa using congrArg List.length offers
   have short : ∀ r ∈ rs, r.2.x.lock ≤ r.2.x.mm ∧ r.2.y.lock ≤ r.2.y.mm := by

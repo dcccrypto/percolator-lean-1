@@ -7,7 +7,7 @@ import Percolator.Core.Proofs.TradeBatchWorks
 The shape between the program and the sentences. Whoever proves the program shows `Done d` for every accepted call;
 the sentences are proved from `Done d` alone.
 
-`Done d`: the header checks passed, the plain calculation (`TradeBatch.whole`: every fill by `TradeFill.fill`, the two
+`Done d`: the header checks passed, the plain calculation (`TradeBatch.batch`: every fill by `TradeFill.fill`, the two
 purses, the two checks) succeeds on the numbers read from the records before, the records after hold its results, and
 nothing else changed.
 -/
@@ -19,7 +19,7 @@ open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl (Settle.Side Settle.Pool TradeStep.Terms)
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch)
 
 -- what was asked and consent, shown next to `Done`, are words of the page
 export Percolator.Core.Audit.TradeText (Request Asked Signed)
@@ -102,11 +102,6 @@ structure Header (c : Chain) (f : Fill) : Prop where
 def YoungFor (c : Chain) (p : Pubkey) (fills : List Fill) : Prop :=
   Priced c p ∧ ∀ f ∈ fills, (f.m c).status = STATUS_ACTIVE → Young c (f.m c)
 
-/-- What the unpaid gains of `p` count in the markets that are not traded. -/
-def otherCredit (c : Chain) (p : Pubkey) (traded : List Pubkey) : Nat :=
-  (((positions c p).filter (·.market ∉ traded)).map fun l =>
-    share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat).sum
-
 /-! ### What is written -/
 
 /-- The record of a position after the trade. -/
@@ -180,11 +175,9 @@ structure Done (d : Deal) (matcher : List Pubkey) : Prop where
   fresh : Fresh d.before d.a (d.fills.map (·.market)) ∧ Fresh d.before d.b (d.fills.map (·.market))
   /-- Op 23: the maker is up to date everywhere, the traded markets too. -/
   maker : matcher ≠ [] → Fresh d.before d.b []
-  calculation : ∃ (otherA otherB : UInt64) (rs : List (Offer × Result)) (a b : Purse × List Position),
-    otherA.toNat = min (otherCredit d.before d.a (d.fills.map (·.market))) (2 ^ 64 - 1) ∧
-    otherB.toNat = min (otherCredit d.before d.b (d.fills.map (·.market))) (2 ^ 64 - 1) ∧
-    (whole (decide (YoungFor d.before d.a d.fills)) (decide (YoungFor d.before d.b d.fills)) otherA otherB
-      (purseOf d.before d.a) (purseOf d.before d.b) (d.fills.map (offerOf d))).eval = .ok (rs, a, b) ∧
+  calculation : ∃ (rs : List (Offer × Result)) (a b : Purse × List Position),
+    (batch (decide (YoungFor d.before d.a d.fills)) (decide (YoungFor d.before d.b d.fills)) (purseOf d.before d.a)
+      (purseOf d.before d.b) (d.fills.map (offerOf d))).eval = .ok (rs, a, b) ∧
     Written d matcher rs a b
 
 end Percolator.Core.Proofs.TradeDone

@@ -18,8 +18,8 @@ namespace Percolator.Core.Proofs.TradeCalls
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl.TradeFill (Position Book Order Purse)
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole)
-open Percolator.Core.Proofs.TradeDone (Header YoungFor otherCredit)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch)
+open Percolator.Core.Proofs.TradeDone (Header YoungFor)
 
 open Classical in
 /-- What the program checks of a call, on the chain before it: `a` is the buyer (Op 11) or the taker (Op 23), `b` the
@@ -35,12 +35,8 @@ structure Passes (c : Chain) (pid dex a b : Pubkey) (fills : List Fill) (maker :
   header : ∀ f ∈ fills, Header c f
   fresh : Fresh c a (fills.map (·.market)) ∧ Fresh c b (fills.map (·.market))
   makerFresh : maker = true → Fresh c b []
-  calculation : ∃ (otherA otherB : UInt64) (r : List (Offer × Result) × (Purse × List Position) ×
-      (Purse × List Position)),
-    otherA.toNat = min (otherCredit c a (fills.map (·.market))) (2 ^ 64 - 1) ∧
-    otherB.toNat = min (otherCredit c b (fills.map (·.market))) (2 ^ 64 - 1) ∧
-    (whole (decide (YoungFor c a fills)) (decide (YoungFor c b fills)) otherA otherB (Proofs.TradeDone.purseOf c a)
-      (Proofs.TradeDone.purseOf c b) (fills.map (Proofs.TradeDone.offerOf ⟨c, c, pid, dex, a, b, fills⟩))).eval = .ok r
+  calculation : ∃ r, (batch (decide (YoungFor c a fills)) (decide (YoungFor c b fills)) (Proofs.TradeDone.purseOf c a)
+    (Proofs.TradeDone.purseOf c b) (fills.map (Proofs.TradeDone.offerOf ⟨c, c, pid, dex, a, b, fills⟩))).eval = .ok r
 
 /-- The markets of a call, as the program asks for them: they are markets of this DEX, their numbers ascend, and they
     are exactly the traded ones and those in which one of the two holds a position. -/
@@ -203,64 +199,32 @@ theorem sum_mono {α : Type} {f g : α → Nat} : ∀ {l : List α}, (∀ x ∈ 
     simp only [List.map_cons, List.sum_cons]
     omega
 
-/-- **The credit of the other markets and the money of a call are together in the vault**, so their sum fits in 64
-    bits: what `p` counts in markets that are not traded, what the traded markets hold, and what both traders have. -/
-theorem room {c : Chain} {pid dex a b p vault : Pubkey} {fills : List Fill} (sane : Sane c pid dex)
-    (backed : VaultCovers c pid dex vault) (isP : PortfolioOf c pid dex p) (first : PortfolioOf c pid dex a)
+/-- **The money of a call is together in the vault**, so its sum fits in 64 bits: what the traded markets hold, and what
+    both traders have. -/
+theorem room {c : Chain} {pid dex a b vault : Pubkey} {fills : List Fill}
+    (backed : VaultCovers c pid dex vault) (first : PortfolioOf c pid dex a)
     (second : PortfolioOf c pid dex b) (two : a ≠ b) (markets : ∀ f ∈ fills, MarketOf c pid dex f.market)
     (once : (fills.map (·.market)).Nodup) :
-    Proofs.TradeRead.otherCredit c p fills + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+    (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
       (f.m c).rewardAccrued.toNat).sum + (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat +
       (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat < 2 ^ 64 := by
-  obtain ⟨-, -, ids, each⟩ := sane.2.1 p isP
   have isM : ∀ k ∈ fills.map (·.market), MarketOf c pid dex k := by
     intro k hk
     obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hk
     exact markets f hf
-  let others := (positions c p).filter (·.market ∉ fills.map (·.market))
-  have held : ∀ k ∈ others.map (·.market), MarketOf c pid dex k ∧ k ∉ fills.map (·.market) := by
-    intro k hk
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hk
-    obtain ⟨m, out⟩ := List.mem_filter.mp hl
-    exact ⟨(each l m).1, by simpa using out⟩
-  have differ : (others.map (·.market)).Nodup := by
-    rw [List.Nodup, List.pairwise_map] at ids ⊢
-    refine (List.Pairwise.imp_of_mem (fun ha hb ne e => ne ?_) ids).filter _
-    rw [(each _ ha).2.1, (each _ hb).2.1, e]
-  have all : (others.map (·.market) ++ (fills.map (·.market) ++ [a, b])).Nodup := by
-    refine List.nodup_append.mpr ⟨differ, List.nodup_append.mpr ⟨once, List.nodup_cons.mpr ⟨by simpa using two,
-      by simp⟩, fun k hk x hx e => ?_⟩, fun k hk x hx e => ?_⟩
-    · subst e
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact not_both (isM _ hk) first
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact not_both (isM _ hk) second
-      cases hx
-    · subst e
-      rcases List.mem_append.mp hx with hx | hx
-      · exact (held k hk).2 hx
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact not_both (held _ hk).1 first
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact not_both (held _ hk).1 second
-      cases hx
+  have all : (fills.map (·.market) ++ [a, b]).Nodup := by
+    refine List.nodup_append.mpr ⟨once, List.nodup_cons.mpr ⟨by simpa using two, by simp⟩, fun k hk x hx e => ?_⟩
+    subst e
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact not_both (isM _ hk) first
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact not_both (isM _ hk) second
+    cases hx
   have fit := Proofs.MoneyFits.recorded_fits backed all
   unfold owedByAll at fit
-  rw [List.map_append, List.sum_append, List.map_append, List.sum_append] at fit
+  rw [List.map_append, List.sum_append] at fit
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Proofs.Booked.owedBy_portfolio first,
     Proofs.Booked.owedBy_portfolio second, ite_true] at fit
-  have credit : Proofs.TradeRead.otherCredit c p fills ≤ ((others.map (·.market)).map (owedBy c pid dex)).sum := by
-    rw [List.map_map]
-    refine sum_mono fun l hl => ?_
-    have m := (List.mem_filter.mp hl).1
-    rw [Function.comp_apply, Proofs.Booked.owedBy_market (each l m).1, ite_eq_left rfl]
-    refine Nat.le_trans ?_ (show Positions.funds (marketAt c l.market) ≤ _ by
-      unfold Positions.funds
-      omega)
-    unfold share
-    split
-    · exact Nat.div_le_of_le_mul (Nat.mul_le_mul (Proofs.PortfolioMoney.held sane isP m).1 (Nat.min_le_left ..))
-    · exact Nat.zero_le _
   have traded : (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
       (f.m c).rewardAccrued.toNat).sum ≤ ((fills.map (·.market)).map (owedBy c pid dex)).sum := by
     rw [List.map_map]
@@ -302,23 +266,8 @@ theorem passes_of_canTrade {c : Chain} {pid dex a b vault : Pubkey} {fills : Lis
     decide_eq_true (youngFor can (fun f hf => (traders f hf).2) h)
   refine ⟨two, once, Proofs.TradeRead.few g can, ⟨first, second⟩, markets, numbers, distinct, header,
     ⟨ready a List.mem_cons_self, ready b (List.mem_cons_of_mem _ List.mem_cons_self)⟩, makerFresh, ?_⟩
-  have fitsA : otherCredit c a (fills.map (·.market)) < 2 ^ 64 := Proofs.TradeRead.credit_fits sane backed first
-  have fitsB : otherCredit c b (fills.map (·.market)) < 2 ^ 64 := Proofs.TradeRead.credit_fits sane backed second
-  have word (n : Nat) (h : n < 2 ^ 64) : (UInt64.ofNat n).toNat = min n (2 ^ 64 - 1) := by
-    rw [UInt64.toNat_ofNat_of_lt' h]
-    omega
-  obtain ⟨r, run⟩ := Proofs.TradeRead.canTrade_works g can (youngA := decide (YoungFor c a fills))
-    (youngB := decide (YoungFor c b fills)) (otherA := UInt64.ofNat (otherCredit c a (fills.map (·.market))))
-    (otherB := UInt64.ofNat (otherCredit c b (fills.map (·.market)))) youngA youngB
-    (by rw [UInt64.toNat_ofNat_of_lt' fitsA]; exact Nat.le_of_eq rfl)
-    (by rw [UInt64.toNat_ofNat_of_lt' fitsB]; exact Nat.le_of_eq rfl)
-    (by
-      rw [UInt64.toNat_ofNat_of_lt' fitsA]
-      exact room sane backed first first second two (fun f hf => (markets f hf).1) once)
-    (by
-      rw [UInt64.toNat_ofNat_of_lt' fitsB]
-      exact room sane backed second first second two (fun f hf => (markets f hf).1) once)
-  refine ⟨_, _, r, word _ fitsA, word _ fitsB, ?_⟩
+  obtain ⟨r, run⟩ := Proofs.TradeRead.canTrade_works g can youngA youngB
+  refine ⟨r, ?_⟩
   rw [show fills.map (Proofs.TradeDone.offerOf ⟨c, c, pid, dex, a, b, fills⟩) =
       fills.map (Proofs.TradeRead.offerOf c a b) from List.map_congr_left fun f _ => offerOf_eq f]
   exact run
@@ -515,11 +464,6 @@ theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List F
       · exact two_legs _ _ (sideB ▸ nonflat.2) (sideA ▸ nonflat.1) legs
   refine ⟨two, once, few, ⟨first, second⟩, markets, numbers, distinct, header, ⟨readyA.1, readyB.1⟩,
     fun h => absurd h Bool.false_ne_true, ?_⟩
-  have fitsA : otherCredit c a (fills.map (·.market)) < 2 ^ 64 := Proofs.TradeRead.credit_fits sane backed first
-  have fitsB : otherCredit c b (fills.map (·.market)) < 2 ^ 64 := Proofs.TradeRead.credit_fits sane backed second
-  have word (n : Nat) (h : n < 2 ^ 64) : (UInt64.ofNat n).toNat = min n (2 ^ 64 - 1) := by
-    rw [UInt64.toNat_ofNat_of_lt' h]
-    omega
   -- what each purse holds
   have sums (p : Pubkey) (isP : PortfolioOf c pid dex p) (ready : Ready c p fills) :
       ((fills.map fun f => (Proofs.TradeRead.legAt c p f.market).lockedMm.toNat).sum ≤
@@ -548,7 +492,7 @@ theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List F
         · exact two
         · exact fun e => two e.symm), (markets f hf).1⟩
     have buyer := acc.gain_buyer.2
-    have seller := acc.gain_seller.2
+    have seller := acc.loss_seller
     rcases (markets f hf).2 with ⟨x, y⟩ | ⟨x, y⟩
     · rw [x] at buyer
       rw [y] at seller
@@ -582,8 +526,6 @@ theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List F
   obtain ⟨partsB, debtB⟩ := sums b second readyB
   have run := Proofs.TradeReducing.trade_works (youngTaker := decide (YoungFor c a fills))
     (youngLp := decide (YoungFor c b fills))
-    (otherTaker := UInt64.ofNat (otherCredit c a (fills.map (·.market))))
-    (otherLp := UInt64.ofNat (otherCredit c b (fills.map (·.market))))
     (p := Proofs.TradeRead.purseOf c a) (q := Proofs.TradeRead.purseOf c b)
     (l := fills.map (Proofs.TradeRead.offerOf c a b)) (by rwa [List.length_map])
     (fun o ho => by
@@ -605,17 +547,17 @@ theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List F
       rw [maps (fun f => f.lossOf f.y - f.y.lock.toNat) _ lossB]
       exact debtB)
     (by
-      rw [UInt64.toNat_ofNat_of_lt' fitsA, maps (fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
-        f.book.fees.toNat) (fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
-        (f.m c).rewardAccrued.toNat) fun _ _ => rfl]
-      exact room sane backed first first second two (fun f hf => (markets f hf).1) once)
-    (by
-      rw [UInt64.toNat_ofNat_of_lt' fitsB, maps (fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
-        f.book.fees.toNat) (fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
-        (f.m c).rewardAccrued.toNat) fun _ _ => rfl]
-      exact room sane backed second first second two (fun f hf => (markets f hf).1) once)
+      rw [maps (fun f => f.book.pool.insurance.toNat + f.book.pool.cash.toNat)
+        (fun f => (f.m c).insurance.toNat + (f.m c).realizedPool.toNat) fun _ _ => rfl]
+      have less := sum_mono (l := fills) (f := fun f => (f.m c).insurance.toNat + (f.m c).realizedPool.toNat)
+        (g := fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat + (f.m c).rewardAccrued.toNat)
+        fun _ _ => by omega
+      have all := room backed first second two (fun f hf => (markets f hf).1) once
+      change _ + (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat +
+        (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat < _
+      omega)
   obtain ⟨r, run⟩ := run
-  refine ⟨_, _, r, word _ fitsA, word _ fitsB, ?_⟩
+  refine ⟨r, ?_⟩
   rw [show fills.map (Proofs.TradeDone.offerOf ⟨c, c, pid, dex, a, b, fills⟩) =
       fills.map (Proofs.TradeRead.offerOf c a b) from List.map_congr_left fun f _ => offerOf_eq f]
   exact run

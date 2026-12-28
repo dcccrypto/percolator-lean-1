@@ -12,9 +12,8 @@ open Percolator.Core.Proofs.Settle (ceilDiv add_toNat sub_toNat)
 open Percolator.Core.Proofs.TradeStep (gap feeOf priceDiff)
 open Percolator.Core.Proofs.TradeWorks (ofNat_toNat lossOf)
 open Percolator.Core.Proofs.TradeReduces (asTrader InLimits)
-open Percolator.Core.Proofs.TradeAffords (sizeA sizeB creditBefore buyerGain sellerGain)
+open Percolator.Core.Proofs.TradeAffords (sizeA sizeB)
 open Percolator.Core.Proofs.TradeSize (askedMargin)
-open Percolator.Core.Proofs.CreditSafe (fundsNat shareNat)
 open Percolator.Core.Proofs.PortfolioLegs (ceil_same)
 
 variable {c : Chain} {pid dex : Pubkey} {f : Fill}
@@ -35,30 +34,6 @@ theorem margin_eq (m : Rec.Market) (size : Nat) (bps : UInt64) :
   simp only [← ceil_same (show 0 < POS_SCALE.toNat by decide), ← ceil_same (show 0 < BPS_DEN.toNat by decide),
     ← ceil_same (show 0 < 2000000 by decide), ← UInt64.toNat_inj]
   rfl
-
-theorem funds_eq (m : Rec.Market) : fundsNat (termsOf m).toTerms (bookOf m).pool = funds m := by
-  unfold fundsNat funds termsOf bookOf Positions.most
-  dsimp only
-  rw [UInt16.toNat_toUInt64]
-  rfl
-
-/-- What a gain in the traded market counts. -/
-theorem Real.credit_eq (r : Real c pid dex f) (gain : Nat) :
-    creditBefore (termsOf (f.m c)) (bookOf (f.m c)) (buyerHas c f) (sellerHas c f) gain =
-      share (f.m c) gain ((f.m c).totalPosPnl.toNat - unpaid c f.buyer f.market - unpaid c f.seller f.market +
-        f.gain c f.buyer + f.gain c f.seller).toNat := by
-  have two := r.owed
-  unfold creditBefore share
-  rw [r.gain_buyer.1, r.gain_seller.1, r.unpaid_eq.1, r.unpaid_eq.2, funds_eq, owed_pool]
-  have owes : ((f.m c).totalPosPnl.toNat : Int) - (buyerHas c f).unpaid.toNat - (sellerHas c f).unpaid.toNat +
-      f.gain c f.buyer + f.gain c f.seller = ((f.m c).totalPosPnl.toNat - (buyerHas c f).unpaid.toNat -
-        (sellerHas c f).unpaid.toNat + f.gain c f.buyer + f.gain c f.seller : Nat) := by omega
-  rw [owes, Int.toNat_natCast]
-  have on : (termsOf (f.m c)).active = true ↔ (f.m c).status = STATUS_ACTIVE := beq_iff_eq
-  by_cases h : (f.m c).status = STATUS_ACTIVE
-  · rw [ite_eq_left (on.mpr h), ite_eq_left h]
-    rfl
-  · rw [ite_eq_right (fun e => h (on.mp e)), ite_eq_right h]
 
 theorem inLimits_of {m : Rec.Market} (limits : Limits m) : InLimits (termsOf m) (bookOf m) := by
   obtain ⟨-, l1, l2, l3, l4, l5, l6, value, ⟨-, order⟩, im, -, lend, floor, -, mark, -⟩ := limits

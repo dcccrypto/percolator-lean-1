@@ -405,7 +405,7 @@ theorem done (sane : Sane d.before d.pid d.dex)
     exact ⟨_, _, _, _, came.good z hz⟩
   refine ⟨acc.two, ?_, ?_, replied.slot, acc.records, fun f hf => ?_, fun p hp => ?_,
     fun k hk => ⟨(acc.matcher k hk).2.1, (acc.matcher k hk).2.2.1⟩, fun f hf => ?_, ⟨?_, ?_⟩, fun some => ?_,
-    asked.state.credT, asked.state.credM, _, X, Y, ?_, ?_, whole, written⟩
+    _, X, Y, whole, written⟩
   · rw [names, tradedKeys]
     refine List.Nodup.sublist (List.filter_sublist.map _) ?_
     rw [map_zipIdx (fun e : TrailEntry => e.key)]
@@ -429,7 +429,7 @@ theorem done (sane : Sane d.before d.pid d.dex)
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hf
     have he := member _ (List.fst_mem_of_mem_zipIdx hp)
     have good := came.good p hp
-    have run := ((t.runs d.before.slot).run _ _ _ _ _ _ good).1
+    have run := (t.runs d.before.slot).run _ _ _ _ _ _ good
     have isOffer := offerIs p hp
     unfold offerAt at isOffer
     rw [isOffer] at run
@@ -465,14 +465,6 @@ theorem done (sane : Sane d.before d.pid d.dex)
     rw [names, passed.traded_iff hq] at other
     simp [other]
   · exact sb.fresh fun q _ _ => by rw [asks some, Bool.or_true]
-  · have sum : asked.state.credT.toNat = 0 + _ := walked.credT
-    have lt := asked.state.credT.toNat_lt
-    rw [names, ← sa.credit]
-    omega
-  · have sum : asked.state.credM.toNat = 0 + _ := walked.credM
-    have lt := asked.state.credM.toNat_lt
-    rw [names, ← sb.credit]
-    omega
 end
 
 end Percolator.Core.Proofs.TradeAccepted

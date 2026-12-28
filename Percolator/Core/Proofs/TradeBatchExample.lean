@@ -24,8 +24,8 @@ def close (n : UInt64) : Offer := ⟨terms, ⟨dollars 1000, 0⟩, 0, fell n, fa
 def purse (free : UInt64) : Purse := ⟨dollars free, dollars 100, dollars 100, dollars 200, ⟨0, 0, 0, 0, false⟩⟩
 
 /-- A loss of 55 is paid: 50 come from the lock and 5 from the free money. All that `trade_works` asks for holds. -/
-theorem small_loss : ∃ r, (whole false false 0 0 (purse 10) (purse 1000) [close 0, close 55]).eval = .ok r := by
-  refine trade_works (by decide) ?_ ?_ ?_ (by decide) (by decide) (by decide)
+theorem small_loss : ∃ r, (batch false false (purse 10) (purse 1000) [close 0, close 55]).eval = .ok r := by
+  refine trade_works (by decide) ?_ ?_ ?_ (by decide)
   · intro f hf
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
     rcases hf with rfl | rfl
@@ -43,9 +43,9 @@ def opening : Offer :=
     ⟨0, 0, 0, 0, 0, 0, 0⟩⟩
 
 /-- Two newcomers with 100 dollars each open positions in two markets with one call. -/
-theorem both_open : ∃ r, (whole true true 0 0 ⟨dollars 100, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩
+theorem both_open : ∃ r, (batch true true ⟨dollars 100, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩
     ⟨dollars 100, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩ [opening, opening]).eval = .ok r := by
-  refine trade_works (by decide) ?_ ?_ ?_ (by decide) (by decide) (by decide)
+  refine trade_works (by decide) ?_ ?_ ?_ (by decide)
   · intro f hf
     obtain rfl : f = opening := by simpa using hf
     refine ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide⟩, ?_,
@@ -58,32 +58,32 @@ theorem both_open : ∃ r, (whole true true 0 0 ⟨dollars 100, 0, 0, 0, ⟨0, 0
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
 
-/-- A market that owes this trader a gain of 100 dollars and has `cash` to pay it. -/
-def owes (cash : UInt64) : Book := { fell 0 with pool := ⟨dollars cash, 0, dollars 100, 0⟩ }
+/-- A market that owes this trader a gain of 100 dollars and has all of it. -/
+def owes : Book := { fell 0 with pool := ⟨dollars 100, 0, dollars 100, 0⟩ }
 /-- With 10 dollars free and 50 locked he buys 100 contracts more. All 1100 then need 110 dollars of initial margin. -/
-def more (cash : UInt64) : Offer :=
-  ⟨terms, ⟨dollars 100, 0⟩, 0, owes cash, true, { held 1000 0 with unpaid := dollars 100 }, held 0 1000⟩
-def holder : Purse := ⟨dollars 10, dollars 50, dollars 50, dollars 100, ⟨0, 0, 0, 0, false⟩⟩
+def more (book : Book) (gain : UInt64) : Offer :=
+  ⟨terms, ⟨dollars 100, 0⟩, 0, book, true, { held 1000 0 with unpaid := dollars gain }, held 0 1000⟩
+def holder (free : UInt64) : Purse := ⟨dollars free, dollars 50, dollars 50, dollars 100, ⟨0, 0, 0, 0, false⟩⟩
 
-/-- If the market has 50 of the 100 dollars, half of his gain counts: 60 dollars and 50 of credit are enough. -/
-theorem gain_counts : ∃ r, (whole true true 0 0 holder (purse 1000) [more 50]).eval = .ok r := by
-  refine trade_works (by decide) ?_ ?_ ?_ (by decide) (by decide) (by decide)
+/-- **A gain that is not paid yet does not count**, even if the market has all of it. -/
+theorem unpaid_gain_does_not_count :
+    (batch true true (holder 10) (purse 1000) [more owes 100]).eval = .error PErr.insufficientMargin := by
+  rfl
+
+/-- After a refresh has paid it, the same trade works. -/
+theorem paid_gain_counts : ∃ r, (batch true true (holder 110) (purse 1000) [more (fell 0) 0]).eval = .ok r := by
+  refine trade_works (by decide) ?_ ?_ ?_ (by decide)
   · intro f hf
-    obtain rfl : f = more 50 := by simpa using hf
+    obtain rfl : f = more (fell 0) 0 := by simpa using hf
     refine ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide⟩, ?_,
       ⟨by decide, by decide, by decide, by decide⟩⟩
     refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       .inr fun oi h => ?_⟩
-    simp only [more, owes, fell, List.mem_cons, List.not_mem_nil, or_false] at h
+    simp only [more, fell, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl
     all_goals decide
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
-
-/-- If the market has one dollar less, the same trade is refused. -/
-theorem gain_too_small :
-    (whole true true 0 0 holder (purse 1000) [more 49]).eval = .error PErr.insufficientMargin := by
-  rfl
 
 /-- A trader who only reduces: they sell 100 of 1000 contracts at `price`, which is below the mark. -/
 def reduce (price : UInt64) : Offer := ⟨terms, ⟨dollars 100, price⟩, 0, fell 0, false, held 1000 0, held 0 1000⟩
@@ -91,8 +91,8 @@ def reduce (price : UInt64) : Offer := ⟨terms, ⟨dollars 100, price⟩, 0, fe
 def short : Purse := ⟨dollars 6, dollars 100, dollars 100, dollars 200, ⟨0, 0, 0, 0, false⟩⟩
 
 /-- 5% below the mark is inside the band. The sale costs 5 dollars, and maintenance margins are enough. -/
-theorem out_inside_the_band : ∃ r, (whole true false 0 0 short (purse 1000) [reduce 950000]).eval = .ok r := by
-  refine trade_works (by decide) ?_ ?_ ?_ (by decide) (by decide) (by decide)
+theorem out_inside_the_band : ∃ r, (batch true false short (purse 1000) [reduce 950000]).eval = .ok r := by
+  refine trade_works (by decide) ?_ ?_ ?_ (by decide)
   · intro f hf
     obtain rfl : f = reduce 950000 := by simpa using hf
     refine ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide⟩, ?_,
@@ -104,12 +104,12 @@ theorem out_inside_the_band : ∃ r, (whole true false 0 0 short (purse 1000) [r
 
 /-- One step outside the band the same sale asks for the initial margins, and is refused. -/
 theorem out_outside_the_band :
-    (whole true false 0 0 short (purse 1000) [reduce 949999]).eval = .error PErr.insufficientMargin := by
+    (batch true false short (purse 1000) [reduce 949999]).eval = .error PErr.insufficientMargin := by
   rfl
 
 /-- A loss of 80 is refused, although closing A frees 50: the lock of one market does not help in another. -/
 theorem large_loss :
-    (whole false false 0 0 (purse 10) (purse 1000) [close 0, close 80]).eval = .error PErr.insufficientMargin := by
+    (batch false false (purse 10) (purse 1000) [close 0, close 80]).eval = .error PErr.insufficientMargin := by
   rfl
 
 /-- The same positions in a refresh. -/

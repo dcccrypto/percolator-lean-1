@@ -242,7 +242,7 @@ theorem takeover_kept {h : Hit} (done : TakeoverDone.Done h) (sane : Sane h.befo
       rw [show (marketAt h.after h.market).oiShort = h.m.oiShort from oiS]
       exact uncut.2 ▸ UInt64.le_refl _
   refine ⟨settled.1, settled.2.1, uncut', ?_⟩
-  obtain ⟨gains, other, o, b, op⟩ := TakeoverDone.opened done sane
+  obtain ⟨gains, o, b, op⟩ := TakeoverDone.opened done sane
   obtain ⟨nx, ny, -, s, s', took, added, see, -⟩ := TakeoverDone.seen done sane op
   have only : ∀ {c : Chain} {x : Pubkey} {l : Rec.Leg}, TradeText.legsIn c x h.market = [l] →
       positionAt c x h.market = l := fun e => by

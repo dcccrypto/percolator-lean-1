@@ -10,7 +10,7 @@ are up to date before, so a portfolio with a lock that is not full has no free m
 namespace Percolator.Core.Impl.Takeover
 
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith LeanSVM.Verify.DslArithU128 Percolator
-open Percolator.Core.Impl.Settle (Side most least greatest excess shareUp plus)
+open Percolator.Core.Impl.Settle (Side most least greatest excess shareUp)
 open Percolator.Core.Impl.TradeStep (Terms)
 open Percolator.Core.Impl.TradeFill
 
@@ -75,17 +75,16 @@ open Percolator.Core.Impl.TradeFill
   let limit ← floorOf x.mm
   return x.lock < x.mm && (all + least gains (most - all) < p.allMm || own < limit)
 
-/-- The taker needs what somebody who opens a position needs: all locks are full, and money and `credit` cover the
-    initial margins. -/
-@[inline] def canCarry (q : Purse) (credit : UInt64) : Scalar Unit := do
+/-- The taker needs what somebody who opens a position needs: all locks are full, and the money covers the initial
+    margins. -/
+@[inline] def canCarry (q : Purse) : Scalar Unit := do
   let money ← checkedAdd q.free q.locked
   Scalar.require (q.locked = q.allMm) PErr.insufficientMargin
-  Scalar.require (excess q.allIm money ≤ credit) PErr.insufficientMargin
+  Scalar.require (q.allIm ≤ money) PErr.insufficientMargin
 
 /-- One takeover. `x` with purse `p` loses contracts, `y` with purse `q` takes them and gets the fee. `young`: every
-    active market where the taker has a position has a young price; so has this market. `other`: the taker's credit in
-    all other markets. -/
-@[inline] def takeOver (t : Terms) (feeBps asks gains : UInt64) (young : Bool) (other : UInt64) (m : Book)
+    active market where the taker has a position has a young price; so has this market. -/
+@[inline] def takeOver (t : Terms) (feeBps asks gains : UInt64) (young : Bool) (m : Book)
     (x y : Position) (p q : Purse) : Scalar (Book × (Position × Purse) × (Position × Purse)) := do
   Scalar.require young PErr.oracleStale
   Scalar.require (← allowed p x gains) PErr.positionHealthy
@@ -106,8 +105,7 @@ open Percolator.Core.Impl.TradeFill
   let q ← (← q.add y taker.1 { taker.2 with gets }).settled
   let (p, x) := topUp p loser.1
   let (q, y) := topUp q taker.1
-  let credit ← Settle.credit t.toTerms m.pool y.unpaid
-  canCarry q (plus other credit)
+  canCarry q
   return (m, (x, p), (y, q))
 
 end Percolator.Core.Impl.Takeover

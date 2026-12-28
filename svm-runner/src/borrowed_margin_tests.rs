@@ -1,6 +1,7 @@
 //! #478: Eve wants twice the position that her money allows, and somebody else to pay when it goes wrong. In a market of
 //! her own she holds a gain that nobody has paid. For one transaction she puts borrowed money behind it.
 use super::*;
+use crate::amm::*;
 use crate::new_market::Terms;
 use crate::world::*;
 
@@ -19,6 +20,11 @@ struct Scene {
 }
 
 fn scene() -> Scene {
+    scene_with(true)
+}
+
+/// `dans`: Dan and his loser are in the market too.
+fn scene_with(dans: bool) -> Scene {
     let mut w = World::new();
     let btc = w.market();
     let (eve, bob) = (w.owner(1_000 * U), w.owner(100_000 * U));
@@ -26,7 +32,9 @@ fn scene() -> Scene {
     let (dan, cat) = (w.owner(200 * U), w.owner(1_000 * U));
     let losers = [w.owner(100 * U), w.owner(100 * U)];
     w.trade(own, &eve, &losers[0], 10 * U).unwrap();
-    w.trade(own, &dan, &losers[1], 10 * U).unwrap();
+    if dans {
+        w.trade(own, &dan, &losers[1], 10 * U).unwrap();
+    }
     w.prices_without_keeper(&[(own, 200 * U)]);
     // Eve hands her position to Cat. Her gain stays, booked and not paid.
     w.trade(own, &cat, &eve, 10 * U).unwrap();
@@ -56,17 +64,23 @@ impl Scene {
         self.w.send_all(ixs, &signers)
     }
 
-    /// The price of `btc` falls in eight updates and nobody comes in time. What Bob, who won, does not get.
     fn bob_loses(&mut self) -> u64 {
+        self.bob_loses_after(8)
+    }
+
+    /// The price of `btc` falls in so many updates and nobody comes in time. What Bob, who won, does not get.
+    fn bob_loses_after(&mut self, updates: usize) -> u64 {
+        self.w.refresh(self.bob.pfl);
         let before = self.w.money(&self.bob);
         let coins = self.w.units(&self.eve, self.btc);
-        let mut price = PRICE;
-        for _ in 0..8 {
+        let start = self.w.of_market(self.btc, "markPrice");
+        let mut price = start;
+        for _ in 0..updates {
             price -= price * MAX_MOVE_BPS / 10_000;
             self.w.wait(2);
             self.w.price(self.btc, price);
         }
-        let won = coins / U * (PRICE - price);
+        let won = coins / U * (start - price);
         let broke = self.w.send(self.w.whole_portfolio_ix(vec![12], self.eve.pfl), &[]).is_ok();
         if !broke {
             self.w.send(self.w.whole_portfolio_ix(vec![10], self.eve.pfl), &[]).unwrap();
@@ -134,12 +148,8 @@ fn a_losers_money_for_one_transaction() {
 /// 3. The market is over before the transaction is: nobody holds a position, it owes nothing, and its insurance is free.
 #[test]
 fn the_market_ends_in_the_same_transaction() {
-    let mut s = scene();
-    // Dan and his loser leave the market before
+    let mut s = scene_with(false);
     let (tok, own) = (s.borrowed(1_000 * U), s.own);
-    s.w.donate(DEPOSIT, s.losers[1].pfl, 1_000 * U);
-    s.w.trade(own, &s.losers[1], &s.dan, 10 * U).unwrap();
-    s.w.refresh(s.dan.pfl);
     let ixs = [
         s.pay(DEPOSIT_INSURANCE, own, tok, 1_000),
         s.buys(200),
@@ -156,4 +166,93 @@ fn the_market_ends_in_the_same_transaction() {
         panic!("200 coins with $1,000, the loan is back, and Bob loses {}", s.bob_loses());
     }
     assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(1"), "the trade is refused");
+}
+
+/// 4. A takeover instead of a trade: Ann's 200 coins are nearly broke, and Eve takes them all.
+#[test]
+fn a_takeover_with_borrowed_insurance() {
+    let mut s = scene();
+    let ann = s.w.owner(2_000 * U);
+    s.w.trade(s.btc, &ann, &s.bob, 200 * U).unwrap();
+    s.w.prices_without_keeper(&[(s.btc, 90_400_000)]);
+    let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    let takes = s.w.takeover_ix(s.btc, ann.pfl, &s.eve, u64::MAX);
+    let sent = s.send(&[s.pay(DEPOSIT_INSURANCE, own, tok, 1_000), takes, s.pay(WITHDRAW_INSURANCE, own, tok, 1_000)]);
+    if sent.is_ok() {
+        assert_eq!((token_amount(&s.w.svm, &tok), s.w.units(&s.eve, s.btc)), (1_000 * U, 200 * U));
+        panic!("200 coins with $1,080, the loan is back, and Bob loses {}", s.bob_loses_after(10));
+    }
+    let e = sent.unwrap_err(); eprintln!("DBG {e} mark {} own {}", s.w.of_market(s.btc,"markPrice"), s.w.of_market(own,"markPrice"));
+    assert!(e.starts_with("InstructionError(1,"));
+}
+
+/// 5. A matcher instead of Bob's signature: his order rests in a book.
+#[test]
+fn a_resting_order_with_borrowed_insurance() {
+    let mut s = scene();
+    let program = Address::new_unique();
+    s.w.svm.add_program(program, &elf("limit_book.so")).unwrap();
+    let book = limit_book(&mut s.w, program, 100_000 * U);
+    rest(&mut s.w, &book, s.btc, false, 200 * U, PRICE);
+    let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    let fills = fill_ix(&s.w, &book, &s.eve, &[buy(s.btc, 200 * U)]);
+    s.bob = book.owner;
+    let sent = s.send(&[s.pay(DEPOSIT_INSURANCE, own, tok, 1_000), fills, s.pay(WITHDRAW_INSURANCE, own, tok, 1_000)]);
+    if sent.is_ok() {
+        assert_eq!((token_amount(&s.w.svm, &tok), s.w.units(&s.eve, s.btc)), (1_000 * U, 200 * U));
+        panic!("200 coins with $1,000, the loan is back, and Bob loses {}", s.bob_loses());
+    }
+    assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(1"), "the trade is refused");
+}
+
+/// 6. No trick with the clock helps: the insurance stays for a day's worth of updates, and counts for nothing.
+#[test]
+fn insurance_that_stays_a_while() {
+    let mut s = scene();
+    let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    s.send(&[s.pay(DEPOSIT_INSURANCE, own, tok, 1_000)]).unwrap();
+    for _ in 0..20 {
+        s.w.prices_without_keeper(&[]);
+    }
+    let sent = s.send(&[s.buys(200), s.pay(WITHDRAW_INSURANCE, own, tok, 1_000)]);
+    if sent.is_ok() {
+        panic!("200 coins with $1,000, the loan is back, and Bob loses {}", s.bob_loses());
+    }
+    assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(0"), "the trade is refused");
+}
+
+/// 7. The market pays Eve with the loan. Now the money is hers and she may trade with it, but the loan is spent: the
+/// insurance does not come out while the losers owe it.
+#[test]
+fn the_loan_pays_her_gain() {
+    let mut s = scene_with(false);
+    let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    let ixs = [
+        s.pay(DEPOSIT_INSURANCE, own, tok, 1_000),
+        s.w.whole_portfolio_ix(vec![10], s.eve.pfl),
+        s.buys(200),
+        s.pay(WITHDRAW_INSURANCE, own, tok, 1_000),
+    ];
+    assert_eq!(s.send(&ixs).unwrap_err().split(',').next(), Some("InstructionError(3"), "the loan does not come back");
+    s.send(&ixs[..3]).unwrap();
+    assert_eq!((s.w.money(&s.eve), s.w.units(&s.eve, s.btc)), (2_000 * U, 200 * U));
+    assert_eq!(s.bob_loses(), 0);
+}
+
+/// 8. The loan goes into Eve's own portfolio. She may trade with it, but not take it out, nor give it to Dan by a bad
+/// price in her own market.
+#[test]
+fn the_loan_in_her_portfolio() {
+    let mut s = scene();
+    let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    let (pays, pfl) = (s.pay(DEPOSIT, s.eve.pfl, tok, 1_000), s.eve.pfl);
+    let out = [pays.clone(), s.buys(200), s.pay(WITHDRAW, pfl, tok, 1)];
+    assert_eq!(s.send(&out).unwrap_err().split(',').next(), Some("InstructionError(2"), "it stays inside");
+    // Dan is long ten there. He sells Eve one coin $1 above the mark.
+    let mark = s.w.of_market(own, "markPrice");
+    let gives = s.w.trade_ix(own, &s.eve, &s.dan, U, mark + U);
+    let gift = [pays.clone(), s.buys(200), gives];
+    assert_eq!(s.send(&gift).unwrap_err().split(',').next(), Some("InstructionError(2"), "it is no gift for Dan");
+    s.send(&[pays, s.buys(200)]).unwrap();
+    assert_eq!(s.bob_loses(), 0);
 }

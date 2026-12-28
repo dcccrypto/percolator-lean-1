@@ -1,4 +1,4 @@
-import Percolator.Core.Proofs.CreditSafe
+import Percolator.Core.Proofs.TradeGains
 import Percolator.Core.Proofs.TradePurse
 import Percolator.Core.Proofs.TradeWorks
 
@@ -177,13 +177,13 @@ structure Reduced (t : Terms) (wide : Bool) (s : Side) (m : Pool) (x y : Positio
     trader's prices are young and he can afford it. -/
 theorem purse_works {t : Terms} {wide : Bool} {s : Side} {m : Pool} {p : Purse} {x y : Position} {n : Tally}
     {cost : Int}
-    {young : Bool} {credit : UInt64} (c : Contains p x) (r : Reduced t wide s m x y n cost)
+    {young : Bool} (c : Contains p x) (r : Reduced t wide s m x y n cost)
     (can : lossOf s.k m (asTrader x) ≤ p.free.toNat + x.lock.toNat)
     (money : p.free.toNat + p.locked.toNat + n.freed.toNat + y.lock.toNat + n.gets.toNat <
       2 ^ 64 + n.debt.toNat + x.lock.toNat)
     (pays : 0 < cost → young = true ∧ Affords t wide s m p x cost.toNat) :
     ∃ p1 p2, (p.add x y n).eval = .ok p1 ∧ p1.settled.eval = .ok p2 ∧
-      ((topUp p2 y).1.check young credit).eval = .ok () := by
+      ((topUp p2 y).1.check young).eval = .ok () := by
   obtain ⟨⟨c1, c2, c3⟩, ⟨c4, c5⟩, c6⟩ := c
   obtain ⟨⟨m1, m2⟩, ⟨i1, i2⟩, ⟨l1, l2⟩, debt, freed, ⟨gets, paid⟩, need⟩ := r
   have z : (0 : UInt64).toNat = 0 := rfl
@@ -523,7 +523,7 @@ theorem reduces {t : Terms} {youngA youngB : Bool} {otherA otherB : UInt64} {o :
     (payB : let d := priceDiff t o.qty (pick o.price o.price t.mark)
       0 < -d → youngB = true ∧
         Affords t (decide (Proofs.TradeFill.Far t (pick o.price o.price t.mark))) m.long m.pool q b (-d).toNat) :
-    ∃ r, (single t youngA youngB otherA otherB o slot m a b p q).eval = .ok r := by
+    ∃ r, (single t youngA youngB o slot m a b p q).eval = .ok r := by
   have lA := partsA.parts.1
   have lB := partsB.parts.1
   dsimp only at payA payB
@@ -551,17 +551,9 @@ theorem reduces {t : Terms} {youngA youngB : Bool} {otherA otherB : UInt64} {o :
   have fB := redB.freed
   have gA := redA.money.1
   have gB := redB.money.1
-  -- the credit can be computed: the pool's money stays countable
-  obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, -, -, book, -⟩ := (Proofs.TradeFill.fill_ok whole).parts
-  have lockA := partsA.parts.1
-  have lockB := partsB.parts.1
-  have most' : ta.debt.toNat ≤ p.free.toNat ∧ tb.debt.toNat ≤ q.free.toNat := by omega
-  have counted := CreditSafe.credit_after book (by dsimp only; omega)
-  obtain ⟨ca, hca, -⟩ := counted a'.unpaid
-  obtain ⟨cb, hcb, -⟩ := counted b'.unpaid
-  obtain ⟨p1, p2, j1, j2, j3⟩ := purse_works (credit := Impl.Settle.plus otherA ca) partsA redA canA (by omega) payA
-  obtain ⟨q1, q2, j4, j5, j6⟩ := purse_works (credit := Impl.Settle.plus otherB cb) partsB redB canB (by omega) payB
+  obtain ⟨p1, p2, j1, j2, j3⟩ := purse_works partsA redA canA (by omega) payA
+  obtain ⟨q1, q2, j4, j5, j6⟩ := purse_works partsB redB canB (by omega) payB
   simp only [single, Scalar.eval_ok_bind]
-  exact ⟨_, _, whole, p1, j1, q1, j4, p2, j2, q2, j5, ca, hca, cb, hcb, (), j3, (), j6, rfl⟩
+  exact ⟨_, _, whole, p1, j1, q1, j4, p2, j2, q2, j5, (), j3, (), j6, rfl⟩
 
 end Percolator.Core.Proofs.TradeReduces

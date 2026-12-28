@@ -4,7 +4,7 @@ import Percolator.Core.Proofs.SumsWork
 /-!
 # Everything after the call succeeds, for Op 11 and Op 23
 
-`after_works`, the other direction of `TradeAfter.after_ok`: if the calculation (`TradeBatch.whole`) accepts the traded
+`after_works`, the other direction of `TradeAfter.after_ok`: if the calculation (`TradeBatch.batch`) accepts the traded
 markets with what both portfolios hold in them, and each portfolio has eight places for its markets, then the program
 writes its result. Nothing that the program checks after the call can still refuse such a trade.
 -/
@@ -20,7 +20,7 @@ open Percolator.Core.Impl.TradeFill (Position Purse)
 open Percolator.Core.Proofs.TradeTable Percolator.Core.Proofs.TradeRows
 open Percolator.Core.Proofs.TradeSums
 open Percolator.Core.Proofs.TradePurse (topAll total Within)
-open Percolator.Core.Proofs.TradeBatch (Offer Result takers lps whole run_keeps batch_iff fills_iff)
+open Percolator.Core.Proofs.TradeBatch (Offer Result takers lps batch run_keeps batch_iff fills_iff)
 open Percolator.Core.Proofs.TradeFolds Percolator.Core.Proofs.TradeTops
 open Percolator.Core.Proofs.TradeAfter (Runs MarketFine PurseOf answerAt side_records sums_ok run_fine within_ok
   map_zipIdx)
@@ -28,13 +28,11 @@ open Percolator.Core.Proofs.SumsWork Percolator.Core.Proofs.PassWorks
 
 /-! ### The sums of the state are those of the fills -/
 
-theorem whole_runs {p q : Purse} {l : List Offer} {youngT youngM : Bool} {otherT otherM : UInt64}
+theorem whole_runs {p q : Purse} {l : List Offer} {youngT youngM : Bool}
     {rs : List (Offer × Result)} {x y : Purse × List Position}
-    (ok : (whole youngT youngM otherT otherM p q l).eval = .ok (rs, x, y)) :
+    (ok : (batch youngT youngM p q l).eval = .ok (rs, x, y)) :
     rs.map (·.1) = l ∧ ∀ r ∈ rs, r.1.run.eval = .ok r.2 := by
-  simp only [whole, Scalar.eval_ok_bind] at ok
-  obtain ⟨_, -, _, -, _, -, all⟩ := ok
-  obtain ⟨names, runs, -⟩ := batch_iff.mp all
+  obtain ⟨names, runs, -⟩ := batch_iff.mp ok
   exact ⟨names, runs⟩
 
 /-- What the program has added up, and the flags for the two checks. -/
@@ -116,8 +114,8 @@ theorem sum_fits {d : ByteArray} {off : Nat} {f : Rec.Leg → UInt64}
 
 /-- **One side at the end**: the three sums over its records fit, and its check succeeds on them. `T₁` is the table
 after the fills, `T₂` after the top-up. -/
-theorem side_ends {p : Purse} {free t gets pays credit : UInt64} {T T₁ T₂ : ByteArray} {l : List TradePurse.Fill}
-    {need young : Bool} {X : Purse} (purse : PurseOf p free T) (side : Side p l young credit t X)
+theorem side_ends {p : Purse} {free t gets pays : UInt64} {T T₁ T₂ : ByteArray} {l : List TradePurse.Fill}
+    {need young : Bool} {X : Purse} (purse : PurseOf p free T) (side : Side p l young t X)
     (steps : ∀ f g, Reads f g → sumRec f T₁ + (l.map fun x => (g x.old).toNat).sum =
       sumRec f T + (l.map fun x => (g x.new).toNat).sum)
     (tops : ∀ f g, Reads f g → sumRec f T₂ + (l.map fun x => (g x.new).toNat).sum =
@@ -126,8 +124,7 @@ theorem side_ends {p : Purse} {free t gets pays credit : UInt64} {T T₁ T₂ : 
     (hn : need = true ↔ ∃ w ∈ l, w.tally.needsInitial = true) : ∃ lock mm im,
     [Rec.Leg.lockedMmOff.toNat, Rec.Leg.cachedMmOff.toNat, Rec.Leg.cachedImOff.toNat].mapM
       (OfferCall.sumOf (holdings a) T₂) = .ok [lock, mm, im] ∧
-    (Purse.check ⟨(topAll (loose t) (l.map (·.new))).1.free, lock, mm, im, ⟨0, 0, gets, pays, need⟩⟩ young
-      credit).eval = .ok () := by
+    (Purse.check ⟨(topAll (loose t) (l.map (·.new))).1.free, lock, mm, im, ⟨0, 0, gets, pays, need⟩⟩ young).eval = .ok () := by
   -- the sums over the records as unbounded numbers are those of `X`
   have kept (g : Position → UInt64) (same : ∀ q x, g (Impl.TradeFill.topUp q x).2 = g x) :
       ∀ (xs : List Position) (q : Purse), ((topAll q xs).2.map fun y => (g y).toNat) = xs.map fun y => (g y).toNat := by
@@ -206,17 +203,13 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
     (counts : asked.state.counts.toNat = 2 ^ 32 * ofBool oldT + 2 ^ 33 * ofBool oldM)
     (well : ∀ z ∈ (tradedOf h x).zipIdx, ∀ v,
       (offerFor h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data z).run.eval = .ok (resultOf v) →
-      ((resultOf v).credit (offerFor h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data z) v.a).eval =
-          .ok v.creditA →
-      ((resultOf v).credit (offerFor h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data z) v.b).eval =
-          .ok v.creditB →
       Good asked.state.slot (h.legOf x z.1.2) (answerAt h y z.2) (Impl.TradeRecords.market.eval z.1.1.acct.data)
         (held (x.acct a).data (idAt z.1.1)) (held (x.acct b).data (idAt z.1.1)) v)
     (money : (((tradedOf h x).zipIdx.map (offerFor h (offer asked.state.slot) x y (x.acct a).data
         (x.acct b).data)).map fun f =>
       f.book.pool.cash.toNat + f.book.pool.insurance.toNat + f.book.fees.toNat).sum +
       p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64)
-    (calculation : ∃ r, (whole (!oldT) (!oldM) asked.state.credT asked.state.credM p q
+    (calculation : ∃ r, (batch (!oldT) (!oldM) p q
       ((tradedOf h x).zipIdx.map (offerFor h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data))).eval =
           .ok r) :
     ∃ out, h.after x y asked () = .ok out := by
@@ -271,7 +264,7 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
     all_goals obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hw
     · exact (run_keeps (ran r hr)).2.1.lock.1
     · exact (margins r hr).2
-  obtain ⟨vs, creditT, creditM, t, u, offers, res, each, sumT, sumM, sideT, sideM⟩ :=
+  obtain ⟨vs, t, u, offers, res, each, sideT, sideM⟩ :=
     whole_works calc_ purseT.start purseM.start inT inM money
   subst res
   -- the fills of the program
@@ -298,7 +291,7 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
       simpa only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add] using this
     rw [is_] at ok
     have := well ((tradedOf h x)[i], i) (List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi')) vs[i].2
-      ok.1 ok.2.1 ok.2.2
+      ok
     simpa only [done, List.getElem_zipWith] using this
   clear_value done
   have doneIds : (done.map (idAt ·.e)).Nodup := by
@@ -331,8 +324,6 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
     rw [totals] at f1 f2 f3 f4
     rw [totals'] at g1 g2 g3 g4
     dsimp only at f1 f2 f3 f4 g1 g2 g3 g4
-    have c1 := creditT.toNat_lt
-    have c2 := creditM.toNat_lt
     have b1 : ofBool oldT ≤ 1 := by cases oldT <;> decide
     have b2 : ofBool oldM ≤ 1 := by cases oldM <;> decide
     rw [only]
@@ -364,12 +355,6 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
   have added := af.added
   rw [only] at added
   obtain ⟨addT, addM, flagsT, flagsM⟩ := state_sums (by omega) added ⟨z1, z2, z3, z4, z5, z6, z7, z8⟩ counts
-  have credT : d.state.credT = creditT := UInt64.toNat_inj.mp (by
-    rw [added.credT, sumT, List.map_map]
-    rfl)
-  have credM : d.state.credM = creditM := UInt64.toNat_inj.mp (by
-    rw [added.credM, sumM, List.map_map]
-    rfl)
   -- the settlement
   have setT := sideT.settle _ _ _ _ addT.debt addT.freed addT.gets addT.pays
   have setM := sideM.settle _ _ _ _ addM.debt addM.freed addM.gets addM.pays
@@ -383,7 +368,7 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
   have fine : ∀ z ∈ done, Fine z.v.a ∧ Fine z.v.b := fun z hz => by
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hz
     have mem : (done[i], i) ∈ done.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi)
-    exact run_fine ((runs _).run _ _ _ _ _ _ (good _ mem)).1 ((markets _ (inRest _ hz)).sound _ _)
+    exact run_fine ((runs _).run _ _ _ _ _ _ (good _ mem)) ((markets _ (inRest _ hz)).sound _ _)
   have rowIds (f : One → Row) (id_ : ∀ z, (f z).id = idAt z.e) :
       ((([] : List Row) ++ done.map f).map (·.id)).Nodup := by
     rw [List.nil_append, List.map_map]
@@ -435,9 +420,9 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
     rw [newA] at check1
     rw [newB] at check2
     refine ⟨(), ?_, (), ?_, trivial⟩
-    · simp only [Impl.TradeRecords.check, s', flagsT, credT]
+    · simp only [Impl.TradeRecords.check, s', flagsT]
       exact check1
-    · simp only [Impl.TradeRecords.check, s', flagsM, credM]
+    · simp only [Impl.TradeRecords.check, s', flagsM]
       exact check2
   obtain ⟨v, checked⟩ := checked
   unfold OfferCall.after
