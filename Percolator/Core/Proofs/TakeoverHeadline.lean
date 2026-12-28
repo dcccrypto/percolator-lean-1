@@ -47,7 +47,7 @@ theorem untouched {h : Hit} (done : Done h) {dex p : Pubkey} (sane : Sane h.befo
   have loser : p ≠ h.loser := fun e => by
     have here : dex = h.dex := OtherDexes.one_dex (.inr is) (.inr (e ▸ done.records.1))
     rw [here] at sane
-    obtain ⟨gains, other, o, b, f⟩ := filled done sane
+    obtain ⟨gains, o, b, f⟩ := filled done sane
     refine out (e ▸ ?_)
     have some : legsIn h.before h.loser h.market ≠ [] := fun none_ => by
       have zero : h.pos.long + h.pos.short = 0 := by
@@ -58,7 +58,7 @@ theorem untouched {h : Hit} (done : Done h) {dex p : Pubkey} (sane : Sane h.befo
       have held := all.held
       have pos := UInt64.lt_iff_toNat_lt.mp f.steps.held.2
       have z : (0 : UInt64).toNat = 0 := rfl
-      have x : (inputOf h gains other).x = h.pos := by simp only [inputOf, Hit.pos]
+      have x : (inputOf h gains).x = h.pos := by simp only [inputOf, Hit.pos]
       rw [x, zero, z, TakeoverPiece.worth_zero] at held
       rw [held, z] at pos
       exact Nat.lt_irrefl 0 pos
@@ -189,7 +189,7 @@ theorem lockStaysWithUnits {h : Hit} (done : Done h) {dex p : Pubkey} (sane : Sa
       rw [legs] at this
       exact (List.mem_filter.mp this).1
     exact keep held
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have fine_ := f.fine
   have all := f.facts
   have both := locks fine_ f.steps all
@@ -225,7 +225,7 @@ theorem lockStaysWithUnits {h : Hit} (done : Done h) {dex p : Pubkey} (sane : Sa
     exact Nat.le_refl _
   subst loser
   obtain ⟨raw, cmm, locked⟩ := record o.x f.loser.here
-  have ix : (inputOf h gains other).x = positionOf l := by
+  have ix : (inputOf h gains).x = positionOf l := by
     rw [← readIs]
     simp only [inputOf]
   have key := both.1

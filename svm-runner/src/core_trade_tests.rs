@@ -160,9 +160,10 @@ fn out_of_one_market_into_another() {
     w.check();
 }
 
-/// An unpaid gain counts towards a new position as far as the losers have paid it in. It cannot be withdrawn.
+/// An unpaid gain opens nothing and cannot be withdrawn, also when a part of it is in the market. Once it is paid it is
+/// money like any other.
 #[test]
-fn an_unpaid_gain_opens_a_position() {
+fn a_gain_opens_a_position_once_it_is_paid() {
     let mut w = World::new();
     let (btc, eth) = (w.market(), w.market());
     let (ann, bob) = (w.owner(40 * U), w.owner(500 * U));
@@ -183,15 +184,14 @@ fn an_unpaid_gain_opens_a_position() {
     w.refresh(loser1.pfl);
     w.refresh(ann.pfl);
     assert_eq!(w.money(&ann), 30 * U);
-    let two = w.trade_ix(btc, &ann, &bob, 2 * U, 0);
-    w.refused(two, &[&ann.kp, &bob.kp], "$45 are more than $30 and the paid third of the gain");
+    w.refused(one.clone(), &[&ann.kp, &bob.kp], "$10 are there, but $30 are owed");
     w.withdraw(&ann, 4 * U).expect_err("$27 of the $30 are needed, and the gain does not help");
-    w.send(one, &[&ann.kp, &bob.kp]).unwrap();
-    w.withdraw(&ann, 1).expect_err("nothing is free");
     // now the second loser pays too: only $10 of the $30 that are owed are missing, and Ann is paid the rest
     w.refresh(loser2.pfl);
     w.refresh(ann.pfl);
     assert_eq!(w.money(&ann), 40 * U);
+    w.send(one, &[&ann.kp, &bob.kp]).unwrap();
+    w.withdraw(&ann, 5 * U).expect_err("$36 are needed");
     w.refresh(loser3.pfl);
     w.refresh(ann.pfl);
     assert_eq!(w.money(&ann), 50 * U);
@@ -303,10 +303,10 @@ fn a_winner_who_is_refreshed_gets_a_part() {
     }
 }
 
-/// Two traders count the same paid money, one after the other. Both may open; both keep their maintenance margin
-/// locked, and the market that owes them does not change.
+/// The market has $10 and owes $40. That opens nothing for either winner. Anybody may refresh the loser, and then both
+/// are paid and both open.
 #[test]
-fn two_winners_count_the_same_money() {
+fn two_winners_and_a_late_loser() {
     let mut w = World::new();
     let (btc, eth) = (w.market(), w.market());
     let (ann, cat, bob) = (w.owner(41 * U), w.owner(41 * U), w.owner(1_000 * U));
@@ -320,16 +320,19 @@ fn two_winners_count_the_same_money() {
     w.refresh(ann.pfl);
     w.refresh(cat.pfl);
     w.refresh(paying.pfl); // $10, the only money there is
-    for (o, money) in [(&ann, 31 * U), (&cat, 31 * U)] {
+    for o in [&ann, &cat] {
         w.refresh(o.pfl);
-        assert_eq!(w.money(o), money);
-        let before = w.data(eth);
+        assert_eq!(w.money(o), 31 * U);
+        let more = w.trade_ix(btc, o, &bob, U, 0);
+        w.refused(more, &[&o.kp, &bob.kp], "$36 are needed");
+    }
+    w.refresh(late.pfl);
+    for o in [&ann, &cat] {
+        w.refresh(o.pfl);
+        assert_eq!(w.money(o), 51 * U);
         w.trade(btc, o, &bob, U).unwrap();
-        assert!(w.data(eth) == before);
         assert_eq!(w.of_portfolio(o.pfl, "totalIm"), 36 * U);
         assert_eq!(w.of_portfolio(o.pfl, "totalLockedMm"), w.of_portfolio(o.pfl, "totalMm"));
-        let more = w.trade_ix(btc, o, &bob, 1_000, 0);
-        w.refused(more, &[&o.kp, &bob.kp], "not a bit more");
     }
     w.check();
 }

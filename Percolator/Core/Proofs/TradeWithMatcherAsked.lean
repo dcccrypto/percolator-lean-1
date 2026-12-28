@@ -59,7 +59,7 @@ theorem offers_are (x : Query.Inputs (Fin 7)) (good : Good (x.acct 3).data) (slo
         rw [id] at found
         exact (TradeFirstPass.seen (h := call) rfl good found).1
       have still : s.slot = slot := by
-        change ((Impl.TradeWithMatcher.lookCalc _ _ _ _ _ _ _ _ _ _ >>= fun v => Pure.pure _) :
+        change ((Impl.TradeWithMatcher.lookCalc _ _ _ _ _ _ _ _ >>= fun v => Pure.pure _) :
           Scalar Impl.TradeRecords.St).eval = .ok s at looked
         rw [Scalar.eval_ok_bind] at looked
         obtain ⟨v, -, looked⟩ := looked

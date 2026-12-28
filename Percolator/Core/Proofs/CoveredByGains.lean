@@ -271,7 +271,7 @@ private theorem takeover_good : GoodStep IxOp.takeover := by
   have notTaker : p ≠ h.taker := fun e => unsigned (e ▸ signed)
   by_cases mine : p = h.loser
   rotate_left
-  · obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, rest⟩ := done.calculation
+  · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, rest⟩ := done.calculation
     refine held_of_stays (.account (rest p ?_))
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
     exact ⟨not_size isP done.records.2.2.2.1 sizes.2.1, mine, notTaker⟩

@@ -113,18 +113,17 @@ theorem side_works {dex p key : Pubkey} (sane : Sane c pid dex) (is : PortfolioO
 variable (count : 4 ≤ ms.length) {vault : Pubkey} {e : TrailEntry} {i : Nat}
 
 open Classical in
-/-- **The rest succeeds.** `runs`: the calculation accepts the numbers of the records, whatever the taker's credit in
-other markets is. -/
+/-- **The rest succeeds.** `runs`: the calculation accepts the numbers of the records. -/
 theorem after_works (bounds : AgaveTxBounds c ms sg ix) (R : Ready c ms ix pid vault (inp c ms sg ix pid count) e i)
     (active : (marketAt c e.key).status = STATUS_ACTIVE) (young : Young c (marketAt c e.key))
     (priced : Priced c ((inp c ms sg ix pid count).key 2))
     (holds : ∃ l ∈ positions c ((inp c ms sg ix pid count).key 1), l.market = e.key)
     (room : (positions c ((inp c ms sg ix pid count).key 2)).length < 8)
-    (runs : ∀ gains other : UInt64, gains.toNat = min (TakeoverText.Hit.gains ⟨c, c, pid,
+    (runs : ∀ gains : UInt64, gains.toNat = min (TakeoverText.Hit.gains ⟨c, c, pid,
         (inp c ms sg ix pid count).key 0, e.key, (inp c ms sg ix pid count).key 1, (inp c ms sg ix pid count).key 2,
         call.legOf (inp c ms sg ix pid count) i⟩ ((inp c ms sg ix pid count).key 1)) (2 ^ 64 - 1) →
       ∃ r, (Impl.Takeover.takeOver (TradeDone.termsOf (marketAt c e.key)) (marketAt c e.key).liqFeeBps
-        (call.legOf (inp c ms sg ix pid count) i) gains true other (TradeDone.bookOf (marketAt c e.key))
+        (call.legOf (inp c ms sg ix pid count) i) gains true (TradeDone.bookOf (marketAt c e.key))
         (TradeDone.read c ((inp c ms sg ix pid count).key 1) e.key)
         (TradeDone.read c ((inp c ms sg ix pid count).key 2) e.key)
         (TradeDone.purseOf c ((inp c ms sg ix pid count).key 1))
@@ -265,13 +264,13 @@ theorem after_works (bounds : AgaveTxBounds c ms sg ix) (R : Ready c ms ix pid v
       rw [Bool.and_eq_true, beq_iff_eq, young_iff]
     · exact same_ite Iff.rfl _ _
   -- the takeover itself
-  obtain ⟨⟨m', ⟨x', p'⟩, y', q'⟩, run⟩ := runs b.state.gains b.state.other gains_
+  obtain ⟨⟨m', ⟨x', p'⟩, y', q'⟩, run⟩ := runs b.state.gains gains_
   obtain ⟨between, steps⟩ := (TakeoverSteps.steps_iff (i := ⟨TradeDone.termsOf (marketAt c e.key),
-    (marketAt c e.key).liqFeeBps, call.legOf x i, b.state.gains, true, b.state.other,
+    (marketAt c e.key).liqFeeBps, call.legOf x i, b.state.gains, true,
     TradeDone.bookOf (marketAt c e.key), TradeDone.read c q e.key, TradeDone.read c p e.key, TradeDone.purseOf c q,
     TradeDone.purseOf c p⟩) (o := ⟨m', x', p', y', q'⟩)).mp run
   have fine : TakeoverMoney.Fine ⟨TradeDone.termsOf (marketAt c e.key), (marketAt c e.key).liqFeeBps,
-      call.legOf x i, b.state.gains, true, b.state.other, TradeDone.bookOf (marketAt c e.key),
+      call.legOf x i, b.state.gains, true, TradeDone.bookOf (marketAt c e.key),
       TradeDone.read c q e.key, TradeDone.read c p e.key, TradeDone.purseOf c q, TradeDone.purseOf c p⟩ :=
     ⟨TakeoverDone.limits_of (sane.limits _ isM),
       TakeoverDone.mark_of (marketAt c e.key) ▸ UInt64.lt_iff_toNat_lt.mpr (Nat.pos_of_ne_zero fun z =>

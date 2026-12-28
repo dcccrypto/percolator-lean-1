@@ -1,4 +1,4 @@
-import Percolator.Core.Proofs.CreditSafe
+import Percolator.Core.Proofs.TradeGains
 import Percolator.Core.Proofs.TakeoverFill
 
 /-! # Nobody is blocked
@@ -276,28 +276,11 @@ theorem smallest_some {t : Terms} {feeBps smallest : UInt64} {s : Side}
   · rw [greatest_toNat]
     exact Nat.le_max_left _ _
 
-/-- After a fill that books no debt, the credit of any gain can be computed. -/
-theorem credit_runs {t : Terms} {o : Order} {slot : UInt64} {buys : Bool} {m m' : Book} {x y x' y' : Position}
-    {fx fy gx px gy py : UInt64} {ax ay : Bool}
-    (h : (fillTaker buys t o slot m x y).eval = .ok (m', (x', ⟨0, fx, gx, px, ax⟩), (y', ⟨0, fy, gy, py, ay⟩)))
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + x.lock.toNat + y.lock.toNat < 2 ^ 64) (u : UInt64) :
-    ∃ credit, (Impl.Settle.credit t.toTerms m'.pool u).eval = .ok credit := by
-  have z : (0 : UInt64).toNat = 0 := rfl
-  simp only [fillTaker_eq, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
-  obtain ⟨⟨m1, a, b⟩, h, rfl, h2, h3⟩ := h
-  obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, -, -, book, -⟩ := (fill_ok h).parts
-  have none_ : a.2.debt = 0 ∧ b.2.debt = 0 := by
-    cases buys <;> simp only [Bool.false_eq_true, ↓reduceIte] at h2 h3 <;> subst h2 <;> subst h3 <;> exact ⟨rfl, rfl⟩
-  obtain ⟨c, hc, -⟩ := CreditSafe.credit_after book (by
-    rw [none_.1, none_.2, z]
-    cases buys <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega) u
-  exact ⟨c, hc⟩
-
 /-- **Nobody is blocked.** If a position can be taken over (`can`) and is worth at least one contract, then asking for
     an amount that `taken` accepts succeeds, whatever the size of the position. Everything needed is always accepted
     (`taken_all`). The taker `q` has nothing in this market yet, full
-    locks elsewhere, and money for the initial margin that the whole position needs now. His credit is not needed. -/
-theorem nobody_is_blocked {t : Terms} {feeBps asks gains other k : UInt64} {m : Book} {x : Position} {p q : Purse}
+    locks elsewhere, and money for the initial margin that the whole position needs now. -/
+theorem nobody_is_blocked {t : Terms} {feeBps asks gains k : UInt64} {m : Book} {x : Position} {p q : Purse}
     (limits : InLimits t m) (mark : 0 < t.mark) (rate : feeBps.toNat ≤ 10 ^ 4)
     (one : (x.long = 0) ≠ (x.short = 0)) (part : x.long + x.short ≤ (sideAt m x).units) (hx : UpToDate t m x)
     (px : Contains p x)
@@ -313,7 +296,7 @@ theorem nobody_is_blocked {t : Terms} {feeBps asks gains other k : UInt64} {m : 
     (afford : q.allIm.toNat + x.im.toNat ≤ q.free.toNat + q.locked.toNat)
     (money : m.pool.insurance.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
       q.locked.toNat < 2 ^ 64) (legs : 1 ≤ m.openLegs.toNat ∧ m.openLegs.toNat < 2 ^ 63) :
-    ∃ r, (takeOver t feeBps asks gains true other m x ⟨0, 0, k, 0, 0, 0, 0⟩ p q).eval = .ok r := by
+    ∃ r, (takeOver t feeBps asks gains true m x ⟨0, 0, k, 0, 0, 0, 0⟩ p q).eval = .ok r := by
   have z : (0 : UInt64).toNat = 0 := rfl
   have sides : InLimits t m → (sideAt m x).contracts.toNat ≤ (sideAt m x).units.toNat ∧
       (sideAt m x).units ≤ MAX_RAW ∧ (sideAt m x).contracts.toNat ≤ 10 ^ 13 ∧
@@ -409,10 +392,7 @@ theorem nobody_is_blocked {t : Terms} {feeBps asks gains other k : UInt64} {m : 
   dsimp only at l am ai
   rw [z] at l am ai
   have fullNat := congrArg UInt64.toNat full
-  have h11 : ∃ credit, (Impl.Settle.credit t.toTerms m'.pool (topUp q2 y').2.unpaid).eval = .ok credit :=
-    credit_runs h8 (by dsimp only; rw [z]; omega) _
-  obtain ⟨credit, h11⟩ := h11
-  have h9 : (canCarry (topUp q2 y').1 (Impl.Settle.plus other credit)).eval = .ok () := by
+  have h9 : (canCarry (topUp q2 y').1).eval = .ok () := by
     have o1 := sub_toNat (a := y'.mm) (b := y'.lock) (by omega)
     have o2 := least_toNat (y'.mm - y'.lock) q2.free
     have o3 := sub_toNat (a := q2.free) (b := Impl.Settle.least (y'.mm - y'.lock) q2.free) (by omega)
@@ -427,6 +407,6 @@ theorem nobody_is_blocked {t : Terms} {feeBps asks gains other k : UInt64} {m : 
   simp only [takeOver, side, Scalar.eval_ok_bind, Scalar.eval_ok_require, Scalar.eval_ok_pure]
   exact ⟨_, (), trivial, true, can, (), rfl, (), by simp, held, h2', (), decide_eq_true heldPos, smallest, h3, need,
     h4, qty,
-    h5, fee, h6, _, h8, fee, h10 _, p1, a1, p2, a2, q1, b1, q2, b2, credit, h11, (), h9, rfl⟩
+    h5, fee, h6, _, h8, fee, h10 _, p1, a1, p2, a2, q1, b1, q2, b2, (), h9, rfl⟩
 
 end Percolator.Core.Proofs.TakeoverRuns

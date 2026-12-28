@@ -72,14 +72,14 @@ private theorem worth_is_paid {c : Chain} {pid dex p : Pubkey} (sane : Sane c pi
 -- Otherwise Lean compares two records by reading their bytes.
 attribute [local irreducible] TradeDone.read TradeDone.purseOf TakeoverText.positionAt marketAt portfolioAt in
 /-- The takeover's rule says no. -/
-private theorem not_allowed {h : TakeoverText.Hit} {gains other : UInt64} (sane : Sane h.before h.pid h.dex)
+private theorem not_allowed {h : TakeoverText.Hit} {gains : UInt64} (sane : Sane h.before h.pid h.dex)
     (is : PortfolioOf h.before h.pid h.dex h.loser) (up : UpToDate h.before h.loser)
     (covered : marginNow h.before h.loser ≤ money h.before h.loser) (mem : h.x ∈ positions h.before h.loser)
-    (allowed : (Impl.Takeover.allowed (TakeoverDone.inputOf h gains other).p (TakeoverDone.inputOf h gains other).x
-      (TakeoverDone.inputOf h gains other).gains).eval = .ok true) : False := by
+    (allowed : (Impl.Takeover.allowed (TakeoverDone.inputOf h gains).p (TakeoverDone.inputOf h gains).x
+      (TakeoverDone.inputOf h gains).gains).eval = .ok true) : False := by
   obtain ⟨p1, p2, p3⟩ := TakeoverDone.purse_is h.before h.loser
-  have ex : (TakeoverDone.inputOf h gains other).x = TradeDone.positionOf h.x := TakeoverDone.read_is _ _ _
-  have ep : (TakeoverDone.inputOf h gains other).p = TradeDone.purseOf h.before h.loser := rfl
+  have ex : (TakeoverDone.inputOf h gains).x = TradeDone.positionOf h.x := TakeoverDone.read_is _ _ _
+  have ep : (TakeoverDone.inputOf h gains).p = TradeDone.purseOf h.before h.loser := rfl
   rw [ex, ep] at allowed
   exact CrossMargin.covered_up_to_date_is_not_taken sane is up covered h.x mem _ _ p1 p2 p3 rfl rfl _ allowed
 
@@ -96,7 +96,7 @@ theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {sg : List 
     subst here
     have up := done.upToDate.1
     rw [worth_is_paid sane is up free] at covered
-    obtain ⟨gains, other, o, b, op⟩ := TakeoverDone.opened done sane
+    obtain ⟨gains, o, b, op⟩ := TakeoverDone.opened done sane
     obtain ⟨-, -, -, ⟨live, -⟩, -⟩ := TakeoverDone.onlyIf done sane
     have mem : h.x ∈ positions h.before h.loser := by
       unfold TakeoverText.Hit.x TakeoverText.positionAt at live ⊢
@@ -106,7 +106,7 @@ theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {sg : List 
       · rw [one]
         exact mem
     exact (not_allowed sane is up (Int.ofNat_le.mp covered) mem op.steps.allowed).elim
-  · obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, rest⟩ := done.calculation
+  · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, rest⟩ := done.calculation
     refine .account (rest p ?_)
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
     exact ⟨not_size is done.records.2.2.2.1 sizes.2.1, mine, notTaker⟩

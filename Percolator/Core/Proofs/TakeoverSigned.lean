@@ -72,7 +72,7 @@ theorem once_after {h : Hit} {e : TxEntry} (done : Done h) (sane : Sane h.before
   intro p mem
   have one : p = h.loser ∨ p = h.taker := (List.mem_cons.mp mem).imp id List.mem_singleton.mp
   obtain ⟨-, -, others, -, -, was⟩ := party done one
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   obtain ⟨y, -, stored_, -⟩ := stored done sane f one
   have at_ : legsIn h.after p h.market = [] ∨
       ∃ l, legsIn h.after p h.market = [l] ∧ l.marketId = h.m.marketId := by

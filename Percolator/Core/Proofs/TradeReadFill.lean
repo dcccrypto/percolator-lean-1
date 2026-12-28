@@ -3,8 +3,7 @@ import Percolator.Core.Proofs.TradeRead
 
 /-! # One fill: the calculation and the promises mean the same numbers
 
-What closes, what is handed over and what opens, the price, the fee, the loss, the gain, the new size and its margins,
-and what a gain counts. -/
+What closes, what is handed over and what opens, the price, the fee, the loss, the gain, the new size and its margins. -/
 namespace Percolator.Core.Proofs.TradeRead
 
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
@@ -16,12 +15,11 @@ open Percolator.Core.Proofs.Settle (ceilDiv add_toNat sub_toNat booked accrued)
 open Percolator.Core.Proofs.TradeMoney (split_ok)
 open Percolator.Core.Proofs.TradeStep (gap feeOf priceDiff)
 open Percolator.Core.Proofs.TradeWorks (ofNat_toNat lossOf)
-open Percolator.Core.Proofs.TradeCredit (gainOf)
+open Percolator.Core.Proofs.TradeGains (gainOf)
 open Percolator.Core.Proofs.TradeReduces (asTrader)
-open Percolator.Core.Proofs.TradeAffords (splitOf costA costB creditBefore buyerGain sellerGain)
+open Percolator.Core.Proofs.TradeAffords (splitOf costA costB)
 open Percolator.Core.Proofs.TradeEffects (heldOf)
 open Percolator.Core.Proofs.TradeFill (Far)
-open Percolator.Core.Proofs.CreditSafe (fundsNat shareNat)
 open Percolator.Core.Proofs.PortfolioLegs (ceil_same)
 
 variable {c : Chain} {pid dex : Pubkey} {f : Fill}
@@ -280,6 +278,9 @@ theorem Two.unpaid_eq (r : Two c pid dex f) :
   rw [legs_int r.sane r.buyer _ _ zero, legs_int r.sane r.seller _ _ zero, unpaid_leg, unpaid_leg]
   exact ⟨rfl, rfl⟩
 
+/-- The gain that the buyer has booked in this market. The seller is booked second. -/
+def buyerGain (m : Book) (a : Position) : Nat := gainOf (pick a.long m.long.k m.short.k) m.pool (asTrader a)
+
 theorem Two.gain_buyer (r : Two c pid dex f) : buyerGain (bookOf (f.m c)) (buyerHas c f) = f.gain c f.buyer ∧
     lossOf (pick (buyerHas c f).long (bookOf (f.m c)).long.k (bookOf (f.m c)).short.k) (poolOf c f)
       (asTrader (buyerHas c f)) = f.loss c f.buyer := by
@@ -302,8 +303,7 @@ theorem Two.owed (r : Two c pid dex f) :
   rw [unpaid_leg, unpaid_leg] at h
   exact h
 
-theorem Two.gain_seller (r : Two c pid dex f) :
-    sellerGain (bookOf (f.m c)) (buyerHas c f) (sellerHas c f) = f.gain c f.seller ∧
+theorem Two.loss_seller (r : Two c pid dex f) :
     lossOf (pick (sellerHas c f).long (bookOf (f.m c)).long.k (bookOf (f.m c)).short.k) (poolOf c f)
       (asTrader (sellerHas c f)) = f.loss c f.seller := by
   have no : ¬ f.seller = f.buyer := fun e => r.two e.symm
@@ -342,28 +342,20 @@ theorem Two.gain_seller (r : Two c pid dex f) :
     generalize (buyerHas c f).unpaid.toNat = u at first two fits ⊢
     generalize (f.m c).totalPosPnl.toNat = t at two fits ⊢
     omega
-  constructor
-  · unfold sellerGain gainOf Fill.gain
-    rw [r.unpaid_eq.2, e, hg, owed_pool, b, unpaid_trader]
-  · rw [loss_pool _ (poolOf c f) { poolOf c f with owed := .ofNat ((f.m c).totalPosPnl.toNat -
-      (buyerHas c f).unpaid.toNat + got) }]
-    unfold lossOf Fill.loss
-    rw [r.unpaid_eq.2, e, b, unpaid_trader]
+  rw [loss_pool _ (poolOf c f) { poolOf c f with owed := .ofNat ((f.m c).totalPosPnl.toNat -
+    (buyerHas c f).unpaid.toNat + got) }]
+  unfold lossOf Fill.loss
+  rw [r.unpaid_eq.2, e, b, unpaid_trader]
 
-theorem Real.unpaid_eq (r : Real c pid dex f) :
-    unpaid c f.buyer f.market = (buyerHas c f).unpaid.toNat ∧
-    unpaid c f.seller f.market = (sellerHas c f).unpaid.toNat := r.accounts.unpaid_eq
-
-theorem Real.gain_buyer (r : Real c pid dex f) : buyerGain (bookOf (f.m c)) (buyerHas c f) = f.gain c f.buyer ∧
+theorem Real.loss_buyer (r : Real c pid dex f) :
     lossOf (pick (buyerHas c f).long (bookOf (f.m c)).long.k (bookOf (f.m c)).short.k) (poolOf c f)
-      (asTrader (buyerHas c f)) = f.loss c f.buyer := r.accounts.gain_buyer
+      (asTrader (buyerHas c f)) = f.loss c f.buyer := r.accounts.gain_buyer.2
 
 theorem Real.owed (r : Real c pid dex f) :
     (buyerHas c f).unpaid.toNat + (sellerHas c f).unpaid.toNat ≤ (f.m c).totalPosPnl.toNat := r.accounts.owed
 
-theorem Real.gain_seller (r : Real c pid dex f) :
-    sellerGain (bookOf (f.m c)) (buyerHas c f) (sellerHas c f) = f.gain c f.seller ∧
+theorem Real.loss_seller (r : Real c pid dex f) :
     lossOf (pick (sellerHas c f).long (bookOf (f.m c)).long.k (bookOf (f.m c)).short.k) (poolOf c f)
-      (asTrader (sellerHas c f)) = f.loss c f.seller := r.accounts.gain_seller
+      (asTrader (sellerHas c f)) = f.loss c f.seller := r.accounts.loss_seller
 
 end Percolator.Core.Proofs.TradeRead
