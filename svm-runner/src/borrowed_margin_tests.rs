@@ -168,7 +168,8 @@ fn the_market_ends_in_the_same_transaction() {
     assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(1"), "the trade is refused");
 }
 
-/// 4. A takeover instead of a trade: Ann's 200 coins are nearly broke, and Eve takes them all.
+/// 4. A takeover instead of a trade: Ann's 200 coins are nearly broke, and Eve takes them all. The loan is
+/// a dollar short, because Op 15 asks for a refresh first if the market could pay her.
 #[test]
 fn a_takeover_with_borrowed_insurance() {
     let mut s = scene();
@@ -176,11 +177,11 @@ fn a_takeover_with_borrowed_insurance() {
     s.w.trade(s.btc, &ann, &s.bob, 200 * U).unwrap();
     s.w.prices_without_keeper(&[(s.btc, 90_400_000)]);
     s.w.refresh(ann.pfl);
-    let (tok, own) = (s.borrowed(1_000 * U), s.own);
+    let (tok, own) = (s.borrowed(999 * U), s.own);
     let takes = s.w.takeover_ix(s.btc, ann.pfl, &s.eve, u64::MAX);
-    let sent = s.send(&[s.pay(DEPOSIT_INSURANCE, own, tok, 1_000), takes, s.pay(WITHDRAW_INSURANCE, own, tok, 1_000)]);
+    let sent = s.send(&[s.pay(DEPOSIT_INSURANCE, own, tok, 999), takes, s.pay(WITHDRAW_INSURANCE, own, tok, 999)]);
     if sent.is_ok() {
-        assert_eq!((token_amount(&s.w.svm, &tok), s.w.units(&s.eve, s.btc)), (1_000 * U, 200 * U));
+        assert_eq!((token_amount(&s.w.svm, &tok), s.w.units(&s.eve, s.btc)), (999 * U, 200 * U));
         panic!("200 coins with $1,080, the loan is back, and Bob loses {}", s.bob_loses_after(10));
     }
     assert_eq!(sent.unwrap_err().split(',').next(), Some("InstructionError(1"), "the takeover is refused");
