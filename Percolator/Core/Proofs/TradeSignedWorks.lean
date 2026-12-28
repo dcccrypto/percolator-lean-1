@@ -270,7 +270,7 @@ theorem tradingWorks : TradeOp11.TradingWorks := by
   intro t vault allowed sane backed setup can
   obtain ⟨isA, isB, two, markets, once, listed⟩ := asked_of t allowed
   exact allowed_succeeds t vault allowed sane backed setup <|
-    TradeCalls.passes_of_canTrade sane backed isA isB two markets once listed nofun can
+    TradeCalls.passes_of_canTrade sane isA isB two markets once listed nofun can
 
 /-- "Refresh first", for 17: after UpdatePortfolio a portfolio is `Fresh` as any trade asks it. -/
 theorem refreshed_for (r : Percolator.Core.Audit.PortfolioText.Call IxOp.refreshLeg) (h : r.Happened)

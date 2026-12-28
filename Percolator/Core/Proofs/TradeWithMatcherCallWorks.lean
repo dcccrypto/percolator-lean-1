@@ -59,7 +59,7 @@ theorem passes {vault : Pubkey} (g : TradeWithMatcherBefore.Ready23 t vault) (co
   have nodup : t.keys.Nodup := (List.pairwise_map.mp ascending).imp fun lt e => by
     rw [e] at lt
     exact Nat.lt_irrefl _ lt
-  refine TradeCalls.passes_of_canTrade g.sane g.backed isA isB two (fun f hf => ⟨?_, ?_⟩)
+  refine TradeCalls.passes_of_canTrade g.sane isA isB two (fun f hf => ⟨?_, ?_⟩)
     (names ▸ nodup.sublist inside) ?_ (fun _ => g.maker) can
   · have : f.market ∈ t.orders.map (·.market) := names ▸ List.mem_map_of_mem hf
     exact (markets _ (inside.subset this)).1

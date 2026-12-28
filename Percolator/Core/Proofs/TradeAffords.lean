@@ -677,7 +677,6 @@ theorem purse_pays {k : UInt64} {m : Pool} {p : Purse} {x y : Position} {n : Tal
     the band needs maintenance margins, not initial ones. -/
 theorem single_works {t : Terms} {youngA youngB : Bool} {o : Order} {slot : UInt64} {m : Book}
     {a b : Position} {p q : Purse} (limits : InLimits t m) (ok : Allowed t o m a b) (sums : Sums t o m a b)
-    (owed : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat)
     -- the sums of both portfolios contain these positions, and all money is in one vault
     (partsA : Contains p a) (partsB : Contains q b)
     (money : m.pool.insurance.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +

@@ -28,7 +28,7 @@ def rich : Purse := ⟨100_000_000, 0, 0, 0, fresh⟩
 
 theorem both_open : ∃ r, (single terms true true buy 0 empty flat flat rich rich).eval = .ok r := by
   refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
+    ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
     (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
     (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
   · refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
@@ -66,7 +66,7 @@ example : lossOf held.short.k held.pool (asTrader short) = 2_000_000 := by decid
 
 theorem hands_over : ∃ r, (single terms true true atMark 0 held short flat holder newcomer).eval = .ok r := by
   refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
+    ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
     (fun h => absurd h (by decide))
     (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
   · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
@@ -82,7 +82,7 @@ def cut : Book := ⟨⟨0, 50_000_000, 150_000_001⟩, ⟨0, 50_000_000, 50_000_
 
 theorem open_in_cut : ∃ r, (single terms true true buy 0 cut flat flat rich rich).eval = .ok r := by
   refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
+    ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
     (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
     (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
   · refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,

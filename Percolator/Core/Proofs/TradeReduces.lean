@@ -500,9 +500,8 @@ theorem fill_reduces {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : P
 /-- **Reducing works** (23b). At the mark always: the ages of the prices and the margins do not matter. At any other
     price if all prices of the one who pays are young and he can afford it: maintenance margins, and initial margins
     only outside the band. -/
-theorem reduces {t : Terms} {youngA youngB : Bool} {otherA otherB : UInt64} {o : Order} {slot : UInt64} {m : Book}
-    {a b : Position}
-    {p q : Purse}
+theorem reduces {t : Terms} {youngA youngB : Bool} {o : Order} {slot : UInt64} {m : Book}
+    {a b : Position} {p q : Purse}
     (limits : InLimits t m) (some : 0 < o.qty) (high : o.price.toNat ≤ 10 ^ 12)
     -- both hold the quantity, on the right side
     (sides : a.long = 0 ∧ b.short = 0) (units : a.short ≤ m.short.units ∧ b.long ≤ m.long.units)

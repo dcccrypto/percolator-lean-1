@@ -238,8 +238,8 @@ theorem room {c : Chain} {pid dex a b vault : Pubkey} {fills : List Fill}
 open Classical in
 /-- **Sentence 17 as far as the program's checks**: if both can do these trades, everything that the program checks
     holds. -/
-theorem passes_of_canTrade {c : Chain} {pid dex a b vault : Pubkey} {fills : List Fill} {maker : Bool}
-    (sane : Sane c pid dex) (backed : VaultCovers c pid dex vault)
+theorem passes_of_canTrade {c : Chain} {pid dex a b : Pubkey} {fills : List Fill} {maker : Bool}
+    (sane : Sane c pid dex)
     (first : PortfolioOf c pid dex a) (second : PortfolioOf c pid dex b) (two : a ≠ b)
     (markets : ∀ f ∈ fills, MarketOf c pid dex f.market ∧ (f.buyer = a ∧ f.seller = b ∨ f.buyer = b ∧ f.seller = a))
     (once : (fills.map (·.market)).Nodup) (listed : Listed c pid dex a b fills)
@@ -343,7 +343,7 @@ open Classical in
 /-- **Sentence 16 as far as the program's checks**: two who only reduce at the mark, in any number of their markets,
     also cut ones, pass everything that the program checks. -/
 theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List Fill}
-    (sane : Sane c pid dex) (backed : VaultCovers c pid dex vault)
+    (sane : Sane c pid dex)
     (first : PortfolioOf c pid dex a) (second : PortfolioOf c pid dex b) (two : a ≠ b)
     (markets : ∀ f ∈ fills, MarketOf c pid dex f.market ∧ (f.buyer = a ∧ f.seller = b ∨ f.buyer = b ∧ f.seller = a))
     (once : (fills.map (·.market)).Nodup) (listed : Listed c pid dex a b fills)
