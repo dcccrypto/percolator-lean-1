@@ -32,11 +32,23 @@ left = [n for n in todo if not have(n)]
 print("have", len(todo) - len(left), "to do", len(left), flush=True)
 bad, lock, running = [], threading.Lock(), set()
 tsv = open(f"{out}/times-{want}.tsv", "a")
+def dearest(n, log):
+    """Seconds by theorem, from the profiler's lines, which name a position in the file."""
+    starts = [(i, m[1]) for i, l in enumerate(open(f"{d}/{n}.lean"), 1) if (m := re.match(r"(?:theorem|def|instance|noncomputable def|private theorem) (\S+)", l))]
+    sums, at = {}, 0
+    for l in log.splitlines():
+        if m := re.match(r"\S+\.lean:(\d+):\d+", l): at = int(m[1])
+        if m := re.search(r"(type checking|elaboration|tactic execution|compilation\S*|\S+) took ([\d.]+)(ms|s)\b", l):
+            name = next((x for i, x in reversed(starts) if i <= at), "?")
+            k = (name, m[1]); sums[k] = sums.get(k, 0) + float(m[2]) / (1000 if m[3] == "ms" else 1)
+    return sorted(((v, *k) for k, v in sums.items()), reverse=True)
 def compile(n):
     o = f"{d}/{n}.olean"; t = f"{out}/{short(n)}.time"
-    r = subprocess.run(["/usr/bin/time", "-f", "%e %U %S %M", "-o", t, "timeout", "-k", "10", limit, "lake", "env", "lean", "-R", d,
+    r = subprocess.run(["/usr/bin/time", "-f", "%e %U %S %M", "-o", t, "timeout", "-k", "10", limit, "lake", "env", "lean", "-Dprofiler=true", "-Dprofiler.threshold=2000", "-R", d,
                         "-o", o + ".new", f"{d}/{n}.lean"], env=env, capture_output=True, text=True)
     log = r.stdout + r.stderr
+    dear = dearest(n, log)
+    with open(f"{out}/{short(n)}.dear", "w") as h: h.write("".join(f"{v:.1f}\t{x}\t{k}\n" for v, x, k in dear))
     open(f"{out}/{short(n)}.log", "w").write(log)
     w, u, s, m = open(t).read().split("\n")[-2].split(); os.remove(t)
     if r.returncode == 0: os.rename(o + ".new", o)
@@ -44,7 +56,8 @@ def compile(n):
     line = f"{short(n)}\t{w}\t{float(u)+float(s):.0f}\t{int(m)/1048576:.1f}\t{size[n]}\t{os.path.getsize(o) if have(n) else 0}\t{r.returncode}"
     with lock:
         print(time.strftime("%H:%M"), line, flush=True); print(line, file=tsv, flush=True)
-        if r.returncode: print(re.sub(r"LsvmKernelCert_\w{16}", "C", log)[:1500], flush=True); bad.append(n)
+        print("        " + ", ".join(f"{x} {v:.0f}s" for v, x, k in dear[:6]), flush=True)
+        if r.returncode: print(re.sub(r"LsvmKernelCert_\w{16}", "C", "\n".join(l for l in log.splitlines() if " took " not in l))[:1500], flush=True); bad.append(n)
 def worker():
     while True:
         with lock:
