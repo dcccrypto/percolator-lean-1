@@ -275,3 +275,8 @@ fn the_loan_in_her_portfolio() {
 
 /// More ways.
 mod more;
+
+/// Numbers for the comparison.
+mod both_sides;
+/// A random search for others.
+mod search;
