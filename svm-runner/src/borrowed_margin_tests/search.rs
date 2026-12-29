@@ -1,6 +1,6 @@
 //! #478, a search. Eve and her friends have two markets of their own with hostile terms and a borrowed purse. In one
 //! slot they do up to twelve random things. A find: one of them holds a new position in `btc` with less money than its
-//! initial margin, and the purse is full again. `SECONDS`, `THREADS` and `SEED` from the environment.
+//! initial margin, the purse is full again, and together they have as much money as before. `SECONDS`, `THREADS` and `SEED` from the environment.
 use super::*;
 use crate::borrowed_margin_tests::search::Op::*;
 
@@ -249,8 +249,14 @@ impl Gang {
         self.f.iter().zip(held).map(lacks).max().unwrap()
     }
 
-    /// They take out all they can. True if the purse is full again.
-    fn home(&mut self) -> bool {
+    /// Their money: the purse, and what is paid in all their portfolios. Not what is in the pots of their markets.
+    fn theirs(&self) -> u64 {
+        token_amount(&self.w.svm, &self.purse) + self.f.iter().map(|o| self.w.money(o)).sum::<u64>()
+    }
+
+    /// They take out all they can. True if the purse is full again, and not from money that one of them had before:
+    /// together they have what they had.
+    fn home(&mut self, had: u64) -> bool {
         for _ in 0..2 {
             for a in 0..FRIENDS {
                 self.act(Refresh(a));
@@ -264,7 +270,7 @@ impl Gang {
         for a in 0..FRIENDS {
             self.act(Take(a));
         }
-        token_amount(&self.w.svm, &self.purse) >= PURSE
+        token_amount(&self.w.svm, &self.purse) >= PURSE && self.theirs() + 100 >= had
     }
 }
 
@@ -285,7 +291,7 @@ fn search() {
             if !(0..3).any(|a| start.own.iter().any(|m| start.w.of_position(&start.f[a], *m, "posPnl") > 0)) {
                 continue;
             }
-            let held = start.holds();
+            let (held, had) = (start.holds(), start.theirs());
             for _ in 0..60 {
                 let mut g = start.copy();
                 let mut done = vec![];
@@ -302,7 +308,7 @@ fn search() {
                 let short = g.short(&held);
                 if short > 100 {
                     n[3] += 1;
-                    if g.home() && g.short(&held) > 100 {
+                    if g.home(had) && g.short(&held) > 100 {
                         n[4] += 1;
                         worst = worst.max(short);
                         if first.as_ref().map_or(true, |(_, d): &(u64, Vec<Op>)| done.len() < d.len()) {
