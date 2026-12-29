@@ -1,0 +1,50 @@
+name: so-1229
+on: { push: { branches: ["ci/so-1229"] } }
+permissions: { contents: read }
+jobs:
+  so:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "494", ref: "3e47e557589cdbe427664c1f61a8df3f32deeec7" }
+          - { name: "496", ref: "108aecf2da100a55d9d00da2bc7a98accc7f5f3a" }
+          - { name: "495", ref: "d0ea5467d5450c64b523a292cc563bb171bbf0d5" }
+          - { name: "497", ref: "8bdee60a0b3ff81395b81239c076a85e44a89f7f" }
+    name: "so-${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { MAIN: a6c7e9d1 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}", fetch-depth: 0 }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "so-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "so-${{ matrix.name }}-\nso-" }
+      - name: programs of this branch and of main
+        run: |
+          cat > /tmp/so.sh <<'S'
+          set -euo pipefail
+          grep -E '^build \S+ \S+ -o ' scripts/build-and-test.sh | sed 's/ --certify.*//' > /tmp/lines
+          lake build lean-svm:lean-svm $(cut -d' ' -f2 /tmp/lines) > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" xargs -P 4 -L 1 $D/bin/lean-svm < /tmp/lines
+          ls -l build/*.so; sha256sum build/*.so
+          S
+          bash /tmp/so.sh; mv build build-branch
+          git checkout -q $MAIN; bash /tmp/so.sh; python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+          mv build build-main; git checkout -q ${{ matrix.ref }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "so-${{ matrix.name }}-${{ github.run_id }}" }
+      - name: stories on the programs of this branch
+        run: |
+          cp -r build-branch build
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=4 > new.txt 2>&1 || bad=1
+          grep -E "CU|^test .*(FAILED|failed)|panicked|^error|^test result" new.txt | sort -u | head -200; exit ${bad:-0}
+      - name: the same stories on main's programs (the new ones must fail)
+        if: always()
+        run: |
+          rm -rf build; cp -r build-main build
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=4 > old.txt 2>&1 || true
+          grep -E "CU|^test .*(FAILED|failed)|panicked|^error|^test result|^    [a-z_:]+$" old.txt | sort -u | head -200
