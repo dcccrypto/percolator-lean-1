@@ -155,7 +155,7 @@ theorem make_ok : make.ok := by
 /-! ### The deposit -/
 
 def metas : List TxAccMeta :=
-  [⟨insNewPoolKey, true⟩, ⟨receipt, true⟩, ⟨owner, false⟩, ⟨insDexKey, true⟩, ⟨insMktKey, true⟩, ⟨source, true⟩,
+  [⟨insNewPoolKey, true⟩, ⟨receipt, true⟩, ⟨owner, false⟩, ⟨insDexKey, false⟩, ⟨insMktKey, true⟩, ⟨source, true⟩,
    ⟨insMintKey, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩, ⟨insCoreProgKey, false⟩]
 
 /-- `InitPool` changed only the pool and who paid for it. -/
@@ -234,7 +234,7 @@ theorem pay_allowed : pay.Allowed := by
   rw [minted, total, receipt', market', receipt_, market_, pool]
   exact ⟨⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel,
       .inl ⟨by decide +kernel, .tail _ (.head _), by decide +kernel⟩,
-      ⟨is, rfl, rfl, rfl, rfl, show insCoreProgKey ≠ insPid by decide⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩,
+      ⟨is, rfl, rfl, rfl, rfl, show insCoreProgKey ≠ insPid by decide⟩, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩,
     by
       dsimp only
       decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -244,7 +244,7 @@ theorem pay_accepted : pay.CoreAccepts := by
   refine ⟨?_, fun c₁ ⟨_, _, kept⟩ =>
     takes (show insCoreProgKey ≠ _ by decide) (show insCoreProgKey ≠ _ by decide) fun a listed => ?_⟩
   · intro a listed
-    have plain (k : Pubkey) (member : k ∈ [insDexKey, insMktKey, source, vault]) :
+    have plain (k : Pubkey) (member : k ∈ [insMktKey, source, vault]) :
         (make.committed.acctOrEmpty k).executable = false := by
       rw [same (by
         revert k
@@ -253,12 +253,12 @@ theorem pay_accepted : pay.CoreAccepts := by
         decide)]
       revert k
       decide +kernel
-    change a ∈ [insDexKey, insMktKey, source, vault].map make.committed.acctOrEmpty at listed
+    change a ∈ [insMktKey, source, vault].map make.committed.acctOrEmpty at listed
     obtain ⟨k, member, rfl⟩ := List.mem_map.mp listed
     exact plain k member
   · rw [(kept a.1).2]
     have passed : a.1 ∈ metas.map TxAccMeta.key := by
-      change a ∈ [(insDexKey, true, false), (insMktKey, true, false), (owner, false, true),
+      change a ∈ [(insDexKey, false, false), (insMktKey, true, false), (owner, false, true),
         (source, true, false), (insMintKey, false, false), (vault, true, false),
         (splTokenProgId, false, false)] at listed
       revert a

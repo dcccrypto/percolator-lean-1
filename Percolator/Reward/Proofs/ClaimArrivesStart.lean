@@ -18,7 +18,7 @@ open Percolator.Core.Audit.PotPayout (exampleDex)
 /-! ### `StartEpoch` with this `cpi` -/
 
 def metas : List TxAccMeta :=
-  [⟨wConfig, true⟩, ⟨wEpoch, true⟩, ⟨abiDexKey, true⟩, ⟨abiWMktKey, true⟩, ⟨wAuthority, false⟩,
+  [⟨wConfig, true⟩, ⟨wEpoch, true⟩, ⟨abiDexKey, false⟩, ⟨abiWMktKey, true⟩, ⟨wAuthority, false⟩,
     ⟨abiWMintKey, false⟩, ⟨abiVaultKey, true⟩, ⟨abiWDestKey, true⟩, ⟨splTokenProgId, false⟩, ⟨abiVaultPid, false⟩]
 
 noncomputable def attempt : Call :=
@@ -45,7 +45,7 @@ private theorem allowed : attempt.Allowed := by
 
 private theorem grants : attempt.Grants := by
   intro _
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
     first
       | decide +kernel
@@ -54,7 +54,7 @@ private theorem grants : attempt.Grants := by
 
 /-- The core of this `cpi` accepts the claim of every `StartEpoch` that claims from these accounts. -/
 theorem accepts_of (d : Call) (answered : d.cpi = cpi) (core : d.core.key = abiVaultPid) (claim : d.claim = 500000)
-    (keys : [(d.dex.key, true, false), (d.market.key, true, false), (d.authority.key, false, true),
+    (keys : [(d.dex.key, false, false), (d.market.key, true, false), (d.authority.key, false, true),
       (d.quoteVault.key, true, false), (d.quoteMint.key, false, false), (d.dexVault.key, true, false),
       (d.token.key, false, false)] = claimAccounts)
     (clock : d.c.sysvars = chain.sysvars) (agree : ∀ a ∈ claimAccounts, d.c.acctOrEmpty a.1 = chain.acctOrEmpty a.1)

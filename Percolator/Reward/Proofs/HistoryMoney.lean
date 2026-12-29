@@ -386,8 +386,7 @@ theorem start_money {dep : Deployment} (d : Audit.StartEpoch.Call) (ok : d.ok) (
     split at h
     · exact nomatch h
     simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with h | h | h | h
-    · exact sound.dex (h.trans accounts.2.1)
+    rcases h with h | h | h
     · exact sound.market (h.trans accounts.2.2.1)
     · exact allowed.notEscrow h.symm
     · exact sound.quoteVault (h.trans accounts.2.2.2.2.1)

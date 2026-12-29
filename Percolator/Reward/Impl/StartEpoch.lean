@@ -123,7 +123,7 @@ open Start in
 @[inline] def claimCall : BoundCpiSpecExt (Fin 10) StartRead StartPlan :=
   .unsigned (.field config Rec.Reward.percProgOff) core 544 16
     (fun a _ _ => IxBytes.u8 IxOp.claimReward (IxBytes.u64 a.claim IxBytes.nil))
-    (fun _ _ _ => BoundEntries.cons dex true false <| BoundEntries.cons market true false <|
+    (fun _ _ _ => BoundEntries.cons dex false false <| BoundEntries.cons market true false <|
       -- read-only: Core must not be able to put anything, a multisig above all, at the authority address
       BoundEntries.cons authority false true <| BoundEntries.cons quoteVault true false <|
       BoundEntries.cons quoteMint false false <| BoundEntries.cons dexVault true false <|
