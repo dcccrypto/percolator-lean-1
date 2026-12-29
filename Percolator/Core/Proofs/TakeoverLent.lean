@@ -95,7 +95,7 @@ theorem lentInsuranceComesBack {h : Hit} (done : Done h) (sane : Sane h.before h
   subst traded
   have here : dex = h.dex := is.2.2.2.symm.trans ((kinds_after done sane h.market).1.mpr done.records.2.2).2.2.2
   subst here
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have market : marketAt h.after h.market = marketWith h.m o.m := f.market.2
   have index_ : ∀ s, index (marketAt h.after h.market) s = index (marketAt h.before h.market) s := fun s => by
     rw [market]

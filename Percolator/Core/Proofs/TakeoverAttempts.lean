@@ -84,7 +84,7 @@ theorem takes (d : Attempt Percolator.Core.program IxOp.takeover 0) (ok : d.ok) 
     · unfold TradeAttempts.entryOf
       rw [noCalls]
       exact does.signed
-    · obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, rest⟩ := does.done.calculation
+    · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, rest⟩ := does.done.calculation
       have now : d.after = d.committed := does.now
       rw [← now]
       exact rest k out_

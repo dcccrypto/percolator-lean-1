@@ -45,12 +45,12 @@ theorem fee_moves {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
       (portfolioAt h.before h.loser).capital.toNat + (portfolioAt h.before h.loser).totalLockedMm.toNat ∧
     (portfolioAt h.after h.taker).capital.toNat + (portfolioAt h.after h.taker).totalLockedMm.toNat =
       (portfolioAt h.before h.taker).capital.toNat + (portfolioAt h.before h.taker).totalLockedMm.toNat + fee := by
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have all := f.facts
   have l := all.loser.cash
   have t := all.taker.cash
-  have p : (inputOf h gains other).p = purseOf h.before h.loser := by simp only [inputOf]
-  have q : (inputOf h gains other).q = purseOf h.before h.taker := by simp only [inputOf]
+  have p : (inputOf h gains).p = purseOf h.before h.loser := by simp only [inputOf]
+  have q : (inputOf h gains).q = purseOf h.before h.taker := by simp only [inputOf]
   rw [p] at l
   rw [q] at t
   refine ⟨b.fee.toNat, ?_, ?_⟩

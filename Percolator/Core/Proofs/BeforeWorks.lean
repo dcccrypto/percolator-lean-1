@@ -10,7 +10,7 @@ import Percolator.Core.Proofs.TradeCalls
 
 For Op 11, Op 15 and Op 23, the other direction of `TradeBefore.before_ok`. `before_works`: if the named and the passed
 accounts are admitted, every record is in a passed market and `look` succeeds in each, then the first pass succeeds.
-`listed_of`, `fine_held` and `look_credit` give the records and the up to date checks from `Sane`.
+`listed_of` and `fine_held` give the records and the up to date checks from `Sane`.
 -/
 set_option autoImplicit false
 
@@ -19,12 +19,11 @@ namespace Percolator.Core.Proofs.BeforeWorks
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith LeanSVM.Verify.VerifiedHandler
 open LeanSVM.Verify.OfferCall (OfferCall)
 open Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
-open Percolator.Core.Audit.TradeText (share)
 open Percolator.Core.Impl.TradeFill (Position)
-open Percolator.Core.Impl.TradeRecords (marketAsk upToDate creditOf)
+open Percolator.Core.Impl.TradeRecords (marketAsk upToDate)
 open Percolator.Core.Proofs.TradeDone (positionOf termsOf bookOf)
 open Percolator.Core.Proofs.TradeFolds (Trade idAt)
-open Percolator.Core.Proofs.TradeFirstPass (IsLook creditIn look_one seen idOf_eq)
+open Percolator.Core.Proofs.TradeFirstPass (IsLook look_one seen idOf_eq)
 open Percolator.Core.Proofs.TradeRows (Good held)
 open Percolator.Core.Proofs.CheckedCall (Listed)
 open Percolator.Core.Proofs.TakeoverPiece (sideAt)
@@ -192,66 +191,6 @@ theorem fresh_held {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (isP
   generalize (c.acctOrEmpty e.key).data = d at found limits ⊢
   exact TradeLooks.upToDate_of limits found.1 found.2
 
-/-- The credit of the gain in a passed market can be computed, and it is `creditIn`. -/
-theorem look_credit {c : Chain} {pid dex : Pubkey} (sane : Sane c pid dex) {e : TrailEntry}
-    (acct : e.acct = c.acctOrEmpty e.key) (isM : MarketOf c pid dex e.key)
-    (money : (marketAt c e.key).insurance.toNat + (marketAt c e.key).realizedPool.toNat < 2 ^ 64) (d : ByteArray) :
-    ∃ t, (creditOf (marketAsk.eval e.acct.data) (held d (idAt e)).unpaid).eval = .ok t ∧
-      t.toNat = creditIn d e := by
-  have limits := (sane.2.2.1 _ isM).1
-  have m : marketAt c e.key = Rec.Market.readBytes e.acct.data := by rw [acct]; rfl
-  rw [m] at limits money
-  obtain ⟨t, ok⟩ := TradeLooks.credit_ok limits money (held d (idAt e)).unpaid
-  exact ⟨t, ok, TradeLook.credit_ok ok⟩
-
-/-! ### The money of the passed markets -/
-
-/-- **What the passed markets hold is in the vault**, so its sum fits in 64 bits. -/
-theorem money_fits {c : Chain} {pid dex vault : Pubkey} (backed : VaultCovers c pid dex vault) {ks : List Pubkey}
-    (once : ks.Nodup) (markets : ∀ k ∈ ks, MarketOf c pid dex k) :
-    (ks.map fun k => (marketAt c k).insurance.toNat + (marketAt c k).realizedPool.toNat).sum < 2 ^ 64 := by
-  have fit := Proofs.MoneyFits.recorded_fits backed once
-  unfold owedByAll at fit
-  refine Nat.lt_of_le_of_lt (TradeCalls.sum_mono fun k hk => ?_) fit
-  rw [Proofs.Booked.owedBy_market (markets k hk), ite_eq_left rfl]
-  omega
-
-/-- What a gain counts is at most what the market holds. -/
-theorem credit_le {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (isP : PortfolioOf c pid dex p)
-    {e : TrailEntry} (acct : e.acct = c.acctOrEmpty e.key) (isM : MarketOf c pid dex e.key)
-    (key : ∀ j < 8, (positionIn (c.acctOrEmpty p).data j).active ≠ 0 →
-      (positionIn (c.acctOrEmpty p).data j).marketId = idAt e → (positionIn (c.acctOrEmpty p).data j).market = e.key) :
-    creditIn (c.acctOrEmpty p).data e ≤
-      (marketAt c e.key).insurance.toNat + (marketAt c e.key).realizedPool.toNat := by
-  have m : Rec.Market.readBytes e.acct.data = marketAt c e.key := by rw [acct]; rfl
-  unfold creditIn
-  dsimp only
-  rw [m]
-  have gain : (held (c.acctOrEmpty p).data (idAt e)).unpaid.toNat ≤ (marketAt c e.key).totalPosPnl.toNat := by
-    unfold held
-    split
-    · next j first =>
-      have is_ := List.find?_some first
-      rw [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at is_
-      have mine := mem_positions (List.mem_range.mp (List.mem_of_find?_eq_some first)) is_.1
-      have at_ := key j (List.mem_range.mp (List.mem_of_find?_eq_some first)) is_.1 is_.2
-      have total := (sane.1 [p] (by simp) (fun q hq => (List.mem_singleton.mp hq) ▸ isP) e.key isM).2.2.1
-      refine Nat.le_trans ?_ total
-      unfold heldIn
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-      exact PortfolioMoney.le_sum (f := fun l : Rec.Leg => l.posPnl.toNat)
-        (List.mem_filter.mpr ⟨mine, decide_eq_true at_⟩)
-    · exact Nat.zero_le _
-  have bound : Positions.funds (marketAt c e.key) ≤
-      (marketAt c e.key).insurance.toNat + (marketAt c e.key).realizedPool.toNat := by
-    unfold Positions.funds
-    omega
-  refine Nat.le_trans ?_ bound
-  unfold share
-  split
-  · exact Nat.div_le_of_le_mul (Nat.mul_le_mul gain (Nat.min_le_left ..))
-  · exact Nat.zero_le _
-
 /-! ### The pass -/
 
 /-- One market: the records are found, `look` succeeds, and in a traded market so does `offer`. -/
@@ -283,45 +222,22 @@ theorem askOne_works (is : IsLook h a b both) {x : Query.Inputs (Fin n)} (goodT 
   · rw [ite_eq_right t]
     exact ⟨_, rfl⟩
 
-/-- The markets that are not traded, and what their gains count for `d`. -/
-def credits (h : Trade n len la L A γ o) (x : Query.Inputs (Fin n)) (d : ByteArray) (l : List (TrailEntry × Nat)) :
-    Nat :=
-  ((l.filter fun p => !h.traded x p.2).map fun p => creditIn d p.1).sum
-
-/-- The pass over all markets, while the two credits fit in 64 bits. -/
+/-- The pass over all markets. -/
 theorem walk_works (is : IsLook h a b both) {x : Query.Inputs (Fin n)} (goodT : Good (x.acct a).data)
     (goodM : Good (x.acct b).data) (T : Listed h (x.acct a).data x.rest) (M : Listed h (x.acct b).data x.rest)
     {r : Impl.TradeRecords.Read}
     (step : ∀ p ∈ x.rest.zipIdx, ∀ c : OfferCall.Asked Impl.TradeRecords.Read Impl.TradeRecords.St, c.read = r →
-      (h.traded x p.2 = false → c.state.credT.toNat + creditIn (x.acct a).data p.1 < 2 ^ 64 ∧
-        c.state.credM.toNat + creditIn (x.acct b).data p.1 < 2 ^ 64) → ∃ c', h.askOne x c p = .ok c') :
+      ∃ c', h.askOne x c p = .ok c') :
     ∀ (l : List (TrailEntry × Nat)), (∀ p ∈ l, p ∈ x.rest.zipIdx) →
       ∀ c : OfferCall.Asked Impl.TradeRecords.Read Impl.TradeRecords.St, c.read = r →
-      c.state.credT.toNat + credits h x (x.acct a).data l < 2 ^ 64 →
-      c.state.credM.toNat + credits h x (x.acct b).data l < 2 ^ 64 →
       ∃ c', l.foldlM (h.askOne x) c = .ok c' ∧ c'.read = r ∧
         c'.offers.length = c.offers.length + (l.filter fun p => h.traded x p.2).length
-  | [], _, c, read, _, _ => ⟨c, rfl, read, rfl⟩
-  | p :: l, mem, c, read, fitT, fitM => by
-    have cons (d : ByteArray) : credits h x d (p :: l) =
-        (if h.traded x p.2 then 0 else creditIn d p.1) + credits h x d l := by
-      unfold credits
-      rw [List.filter_cons]
-      cases h.traded x p.2 <;> simp
-    rw [cons] at fitT fitM
-    obtain ⟨c1, one⟩ := step p (mem p List.mem_cons_self) c read fun no => by
-      rw [no] at fitT fitM
-      simp only [Bool.false_eq_true, ↓reduceIte] at fitT fitM
-      exact ⟨by omega, by omega⟩
-    obtain ⟨r1, o1, w⟩ := look_one is goodT goodM one
-    have next (d : ByteArray) : ((([p].filter fun q => !h.traded x q.2).map fun q => creditIn d q.1).sum) =
-        if h.traded x p.2 then 0 else creditIn d p.1 := by
-      rw [List.filter_cons]
-      cases h.traded x p.2 <;> simp
-    have cT := w.credT.trans (congrArg _ (next _))
-    have cM := w.credM.trans (congrArg _ (next _))
+  | [], _, c, read => ⟨c, rfl, read, rfl⟩
+  | p :: l, mem, c, read => by
+    obtain ⟨c1, one⟩ := step p (mem p List.mem_cons_self) c read
+    obtain ⟨r1, o1, -⟩ := look_one is goodT goodM one
     obtain ⟨c2, rest, r2, o2⟩ := walk_works is goodT goodM T M step l (fun q hq => mem q (List.mem_cons_of_mem _ hq))
-      c1 (r1.trans read) (by omega) (by omega)
+      c1 (r1.trans read)
     refine ⟨c2, ?_, r2, ?_⟩
     · rw [List.foldlM_cons, one]
       exact rest
@@ -341,20 +257,12 @@ theorem before_works (is : IsLook h a b both) (all : h.reads.takerAll = true ∧
     (goodT : Good (x.acct a).data) (goodM : Good (x.acct b).data)
     (T : Listed h (x.acct a).data x.rest) (M : Listed h (x.acct b).data x.rest)
     (step : ∀ p ∈ x.rest.zipIdx, ∀ c : OfferCall.Asked Impl.TradeRecords.Read Impl.TradeRecords.St, c.read = r →
-      (h.traded x p.2 = false → c.state.credT.toNat + creditIn (x.acct a).data p.1 < 2 ^ 64 ∧
-        c.state.credM.toNat + creditIn (x.acct b).data p.1 < 2 ^ 64) → ∃ c', h.askOne x c p = .ok c')
-    (roomT : credits h x (x.acct a).data x.rest.zipIdx < 2 ^ 64)
-    (roomM : credits h x (x.acct b).data x.rest.zipIdx < 2 ^ 64)
+      ∃ c', h.askOne x c p = .ok c')
     (few : (x.rest.zipIdx.filter fun p => h.traded x p.2).length ≤ 8) :
     ∃ asked, h.before x slot = .ok asked := by
   have same : h.idOf = idAt := funext (idOf_eq is)
-  have zero : (0 : UInt64).toNat = 0 := rfl
-  have start : (h.asks.start r slot).credT = 0 ∧ (h.asks.start r slot).credM = 0 := by
-    rw [is.start]
-    exact ⟨rfl, rfl⟩
   obtain ⟨c, run, -, offers⟩ := walk_works is goodT goodM T M step x.rest.zipIdx (fun _ h => h)
-    ⟨r, [], h.asks.start r slot⟩ rfl (by dsimp only; rw [start.1, zero]; omega)
-    (by dsimp only; rw [start.2, zero]; omega)
+    ⟨r, [], h.asks.start r slot⟩ rfl
   have checked : ((x.rest.map idAt).all (· != 0) &&
       decide ((x.rest.map idAt).Pairwise fun a b : UInt64 => a.toNat < b.toNat)) = true := by
     rw [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]

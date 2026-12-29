@@ -27,8 +27,8 @@ open Percolator.Core.Impl.TradeFill (Position Book Tally)
 @[inline] instance : InMemory Read :=
   InMemory.iso (fun x => (x.capT, x.capM, x.seq)) (fun (a, b, c) => ⟨a, b, c⟩) (fun _ => rfl)
 @[inline] instance : InMemory St :=
-  InMemory.iso (fun x => (x.dT, x.fT, x.gT, x.pT, x.counts, x.dM, x.fM, x.gM, x.pM, x.slot, x.credT, x.credM))
-    (fun (a, b, c, d, e, f, g, h, i, j, k, l) => ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩) (fun _ => rfl)
+  InMemory.iso (fun x => (x.dT, x.fT, x.gT, x.pT, x.counts, x.dM, x.fM, x.gM, x.pM, x.slot))
+    (fun (a, b, c, d, e, f, g, h, i, j) => ⟨a, b, c, d, e, f, g, h, i, j⟩) (fun _ => rfl)
 
 /-! ### On plain memory
 
@@ -60,7 +60,6 @@ Words of the input of `calcF`: 0.. the market, 20.. the taker's record, 30.. the
   p o 40 v.n.debt; p o 41 v.n.freed; p o 42 v.n.gets; p o 43 v.n.pays
   p o 44 ((if v.n.needsInitial then 1 else 0) + (if v.k.needsInitial then 65536 else 0))
   p o 45 v.k.debt; p o 46 v.k.freed; p o 47 v.k.gets; p o 48 v.k.pays
-  p o 50 v.creditA; p o 51 v.creditB
 
 /-! ### The calculation of the first pass, on plain memory -/
 
@@ -71,16 +70,16 @@ Words of the input of `calcF`: 0.. the market, 20.. the taker's record, 30.. the
   let y ← positionAt i 27
   let slot ← w i 40
   let qty ← w i 43
-  let (counts, credT, credM) ← (lookCalc (← w i 34) (← w i 35) qty slot (← w i 39) (← w i 41) (← w i 42) m x y).run
-  p o 0 counts; p o 1 credT; p o 2 credM
+  let counts ← (lookCalc (← w i 34) (← w i 35) qty slot (← w i 39) m x y).run
+  p o 0 counts
   if qty != 0 then
     let r ← (offerCalc (← w i 36).toUInt8 qty (← w i 37) slot m y).run
     p o 3 r.flags; p o 4 r.marketId; p o 5 r.qty; p o 6 r.mark; p o 7 r.bandBps; p o 8 r.makerContracts
 
 @[noinline] def askF (i o : Ptr) : SolanaM Unit :=
-  unroll_entry_flat [askCalc, asks, w, p, positionAt, positionOf, lookCalc, offerCalc, upToDate, sideOf, creditOf,
+  unroll_entry_flat [askCalc, asks, w, p, positionAt, positionOf, lookCalc, offerCalc, upToDate, sideOf,
     MatcherRequest.flagsWord, TradeFill.worth,
-    Settle.credit, Settle.poolFunds, staleOf, isActive,
+    staleOf, isActive,
     TradeFill.pick, Portfolio.young, Settle.excess, Settle.contractsOf, Settle.marginFor, Settle.shareOfValue,
     Settle.shareDown,
     DslArith.bpsCeil, DslArith.bpsFloor, DslArith.mulDivCeil, DslArith.mulDivFloor, DslArith.checkedAdd,
@@ -92,13 +91,13 @@ Words of the input of `calcF`: 0.. the market, 20.. the taker's record, 30.. the
      (384, 80), (280, 88), (208, 96), (216, 104), (256, 112), (0, 120), (288, 128), (264, 136)]
   copyWords pt room [(0, 160), (48, 168), (56, 176), (64, 184), (72, 192), (80, 200), (88, 208)]
   copyWords pm room [(0, 216), (48, 224), (56, 232), (64, 240), (72, 248), (80, 256), (88, 264)]
-  copyWords run room [(96, 272), (104, 280), (224, 312), (264, 320), (272, 328), (280, 336)]
+  copyWords run room [(96, 272), (104, 280), (224, 312), (264, 320)]
   storeU64 room 288 (← loadU8 leg 1).toUInt64
   storeU64 room 296 (← loadU64 leg 10)
   let qty ← loadU64 leg 2
   storeU64 room 344 qty
   askF room (room + 352)
-  copyWords (room + 352) run [(0, 224), (8, 272), (16, 280)]
+  copyWords (room + 352) run [(0, 224)]
   if qty != 0 then copyWords (room + 352) at_ [(24, 0), (32, 8), (40, 16), (48, 24), (56, 32), (64, 40)]
 
 @[noinline] def askOne (acc firstT firstM run i : UInt64) : SolanaM Unit :=
@@ -108,7 +107,7 @@ Words of the input of `calcF`: 0.. the market, 20.. the taker's record, 30.. the
 @[noinline] def calcF (i o : Ptr) : SolanaM Unit := unroll_entry_flat [fillWords, fillCalc, accept, w, p, marketAt,
     positionAt, positionOf, putPosition, isActive, TradeFill.pick, DslArith.checkedAdd, DslArith.checkedSub,
     DslArith.mulDivCeil,
-    DslArith.mulDivFloor, DslArith.bpsCeil, DslArith.bpsFloor, Settle.credit, Settle.poolFunds, Settle.plus,
+    DslArith.mulDivFloor, DslArith.bpsCeil, DslArith.bpsFloor, Settle.poolFunds,
     TradeFill.fillTaker, TradeFill.fill, TradeFill.place, TradeFill.worth, TradeFill.pickPosition,
     TradeFill.pickTally, Settle.setMargins, Settle.marginFor, Settle.greatest, Settle.shareOfValue, Settle.contractsOf,
     Settle.payGains, Settle.payable,
@@ -138,7 +137,7 @@ Words of the input of `calcF`: 0.. the market, 20.. the taker's record, 30.. the
   copyWords out rt [(160, 0), (168, 48), (176, 56), (184, 64), (192, 72), (200, 80), (208, 88)]
   copyWords out rm [(240, 0), (248, 48), (256, 56), (264, 64), (272, 72), (280, 80), (288, 88)]
   addWords run out [(192, 320), (200, 328), (208, 336), (216, 344), (224, 352), (232, 360), (240, 368), (248, 376),
-    (256, 384), (272, 400), (280, 408)]
+    (256, 384)]
 
 @[noinline] def stepOne (acc firstT firstM run i : UInt64) : SolanaM Unit :=
   unroll_reached call [stepBody, stepWork, copyWords, addWords, zeroAt, stackSize, placeAt, findAt, legAt]
@@ -209,13 +208,12 @@ open Percolator.Core.Impl.TradeWithMatcher (w p positionAt marketAt putPosition)
     ← w i 9, ← w i 10, ← w i 11, ← w i 12, ← w i 13, ← w i 14, ← w i 15, ← w i 16, ← w i 17⟩
   let x ← positionAt i 20
   let y ← positionAt i 27
-  let (counts, credT, credM) ←
-    (lookCalc (← w i 34) (← w i 35) (← w i 43) (← w i 40) (← w i 39) (← w i 41) (← w i 42) m x y).run
-  p o 0 counts; p o 1 credT; p o 2 credM
+  let counts ← (lookCalc (← w i 34) (← w i 35) (← w i 43) (← w i 40) (← w i 39) m x y).run
+  p o 0 counts
 
 @[noinline] def askF (i o : Ptr) : SolanaM Unit :=
-  unroll_entry_flat [askCalc, asks, w, p, positionAt, positionOf, lookCalc, upToDate, sideOf, creditOf,
-    Settle.credit, Settle.poolFunds, staleOf, isActive,
+  unroll_entry_flat [askCalc, asks, w, p, positionAt, positionOf, lookCalc, upToDate, sideOf,
+    staleOf, isActive,
     TradeFill.pick, Portfolio.young, Settle.excess, Settle.contractsOf, Settle.marginFor, Settle.shareOfValue,
       Settle.shareDown,
     DslArith.bpsCeil, DslArith.bpsFloor, DslArith.mulDivCeil, DslArith.mulDivFloor, DslArith.checkedAdd,
@@ -227,10 +225,10 @@ open Percolator.Core.Impl.TradeWithMatcher (w p positionAt marketAt putPosition)
      (384, 80), (280, 88), (208, 96), (216, 104), (256, 112), (0, 120), (288, 128), (264, 136)]
   copyWords pt room [(0, 160), (48, 168), (56, 176), (64, 184), (72, 192), (80, 200), (88, 208)]
   copyWords pm room [(0, 216), (48, 224), (56, 232), (64, 240), (72, 248), (80, 256), (88, 264)]
-  copyWords run room [(96, 272), (104, 280), (224, 312), (264, 320), (272, 328), (280, 336)]
+  copyWords run room [(96, 272), (104, 280), (224, 312), (264, 320)]
   storeU64 room 344 (← loadU64 leg 2)
   askF room (room + 352)
-  copyWords (room + 352) run [(0, 224), (8, 272), (16, 280)]
+  copyWords (room + 352) run [(0, 224)]
 
 @[noinline] def askOne (acc firstT firstM run i : UInt64) : SolanaM Unit :=
   unroll_reached call [askBody, askWork, copyWords, zeroAt, stackSize, findAt, legAt]

@@ -75,10 +75,8 @@ def reads : Reads 5 1 96 456 18 Read MarketAsk Position Order where
 
 /-! ### The first pass -/
 
-/-- One market, `p` the buyer's position and `q` the seller's. Returns the new `counts`, `credT` and `credM`. A traded
-market gets its credit after the fill. -/
-@[inline] def lookCalc (capT capM qty slot counts credT credM : UInt64) (m : MarketAsk) (p q : Position) :
-    Scalar (UInt64 × UInt64 × UInt64) := do
+/-- One market, `p` the buyer's position and `q` the seller's. Returns the new `counts`. -/
+@[inline] def lookCalc (capT capM qty slot counts : UInt64) (m : MarketAsk) (p q : Position) : Scalar UInt64 := do
   let stale := staleOf m slot
   let inT := pick (p.long ||| p.short ||| qty) 1 0
   let inM := pick (q.long ||| q.short ||| qty) 1 0
@@ -86,17 +84,14 @@ market gets its credit after the fill. -/
   if qty == 0 then
     upToDate m p capT
     upToDate m q capM
-    let t ← creditOf m p.unpaid
-    let k ← creditOf m q.unpaid
-    return (counts, ← checkedAdd credT t, ← checkedAdd credM k)
-  else return (counts, credT, credM)
+  return counts
 
 /-- Nothing is asked and no one is called. -/
 def asks : Asks 5 1 0 Read MarketAsk Position Order Unit Unit St Unit :=
-  .nobody (fun _ slot => ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot, 0, 0⟩)
+  .nobody (fun _ slot => ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot⟩)
     fun s a o m p q => do
-      let (counts, credT, credM) ← lookCalc a.capT a.capM o.qty s.slot s.counts s.credT s.credM m p q
-      return { s with counts, credT, credM }
+      let counts ← lookCalc a.capT a.capM o.qty s.slot s.counts m p q
+      return { s with counts }
 
 /-! ### The second pass: one traded market -/
 
@@ -114,9 +109,7 @@ the end: who opens or takes over contracts needs initial margin, and then every 
   Scalar.require (buyerOnly == 0 || size ≤ heldShort) Err.invalidArgument
   Scalar.require (sellerOnly == 0 || size ≤ heldLong) Err.invalidArgument
   let (m, (a, n), (b, k)) ← TradeFill.fill t ⟨size, price⟩ slot m x y
-  let creditA ← Settle.credit t.toTerms m.pool a.unpaid
-  let creditB ← Settle.credit t.toTerms m.pool b.unpaid
-  return ⟨m, a, b, n, k, creditA, creditB⟩
+  return ⟨m, a, b, n, k⟩
 
 def stepCalc (s : St) (o : Order) (w : TradeRecords.Market) (x y : Position) : Scalar Stepped := do
   tally s (← fillCalc o.buyerOnly.toUInt64 o.sellerOnly.toUInt64 o.qty o.price s.slot w x y)

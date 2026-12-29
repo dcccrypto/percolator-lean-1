@@ -4,7 +4,7 @@ import Percolator.Core.Proofs.TradeEffects
 /-!
 # Everything after the call, for Op 11 and Op 23
 
-`after_ok`: if the second pass, the settlement, the top-up and the checks succeed, the calculation (`TradeBatch.whole`)
+`after_ok`: if the second pass, the settlement, the top-up and the checks succeed, the calculation (`TradeBatch.batch`)
 succeeds on what both portfolios held before the call, and the tables hold its results.
 -/
 set_option autoImplicit false
@@ -19,7 +19,7 @@ open Percolator.Core.Impl.TradeFill (Position Purse)
 open Percolator.Core.Proofs.TradeTable Percolator.Core.Proofs.TradeRows
 open Percolator.Core.Proofs.TradeSums (loose locks Added resultOf results Records whole_ok ofBool)
 open Percolator.Core.Proofs.TradePurse (topAll total Within)
-open Percolator.Core.Proofs.TradeBatch (Offer Result takers lps whole run_ok run_keeps)
+open Percolator.Core.Proofs.TradeBatch (Offer Result takers lps batch run_ok run_keeps)
 open Percolator.Core.Proofs.TradeFolds Percolator.Core.Proofs.TradeTops
 
 /-! ### What different markets hold is part of the sum -/
@@ -228,9 +228,7 @@ variable {n : Nat} {len : UInt64} {la : Nat} {L A o : Type} {h : Trade n len la 
 structure Runs (Good : L → A → Impl.TradeRecords.Market → Position → Position → Impl.TradeRecords.Filled → Prop)
     (offer : L → A → Impl.TradeRecords.Market → Position → Position → Offer) : Prop where
   sides : ∀ l q w x y, (offer l q w x y).x = x ∧ (offer l q w x y).y = y
-  run : ∀ l q w x y v, Good l q w x y v → (offer l q w x y).run.eval = .ok (resultOf v) ∧
-    ((resultOf v).credit (offer l q w x y) v.a).eval = .ok v.creditA ∧
-    ((resultOf v).credit (offer l q w x y) v.b).eval = .ok v.creditB
+  run : ∀ l q w x y v, Good l q w x y v → (offer l q w x y).run.eval = .ok (resultOf v)
 
 /-- Answer record `j`. -/
 def answerAt (h : Trade n len la L A Unit o) (y : Query.Inputs (Fin n)) (j : Nat) : A :=
@@ -269,7 +267,7 @@ structure Came (h : Trade n len la L A Unit o) (offer : L → A → Impl.TradeRe
   which : (done.map fun z => (z.e, z.i)) = x.rest.zipIdx.filter fun p => h.traded x p.2
   good : ∀ p ∈ done.zipIdx, Good (h.legOf x p.1.i) (answerAt h y p.2)
     (Impl.TradeRecords.market.eval p.1.e.acct.data) (held T (idAt p.1.e)) (held M (idAt p.1.e)) p.1.v
-  whole : (whole (!oldT) (!oldM) s.credT s.credM p q (done.zipIdx.map (offerAt h offer x y T M))).eval =
+  whole : (batch (!oldT) (!oldM) p q (done.zipIdx.map (offerAt h offer x y T M))).eval =
     .ok (done.zipIdx.map fun p => (offerAt h offer x y T M p, resultOf p.1.v), X, Y)
   lengths : X.2.length = done.length ∧ Y.2.length = done.length
   fine : (∀ w ∈ X.2, Fine w) ∧ ∀ w ∈ Y.2, Fine w
@@ -317,8 +315,8 @@ theorem within_ok {p : Purse} {free : UInt64} {T : ByteArray} {l : List TradePur
   · omega
   · omega
 
-/-- **Everything after the call.** `s` is the state after the first pass, with the credits of the markets that are not
-traded, and the two flags of a market without a young price. -/
+/-- **Everything after the call.** `s` is the state after the first pass, with the two flags of a market without a
+young price. -/
 theorem after_ok (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecords.atEnd)
     (runs : ∀ slot, Runs (Good slot) (offer slot))
     {x y : Query.Inputs (Fin n)} {asked : OfferCall.Asked Impl.TradeRecords.Read Impl.TradeRecords.St} {g : Unit}
@@ -359,17 +357,11 @@ theorem after_ok (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecords.
       exact this
     exact nodup.sublist sub
   have fills : ∀ p ∈ done.zipIdx, (offerAt h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data p).run.eval =
-      .ok (resultOf p.1.v) ∧
-      ((resultOf p.1.v).credit (offerAt h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data p)
-          p.1.v.a).eval =
-        .ok p.1.v.creditA ∧
-      ((resultOf p.1.v).credit (offerAt h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data p)
-          p.1.v.b).eval =
-        .ok p.1.v.creditB := fun p hp => (runs _).run _ _ _ _ _ _ (good p hp)
+      .ok (resultOf p.1.v) := fun p hp => (runs _).run _ _ _ _ _ _ (good p hp)
   have fine : ∀ z ∈ done, Fine z.v.a ∧ Fine z.v.b := fun z hz => by
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hz
     have hp : (done[i], i) ∈ done.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi)
-    exact run_fine (fills _ hp).1 ((markets _ (member _ hz)).sound _ _)
+    exact run_fine (fills _ hp) ((markets _ (member _ hz)).sound _ _)
   -- the fills as the calculation has them
   generalize hO : offerAt h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data = O at fills
   have sides : ∀ p, (O p).x = held (x.acct a).data (idAt p.1.e) ∧ (O p).y = held (x.acct b).data (idAt p.1.e) :=
@@ -405,7 +397,7 @@ theorem after_ok (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecords.
     exact map_zipIdx (fun z : One => z.v) done 0
   have margins : ∀ p ∈ done.zipIdx, (p.1.v.a.mm.toNat ≤ 2 ^ 57 ∧ p.1.v.a.im.toNat ≤ 2 ^ 57) ∧
       p.1.v.b.mm.toNat ≤ 2 ^ 57 ∧ p.1.v.b.im.toNat ≤ 2 ^ 57 := fun p hp => by
-    have run := (fills p hp).1
+    have run := fills p hp
     rw [← hO] at run
     exact (markets _ (member _ (List.fst_mem_of_mem_zipIdx hp))).small _ _ _ run
   have inT : Within p (takers (results vs')) := by
@@ -413,14 +405,14 @@ theorem after_ok (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecords.
     all_goals
       rw [res, takers, List.map_map] at hw
       obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hw
-    · exact (run_keeps (fills p hp).1).1.lock.1
+    · exact (run_keeps (fills p hp)).1.lock.1
     · exact (margins p hp).1
   have inM : Within q (lps (results vs')) := by
     refine within_ok purseM goodM doneIds (by omega) oldB (fun w hw => ?_) fun w hw => ?_
     all_goals
       rw [res, lps, List.map_map] at hw
       obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hw
-    · exact (run_keeps (fills p hp).1).2.1.lock.1
+    · exact (run_keeps (fills p hp)).2.1.lock.1
     · exact (margins p hp).2
   -- the settlement
   change (Scalar.eval _) = _ at settled_

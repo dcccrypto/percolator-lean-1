@@ -1,14 +1,13 @@
 import Percolator.Core.Proofs.SaneLimits
 import Percolator.Core.Proofs.TakeoverAlways
 import Percolator.Core.Proofs.TradeViews
-import Percolator.Core.Proofs.CreditSafe
+import Percolator.Core.Proofs.TradeGains
 
 /-!
 # A passed market in the first pass: what is allowed passes
 
 For Op 11, Op 15 and Op 23. In every market of the DEX the position of an up to date portfolio passes `upToDate`, also
-if it has none there (`upToDate_works`), and what the market can pay and the credit of a gain can be computed
-(`funds_works`, `credit_ok`).
+if it has none there (`upToDate_works`), and what the market can pay can be computed (`funds_works`).
 -/
 set_option autoImplicit false
 
@@ -16,12 +15,12 @@ namespace Percolator.Core.Proofs.TradeLooks
 
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions
-open Percolator.Core.Impl.TradeRecords (marketAsk upToDate creditOf isActive sideOf)
+open Percolator.Core.Impl.TradeRecords (marketAsk upToDate isActive sideOf)
 open Percolator.Core.Impl.TradeFill (Position)
 open Percolator.Core.Proofs.TradeDone (termsOf bookOf read one_record positionOf)
 open Percolator.Core.Proofs.TakeoverDone (Numbers numbers limits_of)
 open Percolator.Core.Proofs.TakeoverPiece (sideAt)
-open Percolator.Core.Proofs.CreditSafe (fundsNat shareNat)
+open Percolator.Core.Proofs.TradeGains (fundsNat)
 
 /-! ### The money of the market -/
 
@@ -66,18 +65,6 @@ theorem funds_works : ∃ funds, (Impl.Settle.poolFunds (lends d) (bookOf (Rec.M
   obtain ⟨v, ok, is⟩ := poolFunds_works (t := ⟨0, 0, 0, 0, (Rec.Market.readBytes d).maxFrontBps.toUInt64,
     (Rec.Market.readBytes d).status == STATUS_ACTIVE⟩) (p := (bookOf (Rec.Market.readBytes d)).pool) lend money
   exact ⟨v, ok, is⟩
-
-/-- The credit of a gain can be computed. -/
-theorem credit_ok (u : UInt64) : ∃ v, (creditOf (marketAsk.eval d) u).eval = .ok v := by
-  obtain ⟨funds, ok, -⟩ := funds_works limits money
-  have lend := (limits_of limits).bps.2.2
-  obtain ⟨v, is, -⟩ := CreditSafe.credit_works (t := lends d) (p := (bookOf (Rec.Market.readBytes d)).pool) (u := u) ok
-    (by
-      obtain ⟨w, ok', is⟩ := poolFunds_works (t := lends d) (p := (bookOf (Rec.Market.readBytes d)).pool)
-        (by rw [lends_is]; exact lend) money
-      cases ok.symm.trans ok'
-      exact is)
-  exact ⟨v, is⟩
 
 omit limits money
 

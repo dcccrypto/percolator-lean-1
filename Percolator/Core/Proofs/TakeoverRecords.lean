@@ -94,12 +94,12 @@ theorem words_of {h : Hit} {held smallest need : UInt64}
   · rw [ite_eq_left c, ite_eq_left (by rw [UInt64.le_iff_toNat_le] at c; omega)]
   · rw [ite_eq_right c, ite_eq_right (by rw [UInt64.le_iff_toNat_le] at c; omega), g]
 
-theorem amounts {h : Hit} {gains other : UInt64} {o : Output} {b : Between} (op : Opened h gains other o b)
+theorem amounts {h : Hit} {gains : UInt64} {o : Output} {b : Between} (op : Opened h gains o b)
     (t : Tidy h.x) (some : h.x.side ≠ SIDE_FLAT) : Amounts h b := by
   have e : read h.before h.loser h.market = positionOf h.x := read_is _ _ _
   have s := op.steps
   obtain ⟨sc, su⟩ := side_of t some h.m
-  have side : (inputOf h gains other).side = h.side := by
+  have side : (inputOf h gains).side = h.side := by
     unfold Input.side inputOf Hit.side
     dsimp only
     rw [e, sc, su]

@@ -10,8 +10,8 @@ open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Audit.TakeoverText (Hit positionAt lacks)
 open Percolator.Core.Impl.TradeFill (Book Position Purse Tally fill)
-open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith positionOf read purseOf Stored otherCredit one_record
-  settled_record sum_split untraded_sum credit_share)
+open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith positionOf read purseOf Stored one_record
+  settled_record)
 open Percolator.Core.Proofs.TakeoverSteps (Input Output Between Steps)
 open Percolator.Core.Proofs.TradeEffects (Sound)
 
@@ -63,19 +63,19 @@ theorem sound_of {c : Chain} {pid dex a b k : Pubkey} (sane : Sane c pid dex) (i
   exact ⟨⟨longCut, shortCut⟩, ⟨one a, one b⟩, l, s⟩
 
 /-- The hand-over as one `fill`, with the buyer first. -/
-theorem as_fill {h : Hit} {gains other : UInt64} {o : Output} {b : Between} (done : Done h)
-    (sane : Sane h.before h.pid h.dex) (op : Opened h gains other o b) :
+theorem as_fill {h : Hit} {gains : UInt64} {o : Output} {b : Between} (done : Done h)
+    (sane : Sane h.before h.pid h.dex) (op : Opened h gains o b) :
     ∃ (u v u' v' : Position) (tu tv : Tally),
       (fill { termsOf h.m with feeBps := 0 } ⟨b.qty, 0⟩ 0 (bookOf h.m) u v).eval = .ok (o.m, (u', tu), (v', tv)) ∧
       Sound (bookOf h.m) u v ∧ (u' = b.x ∧ v' = b.y ∨ u' = b.y ∧ v' = b.x) := by
   have run := op.steps.fill
-  have so : Sound (bookOf h.m) (inputOf h gains other).x (inputOf h gains other).y :=
+  have so : Sound (bookOf h.m) (inputOf h gains).x (inputOf h gains).y :=
     sound_of sane done.records.1 done.records.2.1 done.two done.records.2.2
-  have fee : Sound (bookOf h.m) { (inputOf h gains other).x with lock := (inputOf h gains other).x.lock - b.fee }
-      (inputOf h gains other).y := ⟨so.cut, so.oneSide, so.within⟩
+  have fee : Sound (bookOf h.m) { (inputOf h gains).x with lock := (inputOf h gains).x.lock - b.fee }
+      (inputOf h gains).y := ⟨so.cut, so.oneSide, so.within⟩
   simp only [TradeFill.fillTaker_eq, Query.Scalar.eval_ok_bind, Query.Scalar.eval_ok_pure, Prod.mk.injEq] at run
   obtain ⟨⟨m1, ⟨u', tu⟩, v', tv⟩, run, rfl, h2, h3⟩ := run
-  by_cases c : ((inputOf h gains other).x.long != 0) = true
+  by_cases c : ((inputOf h gains).x.long != 0) = true
   · simp only [c, ite_true, Prod.mk.injEq] at run h2 h3
     exact ⟨_, _, u', v', tu, tv, run, ⟨fee.cut, ⟨fee.oneSide.2, fee.oneSide.1⟩,
       (Nat.le_trans (Nat.le_of_eq (Nat.add_comm ..)) fee.within.1),
@@ -110,7 +110,7 @@ theorem other_market {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex
 /-- Both portfolios are settled everywhere afterwards. -/
 theorem settled_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     ∀ p ∈ [h.loser, h.taker], Settled h.after p := by
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨u, v, u', v', tu, tv, run, so, which⟩ := as_fill done sane op
   have sides := Proofs.TradeEffects.one_side_after run so
   have placed := Proofs.TradeEffects.fill_placed run
@@ -162,9 +162,9 @@ theorem settled_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.de
 theorem takerCanCarryIt {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     let t := portfolioAt h.after h.taker
     t.totalLockedMm = t.totalMm ∧
-      initialMargins h.after h.taker ≤ TakeoverText.cash t + Audit.TradeText.credit h.after h.taker := by
+      initialMargins h.after h.taker ≤ TakeoverText.cash t := by
   intro t
-  obtain ⟨gains, other, o, b, op⟩ := opened done sane
+  obtain ⟨gains, o, b, op⟩ := opened done sane
   obtain ⟨-, full, enough⟩ := TakeoverPiece.canCarry_iff.mp op.steps.carries
   have header : t = _ := op.taker.header
   have settled := settled_after done sane h.taker (by simp)
@@ -188,53 +188,12 @@ theorem takerCanCarryIt {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
         rw [List.map_cons, List.sum_cons, each q List.mem_cons_self (of_decide_eq_true h)]
         omega
       · omega
-  -- the credit of the check is at most the one in words
-  have here : b.credit.toNat = share (marketAt h.after h.market) o.y.unpaid.toNat
-      (marketAt h.after h.market).totalPosPnl.toNat := by
-    rw [op.market.2]
-    exact credit_share (old := h.m) op.steps.credit
-  have credits : Audit.TradeText.credit h.after h.taker = b.credit.toNat + otherCredit h.before h.taker [h.market] := by
-    unfold Audit.TradeText.credit otherCredit
-    rw [sum_split (fun l => share (marketAt h.after l.market) l.posPnl.toNat
-      (marketAt h.after l.market).totalPosPnl.toNat) [h.market] (by simp) (positions h.after h.taker)]
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-    refine congr (congrArg _ ?_) ?_
-    · change ((legsIn h.after h.taker h.market).map _).sum = _
-      have stored := op.taker.here
-      unfold Stored at stored
-      rw [here]
-      split at stored
-      · rename_i gone
-        rw [stored, gone.2.2, List.map_nil, List.sum_nil]
-        unfold share
-        rw [show (0 : UInt64).toNat = 0 from rfl, Nat.zero_mul, Nat.zero_div]
-        split <;> rfl
-      · obtain ⟨l, e, holds⟩ := stored
-        rw [e]
-        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-        rw [holds.place.2.1, holds.numbers.2.2.1]
-    · rw [← untraded_sum (c := h.before) (c' := h.after) (ms := [h.market]) (fun k hk =>
-        op.taker.others k (by simpa using hk))]
-      refine congrArg List.sum (List.map_congr_left fun l hl => ?_)
-      obtain ⟨mem, out⟩ := List.mem_filter.mp hl
-      rw [(other_market done sane op.only done.records.2.1 op.taker.others l mem (by simpa using out)).2]
-  have plus : (Impl.Settle.plus other b.credit).toNat ≤ other.toNat + b.credit.toNat := by
-    unfold Impl.Settle.plus
-    have o := other.toNat_lt
-    have top : Impl.Settle.most.toNat = 2 ^ 64 - 1 := rfl
-    have s := Settle.sub_toNat (a := Impl.Settle.most) (b := other) (by omega)
-    have l := Settle.least_toNat b.credit (Impl.Settle.most - other)
-    rw [Settle.add_toNat (by omega)]
-    omega
-  have otherIs := op.otherIs
   have e1 := congrArg (·.totalIm.toNat) header
   have e2 := congrArg (·.capital.toNat) header
   have e3 := congrArg (·.totalLockedMm.toNat) header
   dsimp only at e1 e2 e3
   refine ⟨by rw [header]; exact full, ?_⟩
   unfold TakeoverText.cash
-  have same : (inputOf h gains other).other = other := rfl
-  rw [same] at enough
   omega
 
 end Percolator.Core.Proofs.TakeoverDone

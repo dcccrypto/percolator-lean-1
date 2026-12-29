@@ -76,8 +76,8 @@ theorem kept_of {i : Input} {o : Output} {b : Between} (limits : Proofs.TradeRed
       ⟨by rw [el]; exact moved.small, by rw [es]; exact short.2⟩⟩
 
 /-- **The takeover leaves its market's contracts, money, premium average and fees.** -/
-theorem market_kept {h : Hit} (_done : Done h) (_sane : Sane h.before h.pid h.dex) {gains other : UInt64}
-    {o : Output} {b : Between} (f : Filled h gains other o b) : MarketKept (bookOf h.m) o.m := by
+theorem market_kept {h : Hit} (_done : Done h) (_sane : Sane h.before h.pid h.dex) {gains : UInt64}
+    {o : Output} {b : Between} (f : Filled h gains o b) : MarketKept (bookOf h.m) o.m := by
   have all := f.fine
   exact kept_of all.limits all.loser.part (f.facts)
 

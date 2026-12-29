@@ -157,8 +157,6 @@ theorem Ready.looks {f : TrailEntry} {k : Nat} (mem : (f, k) ∈ (inp c ms sg ix
   have Q := (read_is R.sane R.loser acct 1 foundQ).1
   have upP := TradeLooks.upToDate_works R.sane R.taker isM R.upToDate.2 capT
   have upQ := TradeLooks.upToDate_works R.sane R.loser isM R.upToDate.1 capL
-  obtain ⟨credit, creditIs⟩ := TradeLooks.credit_ok (R.sane.limits _ isM) (R.money count isM)
-    (TradeDone.read c ((inp c ms sg ix pid count).key 2) f.key).unpaid
   have looks : ∃ s, (asks.look b.state b.read (call.legOf (inp c ms sg ix pid count) k)
       (Impl.TradeRecords.marketAsk.eval f.acct.data)
       (call.positionAt (Impl.TradeRecords.holdings 2) (c.acctOrEmpty ((inp c ms sg ix pid count).key 2)).data r)
@@ -166,7 +164,7 @@ theorem Ready.looks {f : TrailEntry} {k : Nat} (mem : (f, k) ∈ (inp c ms sg ix
         .ok s := by
     rw [P, Q, acct]
     simp only [asks, lookCalc, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-    exact ⟨_, _, ⟨(), upP, (), upQ, (), R.unpaid count at_, credit, creditIs, rfl⟩, rfl⟩
+    exact ⟨_, _, ⟨(), upP, (), upQ, (), R.unpaid count at_, rfl⟩, rfl⟩
   obtain ⟨s, looked⟩ := looks
   unfold OfferCall.askOne
   dsimp only

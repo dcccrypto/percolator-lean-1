@@ -32,12 +32,12 @@ def posIn (s : SvmState) (i : Ptr) (k : UInt64) : Position :=
     (wd s i (k + 6))
 
 /-- What `askCalc` computes from its input buffer. -/
-def calcOf (s : SvmState) (i : Ptr) : Except UInt64 (UInt64 × UInt64 × UInt64) :=
-  (lookCalc (wd s i 34) (wd s i 35) (wd s i 43) (wd s i 40) (wd s i 39) (wd s i 41) (wd s i 42) (marketIn s i)
+def calcOf (s : SvmState) (i : Ptr) : Except UInt64 UInt64 :=
+  (lookCalc (wd s i 34) (wd s i 35) (wd s i 43) (wd s i 40) (wd s i 39) (marketIn s i)
     (posIn s i 20) (posIn s i 27)).eval >>= fun r => .ok r
 
 /-- The words that `askCalc` writes. -/
-def outWords (r : UInt64 × UInt64 × UInt64) : Contract.Words := [(0, r.1), (8, r.2.1), (16, r.2.2)]
+def outWords (r : UInt64) : Contract.Words := [(0, r)]
 
 theorem scalarRun {β : Type} (v : Scalar β) (s : SvmState) :
     Matches (v.run s) v.eval fun l r t => r = l ∧ t = s := by
@@ -86,11 +86,8 @@ theorem askCalc_run (i o : Ptr) (s : SvmState) (oFit : o.toNat + 72 < 2 ^ 64) :
   repeat refine Ask.step_ok (loadOk _ _ _) ?_
   unfold calcOf marketIn wd
   refine Matches.bind (scalarRun _ s) ?_
-  rintro ⟨aT, credT, credM⟩ _ _ - ⟨rfl, rfl⟩
-  dsimp only
-  refine Ask.step_ok (store (0 * 8) _ _ (by decide)) ?_
-  refine Ask.step_ok (store (1 * 8) _ _ (by decide)) ?_
-  exact ⟨(), _, store (2 * 8) _ _ (by decide), rfl⟩
+  rintro counts _ _ - ⟨rfl, rfl⟩
+  exact ⟨(), _, store (0 * 8) _ _ (by decide), rfl⟩
 
 /-! ### The words that `askWork` puts into its room -/
 
@@ -99,14 +96,14 @@ def roomW (s : SvmState) (run legPtr data pt pm : Ptr) : Contract.Words :=
       (376, 72), (384, 80), (280, 88), (208, 96), (216, 104), (256, 112), (0, 120), (288, 128), (264, 136)] ++
     copied s pt [(0, 160), (48, 168), (56, 176), (64, 184), (72, 192), (80, 200), (88, 208)] ++
     copied s pm [(0, 216), (48, 224), (56, 232), (64, 240), (72, 248), (80, 256), (88, 264)] ++
-    copied s run [(96, 272), (104, 280), (224, 312), (264, 320), (272, 328), (280, 336)] ++
+    copied s run [(96, 272), (104, 280), (224, 312), (264, 320)] ++
     [(344, s.readU64 (legPtr + 2))]
 
 theorem roomKeys (s : SvmState) (run legPtr data pt pm : Ptr) :
     ∀ f ∈ roomW s run legPtr data pt pm, f.1.toNat + 8 ≤ 352 ∧ f.1.toNat % 8 = 0 := by
   have only : (roomW s run legPtr data pt pm).map Prod.fst = [0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104,
       112, 120, 128, 136, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 264, 272, 280, 312, 320,
-      328, 336, 344] := rfl
+      344] := rfl
   have all : ((roomW s run legPtr data pt pm).map Prod.fst).all
       (fun k => decide (k.toNat + 8 ≤ 352 ∧ k.toNat % 8 = 0)) = true := by
     rw [only]
@@ -195,8 +192,6 @@ structure Inputs (s : SvmState) (i : Ptr) (st : St) (a : Read) (leg : Order) (ro
   capM : wd s i 35 = a.capM
   counts : wd s i 39 = st.counts
   slot : wd s i 40 = st.slot
-  credT : wd s i 41 = st.credT
-  credM : wd s i 42 = st.credM
   qty : wd s i 43 = leg.qty
 
 theorem inputsRead (s : SvmState) (run legPtr data pt pm i : Ptr) (fit : i.toNat + 352 < 2 ^ 64) (st : St) (a : Read)
@@ -217,7 +212,7 @@ theorem inputsRead (s : SvmState) (run legPtr data pt pm i : Ptr) (fit : i.toNat
   have stRead := stIs.symm
   simp only [InMemory.read, InMemory.size, UInt64.add_assoc, UInt64.reduceAdd] at aRead stRead
   have l := look s run legPtr data pt pm i fit
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [rowIs]
     exact marketRead s run legPtr data pt pm i fit
   · rw [pIs]
@@ -232,41 +227,37 @@ theorem inputsRead (s : SvmState) (run legPtr data pt pm i : Ptr) (fit : i.toNat
     exact l 39 _ (by decide) rfl
   · rw [stRead]
     exact l 40 _ (by decide) rfl
-  · rw [stRead]
-    exact l 41 _ (by decide) rfl
-  · rw [stRead]
-    exact l 42 _ (by decide) rfl
   · rw [legIs]
     exact l 43 _ (by decide) rfl
 
 theorem calcIs (s : SvmState) (i : Ptr) (st : St) (a : Read) (leg : Order) (row : MarketAsk) (p q : Position)
     (h : Inputs s i st a leg row p q) :
     askResult call st a leg row p q = calcOf s i >>= fun r =>
-      .ok (({ st with counts := r.1, credT := r.2.1, credM := r.2.2 } : St),
+      .ok (({ st with counts := r } : St),
         if leg.qty != 0 then some .nil else none) := by
   unfold calcOf askResult
-  rw [show ∀ e : Except UInt64 (UInt64 × UInt64 × UInt64), (e >>= fun r => .ok r) = e from fun e => by
+  rw [show ∀ e : Except UInt64 UInt64, (e >>= fun r => .ok r) = e from fun e => by
     cases e <;> rfl]
-  rw [h.row, h.p, h.q, h.capT, h.capM, h.counts, h.slot, h.credT, h.credM, h.qty]
-  change ((lookCalc a.capT a.capM leg.qty st.slot st.counts st.credT st.credM row p q >>= fun l =>
-      Pure.pure ({ st with counts := l.1, credT := l.2.1, credM := l.2.2 } : St)) : Scalar St).eval >>= _ = _
+  rw [h.row, h.p, h.q, h.capT, h.capM, h.counts, h.slot, h.qty]
+  change ((lookCalc a.capT a.capM leg.qty st.slot st.counts row p q >>= fun l =>
+      Pure.pure ({ st with counts := l } : St)) : Scalar St).eval >>= _ = _
   rw [Scalar.eval_bind]
-  cases (lookCalc a.capT a.capM leg.qty st.slot st.counts st.credT st.credM row p q).eval with
+  cases (lookCalc a.capT a.capM leg.qty st.slot st.counts row p q).eval with
   | error e => rfl
   | ok l =>
     change (if (leg.qty != 0) = true then _ else _) = Except.ok (_, if (leg.qty != 0) = true then some
       LeanSVM.Writes.nil else none)
     split <;> rfl
 
-theorem outKeys_ (r : UInt64 × UInt64 × UInt64) : ∀ f ∈ outWords r, f.1.toNat + 8 ≤ 72 ∧ f.1.toNat % 8 = 0 := by
+theorem outKeys_ (r : UInt64) : ∀ f ∈ outWords r, f.1.toNat + 8 ≤ 72 ∧ f.1.toNat % 8 = 0 := by
   intro f m
   simp only [outWords, List.mem_cons, List.not_mem_nil, or_false] at m
-  rcases m with rfl | rfl | rfl <;> dsimp only <;> exact ⟨by decide, by decide⟩
+  subst m
+  exact ⟨by dsimp only; decide, by dsimp only; decide⟩
 
-theorem backCopied (s : SvmState) (out : Ptr) (l : UInt64 × UInt64 × UInt64)
-    (h0 : s.readU64 (out + 0) = l.1) (h8 : s.readU64 (out + 8) = l.2.1) (h16 : s.readU64 (out + 16) = l.2.2) :
-    copied s out [(0, 224), (8, 272), (16, 280)] = [(224, l.1), (272, l.2.1), (280, l.2.2)] := by
-  simp only [copied, List.map_cons, List.map_nil, h0, h8, h16]
+theorem backCopied (s : SvmState) (out : Ptr) (l : UInt64)
+    (h0 : s.readU64 (out + 0) = l) : copied s out [(0, 224)] = [(224, l)] := by
+  simp only [copied, List.map_cons, List.map_nil, h0]
 
 /-! ### The whole of `askWork` -/
 
@@ -387,7 +378,7 @@ theorem askWork_works : ∀ (run legPtr data pt pm : Ptr) (o : Nat) (st : St) (a
     [(0, 216), (48, 224), (56, 232), (64, 240), (72, 248), (80, 256), (88, 264)] (by decide) _ t2
   refine Ask.step_ok c3 ?_
   obtain ⟨c4, t4⟩ := toRoom run 480 (.inr ⟨Nat.le_refl _, Nat.le_refl _⟩) (Nat.le_refl _)
-    [(96, 272), (104, 280), (224, 312), (264, 320), (272, 328), (280, 336)] (by decide) _ t3
+    [(96, 272), (104, 280), (224, 312), (264, 320)] (by decide) _ t3
   refine Ask.step_ok c4 ?_
   have legMem := keepsT legPtr 18 (.inl legAbove)
   have legFit : legPtr.toNat + 18 < 2 ^ 64 := legAbove.2
@@ -447,41 +438,37 @@ theorem askWork_works : ∀ (run legPtr data pt pm : Ptr) (o : Nat) (st : St) (a
     intro off le even
     rw [← hs2]
     exact readU64_writeWords _ 72 (by omega) off le even _ outKeys s1
-  have back : copyWords (run + UInt64.ofNat 480 + 352) run [(0, 224), (8, 272), (16, 280)] s2 =
-      .ok () (Contract.writeWords run s2 [(224, r.1), (272, r.2.1), (280, r.2.2)]) := by
+  have back : copyWords (run + UInt64.ofNat 480 + 352) run [(0, 224)] s2 =
+      .ok () (Contract.writeWords run s2 [(224, r)]) := by
     have value : ∀ (off v : UInt64), off.toNat + 8 ≤ 72 → off.toNat % 8 = 0 → (outWords r).reverse.lookup off = some v →
         s2.readU64 (run + UInt64.ofNat 480 + 352 + off) = v := fun off v le even is => by
       rw [outRead off le even, is]
       rfl
     have are := backCopied s2 (run + UInt64.ofNat 480 + 352) r
-      (value 0 _ (by decide) (by decide) rfl) (value 8 _ (by decide) (by decide) rfl)
-      (value 16 _ (by decide) (by decide) rfl)
+      (value 0 _ (by decide) (by decide) rfl)
     rw [← are]
     exact copyWords_run (run + UInt64.ofNat 480 + 352) run 72 480 (by omega) (by omega) (.inr (by omega)) _
       (by decide) s2
-  generalize hs3 : Contract.writeWords run s2 [(224, r.1), (272, r.2.1), (280, r.2.2)] = s3
-  have t23 : Touch run (fun k => 192 ≤ k ∧ k < 288) s2 s3 := by
-    have w1 := touch_word (run := run) (o := 224) s2 r.1 (by omega)
-    have w2 := touch_word (run := run) (o := 272) (s2.writeU64 (run + UInt64.ofNat 224) r.1) r.2.1 (by omega)
-    have w3 := touch_word (run := run) (o := 280)
-      ((s2.writeU64 (run + UInt64.ofNat 224) r.1).writeU64 (run + UInt64.ofNat 272) r.2.1) r.2.2 (by omega)
+  generalize hs3 : Contract.writeWords run s2 [(224, r)] = s3
+  have t23 : Touch run (fun k => 192 ≤ k ∧ k < 272) s2 s3 := by
     rw [← hs3]
-    exact ((w1.trans w2).trans w3).mono fun k w => by omega
+    exact (touch_word (run := run) (o := 224) s2 r (by omega)).mono fun k w => by omega
   have stWord : ∀ off : UInt64, off.toNat + 8 ≤ 480 → off.toNat % 8 = 0 →
       s3.readU64 (run + off) =
-        (([(224, r.1), (272, r.2.1), (280, r.2.2)] : Contract.Words).reverse.lookup off).getD
+        (([(224, r)] : Contract.Words).reverse.lookup off).getD
           (s.readU64 (run + off)) := by
     intro off le even
-    have keys3 : ∀ f ∈ ([(224, r.1), (272, r.2.1), (280, r.2.2)] : Contract.Words),
+    have keys3 : ∀ f ∈ ([(224, r)] : Contract.Words),
         f.1.toNat + 8 ≤ 480 ∧ f.1.toNat % 8 = 0 := by
       intro f m
       simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl | rfl <;> dsimp only <;> exact ⟨by decide, by decide⟩
+      subst m
+      exact ⟨by dsimp only; decide, by dsimp only; decide⟩
     rw [← hs3, readU64_writeWords run 480 (by omega) off le even _ keys3 s2,
       word_same run 480 s s2 (by omega) (keepsT run 480 (.inr ⟨Nat.le_refl _, Nat.le_refl _⟩) _ t12) off le]
-  have t13 : Touch run (fun k => (192 ≤ k ∧ k < 288) ∨ (480 ≤ k ∧ k < 480 + 944)) s s3 :=
+  have t13 : Touch run (fun k => (192 ≤ k ∧ k < 272) ∨ (480 ≤ k ∧ k < 480 + 944)) s s3 :=
     (t12.trans t23).mono fun k w => w.symm
-  have stBytes : InMemory.bytes St = 96 := rfl
+  have stBytes : InMemory.bytes St = 80 := rfl
   have nothing : ∀ (p : Ptr) (t : SvmState), readByteArray t p 0 = zeros 0 := fun _ _ => rfl
   refine ⟨(), s3, hs3 ▸ back, t13.mono fun k w => ?_, ?_, fun v is _ => ?_⟩
   · rcases w with w | w
@@ -489,15 +476,15 @@ theorem askWork_works : ∀ (run legPtr data pt pm : Ptr) (o : Nat) (st : St) (a
         rw [stBytes]
         omega⟩
     · exact .inr (.inr w)
-  · have word : ∀ off : UInt64, 192 ≤ off.toNat → off.toNat + 8 ≤ 288 → off.toNat % 8 = 0 →
+  · have word : ∀ off : UInt64, 192 ≤ off.toNat → off.toNat + 8 ≤ 272 → off.toNat % 8 = 0 →
         s3.readU64 (run + off) =
-          (([(224, r.1), (272, r.2.1), (280, r.2.2)] : Contract.Words).reverse.lookup off).getD
+          (([(224, r)] : Contract.Words).reverse.lookup off).getD
             (s.readU64 (run + off)) := fun off _ hi even => stWord off (by omega) even
     have stRead := stIs.symm
     simp only [InMemory.read, InMemory.size, UInt64.add_assoc, UInt64.reduceAdd] at stRead ⊢
     rw [stRead]
     simp only [St.mk.injEq]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals exact word _ (by decide) (by decide) (by decide)
   · have empty : v = .nil := by
       split at is

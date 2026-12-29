@@ -43,7 +43,7 @@ open Percolator.Core.Impl.TradeFill (Position Book Tally pick)
 
 export Percolator.Core.Impl.TradeRecords (Read St Held Sums Top holdings MarketAsk marketAsk Market market
   MAX_PASSED_MARKETS LegAt.qty LegAt.price
-  positionOf position sideOf isActive upToDate creditOf staleOf Filled Stepped tally positionWords bookWords
+  positionOf position sideOf isActive upToDate staleOf Filled Stepped tally positionWords bookWords
   settled topUp check atEnd termsOf bookOf portfolioSpec dexSpec marketSpec)
 
 /-- One market's order in the instruction data. `qty` 0: the market is not traded. -/
@@ -105,9 +105,8 @@ def reads : Reads 7 1 96 456 18 Read MarketAsk Position Order where
 /-! ### The first pass -/
 
 /-- One market, `p` the taker's position and `q` the maker's. `qty` is what the taker asks for here. Returns the new
-`counts`, `credT` and `credM`. A traded market gets its credit after the fill. -/
-@[inline] def lookCalc (capT capM qty slot counts credT credM : UInt64) (m : MarketAsk) (p q : Position) :
-    Scalar (UInt64 × UInt64 × UInt64) := do
+`counts`. -/
+@[inline] def lookCalc (capT capM qty slot counts : UInt64) (m : MarketAsk) (p q : Position) : Scalar UInt64 := do
   upToDate m q capM
   let stale := staleOf m slot
   let inT := pick (p.long ||| p.short ||| qty) 1 0
@@ -115,10 +114,7 @@ def reads : Reads 7 1 96 456 18 Read MarketAsk Position Order where
   let counts := counts ||| ((stale &&& inT) <<< 32) ||| ((stale &&& inM) <<< 33)
   if qty == 0 then
     upToDate m p capT
-    let t ← creditOf m p.unpaid
-    let k ← creditOf m q.unpaid
-    return (counts, ← checkedAdd credT t, ← checkedAdd credM k)
-  else return (counts, credT, credM)
+  return counts
 
 /-- One traded market of the request: the six words of a `MatcherAsk` (`Percolator.MatcherRequest`), which is what
 matchers read. `flags` holds its `takerBuys`, `oldPrice` and `makerSide`, a byte each. -/
@@ -143,10 +139,10 @@ market's number and mark, and the band around it. The limit is not told. -/
 and the request's number, then one `Row` per traded market. The matcher answers in its own account: `MRET`, status 0,
 the request's number, then price and quantity for each row (`MatcherAnswerAt`). -/
 def asks : Asks 7 1 16 Read MarketAsk Position Order Quote Unit St Row where
-  start _ slot := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot, 0, 0⟩
+  start _ slot := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, slot⟩
   look s a o m p q := do
-    let (counts, credT, credM) ← lookCalc a.capT a.capM o.qty s.slot s.counts s.credT s.credM m p q
-    return { s with counts, credT, credM }
+    let counts ← lookCalc a.capT a.capM o.qty s.slot s.counts m p q
+    return { s with counts }
   offer s _ o m _ q := offerCalc o.buys o.qty o.limit s.slot m q
   offerWords o := .put MatcherAt.takerBuys o.flags <| .put MatcherAt.marketId o.marketId <|
     .put MatcherAt.qty o.qty <| .put MatcherAt.mark o.mark <| .put MatcherAt.bandBps o.bandBps <|
@@ -190,9 +186,7 @@ what the taker has on the other side. -/
   let had ← TradeFill.worth other (pick buys x.short x.long)
   accept buys onlyReduce most limit price size had
   let (m, (a, n), (b, k)) ← TradeFill.fillTaker (buys != 0) t ⟨size, price⟩ slot m x y
-  let creditA ← Settle.credit t.toTerms m.pool a.unpaid
-  let creditB ← Settle.credit t.toTerms m.pool b.unpaid
-  return ⟨m, a, b, n, k, creditA, creditB⟩
+  return ⟨m, a, b, n, k⟩
 
 /-- One traded market: the fill, then `tally`. -/
 def stepCalc (s : St) (o : Order) (q : Quote) (w : Market) (x y : Position) : Scalar Stepped := do
