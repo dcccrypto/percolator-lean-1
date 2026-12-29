@@ -64,7 +64,7 @@ structure Products (a limit per raw band : UInt64) : Prop where
   isRaw : Due x per raw
   isBand : (Scalar.mulDiv x.cfg.lastLive x.cfg.band.toUInt64 BPS_DEN).eval = .ok band
 
-/-- The four checks of the decision. -/
+/-- The five checks of the decision. -/
 structure Checks (a limit raw band : UInt64) : Prop where
   market : ((x.mkt.mark == 0 || x.mkt.mark >= BPS_DEN) && x.mkt.mark <= MAX_PRICE &&
     x.mkt.maxMove >= 2 && x.mkt.maxMove <= BPS_DEN) = true
@@ -72,6 +72,7 @@ structure Checks (a limit raw band : UInt64) : Prop where
   once   : decide (x.slot > x.mkt.lastSlot) = true
   moves  : (goodOf x limit || (!x.mkt.empty && x.cfg.lastLive != 0 && driftOf x a raw band != x.mkt.mark &&
     decide (x.slot - x.cfg.liveSlot <= x.cfg.maxDrift))) = true
+  above  : (!goodOf x limit || x.feed.price >= BPS_DEN || x.mkt.mark != BPS_DEN) = true
 
 theorem plan_iff {o : CrankOut} : x.decides = .ok o ↔
     ∃ a limit per raw band, Products x a limit per raw band ∧ Checks x a limit raw band ∧
@@ -90,12 +91,13 @@ theorem plan_iff {o : CrankOut} : x.decides = .ok o ↔
     obtain ⟨before, h7, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨band, h5, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨_, moves, h⟩ := Scalar.eval_ok_bind.mp h
+    obtain ⟨_, above, h⟩ := Scalar.eval_ok_bind.mp h
     exact ⟨a, limit, per, _, band, ⟨h1, h2, h3, ⟨stop, upTo, before, h4, h6, h7, rfl⟩, h5⟩,
       ⟨Scalar.eval_ok_require.mp market, Scalar.eval_ok_require.mp first,
-        Scalar.eval_ok_require.mp once, Scalar.eval_ok_require.mp moves⟩,
+        Scalar.eval_ok_require.mp once, Scalar.eval_ok_require.mp moves, Scalar.eval_ok_require.mp above⟩,
       Scalar.eval_ok_pure.mp h⟩
   · rintro ⟨a, limit, per, _, band, ⟨h1, h2, h3, ⟨stop, upTo, before, h4, h6, h7, rfl⟩, h5⟩,
-      ⟨market, first, once, moves⟩, is⟩
+      ⟨market, first, once, moves, above⟩, is⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr market, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr first, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr once, ?_⟩
@@ -107,6 +109,7 @@ theorem plan_iff {o : CrankOut} : x.decides = .ok o ↔
     refine Scalar.eval_ok_bind.mpr ⟨before, h7, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨band, h5, ?_⟩
     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr moves, ?_⟩
+    refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr above, ?_⟩
     exact Scalar.eval_ok_pure.mpr is
 
 variable {x}
@@ -251,8 +254,23 @@ theorem checks_iff {a limit per raw band : UInt64} (p : Products x a limit per r
     refine and_congr_right fun held => and_congr_right fun _ => Iff.trans ?_ and_comm
     refine and_congr_left' (not_congr ?_)
     rw [← drift_eq p (mark held) market.1 market.2.1 market.2.2, UInt64.toNat_inj]
+  have floor : (!goodOf x limit || x.feed.price >= BPS_DEN || x.mkt.mark != BPS_DEN) = true ↔
+      (x.Good → x.mkt.mark = BPS_DEN → BPS_DEN ≤ x.feed.price) := by
+    rw [← good]
+    simp only [Bool.or_eq_true, Bool.not_eq_true', bne_iff_ne, decide_eq_true_eq, ge_iff_le]
+    constructor
+    · rintro ((no | le) | ne) yes at_
+      · exact absurd (no.symm.trans yes) (by decide)
+      · exact le
+      · exact absurd at_ ne
+    · intro h
+      by_cases yes : goodOf x limit = true
+      · by_cases at_ : x.mkt.mark = BPS_DEN
+        · exact .inl (.inr (h yes at_))
+        · exact .inr at_
+      · exact .inl (.inl (Bool.eq_false_iff.mpr yes))
   constructor
-  · rintro ⟨market, first, once, last⟩
+  · rintro ⟨market, first, once, last, above⟩
     simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, bne_iff_ne, decide_eq_true_eq, ge_iff_le,
       gt_iff_lt] at market first once
     obtain ⟨⟨⟨known, high⟩, two⟩, small⟩ := market
@@ -261,10 +279,11 @@ theorem checks_iff {a limit per raw band : UInt64} (p : Products x a limit per r
       rcases known with zero | big
       · exact .inl ⟨zero, first.resolve_left fun n => n zero⟩
       · exact .inr big
-    refine ⟨once, high, two, small, mark, (moves ⟨high, small, once⟩ fun held => ?_).mp last⟩
+    refine ⟨once, high, two, small, mark, (moves ⟨high, small, once⟩ fun held => ?_).mp last, floor.mp above⟩
     exact mark.resolve_left fun z => Bool.noConfusion (held.symm.trans z.2.1)
-  · rintro ⟨once, high, two, small, mark, last⟩
-    refine ⟨?_, ?_, decide_eq_true once, (moves ⟨high, small, once⟩ fun held => ?_).mpr last⟩
+  · rintro ⟨once, high, two, small, mark, last, above⟩
+    refine ⟨?_, ?_, decide_eq_true once, (moves ⟨high, small, once⟩ fun held => ?_).mpr last,
+      floor.mpr above⟩
     · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, ge_iff_le]
       exact ⟨⟨⟨mark.imp And.left id, high⟩, two⟩, small⟩
     · simp only [Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq, ge_iff_le]
@@ -291,7 +310,7 @@ theorem thePrice : ThePrice := by
   · have no : goodOf x limit = false := Bool.eq_false_iff.mpr fun h => g (good.mp h)
     unfold outOf
     simp only [no, Bool.false_eq_true, ite_false, and_true]
-    obtain ⟨once, high, _, small, mark, last⟩ := takes
+    obtain ⟨once, high, _, small, mark, last, _⟩ := takes
     have held := (last.resolve_left g).1
     exact drift_eq p (mark.resolve_left fun z => Bool.noConfusion (held.symm.trans z.2.1)) high small once
 
@@ -384,7 +403,7 @@ theorem allowed_pos (held : x.mkt.empty = false) : 1 ≤ x.allowed := by
 
 /-- **The mark stays between $0.01 and `MAX_PRICE`,** as long as the feed's price does. -/
 theorem inRange (feed : x.feed.fresh = true → x.feed.price ≤ MAX_PRICE) : BPS_DEN ≤ o.mark ∧ o.mark ≤ MAX_PRICE := by
-  obtain ⟨⟨_, high, _, _, _, moves⟩, good, down⟩ := thePrice x o decided
+  obtain ⟨⟨_, high, _, _, _, moves, _⟩, good, down⟩ := thePrice x o decided
   have held := mark_of_held decided
   have high := UInt64.le_iff_toNat_le.mp high
   have order : BPS_DEN.toNat ≤ MAX_PRICE.toNat := by decide
@@ -424,7 +443,7 @@ theorem inRange (feed : x.feed.fresh = true → x.feed.price ≤ MAX_PRICE) : BP
 
 /-- **A market without a price gets exactly the price of the feed.** -/
 theorem firstPrice (none_ : x.mkt.mark = 0) : x.Good ∧ BPS_DEN ≤ x.feed.price ∧ o.mark = x.feed.price := by
-  obtain ⟨⟨_, _, _, _, mark, moves⟩, good, _⟩ := thePrice x o decided
+  obtain ⟨⟨_, _, _, _, mark, moves, _⟩, good, _⟩ := thePrice x o decided
   obtain ⟨_, empty, low⟩ := mark.resolve_right fun low => by
     rw [none_] at low
     exact absurd low (by decide)

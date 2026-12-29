@@ -21,6 +21,8 @@ cases:
   Then every crank is refused until the feed is good again, so the market's price gets old, and anybody can start to
   wind the market down (Core Op 14).
 
+A mark at $0.01 stays there while a good feed says less. Then every crank is refused too, so this price gets old as well.
+
 In a market with open positions the mark goes there in steps. All prices are in millionths of a dollar. So
 `BPS_DEN ≤ p` (10,000) says that the price `p` is at least $0.01.
 The oracle takes the feed's price as it is: it has no ratio.
@@ -105,12 +107,13 @@ def Recent : Prop := x.slot - x.cfg.liveSlot ≤ x.cfg.maxDrift
 /-- The market can take a price. There is one crank in a slot. A market without a price (mark 0) must be empty, and its
     first price is at least $0.01. While the feed is down there must be open positions and a last good price, the
     drift must be `Recent`, and the mark must move: a crank that repeats the mark does not keep an old price
-    looking new. -/
+    looking new. For the same reason a mark at $0.01 does not take a good price below that. -/
 def Takes : Prop :=
   let m := x.mkt
   m.lastSlot < x.slot ∧ m.mark ≤ MAX_PRICE ∧ 2 ≤ m.maxMove ∧ m.maxMove ≤ BPS_DEN ∧
   (m.mark = 0 ∧ m.empty = true ∧ BPS_DEN ≤ x.feed.price ∨ BPS_DEN ≤ m.mark) ∧
-  (x.Good ∨ m.empty = false ∧ x.cfg.lastLive ≠ 0 ∧ x.Recent ∧ x.drift ≠ m.mark.toNat)
+  (x.Good ∨ m.empty = false ∧ x.cfg.lastLive ≠ 0 ∧ x.Recent ∧ x.drift ≠ m.mark.toNat) ∧
+  (x.Good → m.mark = BPS_DEN → BPS_DEN ≤ x.feed.price)
 
 /-- The price from `a` to `b`, in either order, that is nearest to `p`. -/
 def nearest (p a b : UInt64) : UInt64 := max (min a b) (min p (max a b))
