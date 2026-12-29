@@ -47,10 +47,10 @@ open Percolator.Core.Impl.TradeFill
   return if excess held enough ≤ smallest then held else enough
 
 /-- What is taken: what the taker `asks` for, but never more than needed. If more is needed after that, neither the
-    piece nor half of the rest may be too small. -/
-@[inline] def taken (held asks needed smallest : UInt64) : Scalar UInt64 := do
+    piece nor half of what is still needed may be too small: then the next pieces never take more than that. -/
+@[inline] def taken (asks needed smallest : UInt64) : Scalar UInt64 := do
   let qty := least asks needed
-  Scalar.require (qty = needed || (smallest ≤ qty && smallest ≤ (held - qty) / 2)) PErr.invalidParams
+  Scalar.require (qty = needed || (smallest ≤ qty && smallest ≤ (needed - qty) / 2)) PErr.invalidParams
   return qty
 
 /-- The fee: `feeBps` of the value taken, but no larger share of the lock than the share of the position's `had` units
@@ -96,7 +96,7 @@ open Percolator.Core.Impl.TradeFill
   let held ← worth side (x.long + x.short)
   Scalar.require (0 < held) PErr.invalidParams
   let smallest ← smallestPiece t feeBps side
-  let qty ← taken held asks (← needed t feeBps side held (x.mm - x.lock) smallest) smallest
+  let qty ← taken asks (← needed t feeBps side held (x.mm - x.lock) smallest) smallest
   let fee ← feeFor t feeBps side (x.long + x.short) held x.lock qty
   -- The fee leaves the lock first. The hand-over itself is at the mark and free.
   let paid := { x with lock := x.lock - fee }

@@ -2,6 +2,7 @@ import Percolator.Core.Audit.Takeover
 import Percolator.Core.Proofs.TakeoverDirect
 import Percolator.Core.Proofs.TakeoverAllowed
 import Percolator.Core.Proofs.TakeoverKept
+import Percolator.Core.Proofs.TakeoverPieces
 import Percolator.Core.Proofs.TakeoverSigned
 import Percolator.Core.Proofs.TakeoverTable
 import Percolator.Core.Proofs.TakeoverTaker
@@ -417,6 +418,8 @@ theorem piecesCostNoMore : PiecesCostNoMore := by
   dsimp only
   rw [a, b]
   exact e
+theorem piecesTakeNoMore : PiecesTakeNoMore := fun r s h g next _ _ market loser =>
+  TakeoverDone.piecesTakeNoMore (h := r.hit) (g := s.hit) (does r h).done (does s g).done h.2 g.2 next market loser
 theorem onlyThisPositionMoves : OnlyThisPositionMoves := fun r h => by
   obtain ⟨side, units, most, least, loser, taker, others⟩ := TakeoverDone.onlyThisPositionMoves (does r h).done h.2
   have settled := TakeoverDone.settled_after (does r h).done h.2

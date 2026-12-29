@@ -18,12 +18,18 @@ attribute [local irreducible] TradeDone.read TradeDone.purseOf positionAt market
 /-- Either everything goes, or at least the smallest piece goes and more than that is left. -/
 theorem amount_rule {h : Hit} {gains other : UInt64} {o : Output} {b : Between} (op : Opened h gains other o b)
     (am : Amounts h b) : h.qty ≤ h.held ∧ 1 ≤ h.smallest ∧ (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧
-      h.smallest ≤ (h.held - h.qty) / 2)) ∧ (h.qty = h.held ∨ (h.smallest ≤ h.qty ∧ h.smallest + h.qty < h.held)) := by
+      h.smallest ≤ (h.needed - h.qty) / 2)) ∧
+      (h.qty = h.held ∨ (h.smallest ≤ h.qty ∧ h.smallest + h.qty < h.held)) := by
   have le := UInt64.le_iff_toNat_le.mp op.facts.qty.2.1
   have s := TakeoverRuns.smallest_some op.steps.smallest
-  have sub := Settle.sub_toNat le
   obtain ⟨-, which⟩ := TakeoverPiece.taken_ok op.steps.qty
   have need := TakeoverPiece.needed_ok op.steps.need
+  have most_ : b.need.toNat ≤ b.held.toNat := by
+    rcases need with e | ⟨_, -, -, -, k⟩
+    · exact Nat.le_of_eq (congrArg UInt64.toNat e)
+    · omega
+  have part := op.facts.qty.1
+  have sub := Settle.sub_toNat (a := b.need) (b := b.qty) (by omega)
   rw [am.qty, am.held, am.smallest, am.needed]
   refine ⟨le, s, ?_, ?_⟩
   · rcases which with e | ⟨a, c⟩
@@ -85,7 +91,7 @@ theorem everyPieceHelps {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
     rw [mm, lock]
     rw [ex] at less
     refine ⟨less, fun all => ?_⟩
-    exact full _ _ _ op.steps.held.1 op.steps.smallest op.steps.need (by
+    exact (full _ _ _ op.steps.held.1 op.steps.smallest op.steps.need).1 (by
       rw [am.needed] at all
       exact UInt64.le_iff_toNat_le.mpr all)
 

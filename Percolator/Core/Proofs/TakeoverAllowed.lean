@@ -49,7 +49,7 @@ theorem onlyIf {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
       (TakeoverText.cash l + h.gains h.loser < l.totalMm.toNat ∨
         l.capital.toNat + h.x.lockedMm.toNat + h.x.posPnl.toNat < h.x.cachedMm.toNat * 3 / 5)) ∧
     0 < h.held ∧ (h.y.side = SIDE_FLAT ∨ h.y.side = h.x.side) ∧
-    (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.held - h.qty) / 2)) := by
+    (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.needed - h.qty) / 2)) := by
   intro l
   obtain ⟨gains, other, o, b, op⟩ := opened done sane
   obtain ⟨-, -, am, s, s', took, added, see, -⟩ := seen done sane op
