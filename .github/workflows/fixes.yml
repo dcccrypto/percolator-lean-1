@@ -1,0 +1,28 @@
+name: fixes-1229
+on: { push: { branches: ["ci/fixes-1229"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "494", ref: "3e47e557589cdbe427664c1f61a8df3f32deeec7" }
+          - { name: "496", ref: "108aecf2da100a55d9d00da2bc7a98accc7f5f3a" }
+    name: "build-${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "fx-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fx-${{ matrix.name }}-\nfx-" }
+      - run: |
+          set -o pipefail
+          python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
+          lake build --wfail Percolator > build.log 2>&1 || { grep -A30 -E '^error|^✖' build.log | cut -c1-600 | head -600; exit 1; }
+          tail -3 build.log
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "fx-${{ matrix.name }}-${{ github.run_id }}" }
