@@ -179,7 +179,7 @@ theorem claimsWhatAccrued : ClaimsWhatAccrued := by
     refine ⟨made, is, ?_⟩
     have program : x.key claimCall.progSlot = d.core.key := r.named.core
     have entries : Handler.calledWith x claimCall a d.c.slot b =
-        [(d.dex.key, true, false), (d.market.key, true, false), (d.authority.key, false, true),
+        [(d.dex.key, false, false), (d.market.key, true, false), (d.authority.key, false, true),
           (d.quoteVault.key, true, false), (d.quoteMint.key, false, false), (d.dexVault.key, true, false),
           (d.token.key, false, false)] := by
       rw [← r.named.dex, ← r.named.market, ← r.named.authority, ← r.named.quoteMint, ← r.named.dexVault,
@@ -221,7 +221,7 @@ theorem Ran.injective (r : Ran d x a b) : Function.Injective x.key := by
 /-- The keys that the call may write. -/
 theorem passed_eq (x : Query.Inputs (Fin 10)) (a : StartRead) (slot : UInt64) (b : StartPlan) :
     Handler.passedTo x (if a.claim != 0 then some claimCall else none) a slot b =
-      if a.claim != 0 then [x.key Start.dex, x.key Start.market, x.key Start.quoteVault, x.key Start.dexVault]
+      if a.claim != 0 then [x.key Start.market, x.key Start.quoteVault, x.key Start.dexVault]
       else [] := by
   split
   · rfl
@@ -232,7 +232,7 @@ theorem Ran.written (r : Ran d x a b) {i : Fin 10} {spec : AccountSpec (Fin 10)}
     (program : spec.owner = .program) {words : Contract.Words}
     (listed : (x.key i, words) ∈ [(x.key Start.config, (startConfigWrites a b).words),
       (x.key Start.epoch, (startEpochWrites a d.c.slot b).words)])
-    (notCalled : i ∉ [Start.dex, Start.market, Start.quoteVault, Start.dexVault]) :
+    (notCalled : i ∉ [Start.market, Start.quoteVault, Start.dexVault]) :
     ∃ old, d.c.accts (x.key i) = some old ∧ d.c.acctOrEmpty (x.key i) = old ∧
       d.committed.accts (x.key i) = some { old with data := patched old.data words } := by
   obtain ⟨old, found, same, _, _⟩ := r.saw.account sat program
@@ -242,8 +242,7 @@ theorem Ran.written (r : Ran d x a b) {i : Fin 10} {spec : AccountSpec (Fin 10)}
     · intro listed_
       apply notCalled
       simp only [List.mem_cons, List.not_mem_nil, or_false] at listed_ ⊢
-      exact listed_.imp (fun h => r.injective h) (Or.imp (fun h => r.injective h)
-        (Or.imp (fun h => r.injective h) (fun h => r.injective h)))
+      exact listed_.imp (fun h => r.injective h) (Or.imp (fun h => r.injective h) (fun h => r.injective h))
     · exact List.not_mem_nil
   have after := r.wrote.written _ listed free old found
   rw [afterWrites_eq] at after
@@ -414,7 +413,7 @@ theorem Ran.kept (r : Ran d x a b) {i : Fin 10} {spec : AccountSpec (Fin 10)} (s
     (program : spec.owner = .program) {words : Contract.Words}
     (listed : (x.key i, words) ∈ [(x.key Start.config, (startConfigWrites a b).words),
       (x.key Start.epoch, (startEpochWrites a d.c.slot b).words)])
-    (notCalled : i ∉ [Start.dex, Start.market, Start.quoteVault, Start.dexVault]) :
+    (notCalled : i ∉ [Start.market, Start.quoteVault, Start.dexVault]) :
     d.committed.acctOrEmpty (x.key i) =
         { d.c.acctOrEmpty (x.key i) with data := (d.committed.acctOrEmpty (x.key i)).data } ∧
       (d.committed.acctOrEmpty (x.key i)).data.size = (d.c.acctOrEmpty (x.key i)).data.size := by
@@ -432,7 +431,7 @@ theorem framed (d : Call) (ok : d.ok) :
   d.committed.acctOrEmpty d.epoch.key = { d.c.acctOrEmpty d.epoch.key with data := d.epochData d.committed } ∧
   (d.cfgData d.committed).size = (d.cfgData d.c).size ∧ (d.epochData d.committed).size = (d.epochData d.c).size ∧
   ∀ k, k ≠ d.config.key → k ≠ d.epoch.key →
-    (d.claim ≠ 0 → k ∉ [d.dex.key, d.market.key, d.dexVault.key, d.quoteVault.key]) →
+    (d.claim ≠ 0 → k ∉ [d.market.key, d.dexVault.key, d.quoteVault.key]) →
     d.committed.acctOrEmpty k = d.c.acctOrEmpty k := by
   obtain ⟨x, a, b, r⟩ := ran d ok
   obtain ⟨cfgAfter, _⟩ := r.configAfter
@@ -459,9 +458,9 @@ theorem framed (d : Call) (ok : d.ok) :
     · rw [passed_eq, r.claim]
       split
       · next yes =>
-        rw [r.named.dex, r.named.market, r.named.dexVault, r.named.quoteVault]
+        rw [r.named.market, r.named.dexVault, r.named.quoteVault]
         exact fun listed => notCalled (bne_iff_ne.mp yes)
-          ((List.Perm.cons _ (.cons _ (.swap ..))).mem_iff.mp listed)
+          ((List.Perm.cons _ (.swap ..)).mem_iff.mp listed)
       · exact List.not_mem_nil
 
 
