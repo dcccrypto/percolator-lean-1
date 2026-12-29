@@ -13,7 +13,7 @@ namespace Percolator.Core.Proofs.TradeDone
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeCredit (gainOf)
+open Percolator.Core.Proofs.TradeGains (gainOf)
 open Percolator.Core.Proofs.TradeWorks (lossOf loss_any)
 open Percolator.Core.Proofs.TradeReduces (asTrader)
 open Percolator.Core.Proofs.TradeEffects (indexOf fill_money fill_conserves)
@@ -35,7 +35,7 @@ theorem unpaid_le_owed {c : Chain} {pid dex p k : Pubkey} (sane : Sane c pid dex
 theorem gain_any {p q : Impl.Settle.Pool} (h : p.owed = q.owed) (k : UInt64) (y : Impl.Settle.Trader) :
     gainOf k p y = gainOf k q y := by
   unfold gainOf
-  rw [Proofs.TradeCredit.booked_owed h]
+  rw [Proofs.TradeGains.booked_owed h]
 
 /-- A loss does not depend on the market's pool. -/
 theorem loss_pool (p q : Impl.Settle.Pool) (k : UInt64) (y : Impl.Settle.Trader) : lossOf k p y = lossOf k q y :=
@@ -57,10 +57,10 @@ theorem seller_in_words {d : Deal} {matcher : List Pubkey} (done : Done d matche
     rcases (done.markets f mem).2 with ⟨h, -⟩ | ⟨h, -⟩
     · exact h ▸ done.records.1
     · exact h ▸ done.records.2
-  have owed := Proofs.CreditSafe.book_owed first
+  have owed := Proofs.TradeGains.book_owed first
   have own (y : Position) : (asTrader y).unpaid = y.unpaid := rfl
   have before : (bookOf (f.m d.before)).pool.owed = (f.m d.before).totalPosPnl := rfl
-  rw [own, before, (Proofs.TradeCredit.book_trader first).1] at owed
+  rw [own, before, (Proofs.TradeGains.book_trader first).1] at owed
   have enough : (read d.before f.buyer f.market).unpaid.toNat ≤ (f.m d.before).totalPosPnl.toNat :=
     unpaid_le_owed sane isB (done.markets f mem).1
   refine ⟨?_, lossS.trans (loss_pool _ _ _ _)⟩

@@ -217,10 +217,6 @@ def youngM (c : Chain) (m : Rec.Market) : Bool :=
 def gainOf (c : Chain) (q : Pubkey) (e : TrailEntry) : Nat :=
   if (mkt c e).status == STATUS_ACTIVE && youngM c (mkt c e) then (TradeDone.read c q e.key).unpaid.toNat else 0
 
-/-- What one passed market adds to the taker's credit, if nothing is asked for in it. -/
-noncomputable def creditAt (c : Chain) (p : Pubkey) (e : TrailEntry) : Nat :=
-  TradeText.share (mkt c e) (TradeDone.read c p e.key).unpaid.toNat (mkt c e).totalPosPnl.toNat
-
 /-- The taker holds contracts here, and there is no young price. -/
 def staleAt (c : Chain) (p : Pubkey) (e : TrailEntry) : Bool :=
   (mkt c e).status == STATUS_ACTIVE && !youngM c (mkt c e) &&
@@ -235,42 +231,30 @@ structure Looked (c : Chain) (p q : Pubkey) (capT capL : UInt64) (e : TrailEntry
   paid : (noPayableGain (Impl.TradeRecords.marketAsk.eval e.acct.data) (TradeDone.read c p e.key).unpaid
     (TradeDone.read c q e.key).unpaid).eval = .ok ()
 
-/-- What one entry does to what is carried. `asks` is what the data asks for here. -/
-structure Step (c : Chain) (p q : Pubkey) (a : Read) (asks : UInt64) (e : TrailEntry) (s s' : St) : Prop where
+/-- What one entry does to what is carried. -/
+structure Step (c : Chain) (p q : Pubkey) (a : Read) (e : TrailEntry) (s s' : St) : Prop where
   looked : Looked c p q a.capT a.capL e
-  same : s' = { s with gains := s'.gains, other := s'.other, flags := s'.flags }
+  same : s' = { s with gains := s'.gains, flags := s'.flags }
   gains : s'.gains.toNat = min (s.gains.toNat + gainOf c q e) (2 ^ 64 - 1)
-  other : s'.other.toNat = min (s.other.toNat + if asks = 0 then creditAt c p e else 0) (2 ^ 64 - 1)
   flags : s'.flags = (s.flags + 65536) ||| (if staleAt c p e then 0x100000000 else 0)
 
 theorem plus_min (x y : UInt64) (n : Nat) (h : y.toNat = n) :
-    (Impl.Settle.plus x y).toNat = min (x.toNat + n) (2 ^ 64 - 1) := h ▸ TradeBatch.plus_toNat x y
-
-/-- `creditOf` gives the share that the promises count. -/
-theorem credit_is (d : ByteArray) {u cr : UInt64}
-    (ran : (Impl.TradeRecords.creditOf (Impl.TradeRecords.marketAsk.eval d) u).eval = .ok cr) :
-    cr.toNat = TradeText.share (Rec.Market.readBytes d) u.toNat (Rec.Market.readBytes d).totalPosPnl.toNat := by
-  have a := TradeViews.active_is d
-  have l := TradeViews.top_of d 0
-  have is : Impl.TradeRecords.creditOf (Impl.TradeRecords.marketAsk.eval d) u =
-      Impl.Settle.credit (TradeDone.termsOf (Rec.Market.readBytes d)).toTerms
-        (TradeDone.bookOf (Rec.Market.readBytes d)).pool u := by
-    change Impl.Settle.credit
-      { mark := 0, imBps := 0, mmBps := 0, minMargin := 0, lendBps := byteArrayReadU64 d 0 >>> 48,
-        active := Impl.TradeRecords.isActive (byteArrayReadU64 d 0) }
-      ⟨(Rec.Market.readBytes d).realizedPool, (Rec.Market.readBytes d).insurance,
-        (Rec.Market.readBytes d).totalPosPnl, (Rec.Market.readBytes d).insFronted⟩ u = _
-    rw [a, l]
-    rfl
-  rw [is] at ran
-  exact TradeDone.credit_share (m' := TradeDone.bookOf (Rec.Market.readBytes d)) ran
+    (Impl.Settle.plus x y).toNat = min (x.toNat + n) (2 ^ 64 - 1) := by
+  subst h
+  have a := x.toNat_lt
+  have top : Impl.Settle.most.toNat = 2 ^ 64 - 1 := rfl
+  have s := Settle.sub_toNat (a := Impl.Settle.most) (b := x) (by omega)
+  have l := Settle.least_toNat y (Impl.Settle.most - x)
+  unfold Impl.Settle.plus
+  rw [Settle.add_toNat (by omega)]
+  omega
 
 theorem ask_step {pid' dex p q : Pubkey} (sane : Positions.Sane c pid' dex) (isP : PortfolioOf c pid' dex p)
     (isQ : PortfolioOf c pid' dex q) (x : Query.Inputs (Fin 4)) (tp : (x.acct 2).data = (c.acctOrEmpty p).data)
     (mq : (x.acct 1).data = (c.acctOrEmpty q).data) {e : TrailEntry} (acct : e.acct = c.acctOrEmpty e.key)
     {b b' : OfferCall.Asked Read St} {i : Nat} (slot : b.state.slot = c.slot)
     (ran : call.askOne x b (e, i) = .ok b') :
-    b'.read = b.read ∧ Step c p q b.read (call.legOf x i) e b.state b'.state := by
+    b'.read = b.read ∧ Step c p q b.read e b.state b'.state := by
   unfold OfferCall.askOne at ran
   obtain ⟨r, found, ran⟩ := Join.bind_ok.mp ran
   obtain ⟨rq, foundQ, ran⟩ := Join.bind_ok.mp ran
@@ -295,9 +279,9 @@ theorem ask_step {pid' dex p q : Pubkey} (sane : Positions.Sane c pid' dex) (isP
     (call.positionAt (Impl.TradeRecords.holdings 1) (x.acct 1).data rq)).eval = .ok b'.state at looked
   rw [tp, mq, P, Q] at looked
   simp only [asks, lookCalc, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at looked
-  obtain ⟨⟨g, o, f⟩, ⟨⟨⟩, upP, ⟨⟩, upQ, ⟨⟩, paid, cr, credit, value⟩, result⟩ := looked
+  obtain ⟨⟨g, f⟩, ⟨⟨⟩, upP, ⟨⟩, upQ, ⟨⟩, paid, value⟩, result⟩ := looked
   simp only [Prod.mk.injEq] at value
-  obtain ⟨rfl, rfl, rfl⟩ := value
+  obtain ⟨rfl, rfl⟩ := value
   have act : Impl.TradeRecords.isActive (Impl.TradeRecords.marketAsk.eval e.acct.data).word0 =
       ((mkt c e).status == STATUS_ACTIVE) := by
     change Impl.TradeRecords.isActive (byteArrayReadU64 e.acct.data 0) = _
@@ -311,29 +295,19 @@ theorem ask_step {pid' dex p q : Pubkey} (sane : Positions.Sane c pid' dex) (isP
     rw [acct]
     rfl
   rw [← result]
-  refine ⟨⟨upP, upQ, paid⟩, rfl, ?_, ?_, ?_⟩
+  refine ⟨⟨upP, upQ, paid⟩, rfl, ?_, ?_⟩
   · refine plus_min _ _ _ ?_
     unfold gainOf
     rw [act, young]
     split <;> rfl
-  · refine plus_min _ _ _ ?_
-    have share := credit_is e.acct.data credit
-    rw [acct] at share
-    simp only [beq_iff_eq]
-    split
-    · exact share
-    · rfl
   · unfold staleAt
     rw [act, young]
 
-/-- The first pass over the passed markets, from position `k` on. -/
-structure Passed (c : Chain) (p q : Pubkey) (x : Query.Inputs (Fin 4)) (a : Read) (l : List TrailEntry) (k : Nat)
-    (s s' : St) : Prop where
+/-- The first pass over the passed markets. -/
+structure Passed (c : Chain) (p q : Pubkey) (a : Read) (l : List TrailEntry) (s s' : St) : Prop where
   looked : ∀ e ∈ l, Looked c p q a.capT a.capL e
-  same : s' = { s with gains := s'.gains, other := s'.other, flags := s'.flags }
+  same : s' = { s with gains := s'.gains, flags := s'.flags }
   gains : s.gains.toNat ≤ 2 ^ 64 - 1 → s'.gains.toNat = min (s.gains.toNat + (l.map (gainOf c q)).sum) (2 ^ 64 - 1)
-  other : s.other.toNat ≤ 2 ^ 64 - 1 → s'.other.toNat = min (s.other.toNat +
-    ((l.zipIdx k).map fun y => if call.legOf x y.2 = 0 then creditAt c p y.1 else 0).sum) (2 ^ 64 - 1)
   flags : s'.flags = l.foldl (fun f e => (f + 65536) ||| (if staleAt c p e then 0x100000000 else 0)) s.flags
 
 theorem ask_fold {pid' dex p q : Pubkey} (sane : Positions.Sane c pid' dex) (isP : PortfolioOf c pid' dex p)
@@ -341,14 +315,14 @@ theorem ask_fold {pid' dex p q : Pubkey} (sane : Positions.Sane c pid' dex) (isP
     (mq : (x.acct 1).data = (c.acctOrEmpty q).data) : ∀ (l : List TrailEntry) (k : Nat)
     (b b' : OfferCall.Asked Read St), (∀ e ∈ l, e.acct = c.acctOrEmpty e.key) → b.state.slot = c.slot →
     (l.zipIdx k).foldlM (call.askOne x) b = .ok b' →
-    b'.read = b.read ∧ Passed c p q x b.read l k b.state b'.state := by
+    b'.read = b.read ∧ Passed c p q b.read l b.state b'.state := by
   intro l
   induction l with
   | nil =>
     intro k b b' _ _ ran
     cases ran
-    refine ⟨rfl, nofun, rfl, fun h => ?_, fun h => ?_, rfl⟩
-    all_goals simpa using (Nat.min_eq_left h).symm
+    refine ⟨rfl, nofun, rfl, fun h => ?_, rfl⟩
+    simpa using (Nat.min_eq_left h).symm
   | cons e l ih =>
     intro k b b' accts slot ran
     rw [List.zipIdx_cons, List.foldlM_cons] at ran
@@ -359,18 +333,13 @@ theorem ask_fold {pid' dex p q : Pubkey} (sane : Positions.Sane c pid' dex) (isP
       exact slot
     have R := ih (k + 1) m b' (fun f h => accts f (List.mem_cons_of_mem _ h)) slot' rest
     rw [S.1] at R
-    refine ⟨R.1, fun f h => ?_, ?_, fun h => ?_, fun h => ?_, ?_⟩
+    refine ⟨R.1, fun f h => ?_, ?_, fun h => ?_, ?_⟩
     · rcases List.mem_cons.mp h with rfl | h
       · exact S.2.looked
       · exact R.2.looked f h
     · refine R.2.same.trans ?_
       rw [S.2.same]
     · rw [R.2.gains (by rw [S.2.gains]; omega), S.2.gains, List.map_cons, List.sum_cons]
-      omega
-    · rw [R.2.other (by rw [S.2.other]; omega), S.2.other, List.zipIdx_cons, List.map_cons, List.sum_cons]
-      dsimp only
-      generalize (if call.legOf x k = 0 then creditAt c p e else 0) = first
-      generalize ((l.zipIdx (k + 1)).map fun y => if call.legOf x y.2 = 0 then creditAt c p y.1 else 0).sum = tail
       omega
     · rw [R.2.flags, S.2.flags, List.foldl_cons]
 
@@ -397,7 +366,7 @@ structure Before (c : Chain) (ms : List TxAccMeta) (sg : List Pubkey) (pid dex p
     ∃ e ∈ x.rest, call.find (Impl.TradeRecords.holdings 2) (c.acctOrEmpty p).data (call.idOf e) e.key = .ok (some j)
   coveredL : ∀ j < 8, (positionIn (c.acctOrEmpty q).data j).active ≠ 0 →
     ∃ e ∈ x.rest, call.find (Impl.TradeRecords.holdings 1) (c.acctOrEmpty q).data (call.idOf e) e.key = .ok (some j)
-  passed : Passed c p q x b.read x.rest 0 (call.asks.start b.read c.slot) b.state
+  passed : Passed c p q b.read x.rest (call.asks.start b.read c.slot) b.state
 
 theorem before_facts (bounds : AgaveTxBounds c ms sg ix) {b : OfferCall.Asked Read St}
     (sane : Positions.Sane c pid ((inp c ms sg ix pid count).key 0))
@@ -881,7 +850,7 @@ theorem funds_is (d : ByteArray) {money : UInt64}
       .ok money) : money.toNat = Positions.funds (Rec.Market.readBytes d) := by
   have l := TradeViews.top_of d 0
   rw [TradeDone.poolFunds_toNat funds_]
-  unfold Proofs.CreditSafe.fundsNat Positions.funds Positions.most
+  unfold Proofs.TradeGains.fundsNat Positions.funds Positions.most
   dsimp only [TradeDone.bookOf]
   rw [l, UInt16.toNat_toUInt64]
   rfl

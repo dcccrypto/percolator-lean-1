@@ -3,8 +3,7 @@ import Percolator.Core.Proofs.TradePurse
 /-! # A trader who can afford all fills of a trade passes the money checks
 
 `TradePurse` says exactly when the checks pass. Here that is turned into what a trader can count beforehand: his losses,
-what the fills cost, and the margins of the positions that they leave. Gains need not be counted. Towards the initial
-margins they may be: `bonus` is what the credit of the check is worth at least. -/
+what the fills cost, and the margins of the positions that they leave. Gains need not be counted. -/
 namespace Percolator.Core.Proofs.TradePurse
 
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core.Impl.TradeFill
@@ -12,12 +11,12 @@ open LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core.Imp
 /-- After losses of `lost` in the traded markets, the costs and the maintenance margins of all positions are there, and
     for who needs initial margin, the initial margins too. The locks of the positions that are not traded are full
     already. -/
-structure Affords (p : Purse) (l : List Fill) (lost bonus : Nat) : Prop where
+structure Affords (p : Purse) (l : List Fill) (lost : Nat) : Prop where
   others : p.allMm.toNat + total l (·.old.lock) = p.locked.toNat + total l (·.old.mm)
   mm : lost + total l (·.tally.pays) + total l (·.new.mm) ≤
     p.free.toNat + total l (·.old.lock) + total l (·.tally.gets)
   im : (∃ x ∈ l, x.tally.needsInitial = true) → lost + total l (·.tally.pays) + total l (·.new.im) + p.allIm.toNat ≤
-    p.free.toNat + p.locked.toNat + total l (·.old.im) + total l (·.tally.gets) + bonus
+    p.free.toNat + p.locked.toNat + total l (·.old.im) + total l (·.tally.gets)
 
 /-- What the new locks miss is the margin that they do not hold. -/
 theorem missing_all {l : List Fill} (short : ∀ x ∈ l, x.new.lock.toNat ≤ x.new.mm.toNat) :
@@ -66,21 +65,17 @@ theorem addAll_works {p : Purse} {l : List Fill} (w : Within p l) (start : p.sum
 
 /-- **Who can afford all fills passes.** Whoever needs no initial margin and pays nothing on balance needs only the
     money for their losses. Loss by loss: what is left in the lock of one position does not pay the loss of another. -/
-theorem affords_works {p : Purse} {l : List Fill} {lost bonus : Nat} {young : Bool} {credit : UInt64}
-    (w : Within p l)
+theorem affords_works {p : Purse} {l : List Fill} {lost : Nat} {young : Bool} (w : Within p l)
     (start : p.sum = ⟨0, 0, 0, 0, false⟩) (short : ∀ x ∈ l, x.new.lock.toNat ≤ x.new.mm.toNat)
     (kept : total l (·.old.lock) + total l (·.tally.debt) ≤
       total l (·.tally.freed) + total l (·.new.lock) + lost)
-    -- the credit is worth at least `bonus`, on top of what stays of the money of these positions
-    (worth : total l (·.old.lock) + total l (·.tally.debt) + bonus ≤
-      total l (·.tally.freed) + total l (·.new.lock) + lost + credit.toNat ∨ credit = Impl.Settle.most)
     (can : total l (·.tally.debt) ≤ p.free.toNat)
     (money : p.free.toNat + p.locked.toNat + total l (·.tally.freed) + total l (·.new.lock) + total l (·.tally.gets) <
       2 ^ 64 + total l (·.tally.debt) + total l (·.old.lock))
     (afford : (∃ x ∈ l, x.tally.needsInitial = true) ∨ total l (·.tally.gets) < total l (·.tally.pays) →
-      young = true ∧ Affords p l lost bonus) :
+      young = true ∧ Affords p l lost) :
     ∃ p1 p2, (addAll p l).eval = .ok p1 ∧ p1.settled.eval = .ok p2 ∧
-      ((topAll p2 (l.map (·.new))).1.check young credit).eval = .ok () := by
+      ((topAll p2 (l.map (·.new))).1.check young).eval = .ok () := by
   have lack := missing_all short
   have b := p.free.toNat_lt
   have w1 := w.lock
@@ -139,11 +134,6 @@ theorem affords_works {p : Purse} {l : List Fill} {lost bonus : Nat} {young : Bo
     rw [k8] at need
     have a3 := a3 need
     rw [m3]
-    have := p1.allIm.toNat_lt
-    have top : Impl.Settle.most.toNat = 2 ^ 64 - 1 := rfl
-    rcases worth with worth | worth
-    · omega
-    · rw [worth, top]
-      omega
+    omega
 
 end Percolator.Core.Proofs.TradePurse

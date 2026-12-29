@@ -19,11 +19,11 @@ open Percolator.Core.Impl.TradeFill
 
 /-- A trader with no position and no money in the market gains and loses nothing by its price. -/
 private theorem nothing (k : UInt64) (p : Impl.Settle.Pool) :
-    Proofs.TradeCredit.gainOf k p (Proofs.TradeReduces.asTrader ⟨0, 0, 0, 0, 0, 0, 0⟩) = 0 ∧
+    Proofs.TradeGains.gainOf k p (Proofs.TradeReduces.asTrader ⟨0, 0, 0, 0, 0, 0, 0⟩) = 0 ∧
     Proofs.TradeWorks.lossOf k p (Proofs.TradeReduces.asTrader ⟨0, 0, 0, 0, 0, 0, 0⟩) = 0 := by
   have units : ((0 : UInt64) + 0).toNat = 0 := rfl
   have unpaid : (0 : UInt64).toNat = 0 := rfl
-  unfold Proofs.TradeCredit.gainOf Proofs.TradeWorks.lossOf Proofs.Settle.booked Proofs.Settle.accrued
+  unfold Proofs.TradeGains.gainOf Proofs.TradeWorks.lossOf Proofs.Settle.booked Proofs.Settle.accrued
   simp only [Proofs.TradeReduces.asTrader, units, unpaid, Int.natCast_zero, Int.zero_mul, Int.zero_ediv]
   have := p.owed.toNat_lt
   omega

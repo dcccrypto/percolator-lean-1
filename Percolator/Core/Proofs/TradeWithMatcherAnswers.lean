@@ -130,11 +130,7 @@ theorem good_fill {c : Chain} {pid dex p q k : Pubkey} (sane : Sane c pid dex)
     (header : Header c (fill p q o a k)) (some : 0 < a.size ∧ a.size ≤ o.qty) (real : 0 < a.price ∧ a.price ≤ MAX_PRICE)
     (within : if o.buys ≠ 0 then a.price ≤ o.limit else o.limit ≤ a.price) {v : Impl.TradeRecords.Filled}
     (run : (TradeWithMatcherAfter.offer slot o a (Impl.TradeRecords.market.eval d) (read c p k) (read c q k)).run.eval =
-      .ok (TradeSums.resultOf v))
-    (creditA : ((TradeSums.resultOf v).credit (TradeWithMatcherAfter.offer slot o a (Impl.TradeRecords.market.eval d)
-      (read c p k) (read c q k)) v.a).eval = .ok v.creditA)
-    (creditB : ((TradeSums.resultOf v).credit (TradeWithMatcherAfter.offer slot o a (Impl.TradeRecords.market.eval d)
-      (read c p k) (read c q k)) v.b).eval = .ok v.creditB) :
+      .ok (TradeSums.resultOf v)) :
     TradeWithMatcherAfter.Good slot o a (Impl.TradeRecords.market.eval d) (read c p k) (read c q k) v := by
   have sound := TradeDone.sound_of sane records.1 records.2 two isM
   have mine := TradeDone.position_before (k := k) sane records.1
@@ -150,7 +146,7 @@ theorem good_fill {c : Chain} {pid dex p q k : Pubkey} (sane : Sane c pid dex)
   have onlyB := header.reduces.1
   have onlyS := header.reduces.2
   rw [m] at price status
-  refine ⟨⟨(UInt64.pos_iff_ne_zero.mp price :), ?_⟩, ?_, run, creditA, creditB⟩
+  refine ⟨⟨(UInt64.pos_iff_ne_zero.mp price :), ?_⟩, ?_, run⟩
   · have byte := TradeViews.byte4_of d 0
     exact byte ▸ (low_status _).mpr status
   -- what the taker has on the other side

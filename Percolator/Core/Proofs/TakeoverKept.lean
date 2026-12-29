@@ -23,7 +23,7 @@ attribute [local irreducible] TradeDone.read TradeDone.purseOf TradeDone.termsOf
 theorem side_units_fall {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     (marketAt h.after h.market).rawBasisLong ≤ h.m.rawBasisLong ∧
       (marketAt h.after h.market).rawBasisShort ≤ h.m.rawBasisShort := by
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have all := f.facts
   have fine_ := f.fine
   obtain ⟨s', took, added, hand, moved, -, fewer, -⟩ := all.hand
@@ -32,28 +32,28 @@ theorem side_units_fall {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
   have now : marketAt h.after h.market = marketWith h.m o.m := f.market.2
   rw [now, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le]
   change o.m.long.units.toNat ≤ h.m.rawBasisLong.toNat ∧ o.m.short.units.toNat ≤ h.m.rawBasisShort.toNat
-  have longUnits : (inputOf h gains other).m.long.units = h.m.rawBasisLong := by
+  have longUnits : (inputOf h gains).m.long.units = h.m.rawBasisLong := by
     simp only [inputOf, TradeDone.bookOf]
-  have shortUnits : (inputOf h gains other).m.short.units = h.m.rawBasisShort := by
+  have shortUnits : (inputOf h gains).m.short.units = h.m.rawBasisShort := by
     simp only [inputOf, TradeDone.bookOf]
   rw [← longUnits, ← shortUnits]
-  by_cases c : (inputOf h gains other).x.long = 0
-  · have at_ : TakeoverPiece.sideAt (inputOf h gains other).m (inputOf h gains other).x =
-        (inputOf h gains other).m.short := by
+  by_cases c : (inputOf h gains).x.long = 0
+  · have at_ : TakeoverPiece.sideAt (inputOf h gains).m (inputOf h gains).x =
+        (inputOf h gains).m.short := by
       unfold TakeoverPiece.sideAt
-      rw [ite_eq_right (fun ne : (inputOf h gains other).x.long ≠ 0 => ne c)]
-    rw [ite_eq_right (show ¬ ({ (inputOf h gains other).x with
-      lock := (inputOf h gains other).x.lock - b.fee } : Position).long ≠ 0 from fun ne => ne c)] at sides
+      rw [ite_eq_right (fun ne : (inputOf h gains).x.long ≠ 0 => ne c)]
+    rw [ite_eq_right (show ¬ ({ (inputOf h gains).x with
+      lock := (inputOf h gains).x.lock - b.fee } : Position).long ≠ 0 from fun ne => ne c)] at sides
     obtain ⟨es, el, -⟩ := sides
     rw [at_] at units
     rw [el, es]
     exact ⟨Nat.le_refl _, by omega⟩
-  · have at_ : TakeoverPiece.sideAt (inputOf h gains other).m (inputOf h gains other).x =
-        (inputOf h gains other).m.long := by
+  · have at_ : TakeoverPiece.sideAt (inputOf h gains).m (inputOf h gains).x =
+        (inputOf h gains).m.long := by
       unfold TakeoverPiece.sideAt
-      rw [ite_eq_left (show (inputOf h gains other).x.long ≠ 0 from c)]
-    rw [ite_eq_left (show ({ (inputOf h gains other).x with
-      lock := (inputOf h gains other).x.lock - b.fee } : Position).long ≠ 0 from c)] at sides
+      rw [ite_eq_left (show (inputOf h gains).x.long ≠ 0 from c)]
+    rw [ite_eq_left (show ({ (inputOf h gains).x with
+      lock := (inputOf h gains).x.lock - b.fee } : Position).long ≠ 0 from c)] at sides
     obtain ⟨el, es, -⟩ := sides
     rw [at_] at units
     rw [el, es]
@@ -89,7 +89,7 @@ theorem othersKeepTheirs {h : Hit} (done : Done h) (sane : Sane h.before h.pid h
     old ≤ new ∧ new ≤ old + 2 ∧
       new ≤ onSide h.before SIDE_LONG h.market p + onSide h.before SIDE_SHORT h.market p := by
   intro old new
-  obtain ⟨gains, other, o, b, f⟩ := filled done sane
+  obtain ⟨gains, o, b, f⟩ := filled done sane
   have so := sound done sane b.fee
   obtain ⟨⟨r1, a1, t1, d1, long⟩, r2, a2, t2, d2, short⟩ := Proofs.TradeEffects.sides_moved f.run so
   have isM := done.records.2.2

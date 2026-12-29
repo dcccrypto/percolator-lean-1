@@ -109,8 +109,8 @@ theorem parts_of {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) (s
   · rw [ite_eq_right (by rw [e]; decide), ← units _ e (by decide)]
     exact sums.2.1
 
-theorem seen {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {gains other : UInt64} {o : Output}
-    {b : Between} (op : Opened h gains other o b) :
+theorem seen {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {gains : UInt64} {o : Output}
+    {b : Between} (op : Opened h gains o b) :
     Now h.x' o.x ∧ Now h.y' o.y ∧ Amounts h b ∧ ∃ s s' took added, Seen h s s' b.qty took added b.fee ∧
       b.fee.toNat = min (h.qty * h.m.markPrice.toNat / 10 ^ 6 * h.m.liqFeeBps.toNat / 10 ^ 4)
         (h.x.lockedMm.toNat * took.toNat / h.x.rawBasis.toNat) := by

@@ -5,7 +5,7 @@ import Percolator.Core.Proofs.TradeBatchWorks
 # The sums of the two trades are the purses of the calculation
 
 Op 11 and Op 23 carry the tallies of both traders from market to market as plain words (`TradeRecords.St`), and add up
-the locks and margins over the records only at the end. The calculation (`TradeBatch.whole`) carries two purses.
+the locks and margins over the records only at the end. The calculation (`TradeBatch.batch`) carries two purses.
 `whole_ok`: if the program's sums, settlement and checks succeed, the calculation succeeds with the same numbers.
 No account and no byte is in here.
 -/
@@ -16,7 +16,7 @@ namespace Percolator.Core.Proofs.TradeSums
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator Percolator.Core.Impl.TradeFill
 open Percolator.Core.Impl.TradeRecords (St Filled Stepped tally settled check)
 open Percolator.Core.Proofs.TradePurse
-open Percolator.Core.Proofs.TradeBatch (Offer Result credits whole takers lps batch_iff fills_iff)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch takers lps batch_iff fills_iff)
 open Percolator.Core.Proofs.Settle (sub_toNat add_toNat least_toNat)
 
 /-! ### One trader -/
@@ -66,7 +66,7 @@ structure Sums (l : List Fill) (debt freed gets pays : UInt64) (need : Bool) : P
 
 /-- **One trader**: the settlement and the check of the program are those of the purse. `t` is the free money after
 settling, `lock`, `mm` and `im` are the sums over the records at the end. -/
-theorem side_ok {p : Purse} {l : List Fill} {debt freed gets pays t lock mm im credit : UInt64} {need young : Bool}
+theorem side_ok {p : Purse} {l : List Fill} {debt freed gets pays t lock mm im : UInt64} {need young : Bool}
     (start : p.sum = ⟨0, 0, 0, 0, false⟩) (within : Within p l) (short : ∀ x ∈ l, x.new.lock ≤ x.new.mm)
     (sums : Sums l debt freed gets pays need)
     (settle : (settled p.free debt freed gets pays).eval = .ok t)
@@ -75,9 +75,9 @@ theorem side_ok {p : Purse} {l : List Fill} {debt freed gets pays t lock mm im c
     (mmSum : mm.toNat + total l (·.old.mm) = p.allMm.toNat + total l (·.new.mm))
     (imSum : im.toNat + total l (·.old.im) = p.allIm.toNat + total l (·.new.im))
     (checked : (Purse.check ⟨(topAll ⟨t, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩ (l.map (·.new))).1.free, lock, mm, im,
-      ⟨0, 0, gets, pays, need⟩⟩ young credit).eval = .ok ()) :
+      ⟨0, 0, gets, pays, need⟩⟩ young).eval = .ok ()) :
     ∃ p1 p2, (addAll p l).eval = .ok p1 ∧ p1.settled.eval = .ok p2 ∧
-      ((topAll p2 (l.map (·.new))).1.check young credit).eval = .ok () ∧
+      ((topAll p2 (l.map (·.new))).1.check young).eval = .ok () ∧
       topAll p2 (l.map (·.new)) = (⟨(topAll ⟨t, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩ (l.map (·.new))).1.free, lock, mm, im,
         ⟨debt, freed, gets, pays, need⟩⟩, (topAll ⟨t, 0, 0, 0, ⟨0, 0, 0, 0, false⟩⟩ (l.map (·.new))).2) := by
   have z : (0 : UInt64).toNat = 0 := rfl
@@ -157,17 +157,15 @@ structure Added (s s' : St) (vs : List Filled) : Prop where
   gM : s'.gM.toNat = s.gM.toNat + (vs.map (·.k.gets.toNat)).sum
   pM : s'.pM.toNat = s.pM.toNat + (vs.map (·.k.pays.toNat)).sum
   slot : s'.slot = s.slot
-  credT : s'.credT.toNat = s.credT.toNat + (vs.map (·.creditA.toNat)).sum
-  credM : s'.credM.toNat = s.credM.toNat + (vs.map (·.creditB.toNat)).sum
 
 theorem Added.refl (s : St) : Added s s [] := by constructor <;> rfl
 
 theorem Added.trans {s s' s'' : St} {v : Filled} {vs : List Filled} (one : Added s s' [v]) (rest : Added s' s'' vs) :
     Added s s'' (v :: vs) := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := one
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := rest
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := one
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := rest
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at a1 a2 a3 a4 a5 a6
-  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at a7 a8 a9 a11 a12
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at a7 a8 a9
   constructor
   case slot => exact b10.trans a10
   all_goals
@@ -177,7 +175,7 @@ theorem Added.trans {s s' s'' : St} {v : Filled} {vs : List Filled} (one : Added
 theorem tally_ok {s : St} {v : Filled} {r : Stepped} (h : (tally s v).eval = .ok r) :
     r.filled = v ∧ Added s r.next [v] := by
   simp only [tally, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
-  obtain ⟨_, h1, _, h2, _, h3, _, h4, _, h5, _, h6, _, h7, _, h8, _, h9, _, h10, _, h11, rfl⟩ := h
+  obtain ⟨_, h1, _, h2, _, h3, _, h4, _, h5, _, h6, _, h7, _, h8, _, h9, rfl⟩ := h
   refine ⟨rfl, ?_⟩
   have e5 := (checkedAdd_exact h5).2.2
   have word : ((if v.n.needsInitial then (1 : UInt64) else 0) + (if v.k.needsInitial then 65536 else 0)).toNat =
@@ -195,8 +193,6 @@ theorem tally_ok {s : St} {v : Filled} {r : Stepped} (h : (tally s v).eval = .ok
   · exact (checkedAdd_exact h7).2.2
   · exact (checkedAdd_exact h8).2.2
   · exact (checkedAdd_exact h9).2.2
-  · exact (checkedAdd_exact h10).2.2
-  · exact (checkedAdd_exact h11).2.2
 
 theorem flags_le {vs : List Filled} (f : Filled → Bool) : (vs.map (ofBool ∘ f)).sum ≤ vs.length := by
   induction vs with
@@ -244,25 +240,6 @@ def resultOf (v : Filled) : Result := ⟨v.book, v.a, v.b, v.n, v.k⟩
 /-- The fills of the calculation, from those of the program. -/
 def results (vs : List (Offer × Filled)) : List (Offer × Result) := vs.map fun v => (v.1, resultOf v.2)
 
-/-- The credits add up without the cap, if the program's checked sum did. -/
-theorem credits_ok {side : Result → Position} {c : Filled → UInt64} {vs : List (Offer × Filled)} :
-    ∀ {other all : UInt64}, (∀ v ∈ vs, ((resultOf v.2).credit v.1 (side (resultOf v.2))).eval = .ok (c v.2)) →
-    all.toNat = other.toNat + (vs.map (c ·.2 |>.toNat)).sum → (credits side other (results vs)).eval = .ok all := by
-  induction vs with
-  | nil =>
-    intro other all each sum
-    simp only [results, List.map_nil, credits, Scalar.eval_ok_pure]
-    exact UInt64.toNat_inj.mp (by simpa using sum.symm)
-  | cons v vs ih =>
-    intro other all each sum
-    simp only [List.map_cons, List.sum_cons] at sum
-    have b := all.toNat_lt
-    have fit : other.toNat + (c v.2).toNat < 2 ^ 64 := by omega
-    have p := Proofs.Settle.add_toNat fit
-    simp only [results, List.map_cons, credits, Scalar.eval_ok_bind]
-    exact ⟨c v.2, each v List.mem_cons_self, _, (checkedAdd_eval_ok_iff ..).mpr ⟨fit, rfl, p⟩,
-      ih (fun x hx => each x (List.mem_cons_of_mem _ hx)) (by omega)⟩
-
 /-- No fill leaves a lock above the maintenance margin. -/
 theorem run_short {f : Offer} {r : Result} (h : f.run.eval = .ok r) : r.x.lock ≤ r.x.mm ∧ r.y.lock ≤ r.y.mm := by
   have done := TradeBatch.run_ok h
@@ -288,9 +265,7 @@ structure Records (p : Purse) (l : List Fill) (t lock mm im : UInt64) : Prop whe
 pass, `s` after the last fill, `t` and `u` the settled free money of taker and maker. -/
 theorem whole_ok {p q : Purse} {vs : List (Offer × Filled)} {s₀ s : St} {oldT oldM : Bool}
     {t u lockT mmT imT lockM mmM imM : UInt64} (few : vs.length ≤ 8)
-    (each : ∀ v ∈ vs, v.1.run.eval = .ok (resultOf v.2) ∧
-      ((resultOf v.2).credit v.1 v.2.a).eval = .ok v.2.creditA ∧
-      ((resultOf v.2).credit v.1 v.2.b).eval = .ok v.2.creditB)
+    (each : ∀ v ∈ vs, v.1.run.eval = .ok (resultOf v.2))
     (added : Added s₀ s (vs.map (·.2)))
     (zero : s₀.dT = 0 ∧ s₀.fT = 0 ∧ s₀.gT = 0 ∧ s₀.pT = 0 ∧ s₀.dM = 0 ∧ s₀.fM = 0 ∧ s₀.gM = 0 ∧ s₀.pM = 0)
     (counts : s₀.counts.toNat = 2 ^ 32 * ofBool oldT + 2 ^ 33 * ofBool oldM)
@@ -300,10 +275,10 @@ theorem whole_ok {p q : Purse} {vs : List (Offer × Filled)} {s₀ s : St} {oldT
     (settleM : (settled q.free s.dM s.fM s.gM s.pM).eval = .ok u)
     (recT : Records p (takers (results vs)) t lockT mmT imT) (recM : Records q (lps (results vs)) u lockM mmM imM)
     (checkT : (check (s.counts &&& 0xFFFF) s.gT s.pT ((s.counts >>> 32) &&& 1)
-      (topAll (loose t) ((results vs).map (·.2.x))).1.free lockT mmT imT s.credT).eval = .ok ())
+      (topAll (loose t) ((results vs).map (·.2.x))).1.free lockT mmT imT).eval = .ok ())
     (checkM : (check ((s.counts >>> 16) &&& 0xFFFF) s.gM s.pM ((s.counts >>> 33) &&& 1)
-      (topAll (loose u) ((results vs).map (·.2.y))).1.free lockM mmM imM s.credM).eval = .ok ()) :
-    ∃ x y, (whole (!oldT) (!oldM) s₀.credT s₀.credM p q (vs.map (·.1))).eval = .ok (results vs, x, y) ∧
+      (topAll (loose u) ((results vs).map (·.2.y))).1.free lockM mmM imM).eval = .ok ()) :
+    ∃ x y, (batch (!oldT) (!oldM) p q (vs.map (·.1))).eval = .ok (results vs, x, y) ∧
       (x.1.free = (topAll (loose t) ((results vs).map (·.2.x))).1.free ∧ x.1.locked = lockT ∧ x.1.allMm = mmT ∧
         x.1.allIm = imT ∧ x.2 = (topAll (loose t) ((results vs).map (·.2.x))).2) ∧
       (y.1.free = (topAll (loose u) ((results vs).map (·.2.y))).1.free ∧ y.1.locked = lockM ∧ y.1.allMm = mmM ∧
@@ -315,7 +290,7 @@ theorem whole_ok {p q : Purse} {vs : List (Offer × Filled)} {s₀ s : St} {oldT
     simp only [lps, List.map_map]
     rfl
   obtain ⟨z1, z2, z3, z4, z5, z6, z7, z8⟩ := zero
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, -, a11, a12⟩ := added
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, -⟩ := added
   have z : (0 : UInt64).toNat = 0 := rfl
   rw [z1, z, Nat.zero_add] at a1
   rw [z2, z, Nat.zero_add] at a2
@@ -325,7 +300,7 @@ theorem whole_ok {p q : Purse} {vs : List (Offer × Filled)} {s₀ s : St} {oldT
   rw [z6, z, Nat.zero_add] at a7
   rw [z7, z, Nat.zero_add] at a8
   rw [z8, z, Nat.zero_add] at a9
-  simp only [List.map_map] at a1 a2 a3 a4 a5 a6 a7 a8 a9 a11 a12
+  simp only [List.map_map] at a1 a2 a3 a4 a5 a6 a7 a8 a9
   have flagT := flags_le (vs := vs.map (·.2)) (·.n.needsInitial)
   have flagM := flags_le (vs := vs.map (·.2)) (·.k.needsInitial)
   have posT := flags_pos (vs := vs.map (·.2)) (·.n.needsInitial)
@@ -347,12 +322,12 @@ theorem whole_ok {p q : Purse} {vs : List (Offer × Filled)} {s₀ s : St} {oldT
     intro x hx
     simp only [takers, results, List.map_map, List.mem_map, Function.comp_apply] at hx
     obtain ⟨v, hv, rfl⟩ := hx
-    exact (run_short (each v hv).1).1
+    exact (run_short (each v hv)).1
   have shortM : ∀ x ∈ lps (results vs), x.new.lock ≤ x.new.mm := by
     intro x hx
     simp only [lps, results, List.map_map, List.mem_map, Function.comp_apply] at hx
     obtain ⟨v, hv, rfl⟩ := hx
-    exact (run_short (each v hv).1).2
+    exact (run_short (each v hv)).2
   have sumsT : Sums (takers (results vs)) s.dT s.fT s.gT s.pT (s.counts &&& 0xFFFF != 0) := by
     constructor
     case need =>
@@ -386,13 +361,9 @@ theorem whole_ok {p q : Purse} {vs : List (Offer × Filled)} {s₀ s : St} {oldT
     intro r hr
     simp only [results, List.mem_map] at hr
     obtain ⟨v, hv, rfl⟩ := hr
-    exact (each v hv).1
+    exact each v hv
   refine ⟨topAll p2 ((takers (results vs)).map (·.new)), topAll q2 ((lps (results vs)).map (·.new)), ?_, ?_, ?_⟩
-  · simp only [whole, Scalar.eval_ok_bind]
-    exact ⟨(results vs, p1, q1), fills_iff.mpr ⟨names, runs, h1, k1⟩,
-      s.credT, credits_ok (c := (·.creditA)) (fun v hv => (each v hv).2.1) a11,
-      s.credM, credits_ok (c := (·.creditB)) (fun v hv => (each v hv).2.2) a12,
-      batch_iff.mpr ⟨names, runs, ⟨p1, p2, h1, h2, by rw [newT], h3⟩, q1, q2, k1, k2, by rw [newM], k3⟩⟩
+  · exact batch_iff.mpr ⟨names, runs, ⟨p1, p2, h1, h2, by rw [newT], h3⟩, q1, q2, k1, k2, by rw [newM], k3⟩
   · rw [h4]
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · rw [k4]

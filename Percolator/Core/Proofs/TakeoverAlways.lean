@@ -178,9 +178,9 @@ theorem neverRefused {h : Hit} {vault : Pubkey} (sane : Sane h.before h.pid h.de
     (ready : let t := portfolioAt h.before h.taker
       h.y = noPosition ∧ t.totalLockedMm = t.totalMm ∧
         t.totalIm.toNat + h.x.cachedIm.toNat ≤ TakeoverText.cash t)
-    (legs : h.m.activeLegs.toNat < 2 ^ 63) {gains other : UInt64}
+    (legs : h.m.activeLegs.toNat < 2 ^ 63) {gains : UInt64}
     (gainsAre : gains.toNat = min (h.gains h.loser) (2 ^ 64 - 1)) :
-    ∃ r, (Impl.Takeover.takeOver (termsOf h.m) h.m.liqFeeBps h.asks gains true other (bookOf h.m)
+    ∃ r, (Impl.Takeover.takeOver (termsOf h.m) h.m.liqFeeBps h.asks gains true (bookOf h.m)
       (read h.before h.loser h.market) (read h.before h.taker h.market)
       (purseOf h.before h.loser) (purseOf h.before h.taker)).eval = .ok r := by
   have tx : Tidy h.x := tidy sane is1 _
