@@ -2,13 +2,13 @@ name: fixes-1229
 on: { push: { branches: ["ci/fixes-1229"] } }
 permissions: { contents: read }
 jobs:
-  gate:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "497", ref: "7b506df5d809f0265c5f225b45bd513c7f8455f4" }
-    name: "gate-${{ matrix.name }}"
+          - { name: "495", ref: "95eff16ea8e608b63215cad8655710ef7fb40fc4" }
+    name: "build-${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -20,18 +20,9 @@ jobs:
       - run: |
           set -o pipefail
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          lake build --wfail Percolator.Layout > build.log 2>&1 || { grep -A60 -E '^error|^✖' build.log | cut -c1-600 | head -600; exit 1; }
+          lake build --wfail Percolator.Core.Proofs.TakeoverPieces > build.log 2>&1 || { grep -A60 -E '^error|^✖' build.log | cut -c1-600 | head -600; exit 1; }
           lake build --wfail Percolator > build.log 2>&1 || { grep -A30 -E '^error|^✖' build.log | cut -c1-600 | head -600; exit 1; }
           tail -3 build.log
-      - run: |
-          git rev-parse HEAD
-          python3 -B scripts/check_certified_artifacts.py --no-build-dir || true
-          CERTIFY_JOBS=2 ./scripts/build-and-test.sh
-      - if: always()
-        run: ls -l build/*.so; sha256sum build/*.so; cat programs.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "so-${{ matrix.name }}", path: "build/*.so" }
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "fx-${{ matrix.name }}-${{ github.run_id }}" }
