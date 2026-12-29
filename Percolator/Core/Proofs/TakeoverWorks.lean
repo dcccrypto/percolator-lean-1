@@ -48,8 +48,8 @@ theorem needed_works {t : Terms} {feeBps held short smallest : UInt64} {s : Side
   exact ⟨_, k, h, rfl⟩
 
 /-- Asking for everything needed is never refused. -/
-theorem taken_all {held asks need smallest : UInt64} (all : need ≤ asks) :
-    (taken held asks need smallest).eval = .ok need := by
+theorem taken_all {asks need smallest : UInt64} (all : need ≤ asks) :
+    (taken asks need smallest).eval = .ok need := by
   have e : least asks need = need := UInt64.toNat_inj.mp (by
     rw [least_toNat]
     exact Nat.min_eq_right (UInt64.le_iff_toNat_le.mp all))

@@ -42,7 +42,7 @@ structure Steps (i : Input) (o : Output) (b : Between) : Prop where
   held : (Impl.TradeFill.worth i.side (i.x.long + i.x.short)).eval = .ok b.held ∧ 0 < b.held
   smallest : (smallestPiece i.t i.feeBps i.side).eval = .ok b.smallest
   need : (needed i.t i.feeBps i.side b.held (i.x.mm - i.x.lock) b.smallest).eval = .ok b.need
-  qty : (taken b.held i.asks b.need b.smallest).eval = .ok b.qty
+  qty : (taken i.asks b.need b.smallest).eval = .ok b.qty
   fee : (feeFor i.t i.feeBps i.side (i.x.long + i.x.short) b.held i.x.lock b.qty).eval = .ok b.fee
   /-- The hand-over at the mark, free, after the fee has left the lock. -/
   fill : (fillTaker (i.x.long != 0) { i.t with feeBps := 0 } ⟨b.qty, 0⟩ 0 i.m i.y

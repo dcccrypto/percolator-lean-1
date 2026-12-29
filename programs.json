@@ -1,6 +1,6 @@
 [
-  {"entry": "Percolator.Core.program", "file": "percolator.so", "size": 253872,
-   "sha256": "66e481611c5b5c295e50e5b0b9704564c3973d0c4a5dd17260407e4a7f498ccd"},
+  {"entry": "Percolator.Core.program", "file": "percolator.so", "size": 253864,
+   "sha256": "d662f12921ba0eeb5fbdddb06f9bce98d0b23038d80170d81286c88bda8b158d"},
   {"entry": "Percolator.InsuranceModule.dispatch", "file": "insurance_module.so", "size": 44112,
    "sha256": "e29f4be5c20888e931ac6687bbd9775fbea9fb443932ec943ad9090e9b4e085b"},
   {"entry": "Percolator.Reward.Handlers.dispatch", "file": "reward_module.so", "size": 36000,

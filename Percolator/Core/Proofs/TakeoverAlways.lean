@@ -110,13 +110,12 @@ theorem allowed_works {p : Purse} {x : Position} {gains : UInt64} (money : p.fre
   refine ⟨short, why.imp ?_ ?_⟩ <;> intro k <;> rw [UInt64.lt_iff_toNat_lt] <;> omega
 
 /-- An amount that keeps the rule about small pieces is taken. -/
-theorem taken_works {held asks need smallest : UInt64} (le : need ≤ held)
+theorem taken_works {asks need smallest : UInt64}
     (rule : min asks.toNat need.toNat = need.toNat ∨ (smallest.toNat ≤ min asks.toNat need.toNat ∧
-      smallest.toNat ≤ (held.toNat - min asks.toNat need.toNat) / 2)) :
-    ∃ qty, (Impl.Takeover.taken held asks need smallest).eval = .ok qty := by
+      smallest.toNat ≤ (need.toNat - min asks.toNat need.toNat) / 2)) :
+    ∃ qty, (Impl.Takeover.taken asks need smallest).eval = .ok qty := by
   have e := Settle.least_toNat asks need
-  have le' := UInt64.le_iff_toNat_le.mp le
-  have s := Settle.sub_toNat (a := held) (b := Impl.Settle.least asks need) (by omega)
+  have s := Settle.sub_toNat (a := need) (b := Impl.Settle.least asks need) (by omega)
   simp only [Impl.Takeover.taken, Query.Scalar.eval_ok_bind, Query.Scalar.eval_ok_require, Query.Scalar.eval_ok_pure]
   refine ⟨_, (), ?_, rfl⟩
   simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_div]
@@ -174,7 +173,7 @@ theorem neverRefused {h : Hit} {vault : Pubkey} (sane : Sane h.before h.pid h.de
       TakeoverText.cash l + h.gains h.loser < l.totalMm.toNat ∨
         l.capital.toNat + h.x.lockedMm.toNat + h.x.posPnl.toNat < h.x.cachedMm.toNat * 3 / 5)
     (contract : 0 < h.held)
-    (rule : h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.held - h.qty) / 2))
+    (rule : h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.needed - h.qty) / 2))
     (ready : let t := portfolioAt h.before h.taker
       h.y = noPosition ∧ t.totalLockedMm = t.totalMm ∧
         t.totalIm.toNat + h.x.cachedIm.toNat ≤ TakeoverText.cash t)
@@ -244,18 +243,12 @@ theorem neverRefused {h : Hit} {vault : Pubkey} (sane : Sane h.before h.pid h.de
     have es : s = h.side := side
     rw [es] at h1 h2 h3
     rw [units] at h1
-    obtain ⟨w1, w2, w3⟩ := words_of h1 h2 h3
-    refine taken_works ?_ ?_
-    · rw [UInt64.le_iff_toNat_le]
-      rcases TakeoverPiece.needed_ok h3 with e | ⟨_, -, -, -, k⟩
-      · rw [e]
-        exact Nat.le_refl _
-      · omega
-    · have w4 : h.qty = min h.asks.toNat need.toNat := by
-        unfold Hit.qty
-        rw [w3]
-      rw [w1, w2, w3, w4] at rule
-      exact rule
+    obtain ⟨-, w2, w3⟩ := words_of h1 h2 h3
+    have w4 : h.qty = min h.asks.toNat need.toNat := by
+      unfold Hit.qty
+      rw [w3]
+    rw [w2, w3, w4] at rule
+    exact taken_works rule
   · rw [q2, q3]
     exact ready.2.1
   · rw [q1, q2, q4]

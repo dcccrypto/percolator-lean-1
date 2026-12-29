@@ -83,8 +83,8 @@ def Allowed : Prop := let h := r.hit
   r.CanBeTaken ∧ 0 < h.held ∧
   -- the taker holds nothing in this market, or a position on the same side
   (h.y.side = SIDE_FLAT ∨ h.y.side = h.x.side) ∧
-  -- who asks for less than needed: neither the piece nor half of the rest may be too small
-  (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.held - h.qty) / 2))
+  -- who asks for less than needed: neither the piece nor half of what is still needed may be too small
+  (h.qty = h.needed ∨ (h.smallest ≤ h.qty ∧ h.smallest ≤ (h.needed - h.qty) / 2))
 
 /-- Enough to take over, not the exact limit (that is 11): nothing in this market yet, a free place, all locks full,
     and money without any credit for the initial margin that the whole position needs now. -/
@@ -141,6 +141,14 @@ def PiecesCostNoMore : Prop := ∀ r s : Call, r.Happened → s.Happened →
   fees ≤ (h.qty + g.qty) * h.m.markPrice.toNat / 10 ^ 6 * h.m.liqFeeBps.toNat / 10 ^ 4 ∧
   fees * h.x.rawBasis.toNat ≤ h.x.lockedMm.toNat * (h.gone + g.gone)
 
+/-- 7b. **Pieces take no more.** One piece and all that is needed after it are together at most what was needed before
+    it, but for the rounding (`spare`). So it is with any number of pieces, one `spare` for each. The one exception: if
+    hardly more than the smallest piece would be left, the last piece may take that too. -/
+def PiecesTakeNoMore : Prop := ∀ r s : Call, r.Happened → s.Happened →
+  s.c = r.after → s.pid = r.pid → s.dex.key = r.dex.key → s.hit.market = r.hit.market → s.loser.key = r.loser.key →
+  let h := r.hit; let g := s.hit
+  h.qty + g.needed ≤ h.needed + h.spare ∨ h.held ≤ h.needed + h.smallest + h.spare + 1
+
 /-! ## What it does to everybody else -/
 
 /-- 8. The taker gets the contracts that you lose, on your side, up to one contract of rounding on a side that was cut,
@@ -188,7 +196,8 @@ def OnlyTheseAccounts : Prop := ∀ r : Call, r.Happened →
   PortfolioOf r.after r.pid r.dex.key r.loser.key ∧ PortfolioOf r.after r.pid r.dex.key r.taker.key
 
 def Promises : Prop := OnlyIf ∧ Works ∧ TakesWhatIsNeeded ∧ EveryPieceHelps ∧ NoTinyPieces ∧ TheFee ∧
-  PiecesCostNoMore ∧ OnlyThisPositionMoves ∧ MarketStays ∧ OthersKeepTheirs ∧ TakerCanCarryIt ∧ OnlyTheseAccounts
+  PiecesCostNoMore ∧ PiecesTakeNoMore ∧
+  OnlyThisPositionMoves ∧ MarketStays ∧ OthersKeepTheirs ∧ TakerCanCarryIt ∧ OnlyTheseAccounts
 
 /-- **The sentences are about something.** Successful calls, and one refused state, with real numbers. None of them is
     on a side that was cut, so the rounding of one contract does not occur in them. -/
