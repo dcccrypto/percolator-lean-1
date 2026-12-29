@@ -29,6 +29,7 @@ mod insurance_tests;
 mod sol_bid_tests;
 mod unfunded_companion_tests;
 mod usdc_like_tests;
+mod one_move_tests;
 
 use litesvm::LiteSVM;
 use solana_account::Account;
