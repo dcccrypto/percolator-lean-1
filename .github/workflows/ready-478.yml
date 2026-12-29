@@ -1,7 +1,7 @@
 name: ready-478
 on:
   push:
-    branches: ["ci/ready-478"]
+    branches: ["ci/ready-478", "ci/margin-478"]
 permissions: { contents: read }
 concurrency: { group: ready-478, cancel-in-progress: true }
 jobs:
@@ -10,15 +10,18 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: 3aee4594a1202487b0931eb12827273fe97dfaf6 }
+        with: { persist-credentials: false, ref: 8d8aac795ab293e7e9de604c8c3e500a9d9810ed }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "p478-${{ github.sha }}", restore-keys: "p478-" }
       - run: |
           set -o pipefail
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          lake build --wfail Percolator 2>&1 | tail -5
+          lake build --wfail Percolator.Matchers.Proofs.CanTradeFrame 2>&1 | grep -A30 -E '^error|^✖' | head -80 || true
+          lake build --wfail Percolator > build.log 2>&1 || { grep -A30 -E '^error|^✖' build.log | head -300; exit 1; }
+          tail -3 build.log
       - uses: actions/cache/save@v4
+        if: always()
         with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}" }
   gate:
     needs: proofs
@@ -26,7 +29,7 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: 3aee4594a1202487b0931eb12827273fe97dfaf6 }
+        with: { persist-credentials: false, ref: 8d8aac795ab293e7e9de604c8c3e500a9d9810ed }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
@@ -42,7 +45,7 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: 3aee4594a1202487b0931eb12827273fe97dfaf6 }
+        with: { persist-credentials: false, ref: 8d8aac795ab293e7e9de604c8c3e500a9d9810ed }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
