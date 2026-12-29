@@ -272,3 +272,6 @@ fn the_loan_in_her_portfolio() {
     s.send(&[pays, s.buys(200)]).unwrap();
     assert_eq!(s.bob_loses(), 0);
 }
+
+/// More ways.
+mod more;
