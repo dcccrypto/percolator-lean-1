@@ -1,16 +1,16 @@
-name: margin-478
+name: ready-478
 on:
   push:
-    branches: ["ci/margin-478"]
+    branches: ["ci/ready-478"]
 permissions: { contents: read }
-concurrency: { group: margin-478, cancel-in-progress: true }
+concurrency: { group: ready-478, cancel-in-progress: true }
 jobs:
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: 4a6cc518aeaf7adbd4fcc7b95c5a30f0da8ef2b6 }
+        with: { persist-credentials: false, ref: 69cfad30cfef6be5f0a2130fe036896182ab6dc9 }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "p478-${{ github.sha }}", restore-keys: "p478-" }
@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: 4a6cc518aeaf7adbd4fcc7b95c5a30f0da8ef2b6 }
+        with: { persist-credentials: false, ref: 69cfad30cfef6be5f0a2130fe036896182ab6dc9 }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: 4a6cc518aeaf7adbd4fcc7b95c5a30f0da8ef2b6 }
+        with: { persist-credentials: false, ref: 69cfad30cfef6be5f0a2130fe036896182ab6dc9 }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "p478-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
