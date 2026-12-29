@@ -85,6 +85,10 @@ theorem least_margin : Sound { exampleTerms with mmBps := 461 } ∧
     ¬ Sound { exampleTerms with mmBps := 460 } := by
   decide +kernel
 
+/-- There an initial margin of 584 is the least: 500, one step of 80, and 5% of that step. 583 is refused. -/
+theorem least_initial : Sound { exampleTerms with imBps := 584 } ∧ ¬ Sound { exampleTerms with imBps := 583 } := by
+  decide +kernel
+
 theorem exists_ : Example := ⟨_, (works _).mpr example_allowed⟩
 
 theorem promises : Promises := ⟨⟨works, exactlyFour⟩, exactlyAsAsked, marginCoversFiveMoves,

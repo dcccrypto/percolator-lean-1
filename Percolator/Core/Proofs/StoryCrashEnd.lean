@@ -26,8 +26,8 @@ theorem lent_words : (Settling.walk .refresh).eval (seenBy .refresh top .one) to
     (market, [(360, 0), (368, 886178000), (376, 0), (384, 713822000)]),
     (ann, [(192, 4611686035565607904), (200, 0), (208, 856911000), (216, 1028293200), (224, 856911000),
       (104, 855911000), (112, 856911000), (120, 856911000), (128, 1028293200)])] :=
-  (settle_pieces .refresh top .one (cash := 499000000) (s := ⟨1212822000, 0, 0, 1022⟩)
-    (s' := ⟨1212822000, 0, 1212822000, 1022⟩) (g := ⟨1212822000, 0, 855911000, 1022⟩)
+  (settle_pieces .refresh top .one (cash := 499000000) (s := ⟨1212822000, 0, 0, 1026⟩)
+    (s' := ⟨1212822000, 0, 1212822000, 1026⟩) (g := ⟨1212822000, 0, 855911000, 1026⟩)
     (av := [(360, 0), (368, 886178000), (376, 0), (384, 713822000)])
     (rv := [(56, 4611686035565607904), (64, 0), (72, 856911000), (80, 1028293200), (88, 856911000)])
     (sums := [856911000, 856911000, 1028293200])
@@ -56,8 +56,8 @@ theorem broken_words : (Settling.walk .close).eval (seenBy .close lent .two) len
     (bob, [(192, 0), (200, 0), (208, 0), (216, 0), (224, 0), (136, 0), (144, 0), (152, 0), (160, 0), (168, 0),
       (176, 0), (184, 0), (192, 0), (200, 0), (208, 0), (216, 0), (224, 0),
       (104, 0), (112, 0), (120, 0), (128, 0)])] :=
-  (settle_pieces .close lent .two (cash := 109000000) (s := ⟨109000000, 213822000, 0, 1022⟩)
-    (s' := ⟨109000000, 213822000, 0, 1022⟩) (g := ⟨0, 213822000, 0, 1022⟩)
+  (settle_pieces .close lent .two (cash := 109000000) (s := ⟨109000000, 213822000, 0, 1026⟩)
+    (s' := ⟨109000000, 213822000, 0, 1026⟩) (g := ⟨0, 213822000, 0, 1026⟩)
     (av := [(360, 0), (368, 1595178000), (376, 0), (384, 4822000), (0, 1407374889195948877), (392, 0), (352, 1),
       (328, 0), (344, 0), (320, 1000000000)])
     (rv := [(56, 0), (64, 0), (72, 0), (80, 0), (88, 0), (0, 0), (8, 0), (16, 0), (24, 0), (32, 0), (40, 0), (48, 0),
@@ -94,15 +94,17 @@ theorem Goes.leads {a b c : World} {metas : List TxAccMeta} {sg : List Pubkey} {
   rest.then step
 
 /-- Six prices, until 1.586873. -/
-theorem goes_sixth : Goes dep nothingYet (climbed 1022 1020 1586873) := by
+theorem goes_eighth : Goes dep nothingYet (climbed 1026 1024 1623917) := by
   have a := (goes_moved.wait (c := climbed 1012 1010 1080000) (by decide) rfl).leads to_second
-  have b := (a.wait (c := climbed 1014 1012 1166400) (by decide) rfl).leads to_third
-  have c := (b.wait (c := climbed 1016 1014 1259712) (by decide) rfl).leads to_fourth
-  have d := (c.wait (c := climbed 1018 1016 1360488) (by decide) rfl).leads to_fifth
-  have e := (d.wait (c := climbed 1020 1018 1469327) (by decide) rfl).leads to_sixth
-  exact e.wait (c := climbed 1022 1020 1586873) (by decide) rfl
+  have b := (a.wait (c := climbed 1014 1012 1144800) (by decide) rfl).leads to_third
+  have c := (b.wait (c := climbed 1016 1014 1213488) (by decide) rfl).leads to_fourth
+  have d := (c.wait (c := climbed 1018 1016 1286297) (by decide) rfl).leads to_fifth
+  have e := (d.wait (c := climbed 1020 1018 1363474) (by decide) rfl).leads to_sixth
+  have f := (e.wait (c := climbed 1022 1020 1445282) (by decide) rfl).leads to_seventh
+  have g := (f.wait (c := climbed 1024 1022 1531998) (by decide) rfl).leads to_eighth
+  exact g.wait (c := climbed 1026 1024 1623917) (by decide) rfl
 
-theorem goes_top : Goes dep nothingYet top := goes_sixth.leads to_top
+theorem goes_top : Goes dep nothingYet top := goes_eighth.leads to_top
 theorem goes_lent : Goes dep nothingYet lent := goes_top.leads to_lent
 theorem goes_broken : Goes dep nothingYet broken := goes_lent.leads to_broken
 

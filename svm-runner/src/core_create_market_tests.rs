@@ -122,8 +122,8 @@ fn the_limits_from_both_sides() {
     for (data, works, why) in [
         (with(MM_BPS, 461), true, "the least margin for five moves and the fee"),
         (with(MM_BPS, 460), false, "one less"),
-        (with(MM_BPS, 920), true, "the initial margin covers one move"),
-        (with(MM_BPS, 921), false, "it does not"),
+        (with(MM_BPS, 912), true, "the initial margin covers one move against a short: 912 + 80 + 8"),
+        (with(MM_BPS, 913), false, "it does not"),
         (with(MAX_STALENESS_AT, MAX_STALENESS), true, "the longest silence"),
         (with(MAX_STALENESS_AT, MAX_STALENESS + 1), false, "one slot more"),
         (without(terms(), RENT_TO), false, "nobody gets the SOL back"),

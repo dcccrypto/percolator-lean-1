@@ -291,8 +291,14 @@ macro "each" : tactic => `(tactic| (
   cases who
   all_goals decide +kernel))
 
+theorem fits_between : Fits (chain between) :=
+  fits_of (by decide +kernel) ((market_of between).trans ((market_of traded).symm.trans traded_market))
+    (legsOf [annHeld] [bobHeld] []) (three_are
+      ((same_positions (w := between) (w' := traded) .one (show between.ann = traded.ann from rfl)).trans traded_ann)
+      ((same_positions (w := between) (w' := traded) .two (show between.bob = traded.bob from rfl)).trans traded_bob)
+      (no_cleo rfl)) (by each)
 theorem fits_later : Fits (chain later) :=
-  fits_of (by decide +kernel) ((market_of later).trans ((market_of traded).symm.trans traded_market))
+  fits_of (by decide +kernel) ((market_of later).trans ((market_of nudged).symm.trans nudged_market))
     (legsOf [annHeld] [bobHeld] []) (three_are
       ((same_positions (w := later) (w' := traded) .one (show later.ann = traded.ann from rfl)).trans traded_ann)
       ((same_positions (w := later) (w' := traded) .two (show later.bob = traded.bob from rfl)).trans traded_bob)
@@ -338,7 +344,9 @@ theorem fits_silent : Fits (chain silent) :=
   fits_of (by decide +kernel) ((market_of silent).trans ((market_of risen).symm.trans risen_market)) _
     (last_positions rfl rfl rfl) (by each)
 
-theorem way_later : Way withMarket later := way_traded.wait (by decide) rfl
+theorem way_between : Way withMarket between := way_traded.wait (by decide) rfl
+theorem way_nudged : Way withMarket nudged := way_between.step fits_between to_nudged
+theorem way_later : Way withMarket later := way_nudged.wait (by decide) rfl
 theorem way_moved : Way withMarket moved := way_later.step fits_later to_moved
 theorem way_annFresh : Way withMarket annFresh := way_moved.step fits_moved to_annFresh
 theorem way_bobFresh : Way withMarket bobFresh := way_annFresh.step fits_annFresh to_bobFresh
