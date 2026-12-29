@@ -76,7 +76,7 @@ open PotPayout in
 @[inline] def insurance (now : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 :=
   withdraw IxOp.withdrawInsurance (keyIsZero (Market.q.insuranceAuth mkt))
     (same (Market.q.insuranceAuth mkt) (.account auth)) (Market.q.insurance mkt)
-    (pure true) (fun v => Market.set [.insurance v]) now
+    (do return (← Market.q.status mkt) == STATUS_RESOLVED || true) (fun v => Market.set [.insurance v]) now
 
 open PotPayout in
 @[inline] def buffer (now : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 :=
