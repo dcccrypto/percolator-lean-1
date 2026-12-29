@@ -15,7 +15,7 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percola
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl (Settle.Side Settle.Pool Settle.Trader TradeStep.Terms)
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch)
 open Percolator.Core.Proofs.TradeEffects (hasUnits)
 
 /-! ### The market's money -/
@@ -435,9 +435,7 @@ theorem limits_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
 /-- A traded market's account stays a market account, with the same key numbers. -/
 theorem traded_account {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {f : Fill} (mem : f ∈ d.fills) :
     SameAccount d.before d.after f.market ∧ ∃ m', marketAt d.after f.market = marketWith (f.m d.before) m' := by
-  obtain ⟨_, _, rs, a, b, -, -, calc_, written⟩ := done.calculation
-  simp only [whole, Scalar.eval_ok_bind] at calc_
-  obtain ⟨-, -, _, -, _, -, run⟩ := calc_
+  obtain ⟨rs, a, b, run, written⟩ := done.calculation
   have e : rs.map (·.1) = d.fills.map (offerOf d) := (Proofs.TradeBatch.batch_iff.mp run).1
   obtain ⟨n, hn, at_⟩ := List.mem_iff_getElem.mp mem
   have len : rs.length = d.fills.length := by simpa using congrArg List.length e
@@ -453,7 +451,7 @@ theorem trader_of {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {p 
     (∀ j < 8, (positionIn (d.after.acctOrEmpty p).data j).active = 0 →
       positionIn (d.after.acctOrEmpty p).data j = noPosition) ∧ SumsExact (d.after.acctOrEmpty p).data ∧
     PortfolioOf d.before d.pid d.dex p := by
-  obtain ⟨_, _, rs, a, b, -, -, -, written⟩ := done.calculation
+  obtain ⟨rs, a, b, -, written⟩ := done.calculation
   have of (w : Purse) (ys : List Position) (t : Trader d p w ys) (rec_ : PortfolioOf d.before d.pid d.dex p) :
       SameAccount d.before d.after p ∧ OnlySums (portfolioAt d.before p) (portfolioAt d.after p) ∧
       (∀ k, k ∉ d.fills.map (·.market) → legsIn d.after p k = legsIn d.before p k) ∧
@@ -472,7 +470,7 @@ theorem stranger_of {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {
     d.after.acctOrEmpty k = d.before.acctOrEmpty k ∨
       ((d.before.acctOrEmpty k).owner ≠ d.pid ∧
         ∀ dex, ¬ MarketOf d.after d.pid dex k ∧ ¬ PortfolioOf d.after d.pid dex k) := by
-  obtain ⟨_, _, rs, pa, pb, -, -, -, written⟩ := done.calculation
+  obtain ⟨rs, pa, pb, -, written⟩ := done.calculation
   by_cases other : k ∈ matcher
   · exact .inr ⟨(written.stranger k other).1, not_record_of_answer (written.stranger k other).2 d.pid⟩
   refine .inl (written.only k fun h => ?_)
@@ -543,7 +541,7 @@ theorem dex_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {k 
   · obtain ⟨same, -, -, -, -, isP⟩ := trader_of done two
     exact (no (same.2.2.1.trans isP.2.1) (by decide)).elim
   have ne : k ≠ d.a ∧ k ≠ d.b := ⟨fun h => two (.inl h), fun h => two (.inr h)⟩
-  obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
+  obtain ⟨_, _, _, -, written⟩ := done.calculation
   by_cases other : k ∈ matcher
   · exact absurd ((written.stranger k other).2.symm.trans isDex.2.2) (by decide)
   refine written.only k fun h => ?_

@@ -297,11 +297,10 @@ structure UpToDate (t : Terms) (m : Book) (x : Position) : Prop where
   mm : x.mm.toNat = marginNat t.toTerms (sideAt m x) (x.long + x.short) t.mmBps
   im : x.im.toNat = marginNat t.toTerms (sideAt m x) (x.long + x.short) t.imBps
 
-theorem canCarry_iff {q : Purse} {credit : UInt64} : (canCarry q credit).eval = .ok () ↔
+theorem canCarry_iff {q : Purse} : (canCarry q).eval = .ok () ↔
     q.free.toNat + q.locked.toNat < 2 ^ 64 ∧ q.locked = q.allMm ∧
-      q.allIm.toNat ≤ q.free.toNat + q.locked.toNat + credit.toNat := by
-  simp only [canCarry, Scalar.eval_ok_bind, Scalar.eval_ok_require, decide_eq_true_eq, UInt64.le_iff_toNat_le,
-    excess_toNat]
+      q.allIm.toNat ≤ q.free.toNat + q.locked.toNat := by
+  simp only [canCarry, Scalar.eval_ok_bind, Scalar.eval_ok_require, decide_eq_true_eq, UInt64.le_iff_toNat_le]
   constructor
   · rintro ⟨money, h, _, full, enough⟩
     obtain ⟨fits, -, e⟩ := checkedAdd_exact h
@@ -326,10 +325,10 @@ theorem topUp_ok (p : Purse) (x : Position) : let r := (topUp p x).2
     either it is gone, or less is missing than before. If the taker asks for everything needed, nothing is
     missing. -/
 theorem takeOver_helps {t : Terms} {feeBps asks gains : UInt64} {young : Bool} {m m' : Book} {x y x' y' : Position}
-    {p q p' q' : Purse} {other : UInt64} (limits : TradeReduces.InLimits t m) (mark : 0 < t.mark)
+    {p q p' q' : Purse} (limits : TradeReduces.InLimits t m) (mark : 0 < t.mark)
     (one : (x.long = 0) ≠ (x.short = 0)) (part : x.long + x.short ≤ (sideAt m x).units)
     (hx : UpToDate t m x) (hy : Quiet t.toTerms (sideAt m y).k m.pool (asTrader y))
-    (h : (takeOver t feeBps asks gains young other m x y p q).eval = .ok (m', (x', p'), (y', q'))) :
+    (h : (takeOver t feeBps asks gains young m x y p q).eval = .ok (m', (x', p'), (y', q'))) :
     x'.long + x'.short = 0 ∨ (x'.lock.toNat ≤ x'.mm.toNat ∧
       x'.mm.toNat - x'.lock.toNat < x.mm.toNat - x.lock.toNat ∧
       let s : Side := ⟨0, (sideAt m x).contracts, (sideAt m x).units⟩
@@ -349,7 +348,7 @@ theorem takeOver_helps {t : Terms} {feeBps asks gains : UInt64} {young : Bool} {
   simp only [takeOver, side, Scalar.eval_ok_bind, Scalar.eval_ok_require] at h
   obtain ⟨_, -, may, h1, _, isAllowed, _, same, held, h2, _, -, smallest, h3, need, h4, qty, h5, fee, h6,
     ⟨m1, ⟨y1, ty⟩, x1, tx⟩,
-    h7, _, -, _, -, p2, -, _, -, q2, -, _, -, _, -, h⟩ := h
+    h7, _, -, _, -, p2, -, _, -, q2, -, _, -, h⟩ := h
   simp only [Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨-, ⟨rfl, -⟩, -⟩ := h
   have short : x.lock.toNat < x.mm.toNat := by

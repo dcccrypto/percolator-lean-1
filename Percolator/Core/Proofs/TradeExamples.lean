@@ -41,10 +41,10 @@ def portfolio (k owner capital locked mm im : UInt64) (legs : List UInt8) : Chai
   ⟨key k, key 1, 1, ⟨⟨[0x50, 0x46, 0x4C, 0x4F, 0, 0, 0, 0] ++ pk 10 ++ pk owner ++ blank 32 ++ u64 capital ++
     u64 locked ++ u64 mm ++ u64 im ++ legs ++ blank (768 - legs.length)⟩⟩, false⟩
 
-/-- 8 of cash in two locks, and a gain of 20 in market C. -/
-def buyer : ChainAcct := portfolio 20 30 0 8000000 10000000 20000000
+/-- 14 of cash in two locks, and a gain of 20 in market C. -/
+def buyer : ChainAcct := portfolio 20 30 0 14000000 20000000 40000000
   (leg SIDE_SHORT 1 11 1000000 0 5000000 10000000 5000000 ++
-   leg SIDE_SHORT 2 12 1000000 0 5000000 10000000 3000000 ++
+   leg SIDE_SHORT 2 12 3000000 0 15000000 30000000 9000000 ++
    leg SIDE_FLAT 3 13 0 20000000 0 0 0)
 
 def seller : ChainAcct := portfolio 21 31 100000000 5000000 5000000 10000000

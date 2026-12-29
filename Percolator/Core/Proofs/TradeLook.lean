@@ -1,12 +1,10 @@
 import Percolator.Core.Proofs.TradeViews
-import Percolator.Core.Proofs.CreditSafe
 
 /-!
 # What the first pass of a trade checks of one market
 
 `fresh_ok`: a position that passes `upToDate` is up to date in the words of the promises (`FreshIn`, one position of
-`Fresh`). `credit_ok`: the credit of a market that is not traded is the `share` of its gain. `stale_is`: the flag is
-"active and no young price".
+`Fresh`). `stale_is`: the flag is "active and no young price".
 -/
 set_option autoImplicit false
 
@@ -15,11 +13,9 @@ namespace Percolator.Core.Proofs.TradeLook
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith
 open LeanSVM LeanSVM.Verify
 open Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
-open Percolator.Core.Audit.TradeText (share)
 open Percolator.Core.Impl
-open Percolator.Core.Impl.TradeRecords (MarketAsk marketAsk upToDate sideOf creditOf staleOf)
+open Percolator.Core.Impl.TradeRecords (MarketAsk marketAsk upToDate sideOf staleOf)
 open Percolator.Core.Proofs.TradeDone (positionOf)
-open Percolator.Core.Proofs.CreditSafe (fundsNat shareNat)
 
 /-- What the first pass loads of a market. -/
 theorem ask_eval (d : ByteArray) : let m := Rec.Market.readBytes d
@@ -104,40 +100,6 @@ theorem fresh_ok {d : ByteArray} {l : Rec.Leg} {capital : UInt64} (kind : Kind (
     · exact .inl none
     · rw [ite_eq_left (bne_iff_ne.mpr none), Scalar.eval_ok_require, beq_iff_eq] at h9
       exact .inr h9
-
-/-! ### The credit -/
-
-theorem funds_eq {t : Settle.Terms} {p : Settle.Pool} {money : UInt64}
-    (h : (Settle.poolFunds t p).eval = .ok money) : money.toNat = fundsNat t p := by
-  simp only [Settle.poolFunds, Scalar.eval_ok_bind] at h
-  obtain ⟨limit, h1, h2⟩ := h
-  obtain ⟨-, -, e⟩ := (bpsFloor_eval_ok_iff ..).mp h1
-  have sum := (checkedAdd_exact h2).2.2
-  rw [sum, Proofs.Settle.least_toNat, Proofs.Settle.excess_toNat, e]
-  change _ + min _ ((Proofs.TradeBook.backing p).toNat * _ / _ - _) = _
-  rw [Proofs.TradeBook.backing_toNat]
-  rfl
-
-theorem credit_ok {d : ByteArray} {u c : UInt64} (ok : (creditOf (marketAsk.eval d) u).eval = .ok c) :
-    c.toNat = share (Rec.Market.readBytes d) u.toNat (Rec.Market.readBytes d).totalPosPnl.toNat := by
-  have active := TradeViews.active_is d
-  have top := TradeViews.top_of d 0
-  unfold creditOf at ok
-  have money := ok
-  simp only [Settle.credit, Scalar.eval_ok_bind] at money
-  obtain ⟨money, h, -⟩ := money
-  obtain ⟨c', ok', e⟩ := CreditSafe.credit_works (u := u) h (funds_eq h)
-  obtain rfl : c' = c := Except.ok.inj (ok'.symm.trans ok)
-  rw [e, ask_eval]
-  dsimp only
-  rw [active, top]
-  unfold share shareNat fundsNat funds Positions.most
-  dsimp only
-  rw [UInt16.toNat_toUInt64]
-  by_cases a : (Rec.Market.readBytes d).status = STATUS_ACTIVE
-  · rw [ite_eq_left a, ite_eq_left (beq_iff_eq.mpr a)]
-    rfl
-  · rw [ite_eq_right a, ite_eq_right (fun h => a (beq_iff_eq.mp h))]
 
 /-! ### The age of the price -/
 

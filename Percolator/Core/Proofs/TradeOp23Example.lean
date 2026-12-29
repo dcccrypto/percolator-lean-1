@@ -228,24 +228,13 @@ theorem afterOf_data (o : List (Pubkey × ByteArray)) (keys : o.map Prod.fst = [
     rw [this]
     rfl
 
-theorem short : cash trade.after (key 50) < TradeText.initialMargins trade.after (key 50) := by
-  obtain ⟨o, b, before, number, last, keys, less⟩ := checked
-  have same : ∀ k, (trade.after.acctOrEmpty k).data = ((afterOf o).acctOrEmpty k).data := fun k => by
-    rw [after_data before number last keys, afterOf_data o keys]
-  have money : cash trade.after (key 50) = cash (afterOf o) (key 50) := by
-    simp only [cash, portfolioAt, same]
-  have margins : TradeText.initialMargins trade.after (key 50) = TradeText.initialMargins (afterOf o) (key 50) := by
-    simp only [TradeText.initialMargins, Positions.positions, marketAt, same]
-  rw [money, margins]
-  exact less
-
 /-! ### The sentences are about something -/
 
 /-- The two fills. -/
 def fills : List Fill := fillsAt (key 50) (key 51) trade.orders ⟨⟨quotes⟩⟩
 
 theorem ctx_after : trade.ctx.new.data = ⟨⟨quotes⟩⟩ := by
-  obtain ⟨o, b, before, number, last, keys, -⟩ := checked
+  obtain ⟨o, b, before, number, last, keys⟩ := checked
   have kept : o.lookup (key 41) = none := by
     refine List.lookup_eq_none_iff.mpr fun p mem => bne_iff_ne.mpr fun is => ?_
     have listed : p.1 ∈ o.map Prod.fst := List.mem_map_of_mem (f := Prod.fst) mem

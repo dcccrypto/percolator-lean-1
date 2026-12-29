@@ -51,7 +51,7 @@ theorem trade {d : TradeText.Deal} {matcher : List Pubkey} (done : Done d matche
 /-- **Op 15.** -/
 theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {dex k : Pubkey}
     (is : MarketOf h.before h.pid dex k) : Within h.before h.after k := by
-  obtain ⟨gains, other, m', x', y', p', q', -, -, run, -, market, -, -, rest⟩ := done.calculation
+  obtain ⟨gains, m', x', y', p', q', -, run, -, market, -, -, rest⟩ := done.calculation
   by_cases here : k = h.market
   · subst here
     exact of_fill (Insurers.takeover_lent run) market

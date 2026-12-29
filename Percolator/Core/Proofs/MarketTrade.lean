@@ -34,7 +34,7 @@ private theorem of_fill {c c' : Chain} {pid dex k : Pubkey} {b : Impl.TradeFill.
 /-- **Op 11 and 23.** -/
 theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (statuses : Statuses d.before d.pid)
     (k : Pubkey) : Last d.before d.after d.pid k := by
-  obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
+  obtain ⟨_, _, _, -, written⟩ := done.calculation
   by_cases one : k = d.a ∨ k = d.b
   · obtain ⟨was, is, -⟩ := trader done one
     exact .none (was.2.1 ▸ size) (is.2.1 ▸ size)
@@ -52,7 +52,7 @@ theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (status
 /-- **Op 15.** -/
 theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) (statuses : Statuses h.before h.pid) :
     ∀ k, Last h.before h.after h.pid k := by
-  obtain ⟨_, _, _, _, _, _, _, -, -, -, account, market, loser, taker, rest⟩ := done.calculation
+  obtain ⟨_, _, _, _, _, _, -, -, account, market, loser, taker, rest⟩ := done.calculation
   obtain ⟨isLoser, isTaker, isMarket⟩ := done.records
   refine of_keys statuses [h.market, h.loser, h.taker] rest fun k m => ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at m
