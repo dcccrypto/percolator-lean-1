@@ -1,0 +1,19 @@
+name: drip-478
+on: { push: { branches: ["exp/drip-478"] } }
+permissions: { contents: read }
+jobs:
+  so:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -o pipefail
+          lake build Percolator.Core.Program lean-svm:lean-svm 2>&1 | tail -30
+          S=.lake/packages/lean-svm/.lake/build; mkdir -p build
+          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" $S/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so 2>&1 | tail -20
+          sha256sum build/percolator.so
+      - uses: actions/upload-artifact@v4
+        with: { name: drip-so, path: build/percolator.so }

@@ -49,7 +49,7 @@ open PotPayout in
     the pot holds and `set` writes what is left. -/
 @[inline] def withdraw (op : UInt8) (keyIsNobody : Query (Fin PotPayout.count) 9 Bool)
     (myKey : Query (Fin PotPayout.count) 9 Bool) (held : Query (Fin PotPayout.count) 9 UInt64)
-    (set : UInt64 → Writes) (_ : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 where
+    (over : Query (Fin PotPayout.count) 9 Bool) (set : UInt64 → Writes) (_ : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 where
   targets  := fun _ => mkt
   specs    := [(auth, { signer := true }), (dex, Dex.account {}), (mkt, Market.account { writable := true })]
   errAlias := PErr.aliasedAccounts
@@ -62,6 +62,8 @@ open PotPayout in
     -- an account without lamports is gone after the transaction, with its tokens
     requireLamports dest
     requireLamports vault
+    -- TEST ONLY: the strictest drip, nothing leaves until the market is over
+    Query.check (← over) PErr.insufficientFunds
     let amount ← arg 1
     Query.check (amount > 0) PErr.invalidParams
     return ⟨amount, ← held, ← Dex.q.decimals dex, ← Dex.q.vaultBump dex⟩
@@ -74,11 +76,12 @@ open PotPayout in
 @[inline] def insurance (now : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 :=
   withdraw IxOp.withdrawInsurance (keyIsZero (Market.q.insuranceAuth mkt))
     (same (Market.q.insuranceAuth mkt) (.account auth)) (Market.q.insurance mkt)
-    (fun v => Market.set [.insurance v]) now
+    (do return (← Market.q.status mkt) == STATUS_RESOLVED && (← Market.q.activeLegs mkt) == 0) (fun v => Market.set [.insurance v]) now
 
 open PotPayout in
 @[inline] def buffer (now : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 :=
   withdraw IxOp.withdrawBuffer (keyIsZero (Market.q.bufferAuth mkt))
-    (same (Market.q.bufferAuth mkt) (.account auth)) (Market.q.buffer mkt) (fun v => Market.set [.buffer v]) now
+    (same (Market.q.bufferAuth mkt) (.account auth)) (Market.q.buffer mkt)
+    (do return (← Market.q.status mkt) == STATUS_RESOLVED && (← Market.q.activeLegs mkt) == 0) (fun v => Market.set [.buffer v]) now
 
 end Percolator.Core.Impl.PotPayout
