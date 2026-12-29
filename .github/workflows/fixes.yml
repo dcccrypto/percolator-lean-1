@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "494", ref: "8c694dec59d0aa7d28a6b970e900e5c1ddb7575c" }
+          - { name: "496", ref: "cb48c0e88aca6bdbd81674b60cfbddc951755622" }
     name: "build-${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
