@@ -120,7 +120,7 @@ theorem shown6 : ∃ e, Next dep dex (chain priced) e (chain traded) ∧ Portfol
   · rw [priced_ann]
     exact fun ⟨_, no, _⟩ => List.not_mem_nil no
 
-/-! ### 8: the second price -/
+/-! ### 8: another price -/
 
 theorem shown8 : ∃ e, Next dep dex (chain later) e (chain moved) ∧ MarketOf (chain later) program dex market ∧
     MarketOf (chain moved) program dex market ∧
