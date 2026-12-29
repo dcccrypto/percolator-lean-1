@@ -104,11 +104,11 @@ theorem trade {d : TradeText.Deal} {matcher : List Pubkey} (done : Done d matche
 
 open Percolator.Core.Impl.TradeFill in
 /-- A takeover only lends insurance, within the market's limit. -/
-theorem takeover_lent {t : Impl.TradeStep.Terms} {feeBps asks gains other : UInt64} {young : Bool}
+theorem takeover_lent {t : Impl.TradeStep.Terms} {feeBps asks gains : UInt64} {young : Bool}
     {m m' : Book} {x y x' y' : Position} {p q p' q' : Purse}
-    (run : (Impl.Takeover.takeOver t feeBps asks gains young other m x y p q).eval = .ok (m', (x', p'), (y', q'))) :
+    (run : (Impl.Takeover.takeOver t feeBps asks gains young m x y p q).eval = .ok (m', (x', p'), (y', q'))) :
     Proofs.TradeEffects.Lent t.lendBps.toNat m.pool m'.pool := by
-  obtain ⟨b, s⟩ := (Proofs.TakeoverSteps.steps_iff (i := ⟨t, feeBps, asks, gains, young, other, m, x, y, p, q⟩)
+  obtain ⟨b, s⟩ := (Proofs.TakeoverSteps.steps_iff (i := ⟨t, feeBps, asks, gains, young, m, x, y, p, q⟩)
     (o := ⟨m', x', p', y', q'⟩)).mp run
   have fill := s.fill
   simp only [Proofs.TradeFill.fillTaker_eq, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at fill
@@ -121,7 +121,7 @@ open Percolator.Core.Proofs.TakeoverDone Percolator.Core.Proofs.TradeDone in
 /-- **Op 15.** -/
 theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {sg : List Pubkey} {dex k : Pubkey}
     (is : MarketOf h.before h.pid dex k) : Stays sg h.before h.after k := by
-  obtain ⟨gains, other, m', x', y', p', q', -, -, run, -, market, -, -, rest⟩ := done.calculation
+  obtain ⟨gains, m', x', y', p', q', -, run, -, market, -, -, rest⟩ := done.calculation
   by_cases here : k = h.market
   · subst here
     have total := (takeover_lent run).total

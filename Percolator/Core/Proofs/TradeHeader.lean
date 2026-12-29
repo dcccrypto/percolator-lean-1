@@ -14,7 +14,7 @@ namespace Percolator.Core.Proofs.TradeHeader
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query
 open Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Impl.TradeFill (Position Purse Tally worth)
-open Percolator.Core.Proofs.TradeBatch (Offer Result takers lps whole batch_iff run_ok)
+open Percolator.Core.Proofs.TradeBatch (Offer Result takers lps batch batch_iff run_ok)
 open Percolator.Core.Proofs.TradePurse (addAll topAll)
 open Percolator.Core.Proofs.TradeEffects (heldOf more_needs_all)
 open Percolator.Core.Proofs.TradeDone (Header YoungFor read bookOf termsOf offerOf)
@@ -51,11 +51,9 @@ theorem topAll_sum : ∀ {l : List Position} {p : Purse}, (topAll p l).1.sum = p
   | [], _ => rfl
   | _ :: l, _ => topAll_sum (l := l)
 
-theorem young_for_one {yT yL : Bool} {cT cL : UInt64} {p q : Purse} {l : List Offer} {rs : List (Offer × Result)}
-    {x y : Purse × List Position} (ok : (whole yT yL cT cL p q l).eval = .ok (rs, x, y)) {r : Offer × Result}
+theorem young_for_one {yT yL : Bool} {p q : Purse} {l : List Offer} {rs : List (Offer × Result)}
+    {x y : Purse × List Position} (ok : (batch yT yL p q l).eval = .ok (rs, x, y)) {r : Offer × Result}
     (hr : r ∈ rs) : (r.2.taker.needsInitial = true → yT = true) ∧ (r.2.lp.needsInitial = true → yL = true) := by
-  simp only [whole, Scalar.eval_ok_bind] at ok
-  obtain ⟨_, -, _, -, _, -, ok⟩ := ok
   obtain ⟨-, -, ⟨p1, p2, h1, h2, rfl, c1⟩, q1, q2, k1, k2, rfl, c2⟩ := batch_iff.mp ok
   constructor
   · intro need

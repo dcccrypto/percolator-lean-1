@@ -11,10 +11,11 @@ A buyer and a seller trade in two markets and look at a third, at prices off the
 - Market A (key 11): the buyer is short 1, the seller long 1; the buyer buys 2. Both close 1, both open 1.
   It has funding, capped at 1% in eight hours; its price band of 0.75% is less, so the premium is at most 0.75%. The
   trade is 1% above the mark, which counts as 0.75%, and moves the premium by a quarter of that.
-- Market B (key 12): the buyer is short 1, the seller has nothing; the buyer buys 1 and only reduces. It is handed over.
+- Market B (key 12): the buyer is short 3, the seller has nothing; the buyer buys 3 and only reduces. They are handed
+  over.
 - Market C (key 13): the buyer has an unpaid gain of 20 that the market can pay. It is only passed.
 
-The buyer has 8 of cash, so the initial margin of 10 afterwards needs the credit.
+The buyer has 14 of cash. That covers the initial margin of 10 afterwards; the gain in market C does not count.
 
 The kernel evaluates the whole calculation once, in `checked`.
 -/
@@ -24,17 +25,17 @@ namespace Percolator.Core.Audit.TradeOp11.Example
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Proofs.TradeExamples
 
-/-- The dex's token account. It holds what the records owe: 8 of the buyer, 105 of the seller, 20 of market C. -/
-def vault : ChainAcct := ⟨key 14, splTokenProgId, 1, ⟨⟨blank 64 ++ u64 133000000 ++ blank 93⟩⟩, false⟩
+/-- The dex's token account. It holds what the records owe: 14 of the buyer, 105 of the seller, 20 of market C. -/
+def vault : ChainAcct := ⟨key 14, splTokenProgId, 1, ⟨⟨blank 64 ++ u64 139000000 ++ blank 93⟩⟩, false⟩
 
 /-- A funding cap of 100 basis points and no fade. -/
 def funding : UInt64 := (100 : UInt64) <<< 32
 
 def chain : Chain := WitnessAuto.mkChain 1
-  [dex, vault, buyer, seller, market 11 1 1000000 1000000 2 0 0 funding, market 12 2 1000000 1000000 2 0 0,
+  [dex, vault, buyer, seller, market 11 1 1000000 1000000 2 0 0 funding, market 12 2 3000000 3000000 2 0 0,
     market 13 3 0 0 1 20000000 20000000]
 
-def data : ByteArray := ⟨⟨[IxOp.trade] ++ order 0 2000000 101000000 ++ order 1 1000000 99000000 ++ order 0 0 0⟩⟩
+def data : ByteArray := ⟨⟨[IxOp.trade] ++ order 0 2000000 101000000 ++ order 1 3000000 99000000 ++ order 0 0 0⟩⟩
 
 def metas : List TxAccMeta :=
   [⟨key 10, false⟩, ⟨key 20, true⟩, ⟨key 21, true⟩, ⟨key 30, false⟩, ⟨key 31, false⟩, ⟨key 11, true⟩,
@@ -47,7 +48,6 @@ def signers : List Pubkey := [key 30, key 31]
 
 open LeanSVM.Verify.Query LeanSVM.Verify.OfferCall LeanSVM.Verify.VerifiedHandler
 open Percolator.Core.Impl.Trade (call)
-open Percolator.Core.Audit.TradeText (cash)
 open LeanSVM.Verify.OfferCall.OfferCall Percolator.Core.Proofs.KernelRead Percolator.Core.Proofs.KernelRecords
 
 def trade : Call where
@@ -91,7 +91,7 @@ def written : Option (List (Pubkey × ByteArray)) :=
   | .ok b => (afterFast.1 inputs inputs b).toOption
 
 def accounts : List ChainAcct :=
-  [dex, vault, buyer, seller, market 11 1 1000000 1000000 2 0 0 funding, market 12 2 1000000 1000000 2 0 0,
+  [dex, vault, buyer, seller, market 11 1 1000000 1000000 2 0 0 funding, market 12 2 3000000 3000000 2 0 0,
     market 13 3 0 0 1 20000000 20000000]
 
 /-- The chain with the new data. -/
@@ -102,16 +102,14 @@ def afterOf (o : List (Pubkey × ByteArray)) : Chain :=
 def premiumAfter : UInt64 := PREM_ZERO + 1875000000
 
 def good (o : List (Pubkey × ByteArray)) : Bool :=
-  o.map Prod.fst = [key 11, key 12, key 20, key 21] && shortFast.1 (afterOf o) (key 20) &&
+  o.map Prod.fst = [key 11, key 12, key 20, key 21] &&
     decide ((marketAt (afterOf o) (key 11)).premiumEwma = premiumAfter)
 
 theorem checkedB : written.any good = true := by decide +kernel
 
-/-- The call succeeds as a calculation, writes these four accounts, leaves the buyer short of initial margin and the
-    premium of market A above the mark. -/
+/-- The call succeeds as a calculation, writes these four accounts, and leaves the premium of market A above the mark. -/
 theorem checked : ∃ o b, OfferCall.before call inputs chain.slot = .ok b ∧
     OfferCall.after call inputs inputs b () = .ok o ∧ o.map Prod.fst = [key 11, key 12, key 20, key 21] ∧
-    cash (afterOf o) (key 20) < TradeText.initialMargins (afterOf o) (key 20) ∧
     (marketAt (afterOf o) (key 11)).premiumEwma = premiumAfter := by
   obtain ⟨o, some, is⟩ : ∃ o, written = some o ∧ good o = true := by
     cases e : written with
@@ -123,10 +121,8 @@ theorem checked : ∃ o b, OfferCall.before call inputs chain.slot = .ok b ∧
       have := checkedB
       rw [e] at this
       exact ⟨o, rfl, this⟩
-  obtain ⟨first_two, premium⟩ := Bool.and_eq_true_iff.mp is
-  obtain ⟨keys, less⟩ := Bool.and_eq_true_iff.mp first_two
-  have is := And.intro (of_decide_eq_true keys)
-    (And.intro (of_decide_eq_true ((shortFast.2 ..).trans less)) (of_decide_eq_true premium))
+  obtain ⟨keys, premium⟩ := Bool.and_eq_true_iff.mp is
+  have is := And.intro (of_decide_eq_true keys) (of_decide_eq_true premium)
   unfold written at some
   cases first : beforeFast.1 inputs chain.slot with
   | error _ => rw [first] at some; cases some

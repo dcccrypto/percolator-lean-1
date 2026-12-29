@@ -20,22 +20,17 @@ def terms : Terms :=
 def fresh : Tally := ⟨0, 0, 0, 0, false⟩
 def flat : Position := ⟨0, 0, 0, 0, 0, 0, 0⟩
 
-/-- Whatever the gains count, they can only help. -/
-theorem atLeast {a b : Int} {c : Nat} (h : a ≤ b) : a ≤ b + (c : Int) := by omega
-
-theorem atLeastMore {a b : Int} {c d : Nat} (h : a ≤ b + (c : Int)) : a ≤ b + ((c + d : Nat) : Int) := by omega
-
 /-! ### Two newcomers: 100 contracts, 1% above the mark -/
 
 def empty : Book := ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, ⟨0, 0, 0, 0⟩, 0, 0, 4611686018427387904, 0, 4611686018427387904⟩
 def buy : Order := ⟨100_000_000, 1_010_000⟩
 def rich : Purse := ⟨100_000_000, 0, 0, 0, fresh⟩
 
-theorem both_open : ∃ r, (single terms true true 0 0 buy 0 empty flat flat rich rich).eval = .ok r := by
+theorem both_open : ∃ r, (single terms true true buy 0 empty flat flat rich rich).eval = .ok r := by
   refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeast ?_; decide⟩)
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeast ?_; decide⟩)
+    ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
+    (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
+    (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
   · refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       .inr fun oi h => ?_⟩
     rcases List.mem_cons.mp h with rfl | h
@@ -44,26 +39,17 @@ theorem both_open : ∃ r, (single terms true true 0 0 buy 0 empty flat flat ric
       decide
   · exact ⟨by decide, by decide, by decide, by decide⟩
 
-/-! ### The buyer can only open with the gains that they have elsewhere
+/-! ### Refused: the money does not cover the initial margin
 
-100 contracts need $10 of initial margin and cost $1.10. The buyer has $8 and $5 of credit from another market. -/
+100 contracts need $10 of initial margin and cost $1.10. With $11.10 the order works, with one unit less it does not. -/
 
-def poor : Purse := ⟨8_000_000, 0, 0, 0, fresh⟩
+def enough : Purse := ⟨11_100_000, 0, 0, 0, fresh⟩
+def poor : Purse := ⟨11_099_999, 0, 0, 0, fresh⟩
 
-example : ¬ (11_100_000 ≤ poor.free.toNat) := by decide
-
-theorem needs_credit : ∃ r, (single terms true true 5_000_000 0 buy 0 empty flat flat poor rich).eval = .ok r := by
-  refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeastMore ?_; decide⟩)
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeast ?_; decide⟩)
-  · refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-      .inr fun oi h => ?_⟩
-    rcases List.mem_cons.mp h with rfl | h
-    · decide
-    · rw [List.mem_singleton.mp h]
-      decide
-  · exact ⟨by decide, by decide, by decide, by decide⟩
+#guard (single terms true true buy 0 empty flat flat enough rich).eval.toOption.isSome
+#guard match (single terms true true buy 0 empty flat flat poor rich).eval with
+  | .error e => e == PErr.insufficientMargin
+  | .ok _ => false
 
 /-! ### The buyer closes a short with a loss of $2, the seller takes it over -/
 
@@ -78,11 +64,11 @@ def newcomer : Purse := ⟨20_000_000, 0, 0, 0, fresh⟩
 
 example : lossOf held.short.k held.pool (asTrader short) = 2_000_000 := by decide
 
-theorem hands_over : ∃ r, (single terms true true 0 0 atMark 0 held short flat holder newcomer).eval = .ok r := by
+theorem hands_over : ∃ r, (single terms true true atMark 0 held short flat holder newcomer).eval = .ok r := by
   refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
+    ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
     (fun h => absurd h (by decide))
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeast ?_; decide⟩)
+    (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
   · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       .inl (by decide)⟩
   · exact ⟨by decide, by decide, by decide, by decide⟩
@@ -94,11 +80,11 @@ The long side has 3 units for every contract left, and the units do not divide e
 def cut : Book := ⟨⟨0, 50_000_000, 150_000_001⟩, ⟨0, 50_000_000, 50_000_000⟩, ⟨0, 0, 0, 0⟩, 2, 0, 4611686018427387904,
   0, 4611686018427387904⟩
 
-theorem open_in_cut : ∃ r, (single terms true true 0 0 buy 0 cut flat flat rich rich).eval = .ok r := by
+theorem open_in_cut : ∃ r, (single terms true true buy 0 cut flat flat rich rich).eval = .ok r := by
   refine single_works ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ ?_ ?_
-    (by decide) ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeast ?_; decide⟩)
-    (fun _ => ⟨rfl, by decide, by decide, fun _ => by refine atLeast ?_; decide⟩)
+    ⟨by decide, by decide, rfl⟩ ⟨by decide, by decide, rfl⟩ (by decide) (by decide) (by decide)
+    (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
+    (fun _ => ⟨rfl, by decide, by decide, fun _ => by decide⟩)
   · refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       .inr fun oi h => ?_⟩
     rcases List.mem_cons.mp h with rfl | h
@@ -122,11 +108,11 @@ def purseB : Purse := ⟨100_000_000, 500_000, 500_000, 1_000_000, fresh⟩
 def closeAt (price : UInt64) : Order := ⟨10_000_000, price⟩
 
 def accepted (price : UInt64) : Bool :=
-  (single terms true true 0 0 (closeAt price) 0 both shortY longY purseA purseB).eval.toOption.isSome
+  (single terms true true (closeAt price) 0 both shortY longY purseA purseB).eval.toOption.isSome
 
 -- the fill itself takes the price, the check of A's money does not
 #guard (fill terms (closeAt 50_000_000) 0 both shortY longY).eval.toOption.isSome
-#guard match (single terms true true 0 0 (closeAt 50_000_000) 0 both shortY longY purseA purseB).eval with
+#guard match (single terms true true (closeAt 50_000_000) 0 both shortY longY purseA purseB).eval with
   | .error e => e == PErr.insufficientMargin
   | .ok _ => false
 -- at the mark and at the edge of the band the same close works

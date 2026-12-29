@@ -104,11 +104,6 @@ theorem canTrade_frame {c c' : Chain} {a b : Pubkey} {fills : List Fill} (slot :
     have told := affords asked
     dsimp only at told
     obtain ⟨priced, locked, initial, maintenance⟩ := told
-    have others : ((positions c p).filter (·.market ∉ fills.map (·.market))).map
-          (fun l => share (marketAt c' l.market) l.posPnl.toNat (marketAt c' l.market).totalPosPnl.toNat) =
-        ((positions c p).filter (·.market ∉ fills.map (·.market))).map
-          (fun l => share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat) :=
-      List.map_congr_left fun l mem => by rw [market _ (legs p listed l (List.mem_filter.mp mem).1)]
     have margins : ((positions c p).filter (·.market ∉ fills.map (·.market))).map
           (fun l => im l (marketAt c' l.market)) =
         ((positions c p).filter (·.market ∉ fills.map (·.market))).map (fun l => im l (marketAt c l.market)) :=
@@ -117,13 +112,6 @@ theorem canTrade_frame {c c' : Chain} {a b : Pubkey} {fills : List Fill} (slot :
         fills.map (fun f => marginOf (f.m c') (f.sizeAfter c' p) (bps (f.m c'))) =
           fills.map (fun f => marginOf (f.m c) (f.sizeAfter c p) (bps (f.m c))) := fun bps =>
       same _ _ fun f mem => by rw [(each f mem).1, ((each f mem).2.2.2.2 p listed).2.2.2.1]
-    have traded : fills.map (fun f => share (f.m c') (f.gain c' p) ((f.m c').totalPosPnl.toNat -
-          unpaid c' a f.market - unpaid c' b f.market + f.gain c' a + f.gain c' b).toNat) =
-        fills.map (fun f => share (f.m c) (f.gain c p) ((f.m c).totalPosPnl.toNat - unpaid c a f.market -
-          unpaid c b f.market + f.gain c a + f.gain c b).toNat) :=
-      same _ _ fun f mem => by
-        obtain ⟨hm, -, -, -, rest⟩ := each f mem
-        rw [hm, (rest p listed).2.2.2.2.1, (rest a ma).2.2.2.2.1, (rest b mb).2.2.2.2.1, owed a ma, owed b mb]
     refine ⟨?_, ?_, ?_, ?_⟩
     · intro l there side
       rw [pos p listed] at there
@@ -136,7 +124,7 @@ theorem canTrade_frame {c c' : Chain} {a b : Pubkey} {fills : List Fill} (slot :
       exact locked
     · intro needed
       rw [needs] at needed
-      rw [pos p listed, costs, losses, others, margins, new, traded, show cash c' p = cash c p from money p listed]
+      rw [pos p listed, costs, losses, margins, new, show cash c' p = cash c p from money p listed]
       exact initial needed
     · rw [pos p listed, costs, losses, new, held p listed]
       exact maintenance

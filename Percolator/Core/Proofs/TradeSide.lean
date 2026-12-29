@@ -6,8 +6,7 @@ import Percolator.Core.Proofs.TradeAfter
 # What the first pass says of one trader, in the words of the promises
 
 `Side`: one portfolio of the trade, with what the first pass has checked. From it: the trader is up to date in the
-markets that are not traded (`Side.fresh`), the flag of the program is "not all prices are young" (`Side.young`), and
-the credit that the program hands on is the one of the other positions (`Side.credit`).
+markets that are not traded (`Side.fresh`), and the flag of the program is "not all prices are young" (`Side.young`).
 -/
 set_option autoImplicit false
 
@@ -17,10 +16,10 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query
 open Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Proofs.TradeRows (held held_some held_none)
 open Percolator.Core.Proofs.TradeFolds (idAt)
-open Percolator.Core.Proofs.TradeFirstPass (Seen old creditIn)
+open Percolator.Core.Proofs.TradeFirstPass (Seen old)
 open Percolator.Core.Proofs.TradeLook (Kind Stale)
 open Percolator.Core.Proofs.TradeBridge (mem_positions)
-open Percolator.Core.Proofs.TradeDone (YoungFor otherCredit)
+open Percolator.Core.Proofs.TradeDone (YoungFor)
 
 /-- The passed markets, as the chain has them: different ones, with different numbers. -/
 structure Passed (c : Chain) (pid dex : Pubkey) (rest : List TrailEntry) : Prop where
@@ -233,48 +232,5 @@ theorem Side.young (h : Side c pid dex p rest must) {fills : List Fill}
         exact ⟨active, late⟩
       · rw [isKey]
         exact List.mem_map_of_mem hf
-
-theorem Side.creditIn_is (h : Side c pid dex p rest must) {e : TrailEntry} (he : e ∈ rest) :
-    creditIn (c.acctOrEmpty p).data e = ((legsIn c p e.key).map fun l =>
-      share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat).sum := by
-  have m : Rec.Market.readBytes e.acct.data = marketAt c e.key := by rw [h.passed.acct _ he, marketAt]
-  unfold creditIn
-  rw [h.held_is he, m]
-  unfold TradeDone.read
-  rcases TradeRead.legs_one h.sane h.portfolio e.key with none | ⟨l, -, at_, only⟩
-  · rw [none]
-    simp [share]
-  · rw [only, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, at_]
-    rfl
-
-section
-attribute [local irreducible] positions marketAt share creditIn
-
-/-- **The credit** of the markets that are not traded. -/
-theorem Side.credit (h : Side c pid dex p rest must) :
-    ((rest.zipIdx.filter fun q => !traded q.2).map fun q => creditIn (c.acctOrEmpty p).data q.1).sum =
-      otherCredit c p (tradedKeys rest traded) := by
-  rw [List.map_congr_left fun q hq => h.creditIn_is (List.fst_mem_of_mem_zipIdx (List.mem_filter.mp hq).1)]
-  have once : ((rest.zipIdx.filter fun q => !traded q.2).map (·.1.key)).Nodup := by
-    refine List.Nodup.sublist (List.filter_sublist.map _) ?_
-    rw [TradeAfter.map_zipIdx (fun e : TrailEntry => e.key)]
-    exact h.passed.keys
-  have sums := TradeRead.sum_keys (fun l =>
-    share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat) (positions c p) once
-  rw [List.map_map] at sums
-  refine Eq.trans sums ?_
-  unfold otherCredit
-  refine congrArg List.sum (congrArg (List.map _) (List.filter_congr fun l hl => ?_))
-  obtain ⟨q, hq, isKey, -⟩ := h.place hl
-  rw [decide_eq_decide, ← isKey, h.passed.traded_iff hq]
-  constructor
-  · intro mem t
-    obtain ⟨r, hr, same⟩ := List.mem_map.mp mem
-    obtain ⟨hr, off⟩ := List.mem_filter.mp hr
-    have := (h.passed.traded_iff (traded := traded) hr).mp (same ▸ (h.passed.traded_iff hq).mpr t)
-    rw [this] at off
-    cases off
-  · exact fun off => List.mem_map.mpr ⟨q, List.mem_filter.mpr ⟨hq, by simpa using off⟩, rfl⟩
-end
 
 end Percolator.Core.Proofs.TradeSide

@@ -15,7 +15,7 @@ open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.TradeText
 open Percolator.Core.Audit.TakeoverText (Hit)
 open Percolator.Core.Impl.TradeFill (Book Position Purse)
-open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf positionOf otherCredit Stored
+open Percolator.Core.Proofs.TradeDone (termsOf bookOf marketWith read purseOf positionOf Stored
   SameAccount sum_split sum_read)
 open Percolator.Core.Proofs.TakeoverSteps (Input Output Between Steps steps_iff)
 open Percolator.Core.Proofs.TakeoverMoney (Holds Fine Facts facts)
@@ -66,13 +66,12 @@ attribute [local irreducible] TradeDone.read TradeDone.purseOf TradeDone.termsOf
 
 open Classical in
 /-- What the calculation is called with. -/
-noncomputable def inputOf (h : Hit) (gains other : UInt64) : Input where
+noncomputable def inputOf (h : Hit) (gains : UInt64) : Input where
   t := termsOf h.m
   feeBps := h.m.liqFeeBps
   asks := h.asks
   gains := gains
   young := decide (Young h.before h.m ∧ Priced h.before h.taker)
-  other := other
   m := bookOf h.m
   x := read h.before h.loser h.market
   y := read h.before h.taker h.market
@@ -80,13 +79,12 @@ noncomputable def inputOf (h : Hit) (gains other : UInt64) : Input where
   q := purseOf h.before h.taker
 
 /-- An accepted takeover, opened: the run and its results. -/
-structure Opened (h : Hit) (gains other : UInt64) (o : Output) (b : Between) : Prop where
+structure Opened (h : Hit) (gains : UInt64) (o : Output) (b : Between) : Prop where
   gainsAre : gains.toNat = min (h.gains h.loser) (2 ^ 64 - 1)
-  otherIs : other.toNat = min (otherCredit h.before h.taker [h.market]) (2 ^ 64 - 1)
-  steps : Steps (inputOf h gains other) o b
+  steps : Steps (inputOf h gains) o b
   young : Young h.before h.m ∧ Priced h.before h.taker
-  fine : Fine (inputOf h gains other)
-  facts : Facts (inputOf h gains other) o b
+  fine : Fine (inputOf h gains)
+  facts : Facts (inputOf h gains) o b
   market : SameAccount h.before h.after h.market ∧ marketAt h.after h.market = marketWith h.m o.m
   loser : Side h h.loser o.p o.x
   taker : Side h h.taker o.q o.y
@@ -94,7 +92,7 @@ structure Opened (h : Hit) (gains other : UInt64) (o : Output) (b : Between) : P
 
 /-- The premises of the calculation, from the records. -/
 theorem fine_of {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) (priced : h.m.markPrice ≠ 0)
-    (gains other : UInt64) : Fine (inputOf h gains other) := by
+    (gains : UInt64) : Fine (inputOf h gains) := by
   obtain ⟨is1, is2, isM⟩ := done.records
   obtain ⟨up1, up2⟩ := done.upToDate
   have a1 := limits_of (sane.limits _ isM)
@@ -110,9 +108,9 @@ theorem fine_of {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) (pr
 
 open Classical in
 theorem opened {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
-    ∃ gains other o b, Opened h gains other o b := by
-  obtain ⟨gains, other, m', x', y', p', q', e1, e2, run, same, market, loser, taker, only⟩ := done.calculation
-  obtain ⟨b, steps⟩ : ∃ b, Steps (inputOf h gains other) ⟨m', x', p', y', q'⟩ b := by
+    ∃ gains o b, Opened h gains o b := by
+  obtain ⟨gains, m', x', y', p', q', e1, run, same, market, loser, taker, only⟩ := done.calculation
+  obtain ⟨b, steps⟩ : ∃ b, Steps (inputOf h gains) ⟨m', x', p', y', q'⟩ b := by
     refine steps_iff.mp ?_
     unfold inputOf
     exact run
@@ -120,8 +118,8 @@ theorem opened {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) :
     have := steps.young
     unfold inputOf at this
     exact of_decide_eq_true this
-  have fine := fine_of done sane young.1.1 gains other
-  exact ⟨gains, other, ⟨m', x', p', y', q'⟩, b,
-    ⟨e1, e2, steps, young, fine, facts fine steps, ⟨same, market⟩, loser, taker, only⟩⟩
+  have fine := fine_of done sane young.1.1 gains
+  exact ⟨gains, ⟨m', x', p', y', q'⟩, b,
+    ⟨e1, steps, young, fine, facts fine steps, ⟨same, market⟩, loser, taker, only⟩⟩
 
 end Percolator.Core.Proofs.TakeoverDone

@@ -18,7 +18,7 @@ open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit
 open Percolator.Core.Audit.Exact Percolator.Core.Audit.Never
 open Percolator.Core.Audit.Resolve (Covered)
 open Percolator.Core.Impl.TradeFill
-open Percolator.Core.Proofs.TradeBatch (Offer Result whole)
+open Percolator.Core.Proofs.TradeBatch (Offer Result batch)
 
 /-! ### What changes: the two portfolios and the traded markets -/
 
@@ -28,7 +28,7 @@ theorem kept {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {k : Pub
       byteArrayReadU32 (d.after.acctOrEmpty k).data 0 ≠ MAGIC_MRET))
     (a : k ≠ d.a) (b : k ≠ d.b) (traded : k ∉ d.fills.map (·.market)) :
     d.after.acctOrEmpty k = d.before.acctOrEmpty k := by
-  obtain ⟨oA, oB, rs, x, y, -, -, -, written⟩ := done.calculation
+  obtain ⟨rs, x, y, -, written⟩ := done.calculation
   refine written.only k fun has => ?_
   simp only [List.cons_append, List.mem_cons, List.mem_append] at has
   rcases has with h | h | h | h
@@ -41,10 +41,8 @@ theorem kept {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {k : Pub
 theorem market_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {f : Fill} (mem : f ∈ d.fills) :
     SameAccount d.before d.after f.market ∧ ∃ m, marketAt d.after f.market = marketWith (f.m d.before) m := by
   obtain ⟨m', a', b', ta, tb, lockB, lockS, fd⟩ := filled done mem
-  obtain ⟨oA, oB, rs, x, y, -, -, calc_, written⟩ := done.calculation
+  obtain ⟨rs, x, y, run, written⟩ := done.calculation
   have len : rs.length = d.fills.length := by
-    simp only [whole, LeanSVM.Verify.Query.Scalar.eval_ok_bind] at calc_
-    obtain ⟨-, -, cA, -, cB, -, run⟩ := calc_
     obtain ⟨offers, -⟩ := Proofs.TradeBatch.batch_iff.mp run
     simpa using congrArg List.length offers
   obtain ⟨n, hn, at_⟩ := List.mem_iff_getElem.mp mem
@@ -56,7 +54,7 @@ theorem market_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
 theorem trader {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {p : Pubkey} (one : p = d.a ∨ p = d.b) :
     PortfolioOf d.before d.pid d.dex p ∧ PortfolioOf d.after d.pid d.dex p ∧
     ∀ k, k ∉ d.fills.map (·.market) → legsIn d.after p k = legsIn d.before p k := by
-  obtain ⟨oA, oB, rs, x, y, -, -, -, written⟩ := done.calculation
+  obtain ⟨rs, x, y, -, written⟩ := done.calculation
   have was : PortfolioOf d.before d.pid d.dex p := by
     rcases one with rfl | rfl
     · exact done.records.1
