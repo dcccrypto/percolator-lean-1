@@ -386,7 +386,7 @@ theorem backed_step : JoinedStep I G asked (.other abiGovPid) backed :=
 
 /-- Schedule as in the program's own example, and the Governance program and realm from above. -/
 def initData' : ByteArray :=
-  bytes ([0] ++ u64ToLeBytes 1000 ++ u64ToLeBytes 0 ++ u64ToLeBytes 1000 ++ u64ToLeBytes 100 ++ u64ToLeBytes 1 ++
+  bytes ([0] ++ u64ToLeBytes 1000 ++ u64ToLeBytes 0 ++ u64ToLeBytes 1000 ++ u64ToLeBytes 100 ++ u64ToLeBytes 2 ++
     u64ToLeBytes 4 ++ pubkeyToBytes abiGovPid ++ pubkeyToBytes abiRealmKey)
 
 def initCall' : Init where
@@ -417,7 +417,7 @@ theorem init_ok : initCall'.ok := by
       byteArrayReadPubkey mintAcct.data 4 = authKey
     decide +kernel
   · change 0 < (byteArrayReadU64 initData' 1).toNat ∧ byteArrayReadU64 initData' 1 ≤ byteArrayReadU64 initData' 17 ∧
-      2 ≤ (byteArrayReadU64 initData' 25).toNat ∧ 1 ≤ (byteArrayReadU64 initData' 33).toNat ∧
+      2 ≤ (byteArrayReadU64 initData' 25).toNat ∧ 2 ≤ (byteArrayReadU64 initData' 33).toNat ∧
       1 ≤ (byteArrayReadU64 initData' 41).toNat ∧ (byteArrayReadU64 initData' 41).toNat ≤ 1024
     decide +kernel
 
@@ -444,7 +444,7 @@ structure Adopted (c : Chain) : Prop where
   record : IsRecord (c.acctOrEmpty cfgKey) pid IncentiveConfig.size CONFIG
   program : (cfgOf (c.acctOrEmpty cfgKey)).govProgram = abiGovPid
   realm : (cfgOf (c.acctOrEmpty cfgKey)).govRealm = abiRealmKey
-  delay : (cfgOf (c.acctOrEmpty cfgKey)).activationDelayEpochs = 1
+  delay : (cfgOf (c.acctOrEmpty cfgKey)).activationDelayEpochs = 2
   len : (cfgOf (c.acctOrEmpty cfgKey)).epochLenSlots = 100
   genesis : (cfgOf (c.acctOrEmpty cfgKey)).genesisSlot = 60
   pending : (cfgOf (c.acctOrEmpty cfgKey)).pendingMintPropId = 0
@@ -588,11 +588,11 @@ theorem targets : ∃ (d : AddTarget) (before : List TxEntry), HistoryPath (Join
     change a.cfg.before.govRealm = _
     rw [before]
     exact realm.trans (show byteArrayReadPubkey initData' 81 = abiRealmKey by decide +kernel)
-  have delay' : (cfgOf (w.acctOrEmpty cfgKey)).activationDelayEpochs = 1 := by
+  have delay' : (cfgOf (w.acctOrEmpty cfgKey)).activationDelayEpochs = 2 := by
     rw [fields, whole]
     change a.cfg.before.activationDelayEpochs = _
     rw [before]
-    exact delay.trans (show byteArrayReadU64 initData' 33 = 1 by decide +kernel)
+    exact delay.trans (show byteArrayReadU64 initData' 33 = 2 by decide +kernel)
   have len' : (cfgOf (w.acctOrEmpty cfgKey)).epochLenSlots = 100 := by
     rw [fields, whole]
     change a.cfg.before.epochLenSlots = _

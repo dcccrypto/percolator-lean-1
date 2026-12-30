@@ -56,7 +56,7 @@ open InitAcc in
     return ⟨← arg 1, ← arg 9, ← arg 17, ← arg 25, ← arg 33, ← arg 41, ← argPubkey 49, ← argPubkey 81, ← readKey mint⟩
   compute := fun v _ => do
     Scalar.require (0 < v.initMint && v.initMint <= v.terminal) refused
-    Scalar.require (2 <= v.len && 1 <= v.delay) refused
+    Scalar.require (2 <= v.len && 2 <= v.delay) refused
     Scalar.require (1 <= v.maxTargets && v.maxTargets <= 1024) refused
   fields := fun _ v _ _ =>
     (IncentiveConfig.set

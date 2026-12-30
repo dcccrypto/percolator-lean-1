@@ -104,7 +104,8 @@ def RatesWithin (a : IncentiveConfig) : Prop := a.activeMintBps.toNat ≤ FULL �
 
 /-- The limits of a config: the rates, and the number of targets. -/
 def Bounded (a : IncentiveConfig) : Prop :=
-  RatesWithin a ∧ a.targetCount.toNat ≤ a.maxTargets.toNat ∧ a.maxTargets.toNat ≤ 1024
+  RatesWithin a ∧ a.targetCount.toNat ≤ a.maxTargets.toNat ∧ a.maxTargets.toNat ≤ 1024 ∧
+  2 ≤ a.activationDelayEpochs.toNat
 
 structure EpochInv (pid : Pubkey) (c : Chain) : Prop where
   alive : ∀ k, IsCfg pid c k ∨ IsTarget pid c k → (c.acctOrEmpty k).lamports ≠ 0

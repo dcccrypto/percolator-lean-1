@@ -244,7 +244,45 @@ theorem ratesWithinWhole : RatesWithinWhole := by
 
 theorem targetsWithinMax : TargetsWithinMax := by
   intro dep c cfg reached config
-  exact ((epochInv_of_reached dep c reached).bounds cfg (.inl config.2)).2
+  exact ((epochInv_of_reached dep c reached).bounds cfg (.inl config.2)).2.imp_right And.left
+
+/-- `delay - 1` epochs later the number of the epoch has not reached `now + delay`. -/
+theorem epoch_in_time {c c' : IncentiveConfig} {now slot : UInt64} (genesis : c'.genesisSlot = c.genesisSlot)
+    (len : c'.epochLenSlots = c.epochLenSlots) (some_ : 0 < c.epochLenSlots.toNat)
+    (started : c.genesisSlot.toNat ≤ now.toNat) (delay : 2 ≤ c.activationDelayEpochs.toNat)
+    (soon : slot.toNat ≤ now.toNat + (c.activationDelayEpochs.toNat - 1) * c.epochLenSlots.toNat) :
+    epochAt c' slot < epochAt c now + c.activationDelayEpochs.toNat := by
+  unfold epochAt
+  rw [genesis, len]
+  have most : (slot.toNat - c.genesisSlot.toNat) / c.epochLenSlots.toNat ≤
+      (now.toNat - c.genesisSlot.toNat + (c.activationDelayEpochs.toNat - 1) * c.epochLenSlots.toNat) /
+        c.epochLenSlots.toNat :=
+    Nat.div_le_div_right (by omega)
+  rw [Nat.add_mul_div_right _ _ some_] at most
+  omega
+
+theorem vetoInTime : VetoInTime := by
+  have waits : ∀ (dep : Deployment) (c : Chain) (cfg : Pubkey), Reached entry dep c →
+      IsRecord (c.acctOrEmpty cfg) dep.progId IncentiveConfig.size CONFIG →
+      2 ≤ (configAt c cfg).activationDelayEpochs.toNat := fun dep c cfg reached config =>
+    ((epochInv_of_reached dep c reached).bounds cfg (.inl config.2)).2.2.2
+  refine ⟨waits, fun dep d slot reached ours ok soon => ?_, fun dep d slot reached ours ok soon => ?_,
+    fun dep d slot reached ours ok soon => ?_⟩
+  · obtain ⟨-, -, -, -, -, -, -, -, record, -, -, -, -, len, started, -⟩ := applyRate_onlyIf d ok
+    obtain ⟨-, -, from_, whole, -⟩ := applyRate_rate d ok
+    rw [from_]
+    exact epoch_in_time (by rw [whole]) (by rw [whole]) len started (waits dep d.c d.cfg.key reached (ours ▸ record))
+      soon
+  · obtain ⟨-, -, -, -, -, -, -, -, record, -, -, -, -, len, started, -⟩ := applyWeight_onlyIf d ok
+    obtain ⟨-, -, from_, -, -, whole, -⟩ := applyWeight_weight d ok
+    rw [from_]
+    exact epoch_in_time (by rw [whole]) (by rw [whole]) len started (waits dep d.c d.cfg.key reached (ours ▸ record))
+      soon
+  · obtain ⟨-, -, -, -, -, -, -, -, record, -, -, -, -, -, -, -, -, -, -, -, len, started, -⟩ := addTarget_onlyIf d ok
+    obtain ⟨-, -, -, -, -, -, -, -, -, from_, -, -, -, -, whole, -⟩ := addTarget_effect d ok
+    rw [from_]
+    exact epoch_in_time (by rw [whole]) (by rw [whole]) len started (waits dep d.c d.cfg.key reached (ours ▸ record))
+      soon
 
 theorem reserveHeld : ReserveHeld := by
   intro dep c cfg reached config
@@ -322,6 +360,7 @@ theorem runningEpochAtItsRate : RunningEpochAtItsRate := by
 #print axioms weightsWithinWhole
 #print axioms ratesWithinWhole
 #print axioms targetsWithinMax
+#print axioms vetoInTime
 #print axioms reserveHeld
 #print axioms reserveExact
 #print axioms reserveCoversCut

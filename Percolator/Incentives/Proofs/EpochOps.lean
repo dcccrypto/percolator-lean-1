@@ -126,9 +126,9 @@ theorem weight_le_reserved (c : Chain) (k : Pubkey) (e : Nat) :
 /-! ### The fourteen ops -/
 
 theorem init_epoch (d : Init) (h : d.ok) (inv : EpochInv d.pid d.c) : EpochInv d.pid d.committed := by
-  obtain ⟨data, marker, -, -, -, -, -, -, -, -, -, -, -, max, -, active, pending, -, count, -, weight, only⟩ :=
+  obtain ⟨data, marker, -, -, -, -, -, -, -, -, -, -, delay, max, -, active, pending, -, count, -, weight, only⟩ :=
     init_effect d h
-  obtain ⟨-, -, -, -, -, record, -, -, -, -, -, -, -, most⟩ := init_onlyIf d h
+  obtain ⟨-, -, -, -, -, record, -, -, -, -, -, wait, -, most⟩ := init_onlyIf d h
   have written := rec_written h record data marker
   have now : configAt d.committed d.cfg.key = d.cfg.after := by
     unfold configAt
@@ -140,8 +140,8 @@ theorem init_epoch (d : Init) (h : d.ok) (inv : EpochInv d.pid d.c) : EpochInv d
   · unfold wr
     rw [now, weight]
     rfl
-  · rw [Bounded, RatesWithin, now, active, pending, count, max]
-    exact ⟨⟨by decide, by decide⟩, Nat.zero_le _, most⟩
+  · rw [Bounded, RatesWithin, now, active, pending, count, max, delay]
+    exact ⟨⟨by decide, by decide⟩, Nat.zero_le _, most, wait⟩
 
 theorem openCheckpoint_epoch (d : OpenCheckpoint) (program : d.pid ≠ systemProgId) (h : d.ok)
     (inv : EpochInv d.pid d.c) : EpochInv d.pid d.committed := by
@@ -558,7 +558,7 @@ theorem addFirst_epoch (d : AddFirst) (program : d.pid ≠ systemProgId) (h : d.
       active := fun a => ?_, apart := ?_, target := ?_, book := ?_, bounds := fun r => by
         have max : d.cfg.after.maxTargets = d.cfg.before.maxTargets := by rw [cfgEq]
         rw [now]
-        refine ⟨by rw [cfgEq]; exact r.1, by rw [max, count]; omega, max ▸ r.2.2⟩ }
+        refine ⟨by rw [cfgEq]; exact r.1, by rw [max, count]; omega, by rw [cfgEq]; exact r.2.2⟩ }
   · intro k kg kt
     by_cases payer : k = d.payer.key
     · subst payer
@@ -621,7 +621,7 @@ theorem addTarget_epoch (d : AddTarget) (program : d.pid ≠ systemProgId) (h : 
         have max : d.cfg.after.maxTargets = d.cfg.before.maxTargets := by rw [cfgEq]
         have room := (addTarget_onlyIf d h).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
         rw [now]
-        refine ⟨by rw [cfgEq]; exact r.1, by rw [max, count]; omega, max ▸ r.2.2⟩ }
+        refine ⟨by rw [cfgEq]; exact r.1, by rw [max, count]; omega, by rw [cfgEq]; exact r.2.2⟩ }
   · intro k kg kt
     by_cases payer : k = d.payer.key
     · subst payer
@@ -806,7 +806,7 @@ theorem vetoAdd_epoch (d : VetoAdd) (program : d.pid ≠ systemProgId) (h : d.ok
         have max : d.cfg.after.maxTargets = d.cfg.before.maxTargets := by rw [cfgEq]
         have le : d.cfg.before.targetCount.toNat ≤ d.cfg.before.maxTargets.toNat := r.2.1
         rw [now]
-        refine ⟨by rw [cfgEq]; exact r.1, by rw [max]; omega, max ▸ r.2.2⟩ }
+        refine ⟨by rw [cfgEq]; exact r.1, by rw [max]; omega, by rw [cfgEq]; exact r.2.2⟩ }
   · intro k kg kt
     by_cases payer : k = d.payer.key
     · subst payer
