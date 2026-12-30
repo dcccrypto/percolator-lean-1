@@ -186,11 +186,19 @@ theorem filled_mutual (now : UInt64) (s : Orders) (i : Nat) (small : i < 8) (q :
       refine ⟨?_, ?_, rfl⟩ <;> simp
     · exact ⟨rfl, rfl, rfl⟩
 
+theorem answer_mutual {now : UInt64} {s s' : Orders} {a : MatcherRow} {q : LimitBook.Quote}
+    (one : Answer now s a q s') (mutual_ : Mutual s) : Mutual s' := by
+  obtain ⟨-, -, -, i, small, eligible, -, -, -, rfl⟩ := one
+  refine filled_mutual now _ i small _ ?_ (mutual_same s _ (fun n _ => ?_) mutual_)
+  · rw [shrunk_self]
+    exact eligible.1
+  · rcases shrunk_cases s i q.qty a.makerContracts n with is | is <;> rw [is] <;> exact ⟨rfl, rfl, rfl⟩
+
 theorem answers_mutual (now : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
     Answers now s rows answers s' → Mutual s → Mutual s'
   | [], [], _, _, same, m => same ▸ m
-  | _ :: os, _ :: as, s, s', ⟨mid, ⟨_, _, _, i, small, eligible, _, _, _, after⟩, more⟩, m =>
-    answers_mutual now os as mid s' more (after ▸ filled_mutual now s i small _ eligible.1 m)
+  | _ :: os, _ :: as, _, s', ⟨mid, one, more⟩, m =>
+    answers_mutual now os as mid s' more (answer_mutual one m)
   | [], _ :: _, _, _, no, _ => no.elim
   | _ :: _, [], _, _, no, _ => no.elim
 

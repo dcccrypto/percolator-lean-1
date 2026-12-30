@@ -201,11 +201,13 @@ theorem fillAt_eval (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : 
     let r := Order.readBytesAt book (orderAt i)
     let k := if r.link.toUInt64 < 8 then r.link.toUInt64 else i
     let capped := capQ r row
-    let filled := filledBy now p r (if row.qty <= capped then row.qty else capped)
-      (Order.readBytesAt book (orderAt k)) (r.link.toUInt64 < 8 && r.link.toUInt64 != i)
+    let taken := if row.qty <= capped then row.qty else capped
+    let filled := filledBy now p (cutTo r taken row.makerContracts) taken
+      (cutTo (Order.readBytesAt book (orderAt k)) taken row.makerContracts)
+      (r.link.toUInt64 < 8 && r.link.toUInt64 != i)
     ∃ post, fillAt d item (d + quoteAt) now i s = .ok () post ∧
       Stepped d book (DslLifecycle.applyWordsBytes book (filled.words (orderAt i) (orderAt k) quoteAt)) s post := by
-  intro r k capped filled
+  intro r k capped taken filled
   have i8 : i.toNat < 8 := UInt64.lt_iff_toNat_lt.mp below
   have o8 : ∀ j : UInt64, j.toNat < 80 → (orderAt i + j).toNat < book.size := fun j h => by
     rw [order_toNat i j below (by omega), size]
@@ -229,17 +231,13 @@ theorem fillAt_eval (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : 
         have : ¬ (Audit.cap r).toNat ≤ row.makerContracts.toNat := fun c => gt (UInt64.le_iff_toNat_le.mpr c)
         exact UInt64.le_iff_toNat_le.mpr (by omega)
     · exact UInt64.le_refl _
-  have taken : (if (if row.qty <= capped then row.qty else capped) <= capOf r then
-        (if row.qty <= capped then row.qty else capped) else capOf r) =
-      (if row.qty <= capped then row.qty else capped) := by
-    refine ite_eq_left ?_
+  have small : (if row.qty <= capped then row.qty else capped) ≤ capOf r := by
     split
     · next le => exact UInt64.le_trans le most
     · exact most
   have done := finish room m size now i quoteAt p (if row.qty <= capped then row.qty else capped)
-    below quoteIn (r.kind == TWAP) rfl
+    row.makerContracts below quoteIn (r.kind == TWAP) rfl small
   dsimp only at done
-  rw [taken] at done
   have gate := gate_eval m size now i below w
   rw [gated] at gate
   have capping := capFor_eval m size i below w
@@ -253,6 +251,7 @@ theorem fillAt_eval (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : 
   refine (load_then gate).trans ?_
   refine (load_then capping).trans ?_
   refine (load_then w.qty).trans ?_
+  refine (load_then w.makerContracts).trans ?_
   refine (load_then l32).trans ?_
   refine (load_then l1).trans ?_
   refine (load_then l3).trans ?_

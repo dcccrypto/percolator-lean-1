@@ -69,7 +69,8 @@ def answerQ (now : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : ByteArray
       let k := if j < 8 then j else i
       let capped := capQ r a
       let taken := if a.qty <= capped then a.qty else capped
-      let f := filledBy now best.2 r taken (Order.readBytesAt book (orderAt k)) (j < 8 && j != i)
+      let f := filledBy now best.2 (cutTo r taken a.makerContracts) taken
+        (cutTo (Order.readBytesAt book (orderAt k)) taken a.makerContracts) (j < 8 && j != i)
       return DslLifecycle.applyWordsBytes book (f.words (orderAt i) (orderAt k) quoteAt)
 
 end Percolator.LimitBook

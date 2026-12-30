@@ -148,6 +148,12 @@ theorem filled_safe (now : UInt64) (s : Audit.Orders) (i : Nat) (q : UInt64) (sa
   rw [(kept n).2]
   exact safe n hn kinds
 
+theorem answer_safe {now : UInt64} {s s' : Audit.Orders} {a : MatcherRow} {q : LimitBook.Quote}
+    (one : Audit.Answer now s a q s') (safe : SafeOrders s) : SafeOrders s' := by
+  obtain ⟨-, -, -, i, small, -, -, -, -, rfl⟩ := one
+  refine filled_safe now _ i _ (fun n hn => ?_) small
+  rcases shrunk_cases s i q.qty a.makerContracts n with is | is <;> rw [is] <;> exact safe n hn
+
 /-! ### All rows -/
 
 theorem fold_total (now : UInt64) (ix : ByteArray) : ∀ (count start : Nat) (book : ByteArray),
@@ -171,9 +177,7 @@ theorem fold_total (now : UInt64) (ix : ByteArray) : ∀ (count start : Nat) (bo
     obtain ⟨next, ran⟩ := answer_total now _ (16 + 16 * UInt64.ofNat start) book s agree safe here q mid one
     obtain ⟨q', s1, first, nextSize, orders, -⟩ := answer_quote now _ book next start (by omega) size s agree ran
     obtain ⟨-, rfl⟩ := answer_one now s _ q' q s1 mid first one
-    have safeMid : SafeOrders s1 := by
-      obtain ⟨-, -, -, i, small, -, -, -, -, rfl⟩ := one
-      exact filled_safe now s i _ safe small
+    have safeMid : SafeOrders s1 := answer_safe one safe
     obtain ⟨new, all⟩ := ih (start + 1) next (by omega) nextSize s1 orders safeMid
       (fun j hj => band j (by rw [List.range'_succ]; exact List.mem_cons_of_mem _ hj)) rest s' more
     exact ⟨new, by rw [List.range'_succ, List.foldlM_cons, ran]; exact all⟩

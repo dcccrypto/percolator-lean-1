@@ -88,6 +88,16 @@ def filled (now : UInt64) (s : Orders) (i : Nat) (q : UInt64) : Orders :=
     else set s j { other with remaining := rest, link := if left = 0 then NONE else other.link }
   else s
 
+/-- The order as a fill of `q` meets it. If that closes the owner's whole position of `held`, an order "only reduce"
+has no more than `q`, so the fill uses it up. -/
+def closed (r : Order) (q held : UInt64) : Order :=
+  { r with remaining := if r.flags &&& REDUCE_ONLY ≠ 0 ∧ q = held ∧ q < r.remaining then q else r.remaining }
+
+/-- `closed` for order `i` and for the live order of the same market that it names. -/
+def shrunk (s : Orders) (i : Nat) (q held : UInt64) : Orders := fun k =>
+  let j := (s i).link.toNat
+  if k = i ∨ (k = j ∧ j < 8 ∧ (s j).active ≠ 0 ∧ (s j).market = (s i).market) then closed (s k) q held else s k
+
 /-! ### One row of the request -/
 
 /-- The position is on the other side of the order. -/
@@ -120,7 +130,8 @@ def Answer (now : UInt64) (s : Orders) (a : MatcherRow) (q : Quote) (s' : Orders
   a.takerBuys ≤ 1 ∧ 0 < a.qty ∧ 0 < a.mark ∧
   ∃ i < 8, CanAnswer now (s i) a q.price.toNat ∧
     (∀ k < 8, ∀ p, CanAnswer now (s k) a p → ¬ Better a.takerBuys p q.price.toNat ∧ (p = q.price.toNat → i ≤ k)) ∧
-    q.qty = min a.qty (mostFor (s i) a) ∧ q.qty ≠ 0 ∧ s' = filled now s i q.qty
+    q.qty = min a.qty (mostFor (s i) a) ∧ q.qty ≠ 0 ∧
+    s' = filled now (shrunk s i q.qty a.makerContracts) i q.qty
 
 /-- The rows one after the other. -/
 def Answers (now : UInt64) : Orders → List MatcherRow → List Quote → Orders → Prop

@@ -121,11 +121,13 @@ decreasing_by
   let capped ← capFor ord item
   let asked ← loadU64 item MatcherAt.qty
   let qty := if asked <= capped then asked else capped
+  let held ← loadU64 item MatcherAt.makerContracts
   let remaining ← loadU64 ord 32
-  let left := remaining - qty
   let kind ← loadU8 ord 1
   let flags ← loadU8 ord 3
   let market ← loadU64 ord 8
+  -- the fill that closes the whole position uses up an order "only reduce"
+  let left := if qty == held && (flags &&& REDUCE_ONLY) != 0 then 0 else remaining - qty
   let head ← loadU64 ord 0
   let link ← loadU8 ord 4
   let j := link.toUInt64
@@ -133,8 +135,10 @@ decreasing_by
   let otherHead ← loadU64 other 0
   let otherMarket ← loadU64 other 8
   let otherLeft ← loadU64 other 32
+  let otherFlags ← loadU8 other 3
   let linked := j < 8 && j != i && (← loadU8 other 0) != 0 && otherMarket == market
-  let rest := otherLeft - (if qty <= otherLeft then qty else otherLeft)
+  let rest := if qty == held && (otherFlags &&& REDUCE_ONLY) != 0 then 0
+    else otherLeft - (if qty <= otherLeft then qty else otherLeft)
   let fires := left != 0 && (kind == STOP || kind == TAKE || kind == TRAILING)
   let head := if fires then setByte head 3 (flags ||| FIRED) else head
   let head := if left == 0 then setByte (setByte head 0 0) 4 NONE else head
