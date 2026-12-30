@@ -36,13 +36,15 @@ theorem start_int {opens contracts old : UInt64} {goal : Nat} {p own : Int}
     rfl
   split
   · next up =>
-    have far : p - max (min p own) (min 0 (max p own)) = -((Nat.min goal PREM_ZERO.toNat - old.toNat : Nat) : Int) := by
+    have far : p - Max.max (Min.min p own) (Min.min 0 (Max.max p own)) =
+        -((Nat.min goal PREM_ZERO.toNat - old.toNat : Nat) : Int) := by
       change _ = -((Min.min goal PREM_ZERO.toNat - old.toNat : Nat) : Int)
       omega
     rw [far, Int.neg_mul, Int.neg_tdiv, over]
     omega
   · next down =>
-    have far : p - max (min p own) (min 0 (max p own)) = ((old.toNat - Nat.max goal PREM_ZERO.toNat : Nat) : Int) := by
+    have far : p - Max.max (Min.min p own) (Min.min 0 (Max.max p own)) =
+        ((old.toNat - Nat.max goal PREM_ZERO.toNat : Nat) : Int) := by
       change _ = ((old.toNat - Max.max goal PREM_ZERO.toNat : Nat) : Int)
       omega
     have less := part (old.toNat - Nat.max goal PREM_ZERO.toNat)
@@ -57,14 +59,15 @@ theorem quarter_of (n : Nat) : n * 250000 / 1000000 = n / 4 :=
 of all that it moves. -/
 theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
     (Funding.thinned p (0 * 1000000) o c + ((0 * 1000000 - Funding.thinned p (0 * 1000000) o c) *
-      (min w 250000 : Nat)).tdiv 1000000).natAbs * 1000000 ≤ p.natAbs * (1000000 - o * 1000000 / c) + 2000000 := by
+      (Min.min w 250000 : Nat)).tdiv 1000000).natAbs * 1000000 ≤ p.natAbs * (1000000 - o * 1000000 / c) + 2000000 := by
   generalize share : o * 1000000 / c = s at more
-  have is : (Funding.thinned p (0 * 1000000) o c).natAbs = p.natAbs - p.natAbs * min (s - 250000) 750000 / 750000 := by
+  have is : (Funding.thinned p (0 * 1000000) o c).natAbs =
+      p.natAbs - p.natAbs * Min.min (s - 250000) 750000 / 750000 := by
     unfold Funding.thinned
     dsimp only
-    rw [share, show max (min p (0 * 1000000)) (min 0 (max p (0 * 1000000))) = 0 by omega, Int.sub_zero]
-    have most : min (s - 250000) 750000 ≤ 750000 := Nat.min_le_right _ _
-    generalize min (s - 250000) 750000 = e at *
+    rw [share, show Max.max (Min.min p (0 * 1000000)) (Min.min 0 (Max.max p (0 * 1000000))) = 0 by omega, Int.sub_zero]
+    have most : Min.min (s - 250000) 750000 ≤ 750000 := Nat.min_le_right _ _
+    generalize Min.min (s - 250000) 750000 = e at *
     have less : p.natAbs * e / 750000 ≤ p.natAbs := by
       have := Nat.mul_le_mul_left p.natAbs most
       omega
@@ -80,20 +83,22 @@ theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
         rfl]
       omega
   generalize Funding.thinned p (0 * 1000000) o c = q at *
-  have part : min w 250000 ≤ 250000 := Nat.min_le_right _ _
-  have size : (q + ((0 * 1000000 - q) * (min w 250000 : Nat)).tdiv 1000000).natAbs =
-      q.natAbs - q.natAbs * min w 250000 / 1000000 := by
-    have less : q.natAbs * min w 250000 / 1000000 ≤ q.natAbs := by
+  have part : Min.min w 250000 ≤ 250000 := Nat.min_le_right _ _
+  have size : (q + ((0 * 1000000 - q) * (Min.min w 250000 : Nat)).tdiv 1000000).natAbs =
+      q.natAbs - q.natAbs * Min.min w 250000 / 1000000 := by
+    have less : q.natAbs * Min.min w 250000 / 1000000 ≤ q.natAbs := by
       have := Nat.mul_le_mul_left q.natAbs part
       omega
     rw [Int.zero_mul, Int.zero_sub, Int.neg_mul, Int.neg_tdiv]
     rcases Int.natAbs_eq q with h | h
-    · rw [show (q * ((min w 250000 : Nat) : Int)).tdiv 1000000 = ((q.natAbs * min w 250000 / 1000000 : Nat) : Int) by
+    · rw [show (q * ((Min.min w 250000 : Nat) : Int)).tdiv 1000000 =
+          ((q.natAbs * Min.min w 250000 / 1000000 : Nat) : Int) by
         rw [h, ← Int.natCast_mul]
         simp only [Int.natAbs_natCast]
         rfl]
       omega
-    · rw [show (q * ((min w 250000 : Nat) : Int)).tdiv 1000000 = -((q.natAbs * min w 250000 / 1000000 : Nat) : Int) by
+    · rw [show (q * ((Min.min w 250000 : Nat) : Int)).tdiv 1000000 =
+          -((q.natAbs * Min.min w 250000 / 1000000 : Nat) : Int) by
         rw [h, Int.neg_mul, Int.neg_tdiv, ← Int.natCast_mul]
         simp only [Int.natAbs_neg, Int.natAbs_natCast]
         rfl]
@@ -102,9 +107,9 @@ theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
   by_cases low : s ≤ 250000
   · rw [show s - 250000 = 0 by omega, Nat.zero_min, Nat.mul_zero, Nat.zero_div, Nat.sub_zero] at is
     rw [is]
-    have a : p.natAbs * s ≤ p.natAbs * min w 250000 := Nat.mul_le_mul_left _ (Nat.le_min.mpr ⟨more, low⟩)
+    have a : p.natAbs * s ≤ p.natAbs * Min.min w 250000 := Nat.mul_le_mul_left _ (Nat.le_min.mpr ⟨more, low⟩)
     have b := Nat.mul_sub p.natAbs 1000000 s
-    generalize p.natAbs * min w 250000 = x at *
+    generalize p.natAbs * Min.min w 250000 = x at *
     generalize p.natAbs * s = y at *
     omega
   · rw [Nat.min_eq_right (show 250000 ≤ w by omega), quarter_of]
