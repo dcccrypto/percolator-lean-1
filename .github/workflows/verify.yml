@@ -1,0 +1,38 @@
+name: verify-fix-1230
+on: { push: { branches: ["ci/verify-fix-1230"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: t }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: 43022d41738f37fb632cdb5a57d0918b4e6c9c06, path: fix }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: build the repaired percolator.so of 461
+        working-directory: fix
+        run: |
+          set -euo pipefail
+          lake build lean-svm:lean-svm Percolator.Core.Program > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p /tmp/so461; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o /tmp/so461/percolator.so --certify 2>&1 | tail -8
+      - name: run the same scenarios on main, 461 and 481
+        working-directory: fix
+        run: |
+          set -euo pipefail
+          gh run download 52708804772 -R "$GITHUB_REPOSITORY" -n so-main -D /tmp/so-main
+          gh run download 52709463355 -R "$GITHUB_REPOSITORY" -n so-481 -D /tmp/so481
+          cp ../t/verify/verify_tests.rs svm-runner/src/
+          echo '#[cfg(test)] mod verify_tests;' >> svm-runner/src/lib.rs
+          bad=0
+          for v in main 461 481; do
+            rm -rf build; mkdir build; cp /tmp/so-main/*.so build/
+            [ $v = main ] || cp /tmp/so$v/percolator.so build/
+            echo "######## $v"; sha256sum build/percolator.so; ls -l build/percolator.so
+            cargo test --manifest-path svm-runner/Cargo.toml --release verify_ -- --nocapture --test-threads=1 > /tmp/out-$v.txt 2>&1 || bad=1
+            grep -vE '^\s*(Compiling|Downloaded|Downloading|Locking|Updating|Adding|Finished|Running|warning|-->|\||= |[0-9]+ \|)|^$' /tmp/out-$v.txt | head -300
+          done
+          exit $bad
