@@ -261,3 +261,63 @@ fn one_atom_keeps_an_empty_position() {
             costs the buffer {}", before as i64 - w.of_market(btc, "buffer") as i64);
     }
 }
+
+/// A market ends as most do: a loser is broke and there is no buffer. Its insurance pays no gain any more, and it is
+/// held until the last position is cleared. Dan holds one contract and hands it on before each attempt to clear it.
+#[test]
+fn held_for_nothing_after_a_shortfall() {
+    for front in [10_000, 1_000, 100] {
+        let mut w = World::new();
+        let insurer = w.owner(U);
+        let btc = w.market_with(&Terms { insurance_auth: insurer.kp.pubkey(), max_front_bps: front, ..w.terms() });
+        w.donate(DEPOSIT_INSURANCE, btc, 1_000 * U);
+        let (ann, bob, dan) = (w.owner(1_000 * U), w.owner(400 * U), w.owner(U));
+        w.trade(btc, &ann, &bob, 40 * U).unwrap();
+        w.trade(btc, &dan, &ann, 1).unwrap();
+        w.prices_without_keeper(&[(btc, 112 * U)]);
+        w.send(w.whole_portfolio_ix(vec![12], bob.pfl), &[]).unwrap();
+        assert_eq!(w.of_market(btc, "status"), WINDING_DOWN);
+        w.refresh(ann.pfl);
+        w.refresh(dan.pfl);
+        w.send(w.clear_ix(btc, ann.pfl), &[]).unwrap();
+        let state = ["realizedPool", "totalPosPnl", "insurance"].map(|n| w.of_market(btc, n));
+        let copy = |w: &World| World { svm: w.svm.clone(), payer: w.payer.insecure_clone(), admin: w.admin.insecure_clone(),
+            markets: w.markets.clone(), portfolios: w.portfolios.clone(), used: vec![], inner: vec![], ..*w };
+        let most = |w: &World| {
+            let (mut low, mut high) = (0, w.of_market(btc, "insurance"));
+            while low < high {
+                let n = low + (high - low + 1) / 2;
+                let mut t = copy(w);
+                let ix = t.pay_ix(WITHDRAW_INSURANCE, btc, insurer.kp.pubkey(), insurer.tok, n);
+                if t.send(ix, &[&insurer.kp]).is_ok() { low = n } else { high = n - 1 }
+            }
+            low
+        };
+        let free = most(&w);
+        // Dan moves on, for two signatures and one new portfolio each time
+        let (mut holder, mut moved, mut units) = (dan, 0, 0);
+        for _ in 0..30 {
+            w.wait(100);
+            let next = w.owner(U);
+            let clears = w.clear_ix(btc, holder.pfl);
+            match w.trade(btc, &next, &holder, 1) {
+                Ok((n, _)) => units = n,
+                Err(e) => { println!("  the hand-over is refused: {e}"); break }
+            }
+            w.send(clears, &[]).expect_err("nothing is there any more");
+            w.refused(w.market_ix(RESOLVE, btc), &[], "a position is left");
+            moved += 1;
+            holder = next;
+        }
+        let later = most(&w);
+        w.refresh(holder.pfl);
+        w.send(w.clear_ix(btc, holder.pfl), &[]).unwrap();
+        w.wait(1);
+        w.send(w.market_ix(RESOLVE, btc), &[]).unwrap();
+        let before = w.money(&ann);
+        w.send(w.claim_ix(btc, ann.pfl), &[]).unwrap();
+        println!("maxFrontBps {front}: pool, owed, insurance {state:?}; {free} of the insurance can leave; after {moved} hand-overs \
+            ({units} CU each) and {} slots {later}; at the end Ann is paid {}, insurance {}", moved * 100, w.money(&ann) - before,
+            w.of_market(btc, "insurance"));
+    }
+}
