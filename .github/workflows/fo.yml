@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "480", ref: "dc6dc60cc5367692783258ee411104444d072c74", sha: "dc6dc60c" }
+          - { name: "458", ref: "97b5862c0181cff58a2e91b1f6a65b52b0f6859b", sha: "97b5862c" }
     name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -19,10 +19,13 @@ jobs:
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre="Percolator.LimitBook.Proofs.FillStore Percolator.LimitBook.Proofs.QuoteSound Percolator.Matchers.Proofs.LimitSentences Percolator.Matchers.Proofs.LimitExample Percolator.Matchers.Proofs.LimitExampleLinked Percolator.Matchers.Proofs.LimitBookTradeNV Percolator.Matchers.Proofs.LimitLinks Percolator.Matchers.Proofs.LimitQuoteWorks"; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
+          pre=""; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
-      - run: CERTIFY_JOBS=2 ./scripts/build-and-test.sh
+      - run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; free -g; df -h / /mnt | tail -2
+      - run: CERTIFY_JOBS=1 ./scripts/build-and-test.sh
       - if: always()
         run: ls -l build/*.so; sha256sum build/*.so; cat programs.json
       - uses: actions/cache/save@v4
