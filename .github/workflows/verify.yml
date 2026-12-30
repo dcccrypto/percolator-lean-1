@@ -1,0 +1,32 @@
+name: verify-gains-1230
+on: { push: { branches: ["ci/verify-gains-1230"] } }
+permissions: { contents: read }
+jobs:
+  variant:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: noslot
+            file: Percolator/Core/Impl/PotPayout.lean
+            expr: 's/if status == STATUS_RESOLVED then 0 else owed/if status == STATUS_RESOLVED || status == STATUS_WINDDOWN then 0 else owed/'
+          - name: nohandover
+            file: Percolator/Core/Impl/TradeFill.lean
+            expr: 's/^\(  Scalar.require (s.opens = 0 || t.active) PErr.invalidStatus\)$/\1\n  Scalar.require (s.over = 0 || t.active) PErr.invalidStatus/'
+    name: "so-${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "76357670f114691412ec56f642ad3146c7382293" }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - env: { F: "${{ matrix.file }}", E: "${{ matrix.expr }}" }
+        run: |
+          set -euo pipefail
+          sed -i "$E" "$F"; git diff --stat; git diff; test -n "$(git diff)"
+          lake build lean-svm:lean-svm Percolator.Core.Program > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify | grep -E "output|rror|PASS|FAIL"
+          sha256sum build/percolator.so
+      - uses: actions/upload-artifact@v4
+        with: { name: "so-${{ matrix.name }}", path: "build/percolator.so" }
