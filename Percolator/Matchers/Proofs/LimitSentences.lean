@@ -165,6 +165,19 @@ theorem filled_shrinks (now : UInt64) (s : Orders) (i : Nat) (q : UInt64) (enoug
         exact remaining
   · exact ⟨first, by rw [at_i]; exact remaining⟩
 
+/-- Cutting an order "only reduce" to the fill that closes the position takes from orders only. -/
+theorem shrunk_shrinks (s : Orders) (i : Nat) (q held : UInt64) : Shrinks s (shrunk s i q held) := by
+  intro n
+  rcases shrunk_cases s i q held n with is | is
+  · rw [is]
+    exact Shrinks.refl s n
+  · rw [is]
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, id, rfl, id⟩
+    change (if _ then q else (s n).remaining) ≤ (s n).remaining
+    split
+    · next less => exact UInt64.le_of_lt less.2.2
+    · exact UInt64.le_refl _
+
 /-! ### Each quote comes from one order -/
 
 /-- What order `r` allows of the quote `q`. -/
@@ -214,32 +227,37 @@ theorem price_within (now : UInt64) (r : Order) (mark band : UInt64) (p : Nat) (
   · exact market _ price.2.2.2
   · exact market _ price.2.2.2
 
+/-- An order gives at most what it has. -/
+theorem most_left (r : Order) (a : MatcherRow) : mostFor r a ≤ r.remaining := by
+  have whole : cap r ≤ r.remaining := by
+    unfold cap
+    split
+    · exact min_le_right' _ _
+    · exact UInt64.le_refl _
+  unfold mostFor
+  split
+  · refine UInt64.le_trans ?_ whole
+    show (if cap r ≤ a.makerContracts then cap r else a.makerContracts) ≤ cap r
+    split
+    · exact UInt64.le_refl _
+    · next more => exact UInt64.le_of_lt (UInt64.not_le.mp more)
+  · exact whole
+
 /-- One row takes from one order, within its terms. -/
 theorem answer_takes (now : UInt64) (s s' : Orders) (a : MatcherRow) (q : LimitBook.Quote)
     (one : Answer now s a q s') :
-    ∃ i < 8, Within (s i) q ∧ Shrinks s s' ∧ q.qty.toNat + (s' i).remaining.toNat = (s i).remaining.toNat := by
+    ∃ i < 8, Within (s i) q ∧ Shrinks s s' ∧ q.qty.toNat + (s' i).remaining.toNat ≤ (s i).remaining.toNat := by
   obtain ⟨-, -, -, i, small, eligible, -, qty, nonzero, after⟩ := one
-  have capped : mostFor (s i) a ≤ (s i).remaining := by
-    have whole : cap (s i) ≤ (s i).remaining := by
-      unfold cap
-      split
-      · exact min_le_right' _ _
-      · exact UInt64.le_refl _
-    unfold mostFor
-    split
-    · refine UInt64.le_trans ?_ whole
-      show (if cap (s i) ≤ a.makerContracts then cap (s i) else a.makerContracts) ≤ cap (s i)
-      split
-      · exact UInt64.le_refl _
-      · next more => exact UInt64.le_of_lt (UInt64.not_le.mp more)
-    · exact whole
   have enough : q.qty ≤ (s i).remaining := by
     rw [qty]
-    refine UInt64.le_trans ?_ capped
-    exact min_le_right' _ _
-  obtain ⟨shrinks, left⟩ := filled_shrinks now s i q.qty enough
+    exact UInt64.le_trans (min_le_right' _ _) (most_left (s i) a)
+  have cuts := shrunk_shrinks s i q.qty a.makerContracts
+  have enough' : q.qty ≤ (shrunk s i q.qty a.makerContracts i).remaining := by
+    rw [shrunk_self]
+    exact cut_enough a.makerContracts enough
+  obtain ⟨shrinks, left⟩ := filled_shrinks now _ i q.qty enough'
   have positive : 0 < q.price.toNat := eligible.2.2.2.2.2.2.2.2.2.1
-  refine ⟨i, small, ⟨eligible.1, ?_, fun limited => ?_⟩, after ▸ shrinks, ?_⟩
+  refine ⟨i, small, ⟨eligible.1, ?_, fun limited => ?_⟩, after ▸ cuts.trans shrinks, ?_⟩
   · exact UInt64.pos_iff_ne_zero.mpr nonzero
   · have := price_within now (s i) a.mark a.bandBps _ positive eligible.2.2.2.2.2.2.2.2.1 limited
     split
@@ -249,9 +267,79 @@ theorem answer_takes (now : UInt64) (s s' : Orders) (a : MatcherRow) (q : LimitB
     · next buys =>
       rw [ite_eq_right buys] at this
       exact UInt64.le_iff_toNat_le.mpr this
-  · rw [after, left, UInt64.toNat_sub_of_le _ _ enough]
-    have := UInt64.le_iff_toNat_le.mp enough
+  · rw [after, left, UInt64.toNat_sub_of_le _ _ enough']
+    have := UInt64.le_iff_toNat_le.mp enough'
+    have := UInt64.le_iff_toNat_le.mp (cuts i).2.2.2.2.2.2.2.1
     omega
+
+private theorem over_either {C R : Prop} [Decidable C] [Decidable R] (s : Orders) (i j : Nat) (r r' o o' : Order)
+    (apart : C → j ≠ i) (gone : r.active = 0) (gone' : r'.active = 0) :
+    ((if C then
+        (if R then Audit.set (Audit.set (Audit.set s i r) j o) i r' else Audit.set (Audit.set s i r) j o')
+      else Audit.set s i r) i).active = 0 := by
+  have self_ (t : Orders) (x : Order) : Audit.set t i x i = x := ite_eq_left rfl
+  by_cases c : C
+  · rw [ite_eq_left c]
+    by_cases d : R
+    · rw [ite_eq_left d, self_]
+      exact gone'
+    · have off : Audit.set (Audit.set s i r) j o' i = Audit.set s i r i := ite_eq_right (Ne.symm (apart c))
+      rw [ite_eq_right d, off, self_]
+      exact gone
+  · rw [ite_eq_right c, self_]
+    exact gone
+
+/-- An order with nothing left is over. -/
+theorem filled_over (now : UInt64) (s : Orders) (i : Nat) (q : UInt64) (none : (s i).remaining - q = 0) :
+    (Audit.filled now s i q i).active = 0 := by
+  unfold Audit.filled
+  dsimp only
+  refine over_either s i (s i).link.toNat _ _ _ _ (fun c => ?_) ?_ ?_
+  · exact c.2.1
+  · exact ite_eq_left none
+  · exact ite_eq_left none
+
+theorem filled_partner (now : UInt64) (s : Orders) (i : Nat) (q : UInt64) (small : (s i).link.toNat < 8)
+    (apart : (s i).link.toNat ≠ i) (market : (s (s i).link.toNat).market = (s i).market)
+    (none : (s (s i).link.toNat).remaining - min q (s (s i).link.toNat).remaining = 0) :
+    (Audit.filled now s i q (s i).link.toNat).active = 0 := by
+  by_cases live : (s (s i).link.toNat).active = 0
+  · unfold Audit.filled Audit.set
+    dsimp only
+    rw [ite_eq_right apart, ite_eq_right (fun c => c.2.2.1 live), ite_eq_right apart]
+    exact live
+  · unfold Audit.filled Audit.set
+    dsimp only
+    rw [ite_eq_right apart, ite_eq_left ⟨small, apart, live, market⟩, ite_eq_left none, ite_eq_right apart,
+      ite_eq_left rfl]
+
+theorem doneWhenClosed : Audit.DoneWhenClosed := by
+  intro now s s' a q one whole
+  obtain ⟨-, -, -, i, small, eligible, first, qty, -, rfl⟩ := one
+  have at_i := shrunk_self s i q.qty a.makerContracts
+  have low : q.qty ≤ (s i).remaining := qty ▸ UInt64.le_trans (min_le_right' _ _) (most_left (s i) a)
+  refine ⟨i, small, eligible, first, qty, fun reduce => ?_, fun lt apart market reduce => ?_⟩
+  · refine filled_over now _ i _ ?_
+    rw [at_i]
+    rw [UInt64.le_antisymm (cut_whole (s i) q.qty a.makerContracts ⟨reduce, whole⟩) (cut_enough _ low)]
+    exact UInt64.sub_self _
+  · by_cases live : (s (s i).link.toNat).active = 0
+    · have cuts := shrunk_shrinks s i q.qty a.makerContracts
+      have enough' : q.qty ≤ (shrunk s i q.qty a.makerContracts i).remaining := by
+        rw [at_i]
+        exact cut_enough a.makerContracts low
+      exact Classical.byContradiction fun on =>
+        (cuts.trans (filled_shrinks now _ i q.qty enough').1 _).2.2.2.2.2.2.2.2.1 on live
+    have at_j : shrunk s i q.qty a.makerContracts (s i).link.toNat =
+        cutTo (s (s i).link.toNat) q.qty a.makerContracts := ite_eq_left (.inr ⟨rfl, lt, live, market⟩)
+    have link : (shrunk s i q.qty a.makerContracts i).link = (s i).link := by rw [at_i]; rfl
+    have over := filled_partner now (shrunk s i q.qty a.makerContracts) i q.qty (by rw [link]; exact lt)
+      (by rw [link]; exact apart) (by rw [link, at_j, at_i]; exact market) (by
+        rw [link, at_j]
+        exact (cut_rest (s (s i).link.toNat) q.qty a.makerContracts).trans
+          (ite_eq_left ((closes_iff _ _ _).mpr ⟨reduce, whole⟩)))
+    rw [link] at over
+    exact over
 
 /-- What is taken from order `i`, if the quote at position `j` comes from order `slots[j]`. -/
 def takenFrom (answers : List LimitBook.Quote) (slots : List Nat) (i : Nat) : Nat :=

@@ -268,7 +268,8 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
       change CallerIs sysvarAcct.data percolator dex portfolio book
       unfold CallerIs
       decide +kernel
-    · refine ⟨[⟨990000, 300⟩], filled quoteCall.c.slot (view quoteCall.book.old.data).order 0 300, ?_⟩
+    · refine ⟨[⟨990000, 300⟩], filled quoteCall.c.slot (shrunk (view quoteCall.book.old.data).order 0 300
+        (MatcherRequest.row quoteData 0).makerContracts) 0 300, ?_⟩
       rw [rows]
       refine ⟨_, ⟨by decide +kernel, by decide +kernel, by decide +kernel, 0, by decide, ?_, ?_, ?_,
         by decide, rfl⟩, rfl⟩
@@ -311,7 +312,12 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
         decide
       subst zero
       rw [at0, most] at qty
-      rw [last, is, qty]
+      rw [last, is, qty, shrunk_off]
+      rintro k (rfl | ⟨named, -⟩)
+      · rw [at0]; decide +kernel
+      · have one : k = 1 := named.trans (by rw [at0]; rfl)
+        subst one
+        rw [at1]; decide +kernel
     | [], answers => exact answers.elim
     | _ :: _ :: _, answers =>
       obtain ⟨_, _, rest⟩ := answers

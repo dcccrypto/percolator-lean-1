@@ -327,7 +327,8 @@ theorem someQuote : Audit.SomeQuote := by
       change CallerIs sysvarAcct.data percolator dex portfolio book
       unfold CallerIs
       decide +kernel
-    · refine ⟨[⟨1000000, 300⟩], filled quoteCall.c.slot (view quoteCall.book.old.data).order 0 300, ?_⟩
+    · refine ⟨[⟨1000000, 300⟩], filled quoteCall.c.slot (shrunk (view quoteCall.book.old.data).order 0 300
+        (MatcherRequest.row quoteData 0).makerContracts) 0 300, ?_⟩
       rw [rows]
       refine ⟨_, ⟨by decide +kernel, by decide +kernel, by decide +kernel, 0, by decide, ?_, ?_, ?_,
         by decide, rfl⟩, rfl⟩

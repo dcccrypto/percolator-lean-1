@@ -49,8 +49,8 @@ theorem set_safe (s : Orders) (i : Nat) (o : Order) (safe : SafeOrders s)
 theorem answers_safe (now : UInt64) : ∀ (rows : List MatcherRow) (answers : List LimitBook.Quote) (s s' : Orders),
     Answers now s rows answers s' → SafeOrders s → SafeOrders s'
   | [], [], _, _, same, safe => same ▸ safe
-  | _ :: os, _ :: as, s, s', ⟨mid, ⟨_, _, _, i, small, _, _, _, _, after⟩, more⟩, safe =>
-    answers_safe now os as mid s' more (after ▸ filled_safe now s i _ safe small)
+  | _ :: os, _ :: as, _, s', ⟨mid, one, more⟩, safe =>
+    answers_safe now os as mid s' more (answer_safe one safe)
   | [], _ :: _, _, _, no, _ => no.elim
   | _ :: _, [], _, _, no, _ => no.elim
 
