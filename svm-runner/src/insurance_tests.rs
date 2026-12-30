@@ -15,6 +15,7 @@ const UNLOCK: usize = 96;
 const EXIT_CAP: usize = 112;
 
 const WAIT: u64 = 1_000;
+thread_local!(static SHARE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
 const MIN_PAYOUT_NOT_MET: &str = "Custom(515)";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -81,7 +82,7 @@ impl Pool {
         let (mkt, tag) = (key.pubkey(), if kind == Kind::Insurance { b"insp" } else { b"bufp" });
         let seeds: [&[u8]; 4] = [tag, mkt.as_ref(), &0u64.to_le_bytes(), &wait.to_le_bytes()];
         let pool = Address::find_program_address(&seeds, &ins).0;
-        let mut terms = Terms { max_front_bps: 10_000, ..w.terms() };
+        let mut terms = Terms { max_front_bps: 10_000, min_buffer_bps: SHARE.get(), ..w.terms() };
         if kind == Kind::Insurance { terms.insurance_auth = pool } else { terms.buffer_auth = pool }
         w.send(ix_new_market(w.core, w.dex, mkt, w.mint, w.admin.pubkey(), &terms), &[&key]).unwrap();
         w.markets.push(mkt);
@@ -415,4 +416,59 @@ fn accounts_of_a_wrong_length() {
             p.w.send(ix, &signers).unwrap();
         }
     }
+}
+
+/// A gain needs the insurance, nothing is lent, and the holder can neither leave nor forfeit, not even with one share.
+#[test]
+fn a_gain_holds_the_depositors() {
+    let mut p = Pool::new(Kind::Insurance, 0);
+    let (ann, bob) = (p.w.owner(1_000 * U), p.w.owner(1_000 * U));
+    p.w.trade(p.mkt, &ann, &bob, 40 * U).unwrap();
+    p.w.prices_without_keeper(&[(p.mkt, 112 * U)]);
+    for booked in [false, true] {
+        if booked {
+            p.w.refresh(ann.pfl);
+        }
+        let of = |n: &str| p.w.of_market(p.mkt, n);
+        let state = (of("insurance"), of("insFronted"), of("totalPosPnl"));
+        let holder = p.holder.insecure_clone();
+        let mut w = [p.shares(), 1, 0].map(|n| {
+            let ix = if n == 0 { p.forfeit() } else { p.withdraw(n, 1) };
+            let before = p.w.svm.clone();
+            let sent = p.w.send(ix, &[&holder]).map(|_| "works");
+            p.w.svm = before;
+            sent
+        }).into_iter();
+        println!("Ann's gain booked: {booked}; insurance, lent, owed: {state:?}. All shares: {:?}; one share: {:?}; forfeit: {:?}",
+            w.next().unwrap(), w.next().unwrap(), w.next().unwrap());
+    }
+}
+
+/// Issue 485: a buffer of $200 from two depositors, and the positions ask for $100 of it. Who leaves first is paid in
+/// full, the other one is held and carries the whole loss.
+#[test]
+fn who_leaves_first() {
+    for share in [0, 500] {
+        SHARE.set(share);
+        for first_leaves in [false, true] {
+            let mut p = Pool::new(Kind::Buffer, 0);
+            let mkt = p.mkt;
+            let (ann, bob) = (p.w.owner(200 * U), p.w.owner(10_000 * U));
+            p.w.trade(mkt, &ann, &bob, 20 * U).unwrap();
+            let holder = p.holder.insecure_clone();
+            if first_leaves {
+                p.done(p.withdraw(p.shares(), 1));
+            }
+            let got = token_amount(&p.w.svm, &p.tok);
+            // the other one asks right after
+            let other_free = p.cash();
+            let asks = (p.w.of_market(mkt, "oiLong") / 10_000 * share) * 100;
+            p.w.prices_without_keeper(&[(mkt, 86 * U)]);
+            p.w.send(p.w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap();
+            println!("share {share}, the first leaves {first_leaves}: he has {got}; then in the buffer {other_free}, asked {asks}; \
+                after a loss of $80 the buffer has {}", p.cash());
+            let _ = &holder;
+        }
+    }
+    SHARE.set(0);
 }

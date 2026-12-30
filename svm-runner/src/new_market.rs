@@ -24,6 +24,8 @@ pub(crate) struct Terms {
     pub insurance_auth: Address,
     pub buffer_auth: Address,
     pub rent_to: Address,
+    /// Only where the program has this field (issue 485).
+    pub min_buffer_bps: u64,
 }
 
 impl Terms {
@@ -33,7 +35,7 @@ impl Terms {
         Terms {
             im_bps: 1000, mm_bps: 500, liq_fee_bps: 100, trade_fee_bps: 0, max_move_bps: 75,
             max_oi: 1_000_000 * POS_SCALE, max_staleness: 200, min_mm: 1, funding_cfg: 0, max_front_bps: 5000,
-            reward_recipient: creator, insurance_auth: NOBODY, buffer_auth: NOBODY, rent_to: creator,
+            reward_recipient: creator, insurance_auth: NOBODY, buffer_auth: NOBODY, rent_to: creator, min_buffer_bps: 0,
         }
     }
 
@@ -47,6 +49,9 @@ impl Terms {
         }
         for key in [self.reward_recipient, self.insurance_auth, self.buffer_auth, self.rent_to] {
             data.extend_from_slice(key.as_ref());
+        }
+        if crate::world::has("Market", "minBufferBps") {
+            data.extend_from_slice(&self.min_buffer_bps.to_le_bytes());
         }
         data
     }
@@ -72,7 +77,7 @@ pub(crate) fn ix_new_market(
 pub(crate) fn market_without_price(
     svm: &mut LiteSVM, payer: &Keypair, prog: Address, dex: Address, mint: Address, oracle: Address, terms: &Terms,
 ) -> Address {
-    let market = create_prog_acc_kp(svm, &prog, MARKET_SIZE);
+    let market = create_prog_acc_kp(svm, &prog, crate::world::size("Market"));
     send_ok(svm, ix_new_market(prog, dex, market.pubkey(), mint, oracle, terms), payer, &[payer, &market]);
     market.pubkey()
 }

@@ -47,6 +47,10 @@ fn fields(record: &str) -> impl Iterator<Item = (String, usize, usize)> {
     })
 }
 
+pub(crate) fn has(record: &str, name: &str) -> bool {
+    fields(record).any(|(n, _, _)| n == name)
+}
+
 pub(crate) fn size(record: &str) -> usize {
     fields(record).map(|(_, at, size)| at + size).max().unwrap()
 }
