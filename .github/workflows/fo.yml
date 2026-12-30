@@ -1,14 +1,14 @@
-name: fixothers-1230 build
+name: fixothers-1230 gate
 on: { push: { branches: ["ci/fixothers-1230"] } }
 permissions: { contents: read }
 jobs:
-  build:
+  gate:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "480", ref: "edc6a9790c9e0ef0b68b93875873642db81472d8", sha: "edc6a979" }
-    name: "build-${{ matrix.name }}-${{ matrix.sha }}"
+          - { name: "480", ref: "dc6dc60cc5367692783258ee411104444d072c74", sha: "dc6dc60c" }
+    name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -22,6 +22,9 @@ jobs:
           pre="Percolator.LimitBook.Proofs.FillStore Percolator.LimitBook.Proofs.QuoteSound Percolator.Matchers.Proofs.LimitSentences Percolator.Matchers.Proofs.LimitExample Percolator.Matchers.Proofs.LimitExampleLinked Percolator.Matchers.Proofs.LimitBookTradeNV Percolator.Matchers.Proofs.LimitLinks Percolator.Matchers.Proofs.LimitQuoteWorks"; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
+      - run: CERTIFY_JOBS=2 ./scripts/build-and-test.sh
+      - if: always()
+        run: ls -l build/*.so; sha256sum build/*.so; cat programs.json
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}" }
