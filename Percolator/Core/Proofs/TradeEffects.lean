@@ -889,7 +889,7 @@ theorem fill_premium {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m
           (PREM_ZERO.toNat ≤ (Proofs.TradeFill.faded t slot m).toNat + PREM_FULL.toNat ∧
             (Proofs.TradeFill.faded t slot m).toNat ≤ PREM_ZERO.toNat + PREM_FULL.toNat) →
           s.over.toNat + s.opens.toNat ≠ 0 →
-          Percolator.Core.Proofs.TradeStep.Pulled t (s.over + s.opens)
+          Percolator.Core.Proofs.TradeStep.Pulled t s.opens (s.over + s.opens)
             (Impl.Settle.greatest m'.long.contracts m'.short.contracts) (pick o.price o.price t.mark)
             (Proofs.TradeFill.faded t slot m) m'.premium)) := by
   obtain ⟨heldShort, heldLong, -, -, z, -, -, -, -, hs, hl, -, -, -, -, -, -, -, paid, -, prem, -⟩ :=

@@ -103,7 +103,7 @@ structure Paid (t : Terms) (s : Split) (qty price contracts fees premium : UInt6
   moves : t.premTop.toNat ≤ 1000000000000 → price.toNat ≤ 10 ^ 12 → t.mark.toNat ≤ 10 ^ 12 →
     s.over.toNat + s.opens.toNat ≤ 10 ^ 13 →
     PREM_ZERO.toNat ≤ premium.toNat + PREM_FULL.toNat ∧ premium.toNat ≤ PREM_ZERO.toNat + PREM_FULL.toNat →
-    s.over.toNat + s.opens.toNat ≠ 0 → Pulled t (s.over + s.opens) contracts price premium m.premium
+    s.over.toNat + s.opens.toNat ≠ 0 → Pulled t s.opens (s.over + s.opens) contracts price premium m.premium
 
 theorem pay_ok {t : Terms} {s : Split} {qty price contracts fees premium : UInt64} {m : Money}
     (whole : s.closes.toNat + s.over.toNat + s.opens.toNat = qty.toNat)
@@ -134,7 +134,7 @@ theorem pay_ok {t : Terms} {s : Split} {qty price contracts fees premium : UInt6
   · intro a1 a2 a3 a4 a5 some
     have z : ¬ s.over + s.opens = 0 := fun z => some (by rw [← sum, z]; rfl)
     simp only [z, ite_false]
-    exact movePremium_ok a1 a2 a3 (by rw [sum]; exact a4) a5
+    exact movePremium_ok a1 a2 a3 (by omega) (by rw [sum]; exact a4) a5
 
 /-- Sentence 4: what the two traders pay is what they get and the fees of the market. So whoever pays also pays the
     rounding: the price difference is rounded up for the one who gets it, and each fee is rounded up for the market. -/
