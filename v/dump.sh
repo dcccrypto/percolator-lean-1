@@ -1,6 +1,7 @@
 # dump.sh TREE: (entry, sha, kind, name, type[, value of a def]) of every constant of every passing certificate
 set -euo pipefail
 t=$1; R=$PWD; mkdir -p out/parts
+export ELAN_TOOLCHAIN=$(cat $t/lean-toolchain)
 (cd $t && lake build lean-svm > /dev/null && rm -rf .lake/build/cert-cache && bash scripts/check-certify-kernel.sh > ../out/$t.log 2>&1) || { tail -30 out/$t.log; exit 1; }
 LP=$(cd $t && lake env printenv LEAN_PATH); BIN=$(cd $t && lake env lean --print-prefix)/bin/lean
 n=0

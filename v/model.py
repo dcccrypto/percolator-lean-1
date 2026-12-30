@@ -12,6 +12,8 @@ M = next(n for n in names if re.fullmatch(r'LsvmKernelCert_[0-9a-f]+', n))
 kinds = ['data', 'base', 'steps', 'chunks', 'side', 'apart', 'late', 'defs', 'source', 'lowered']
 def key(n):
     s = n[len(M) + 1:]; k = next(i for i, k in enumerate(kinds) if s.startswith(k)); num = re.search(r'\d+$', s)
+    late = ['mach', 'text', 'textLen', 'elfForm', 'textInsns', 'elf']
+    if s.startswith('late_'): return (k, late.index(s[5:]) if s[5:] in late else (99 if s[5:] != 'supplied' else 999), s)
     return (k, int(num.group()) if num else 0, s)
 order = sorted((n for n in names if n != M), key=key) + [M]
 needs = {n: [x for x in re.findall(r'^import (LsvmKernelCert_\S+)', open(f'{d}/{n}.lean').read(), re.M)] for n in order}
@@ -35,7 +37,10 @@ for th in (1, 4):
             peak = max(peak, sum(cost[n][1] for _, n in running))
             running.sort(); t, n = running.pop(0); done.add(n)
         path = {}
-        for n in order: path[n] = cost[n][0] + max((path[x] for x in needs[n]), default=0)
+        def longest(n):
+            if n not in path: path[n] = cost[n][0] + max((longest(x) for x in needs[n]), default=0)
+            return path[n]
+        for n in order: longest(n)
         top = max(order, key=lambda n: cost[n][1]); slow = max(order, key=lambda n: cost[n][0])
         print(f'MODEL {prog} tree={os.path.basename(tree)} jobs={W} threads={th} workers={workers} modules={len(order)} wall={t:.1f} '
               f'critical={max(path.values()):.1f} cpu={sum(c[2] for c in cost.values()):.0f} peak_sum_rss_mb={peak} '

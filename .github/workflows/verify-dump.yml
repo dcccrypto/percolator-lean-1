@@ -21,7 +21,7 @@ jobs:
       - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
       - run: |
           mkdir -p out
-          for w in 8 16; do for t in a b; do python3 -I ci/v/model.py $PWD/$t ${{ matrix.prog }} $w | tee -a out/model-${{ matrix.prog }}.txt; done; done
+          set -o pipefail; for w in 8 16; do for t in a b; do python3 -I ci/v/model.py $PWD/$t ${{ matrix.prog }} $w | tee -a out/model-${{ matrix.prog }}.txt; done; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "v-model-${{ matrix.prog }}", path: out, retention-days: 10 }
