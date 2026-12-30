@@ -37,9 +37,9 @@ theorem epoch_grows {dep : Deployment} {c c' : Chain} {history : List TxEntry} {
     epochAt (configAt c cfg) c.slot ≤ epochAt (configAt c' cfg) c'.slot := by
   have fixed := (scheduleFixed dep c c' history cfg reached path record).2
   have genesis : (configAt c' cfg).genesisSlot = (configAt c cfg).genesisSlot :=
-    congrArg IncentiveConfig.genesisSlot fixed
+    (congrArg IncentiveConfig.genesisSlot fixed :)
   have len : (configAt c' cfg).epochLenSlots = (configAt c cfg).epochLenSlots :=
-    congrArg IncentiveConfig.epochLenSlots fixed
+    (congrArg IncentiveConfig.epochLenSlots fixed :)
   unfold epochAt
   rw [genesis, len]
   exact Nat.div_le_div_right (Nat.sub_le_sub_right (path_slot path) _)
