@@ -413,7 +413,7 @@ structure Addable (passed : UInt8) (c : Chain) (money : UInt64) : Prop where
   cfg : IsRecord (c.acctOrEmpty cfgKey) pid IncentiveConfig.size CONFIG
   program : (cfgOf (c.acctOrEmpty cfgKey)).govProgram = gov
   realm : (cfgOf (c.acctOrEmpty cfgKey)).govRealm = gov
-  delay : (cfgOf (c.acctOrEmpty cfgKey)).activationDelayEpochs = 1
+  delay : (cfgOf (c.acctOrEmpty cfgKey)).activationDelayEpochs = 2
   len : (cfgOf (c.acctOrEmpty cfgKey)).epochLenSlots = 100
   gen : (cfgOf (c.acctOrEmpty cfgKey)).genesisSlot = 10
   count : (cfgOf (c.acctOrEmpty cfgKey)).targetCount = 1
@@ -732,12 +732,12 @@ theorem targetOnce : ∃ (d₁ d₂ : AddTarget) (between : List TxEntry), Reach
   have vprop : v.prop.old = propAcct addProp 2 ADD_TARGET rewarded2 0 := wprop
   have vpropRead : v.prop.before = GovProposal.readBytes (propAcct addProp 2 ADD_TARGET rewarded2 0).data := by
     rw [← vprop]; rfl
-  have pendingAt : d.target.after.pendingActivateEpoch.toNat = 1 := by
+  have pendingAt : d.target.after.pendingActivateEpoch.toNat = 2 := by
     rw [from_]
     unfold epochAt
     rw [before, h.cfg.gen, h.cfg.len, h.voting.delay, show d.c.slot = 10 from h.slot]
     decide
-  have pendingIs : d.target.after.pendingActivateEpoch = 1 := UInt64.toNat.inj pendingAt
+  have pendingIs : d.target.after.pendingActivateEpoch = 2 := UInt64.toNat.inj pendingAt
   have heldNone : reserved d.target.after.activeWeight d.target.after.pendingWeight
       d.target.after.pendingActivateEpoch = 0 := by
     have value : d.target.after.pendingWeight = 0 := by
@@ -779,7 +779,7 @@ theorem targetOnce : ∃ (d₁ d₂ : AddTarget) (between : List TxEntry), Reach
     · unfold epochAt
       rw [vtarget, vcfg, vslot, pendingAt, cfgFields]
       change (_ - (cfgOf (c.acctOrEmpty cfgKey)).genesisSlot.toNat) /
-        (cfgOf (c.acctOrEmpty cfgKey)).epochLenSlots.toNat < 1
+        (cfgOf (c.acctOrEmpty cfgKey)).epochLenSlots.toNat < 2
       rw [h.cfg.gen, h.cfg.len]; decide
     · rw [vtarget, vpropRead]
       refine propId.trans ?_
