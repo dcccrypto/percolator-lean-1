@@ -14,7 +14,8 @@ done
 echo "names with differing copies, union:"; grep -P '\tDIFFER\t' one/dups | head -40 || true
 # the final design: the replay plus the proofs that check_copies.lean hands to the kernel, listed by a copy of it that prints each
 cd ../svm
-sed 's/^        checked := checked + 1$/        IO.println s!"COPY {n}\\t{mixHash t.type.hash t.value.hash}"\n&/' scripts/check_copies.lean > /tmp/list_copies.lean
+sed 's/^      if let \.error e := env\.toKernelEnv\.addDeclCore.*/      IO.println s!"COPY {t.name}\\t{mixHash t.type.hash t.value.hash}"\n&/' scripts/check_copies.lean > /tmp/list_copies.lean
+grep -c 'IO.println s!"COPY' /tmp/list_copies.lean
 d=$(mktemp -d); printf 'import %s\n' $T > $d/U.lean; lake env lean -R $d -o $d/U.olean $d/U.lean
 lake env sh -c 'export LEAN_PATH="$1:$LEAN_PATH"; lean --run /tmp/list_copies.lean U' sh $d > ../out/copies.log
 cd ../out; tail -1 copies.log

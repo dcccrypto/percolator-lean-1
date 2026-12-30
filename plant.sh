@@ -59,4 +59,14 @@ case $1 in
     refused plantedClash new $T1 $T2 ;;
   one-argument)
     for m in "" $T3; do old $m > /tmp/a 2>&1; a=$?; new $m > /tmp/b 2>&1; b=$?; echo "args=[$m] exit old=$a new=$b"; cat /tmp/b; diff /tmp/a /tmp/b && echo SAME-OUTPUT || exit 1; [ $a = 0 ] && [ $b = 0 ] || exit 1; done ;;
+  gap) # build-and-test.sh steps 0, 1 (the three targets), 1a and 1b with the bad proof left in the source
+    skip LeanSVM.Sha256 plantedCopy True True; good LeanSVM.Keccak256 plantedCopy True True.intro
+    git diff --stat
+    lake build $T1 $T2 $T3 > /tmp/build 2>&1 || { tail -30 /tmp/build; exit 1; }; echo BUILT
+    for c in check_reach check_docs check_tactics; do python3 -B scripts/$c.py || exit 1; done
+    python3 -B scripts/verify_gate.py LeanSVM/Svm/Checker.lean LeanSVM/Svm/CheckerDeclTest.lean LeanSVM/Svm/CheckerTest.lean LeanSVM/Verify/DslCheckedResultTest.lean || exit 1
+    accepted old $T1 $T2 $T3
+    accepted old
+    accepted new   # one target: the changed script passes over it as well
+    refused 'kernel rejects plantedCopy' new $T1 $T2 $T3 ;;
 esac

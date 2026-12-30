@@ -53,7 +53,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { case: [self, target1, target2, target3, shared, copy-across, copy-within, closed, one-argument] } }
+    strategy: { fail-fast: false, matrix: { case: [gap, self, target1, target2, target3, shared, copy-across, copy-within, closed, one-argument] } }
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
