@@ -39,6 +39,7 @@ import Percolator.Incentives.Impl.OpenCheckpoint
 import Percolator.Incentives.Impl.OpenPool
 import Percolator.Incentives.Impl.Submit
 import Percolator.Incentives.Impl.Veto
+import Percolator.Incentives.Proofs.AddedKept
 import Percolator.Incentives.Proofs.AddFirst
 import Percolator.Incentives.Proofs.AddFirstWorks
 import Percolator.Incentives.Proofs.AddTarget

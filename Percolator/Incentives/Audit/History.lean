@@ -207,6 +207,20 @@ def ProposalUsedOnce : Prop := ∀ (inc gov : Deployment) (cfg : Pubkey) (number
   Uses inc gov cfg number c₁ c₁' → Uses inc gov cfg number c₂ c₂' →
   HistoryPath (JoinedStep inc gov) c₁' between c₂ → False
 
+def targetAt (c : Chain) (k : Pubkey) : IncentiveTarget := IncentiveTarget.readBytes (c.acctOrEmpty k).data
+
+/-- Until an added target starts, only the veto of the proposal that added it touches its record: whatever else is voted
+and applied, the record is there and is as it was added. So all that `VetoAdd.Allowed` asks of the target holds until
+then, and a realm that vetoes the proposal in time gets the target's address, its place and its share back. -/
+def AddedUntilStart : Prop := ∀ (inc gov : Deployment) (d : AddTarget) (c' : Chain) (between : List TxEntry),
+  Reached entry inc d.c → Percolator.Governance.Audit.OnChain gov d.c → JoinedRun inc gov d →
+  d.cfg.before.govProgram = gov.progId → HistoryPath (JoinedStep inc gov) d.committed between c' →
+  (∀ e ∈ between, ¬VetoesTarget d.target.key e) →
+  let added := targetAt d.committed d.target.key
+  epochAt (configAt c' d.cfg.key) c'.slot < added.pendingActivateEpoch.toNat →
+  TargetIn c' inc.progId d.target.key ∧ targetAt c' d.target.key = added ∧ added.activeWeight = 0 ∧
+    added.pendingPropId = d.prop.before.proposalId
+
 /-- No slot of a receipt is rewarded twice by a distributor, also after the checkpoint is closed and opened again:
 the slots that a later submission counts begin where an earlier one ended, or later. -/
 def NoSlotTwice : Prop := ∀ (dep : Deployment) (d₁ d₂ : Submit), Later dep d₁ d₂ →
