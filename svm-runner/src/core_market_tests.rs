@@ -79,7 +79,8 @@ fn a_premium_counts_only_for_what_was_open() {
     w.price(btc, PRICE);
     w.keeper();
     let paid = start - w.money(&cat);
-    assert!(paid <= 1_000, "she paid {paid} for a premium from before she came");
+    println!("       [core] funding that she paid in eight hours for a premium from before she came: {paid}");
+    assert!(paid <= 1_000, "{paid}");
     w.check();
 }
 
