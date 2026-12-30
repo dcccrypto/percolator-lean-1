@@ -254,6 +254,28 @@ impl Gang {
         token_amount(&self.w.svm, &self.purse) + self.f.iter().map(|o| self.w.money(o)).sum::<u64>()
     }
 
+    /// What lies in the pots of their markets, and gains of theirs that wait: `theirs` leaves it out.
+    fn in_pots(&self) -> u64 {
+        let pots = ["insurance", "buffer", "rewardAccrued", "realizedPool"];
+        self.own.iter().map(|m| pots.iter().map(|p| self.w.of_market(*m, p)).sum::<u64>()).sum()
+    }
+
+    fn tell(&self, title: &str) {
+        println!("  {title}: slot {}, purse {}, theirs {}, in pots {}", get_slot(&self.w.svm), token_amount(&self.w.svm, &self.purse) as i64
+            - PURSE as i64, self.theirs() as i64 - PURSE as i64, self.in_pots());
+        for m in self.own {
+            let of = |n: &str| self.w.of_market(m, n);
+            println!("    own: status {} since {}, insurance {}, lent {}, pool {}, owed {}, buffer {}, front {}, last price {}", of("status"),
+                if world::has("Market", "windDownSlot") { of("windDownSlot") } else { 0 }, of("insurance"), of("insFronted"),
+                of("realizedPool"), of("totalPosPnl"), of("buffer"), of("maxFrontBps"), of("lastOracleSlot"));
+        }
+        for (i, o) in self.f.iter().enumerate() {
+            let gains = self.own.map(|m| (self.w.units(o, m), self.w.of_position(o, m, "posPnl")));
+            println!("    {i}: money {}, margin {}, btc {}, own (units, unpaid) {gains:?}", self.w.money(o),
+                self.w.of_portfolio(o.pfl, "totalIm"), self.w.units(o, self.btc));
+        }
+    }
+
     /// They take out all they can. True if the purse is full again, and not from money that one of them had before:
     /// together they have what they had.
     fn home(&mut self, had: u64) -> bool {
@@ -279,6 +301,7 @@ impl Gang {
 fn search() {
     let env = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
     let (seconds, threads, seed) = (env("SECONDS", 50), env("THREADS", 3), env("SEED", 1));
+    let trace = std::env::var("TRACE").is_ok();
     let run = move |t: u64| {
         let mut r = Rng((seed * 1_000 + t + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let end = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
@@ -308,7 +331,15 @@ fn search() {
                 let short = g.short(&held);
                 if short > 100 {
                     n[3] += 1;
-                    if g.home(had) && g.short(&held) > 100 {
+                    let end_ = trace.then(|| g.copy());
+                    // money that stays in their pots behind the gain is no trick: only what is missing beyond it counts
+                    if g.home(had) && g.short(&held) > g.in_pots() + 100 {
+                        if let Some(e) = end_ {
+                            println!("FIND short {short}: {done:?}");
+                            start.tell("before the slot");
+                            e.tell("after the calls");
+                            g.tell("after they took out all they can");
+                        }
                         n[4] += 1;
                         worst = worst.max(short);
                         if first.as_ref().map_or(true, |(_, d): &(u64, Vec<Op>)| done.len() < d.len()) {

@@ -4,10 +4,12 @@ use super::*;
 /// The key takes the buffer out in the slot before a loss that it would have paid. What the winner does not get.
 #[test]
 fn buffer_taken_before_the_loss() {
-    for takes in [false, true] {
+    // with a share (#485): 5% and 10% of $10,000
+    let shares: &[u64] = if world::has("Market", "minBufferBps") { &[0, 500, 1_000] } else { &[0] };
+    for (takes, min_buffer_bps) in shares.iter().flat_map(|s| [(false, *s), (true, *s)]) {
         let mut w = World::new();
         let key = w.owner(U);
-        let btc = w.market_with(&Terms { buffer_auth: key.kp.pubkey(), ..w.terms() });
+        let btc = w.market_with(&Terms { buffer_auth: key.kp.pubkey(), min_buffer_bps, ..w.terms() });
         w.donate(DEPOSIT_BUFFER, btc, 1_000 * U);
         let (ann, bob) = (w.owner(1_000 * U), w.owner(100_000 * U));
         w.trade(btc, &ann, &bob, 100 * U).unwrap();
@@ -16,8 +18,13 @@ fn buffer_taken_before_the_loss() {
         for i in 0..15 {
             price -= price * MAX_MOVE_BPS / 10_000;
             if i == 14 && takes {
-                let sent = w.send(w.pay_ix(WITHDRAW_BUFFER, btc, key.kp.pubkey(), key.tok, 1_000 * U), &[&key.kp]);
-                println!("the key takes the buffer: {:?}", sent.map(|_| "paid"));
+                // all, or else as much as goes in steps of $10
+                let mut took = 0;
+                for n in [1_000, 500].into_iter().chain([10; 50]) {
+                    let sent = w.send(w.pay_ix(WITHDRAW_BUFFER, btc, key.kp.pubkey(), key.tok, n * U), &[&key.kp]);
+                    took += if sent.is_ok() { n } else { 0 };
+                }
+                println!("share {min_buffer_bps}: the key takes ${took} of the buffer");
             }
             w.wait(2);
             w.price(btc, price);
