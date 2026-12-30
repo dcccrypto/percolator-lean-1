@@ -1,8 +1,0 @@
-/.lake/
-/build/
-/svm-runner/target/
-*.so
-*.o
-*.elf
-*.bin
-.DS_Store
