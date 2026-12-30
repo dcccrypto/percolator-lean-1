@@ -1,7 +1,7 @@
 name: cert-pack-1230-verify
 on:
   push:
-    branches: ["ci/cert-pack-1230b*"]
+    branches: ["ci/cert-pack-1230c*"]
 permissions:
   contents: read
   actions: read
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: trees, run-id: "${{ env.TREES_RUN }}", github-token: "${{ github.token }}" }
       - run: tar --zstd -xf trees.tzst && rm -rf trees.tzst a
-      - run: cd b && bash ../ci/perf/plants.sh
+      - run: set -euo pipefail; cd b && bash ../ci/perf/plants.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: plants, path: out, retention-days: 10 }
@@ -38,6 +38,7 @@ jobs:
         with: { name: trees, run-id: "${{ env.TREES_RUN }}", github-token: "${{ github.token }}" }
       - run: tar --zstd -xf trees.tzst && rm trees.tzst && mkdir -p out
       - run: |
+          set -euo pipefail
           t=${{ matrix.tree }}
           (cd "$t" && lake build lean-svm > /dev/null 2>&1 && bash scripts/check-certify-kernel.sh > "../out/$t.log" 2>&1) || { tail -40 "out/$t.log"; exit 1; }
           python3 -I - "$t/.lake/build/cert-cache" "out/$t.manifest" <<'PY'
@@ -60,6 +61,8 @@ jobs:
           print(f"{out}: {len(rows)} passing certs")
           PY
           (cd "$t" && lake env lean --run ../ci/perf/dump_stmts.lean "../out/$t.manifest" "../out/$t") | tee "out/$t.dump.summary"
+          test -s "out/$t.thms"
+          test -s "out/$t.all"
           LC_ALL=C sort "out/$t.thms" | zstd -3 -o "out/$t.thms.zst"
           LC_ALL=C sort "out/$t.all"  | zstd -3 -o "out/$t.all.zst"
           rm -f "out/$t.thms" "out/$t.all"
@@ -77,6 +80,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: dump-b, path: db }
       - run: |
+          set -euo pipefail
           mkdir -p out
           cat da/a.dump.summary db/b.dump.summary | tee out/lists.summary
           for ext in thms all; do
@@ -84,6 +88,7 @@ jobs:
             zstd -d "db/b.$ext.zst" -o "b.$ext"
             na=$(wc -l < "a.$ext")
             nb=$(wc -l < "b.$ext")
+            [ "$na" -gt 1000 ] || { echo "FAIL: too few rows ($na) in a.$ext"; exit 1; }
             ob=$(LC_ALL=C comm -23 "a.$ext" "b.$ext" | wc -l)
             oa=$(LC_ALL=C comm -13 "a.$ext" "b.$ext" | wc -l)
             echo "LIST $ext: before=$na after=$nb only-before=$ob only-after=$oa" | tee -a out/lists.summary
