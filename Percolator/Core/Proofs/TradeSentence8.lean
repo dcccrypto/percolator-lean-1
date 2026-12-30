@@ -49,6 +49,10 @@ theorem start_int {opens contracts old : UInt64} {goal : Nat} {p own : Int}
     rw [far, over]
     omega
 
+/-- A quarter, taken in millionths. -/
+theorem quarter_of (n : Nat) : n * 250000 / 1000000 = n / 4 :=
+  Nat.mul_div_mul_right n 4 (show 0 < 250000 by decide)
+
 /-- A fill at the mark takes off the old premium `p` at least the share of the contracts that it opens. `w` is the share
 of all that it moves. -/
 theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
@@ -103,8 +107,10 @@ theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
     generalize p.natAbs * min w 250000 = x at *
     generalize p.natAbs * s = y at *
     omega
-  · rw [Nat.min_eq_right (show 250000 ≤ w by omega), show q.natAbs * 250000 / 1000000 = q.natAbs / 4 by omega]
-    have quarter : (q.natAbs - q.natAbs / 4) * 4 ≤ 3 * q.natAbs + 3 := by omega
+  · rw [Nat.min_eq_right (show 250000 ≤ w by omega), quarter_of]
+    have quarter : (q.natAbs - q.natAbs / 4) * 4 ≤ 3 * q.natAbs + 3 := by
+      clear is size
+      omega
     have rest : 750000 * q.natAbs ≤ p.natAbs * (1000000 - s) + 749999 := by
       clear size quarter part more
       rcases Nat.le_total s 1000000 with high | high
