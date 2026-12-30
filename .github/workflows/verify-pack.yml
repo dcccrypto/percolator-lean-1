@@ -36,7 +36,7 @@ jobs:
       - run: bash ci/v/mem.sh ${{ matrix.prog }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: v-mem-${{ matrix.prog }}, path: out, retention-days: 10 }
+        with: { name: "v-mem-${{ matrix.prog }}", path: out, retention-days: 10 }
   model:
     runs-on: ubuntu-latest
     timeout-minutes: 355
@@ -55,7 +55,7 @@ jobs:
           for w in 8 16; do for t in a b; do python3 -I ci/v/model.py $PWD/$t ${{ matrix.prog }} $w | tee -a out/model-${{ matrix.prog }}.txt; done; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: v-model-${{ matrix.prog }}, path: out, retention-days: 10 }
+        with: { name: "v-model-${{ matrix.prog }}", path: out, retention-days: 10 }
   text:
     runs-on: ubuntu-latest
     timeout-minutes: 200
@@ -77,7 +77,7 @@ jobs:
           zstd -3 /tmp/$t.txt -o ../out/$t.txt.zst
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: v-text-${{ matrix.tree }}, path: out, retention-days: 10 }
+        with: { name: "v-text-${{ matrix.tree }}", path: out, retention-days: 10 }
   text-diff:
     needs: [text]
     runs-on: ubuntu-latest
