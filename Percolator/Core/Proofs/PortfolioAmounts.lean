@@ -475,7 +475,7 @@ theorem close_exact {q q' : Position} (h : (close q).eval = .ok q') :
     let paid := min q.debt.toNat q.rest.buffer.toNat
     Flows q.pool q'.pool paid 0 ∧ q'.pool.owed = q.pool.owed ∧ q'.rest.buffer.toNat + paid = q.rest.buffer.toNat := by
   simp only [close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
-  obtain ⟨_, -, p, h1, _, -, _, -, _, -, _, -, _, -, rfl⟩ := h
+  obtain ⟨_, -, p, h1, _, -, _, -, _, -, _, -, rfl⟩ := h
   obtain ⟨flows, owed⟩ := collect_flows h1
   have m := least_toNat q.debt q.rest.buffer
   have s := sub_toNat (a := q.rest.buffer) (b := least q.debt q.rest.buffer) (by omega)

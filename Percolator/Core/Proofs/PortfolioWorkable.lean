@@ -347,10 +347,9 @@ theorem close_works {r : Call IxOp.liquidate} (g : Good r vault) (ix : r.ix = �
       unfold Call.Broke Call.missing
       omega
     have open_ := broke_open broke
-    obtain ⟨terms, side, rst, units⟩ := b2.same
+    obtain ⟨-, side, rst, units⟩ := b2.same
     have room := g.room m r.c.slot
-    have limits := (g.sane.2.2.1 _ (g.ready.each m).1).1
-    refine close_fits ?_ ?_ ?_ ?_ ?_
+    refine close_fits ?_ ?_ ?_ ?_
     · rw [show q2.rest = (at_ r l).rest from rst]
       change ((r.m l).status == STATUS_WINDDOWN || ((r.m l).status == STATUS_ACTIVE &&
         young (r.m l).markPrice r.c.slot (r.m l).lastOracleSlot (r.m l).maxStaleness)) = true
@@ -380,16 +379,6 @@ theorem close_works {r : Call IxOp.liquidate} (g : Good r vault) (ix : r.ix = �
     · change 0 < q2.rest.openPositions.toNat
       rw [rst]
       exact (units_inside g m).2 open_
-    · intro active
-      change q2.terms.active = true at active
-      change q2.rest.contracts = q2.side.contracts
-      rw [terms] at active
-      rw [rst, side]
-      have both := limits.1 (beq_iff_eq.mp active)
-      change (if l.side = SIDE_LONG then (r.m l).oiShort else (r.m l).oiLong) = sideContracts l (r.m l)
-      unfold sideContracts
-      change (r.m l).oiLong = (r.m l).oiShort at both
-      by_cases long : l.side = SIDE_LONG <;> simp [long, both]
 
 theorem oneOfThemWorks : OneOfThemWorks := by
   intro op r vault sane backed few dex isP perm up wp each
