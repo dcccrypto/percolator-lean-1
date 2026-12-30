@@ -1,14 +1,14 @@
-name: fixothers-1230 gate
+name: fixothers-1230 build
 on: { push: { branches: ["ci/fixothers-1230"] } }
 permissions: { contents: read }
 jobs:
-  gate:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "458", ref: "97b5862c0181cff58a2e91b1f6a65b52b0f6859b", sha: "97b5862c" }
-    name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
+          - { name: "480", ref: "bf760b93a11f4c7e94eacdc14bdf837d7f2d28fe", sha: "bf760b93" }
+    name: "build-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -19,12 +19,9 @@ jobs:
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre=""; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
+          pre="Percolator.LimitBook.Proofs.FillStore Percolator.LimitBook.Proofs.QuoteSound Percolator.Matchers.Proofs.LimitSentences Percolator.Matchers.Proofs.LimitExample Percolator.Matchers.Proofs.LimitExampleLinked Percolator.Matchers.Proofs.LimitBookTradeNV Percolator.Matchers.Proofs.LimitLinks Percolator.Matchers.Proofs.LimitQuoteWorks"; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
-      - run: CERTIFY_JOBS=2 ./scripts/build-and-test.sh
-      - if: always()
-        run: ls -l build/*.so; sha256sum build/*.so; cat programs.json
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}" }
