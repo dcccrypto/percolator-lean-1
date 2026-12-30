@@ -1,0 +1,10 @@
+LeanSVM.Svm.CertScaleProg LeanSVM.Svm.CertScaleProg.branches16Entry
+LeanSVM.Svm.CertScaleProg LeanSVM.Svm.CertScaleProg.joins20Entry
+LeanSVM.Verify.DslStoresTest LeanSVM.Verify.DslStoresTest.eightNoClock
+LeanSVM.Verify.MeaningHelperTest LeanSVM.Verify.MeaningHelperTest.viewEntry
+LeanSVM.Verify.MeaningHelperTest LeanSVM.Verify.MeaningHelperTest.boolJoinEntry
+LeanSVM.Verify.MeaningJoinTest LeanSVM.Verify.MeaningJoinTest.bandEntry
+LeanSVM.Verify.MeaningArithTest LeanSVM.Verify.MeaningArithTest.entry
+LeanSVM.Verify.MeaningMemTest LeanSVM.Verify.MeaningMemTest.entry
+LeanSVM.Verify.RootReturnTest LeanSVM.Verify.RootReturnTest.entry
+LeanSVM.Compiler.InputAddrTest LeanSVM.Compiler.InputAddrTest.load
