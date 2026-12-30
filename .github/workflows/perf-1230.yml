@@ -1,0 +1,43 @@
+name: perf-1230
+on:
+  push:
+    branches: ["ci/perf-1230*"]
+permissions:
+  contents: read
+env:
+  REPO: https://github.com/aeyakovenko/lean-svm
+  SHA: 7affa770
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q $REPO svm && git -C svm checkout -q $SHA && git -C svm log -1 --format='%H %cd'
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; nproc; free -g; lscpu | grep Model
+      - run: cd svm && (/usr/bin/time -v lake build) > ../build.log 2>&1; tail -30 ../build.log; exit 0
+      - run: tar -C svm -cf - .lake | zstd -3 -T0 -o lake.tzst && ls -la lake.tzst
+      - uses: actions/upload-artifact@v4
+        with: { name: lake, path: lake.tzst, compression-level: 0, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: build-log, path: build.log, retention-days: 10 }
+  use:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: { name: [kernel, suite] }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q $REPO svm && git -C svm checkout -q $SHA
+      - uses: actions/download-artifact@v4
+        with: { name: lake }
+      - run: tar -C svm --zstd -xf lake.tzst && rm lake.tzst && cd svm && lake build lean-svm 2>&1 | tail -2
+      - run: bash perf/${{ matrix.name }}.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.name }}", path: out, retention-days: 10 }
