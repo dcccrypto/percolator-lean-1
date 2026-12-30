@@ -103,16 +103,23 @@ theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
     generalize p.natAbs * min w 250000 = x at *
     generalize p.natAbs * s = y at *
     omega
-  · rw [Nat.min_eq_right (show 250000 ≤ w by omega)]
-    have a := Nat.mul_sub p.natAbs 1000000 s
-    by_cases high : s ≤ 1000000
-    · rw [Nat.min_eq_left (by omega), Nat.mul_sub] at is
-      have b : p.natAbs * 250000 ≤ p.natAbs * s := Nat.mul_le_mul_left _ (by omega)
-      have d : p.natAbs * s ≤ p.natAbs * 1000000 := Nat.mul_le_mul_left _ high
-      generalize p.natAbs * s = y at *
-      omega
-    · rw [Nat.min_eq_right (by omega)] at is
-      omega
+  · rw [Nat.min_eq_right (show 250000 ≤ w by omega), show q.natAbs * 250000 / 1000000 = q.natAbs / 4 by omega]
+    have quarter : (q.natAbs - q.natAbs / 4) * 4 ≤ 3 * q.natAbs + 3 := by omega
+    have rest : 750000 * q.natAbs ≤ p.natAbs * (1000000 - s) + 749999 := by
+      clear size quarter part more
+      rcases Nat.le_total s 1000000 with high | high
+      · rw [Nat.min_eq_left (by omega)] at is
+        have whole : p.natAbs * (s - 250000) + p.natAbs * (1000000 - s) = p.natAbs * 750000 := by
+          rw [← Nat.mul_add, show s - 250000 + (1000000 - s) = 750000 by omega]
+        generalize p.natAbs * (s - 250000) = x at *
+        generalize p.natAbs * (1000000 - s) = y at *
+        omega
+      · rw [Nat.min_eq_right (by omega)] at is
+        omega
+    clear is size
+    generalize q.natAbs - q.natAbs / 4 = z at *
+    generalize p.natAbs * (1000000 - s) = y at *
+    omega
 
 /-- Sentence 8 of the trade pages. -/
 theorem premiumMoves {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex) :
