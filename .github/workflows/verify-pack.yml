@@ -1,0 +1,96 @@
+name: verify-pack-1230
+on:
+  push:
+    branches: ["ci/verify-pack-1230*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
+      - run: bash ci/v/plants.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-plants, path: out, retention-days: 10 }
+  mem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: { prog: [f4, f8, f16, b32, loops, redeem] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
+      - run: bash ci/v/mem.sh ${{ matrix.prog }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-mem-${{ matrix.prog }}, path: out, retention-days: 10 }
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: { prog: [f8, f16, redeem] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
+      - run: |
+          mkdir -p out
+          for w in 8 16; do for t in a b; do python3 -I ci/v/model.py $PWD/$t ${{ matrix.prog }} $w | tee -a out/model-${{ matrix.prog }}.txt; done; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-model-${{ matrix.prog }}, path: out, retention-days: 10 }
+  text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix: { tree: [a, b] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
+      - run: |
+          set -euo pipefail
+          mkdir -p out; t=${{ matrix.tree }}; cd $t; lake build lean-svm >/dev/null; rm -rf .lake/build/cert-cache
+          bash scripts/check-certify-kernel.sh > ../out/$t.log 2>&1 || { tail -30 ../out/$t.log; exit 1; }
+          python3 -I ../ci/v/text.py .lake/build/cert-cache /tmp/$t.txt | tee ../out/$t.count
+          zstd -3 /tmp/$t.txt -o ../out/$t.txt.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-text-${{ matrix.tree }}, path: out, retention-days: 10 }
+  text-diff:
+    needs: [text]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: v-text-*, merge-multiple: true }
+      - run: |
+          set -euo pipefail
+          mkdir out; cat a.count b.count | tee out/textdiff.txt
+          zstd -dq a.txt.zst -o a.txt; zstd -dq b.txt.zst -o b.txt
+          export LC_ALL=C; sort a.txt > a.s; sort b.txt > b.s
+          echo "lines a=$(wc -l < a.s) b=$(wc -l < b.s) only-a=$(comm -23 a.s b.s | wc -l) only-b=$(comm -13 a.s b.s | wc -l) theorem-lines=$(grep -c $'\ttheorem ' a.s)" | tee -a out/textdiff.txt
+          comm -3 a.s b.s | head -20 | cut -c1-200 | tee -a out/textdiff.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-textdiff, path: out, retention-days: 10 }
