@@ -16,7 +16,7 @@ step that does not show there, and that every other file of a program is one of 
 | Core: markets, portfolios, trades | [Impl/](Percolator/Core/Impl), [entries](Percolator/Core/Program.lean) | parts 2 and 3 below |
 | Matcher PropAMM | [Handlers](Percolator/PropAmm/Impl/Handlers.lean) | [PropAmm](Percolator/Matchers/Audit/PropAmm.lean); [what it can cost a maker in Core](Percolator/Matchers/Audit/PropAmmWithCore.lean); [that a trade goes through](Percolator/Matchers/Audit/PropAmmTrade.lean) |
 | Matcher limit order book | [Handlers](Percolator/LimitBook/Impl/Handlers.lean) | [LimitBook](Percolator/Matchers/Audit/LimitBook.lean); [that a trade goes through](Percolator/Matchers/Audit/LimitBookTrade.lean) |
-| Insurance and buffer pools | [Impl/](Percolator/Insurance/Impl), [entries](Percolator/InsuranceModule.lean) | [all of them](Percolator/Insurance/Audit/InsuranceAll.lean) |
+| Insurance: pools for both buffers, cross-margin and bankruptcy | [Impl/](Percolator/Insurance/Impl), [entries](Percolator/InsuranceModule.lean) | [all of them](Percolator/Insurance/Audit/InsuranceAll.lean) |
 | Reward auction | [Impl/](Percolator/Reward/Impl), [entries](Percolator/RewardModule.lean) | [each instruction](Percolator/Reward/Audit/InitReward.lean) and its neighbours, [History](Percolator/Reward/Audit/History.lean), [EveryBidderPaid](Percolator/Reward/Audit/EveryBidderPaid.lean), [Program](Percolator/Reward/Audit/Program.lean) |
 | Governance | [Impl/](Percolator/Governance/Impl), [entries](Percolator/GovernanceModule.lean) | [the list](Percolator/Governance/Audit/Governance.lean) |
 | Incentives | [Impl/](Percolator/Incentives/Impl), [entries](Percolator/IncentivesModule.lean) | [Audit/](Percolator/Incentives/Audit), one file per operation, [History](Percolator/Incentives/Audit/History.lean) |
@@ -34,9 +34,17 @@ A matcher is a program that a portfolio's owner may name. `TestMatcher` and `noo
 ## 2. What Core promises
 
 **Open positions keep their money.** While a position is open, nobody can withdraw the money it needs: not its owner, not another trader, and not
-whoever funded the insurance. That money can only go through price moves, trades and fees, or when a market ends. Not
-covered: the buffer, whose key can still take all of it at any time, and the part above the maintenance margin, which
-price moves in another market can take ([NoRug](Percolator/Core/Audit/NoRug.lean)).
+whoever funded one of the two buffers. That money can only go through price moves, trades and fees, or when a market
+ends. Not covered: the part above the maintenance margin, which price moves in another market can take, and what the
+bankruptcy buffer holds beyond the share that the market's creator set, which may be 0
+([NoRug](Percolator/Core/Audit/NoRug.lean)).
+
+Each market has two buffers, and outside money can fund both:
+
+| Name here | Name in the code | What it is for |
+|---|---|---|
+| **Cross-margin buffer** | `insurance` | Pays gains before the losers have paid, so that a winner can use them at once, also as margin in other markets. |
+| **Bankruptcy buffer** | `buffer` | Pays the part of a loss that a broke trader cannot pay. |
 
 * [Headline](Percolator/Core/Audit/Headline.lean): what holds for capital, isolation, new markets and the pools.
 * [Never](Percolator/Core/Audit/Never.lean): what never happens.
@@ -59,9 +67,9 @@ failed transaction did, apart from the fee.
 | 2 create a market | [CreateMarket](Percolator/Core/Audit/CreateMarket.lean) 147 | [CreateMarket](Percolator/Core/Impl/CreateMarket.lean) 108 |
 | 4 give a market its price | [Cranks](Percolator/Core/Audit/Cranks.lean) 194 | [NewPrice](Percolator/Core/Impl/NewPrice.lean) 121 |
 | 5 open a portfolio | [Cranks](Percolator/Core/Audit/Cranks.lean) 194 | [NewPortfolio](Percolator/Core/Impl/NewPortfolio.lean) 51 |
-| 6, 8, 24 pay in: collateral, insurance, buffer | [PayIn](Percolator/Core/Audit/PayIn.lean) 125 | [Deposit](Percolator/Core/Impl/Deposit.lean) 89 |
+| 6, 8, 24 pay in: collateral, cross-margin buffer, bankruptcy buffer | [PayIn](Percolator/Core/Audit/PayIn.lean) 125 | [Deposit](Percolator/Core/Impl/Deposit.lean) 89 |
 | 7 withdraw collateral | [WithdrawCollateral](Percolator/Core/Audit/WithdrawCollateral.lean) 137 | [WithdrawCollateral](Percolator/Core/Impl/WithdrawCollateral.lean) 73 |
-| 9, 25, 21 take out insurance, buffer or reward | [PotPayout](Percolator/Core/Audit/PotPayout.lean) 144 | [PotPayout](Percolator/Core/Impl/PotPayout.lean) 122, [ClaimReward](Percolator/Core/Impl/ClaimReward.lean) 44 |
+| 9, 25, 21 take out of the cross-margin buffer, the bankruptcy buffer or the reward | [PotPayout](Percolator/Core/Audit/PotPayout.lean) 144 | [PotPayout](Percolator/Core/Impl/PotPayout.lean) 122, [ClaimReward](Percolator/Core/Impl/ClaimReward.lean) 44 |
 | 10, 12 refresh a portfolio, close broke positions | [Portfolio](Percolator/Core/Audit/Portfolio.lean) 287 | [PortfolioWalk](Percolator/Core/Impl/PortfolioWalk.lean) 187 |
 | 11, 23 trade: two signers, or a matcher | [TradeOp11](Percolator/Core/Audit/TradeOp11.lean) 110, [TradeOp23](Percolator/Core/Audit/TradeOp23.lean) 197 | [Trade](Percolator/Core/Impl/Trade.lean) 138, [TradeWithMatcher](Percolator/Core/Impl/TradeWithMatcher.lean) 216 |
 | 15 take a position over | [Takeover](Percolator/Core/Audit/Takeover.lean) 220 | [TakeoverProgram](Percolator/Core/Impl/TakeoverProgram.lean) 193 |
@@ -154,7 +162,7 @@ Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 10
 * **Other tokens.** Core, Insurance, Reward and Governance refuse Token-2022. Core also refuses wrapped SOL.
 * **Honest outsiders.** Nothing promises that a price feed or a matcher's quote is good, that somebody will trade
   with you, or what a token is worth. Who sends prices to an oracle chooses which publications count ([record](Percolator/Oracles/Audit/AdapterRecord.lean), [EWMA](Percolator/Oracles/Audit/EwmaInit.lean)).
-* **Which Core.** An insurance pool ([`InitPool`](Percolator/Insurance/Audit/InsuranceInitPool.lean)) and a reward accept
+* **Which Core.** A buffer pool ([`InitPool`](Percolator/Insurance/Audit/InsuranceInitPool.lean)) and a reward accept
   any program as their Core: read it in the account before you deposit or bid.
   The pool's pages take Core's acceptance of a deposit or payout as a condition. What a share is worth over time
   ([ShareValue](Percolator/Insurance/Audit/ShareValue.lean)) is proved for pools whose Core is the real one.
@@ -189,7 +197,7 @@ checks that a program's `.so` does what its Lean entry does: where the `.so` suc
 account memory and calls, and where the entry succeeds, so does the `.so`, given enough compute units (they are not
 counted), on lean-svm's model of the runtime and of the programs it calls. PropAMM, Governance and
 Incentives have passed it. Insurance, Reward, both oracles and the limit order book had passed it too, but their bytes
-changed with #478; the run on the new bytes follows. The others are open work
+changed with #478 and #485; the run on the new bytes follows. The others are open work
 ([lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173)). It takes 10 to 45 minutes a
 program on a 64-core machine, and up to 14 GB a process.
 
@@ -208,12 +216,12 @@ program on a 64-core machine, and up to 14 GB a process.
 * [a second market with an old price can hold up your exit](Percolator/Core/Audit/Exit.lean) (`OthersAreYoung`)
 * [what is left of cross margin](Percolator/Core/Audit/Headline.lean) ("WHAT IS LEFT" at the top)
 
-**A pool investor** (insurance or buffer) should read the trader's list and:
+**A pool investor** (cross-margin buffer or bankruptcy buffer) should read the trader's list and:
 
 * [the price key decides the price](Percolator/Core/Audit/Cranks.lean) (`Price.new`)
-* [when insurance is lent and when it is lost](Percolator/Core/Audit/Headline.lean) (point 4, SAFE POOLS)
-* [insurance that a market needs for the gains it owes cannot leave](Percolator/Core/Audit/PotPayout.lean), also not
-  out of an insurance pool
+* [when the cross-margin buffer is lent and when it is lost](Percolator/Core/Audit/Headline.lean) (point 4, SAFE POOLS)
+* [what a market needs of its cross-margin buffer for the gains it owes cannot leave](Percolator/Core/Audit/PotPayout.lean),
+  also not out of a pool, and neither can the bankruptcy buffer's share for the open positions
 * [when a share loses value, and why you can be paid less than it is worth](Percolator/Insurance/Audit/ShareValue.lean): a deposit does not stay whole
 
 **A market creator** should read:
