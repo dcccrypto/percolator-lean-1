@@ -1,9 +1,9 @@
-name: kernel-fixothers-1230
+name: kernel2-fixothers-1230
 on:
   push:
-    branches: ["ci/fixothers-1230-kernel"]
+    branches: ["ci/fixothers-1230-kernel2"]
 permissions: { contents: read }
-concurrency: { group: kernel-fixothers-1230, cancel-in-progress: true }
+concurrency: { group: kernel2-fixothers-1230, cancel-in-progress: true }
 jobs:
   # scripts/certify-programs.sh, unchanged, on the two small programs that the repairs change
   kernel:
@@ -13,8 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { entry: Percolator.LimitBook.entry, ref: "dc6dc60cc5367692783258ee411104444d072c74", name: "480" }
-          - { entry: Percolator.Incentives.entry, ref: "97b5862c0181cff58a2e91b1f6a65b52b0f6859b", name: "458" }
+          - { entry: Percolator.LimitBook.entry, ref: "05edb7c7d281d2b0ffa8a9c07b2cb73c024a932e", name: "480" }
+          - { entry: Percolator.Incentives.entry, ref: "bd6e4ed7d59175e652047e8e186b9ab07df9352e", name: "458" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
