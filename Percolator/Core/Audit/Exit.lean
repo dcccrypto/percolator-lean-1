@@ -1,6 +1,7 @@
 import Percolator.Core.Audit.ExactCounts
 import Percolator.Core.Audit.Headline
 import Percolator.Core.Audit.Never
+import Percolator.Core.Audit.OwnerOps
 import Percolator.Core.Audit.WithdrawCollateral
 import LeanSVM.Verify.PromiseHandler
 import Percolator.Core.Program
@@ -221,6 +222,36 @@ def EverybodyCanLeave : Prop := ∀ (dep : Deployment) (c : Chain) (dex : Pubkey
       portfolioAt c' l.1 = { portfolioAt c l.1 with capital := 0 }) ∧
     ∀ k, k ∉ leavers.map (·.1) → k ∉ (asking c leavers).map (·.2) → k ≠ vaultOf c dex →
       c'.acctOrEmpty k = c.acctOrEmpty k
+
+/-! ### The account goes too -/
+
+/-- The data of a withdrawal of all free money: Op 7 with the number 0. -/
+def takeAll : ByteArray := ⟨⟨IxOp.withdrawCollateral :: List.replicate 8 0⟩⟩
+/-- The data of Op 19. -/
+def closeIt : ByteArray := ⟨⟨[IxOp.closeAccount]⟩⟩
+
+/-- `p` is emptied by one call of its owner, who signs alone. Without free money there is no call. -/
+def Emptied (c c₁ : Chain) (pid dex p to : Pubkey) : Prop := (free c p = 0 ∧ c₁ = c) ∨
+  ∃ d : Withdraw.Call, d.c = c ∧ d.pid = pid ∧ d.dex.key = dex ∧ d.pfl.key = p ∧ d.dest.key = to ∧
+    d.sg = [(portfolioAt c p).owner] ∧ d.ix = takeAll ∧ d.ok ∧ d.after = c₁
+/-- `p` is closed by one call of its owner, who signs alone. -/
+def ClosedBy (c₁ c' : Chain) (pid p owner : Pubkey) : Prop := ∃ d : OwnerOps.ClosePfl, d.c = c₁ ∧ d.pid = pid ∧
+  d.pfl.key = p ∧ d.owner.key = owner ∧ d.sg = [owner] ∧ d.ix = closeIt ∧ d.ok ∧ d.after = c'
+
+/-- **Nobody can keep my empty portfolio open.** Anybody may pay a small amount into it (Op 6), and Op 19 closes only a
+portfolio without money. But the two calls, take out everything and close, name no amount: their data is the same
+whatever was paid in before. So on every chain that the program reached, a portfolio without positions is closed by
+them, one after the other in one slot. All its free money is then at `to`, and all its SOL is the owner's.
+ASSUMED: as at `EverybodyCanLeave`, and the owner's account has room for the SOL (on Solana it always has). -/
+def OwnerCanAlwaysClose : Prop := ∀ (dep : Deployment) (c : Chain) (dex p to : Pubkey),
+  Reached Percolator.Core.program dep c → DexOf c dep.progId dex → OnlyItSigns dep (vaultOf c dex) →
+  TokenInOrder c dex → PortfolioOf c dep.progId dex p → positions c p = [] → CanReceive c dex p to →
+  tokens c to + free c p < 2 ^ 64 →
+  let owner := (portfolioAt c p).owner
+  (c.acctOrEmpty owner).lamports.toNat + (c.acctOrEmpty p).lamports.toNat < 2 ^ 64 →
+  ∃ c₁ c', Emptied c c₁ dep.progId dex p to ∧ ClosedBy c₁ c' dep.progId p owner ∧ c'.slot = c.slot ∧
+    tokens c' to = tokens c to + free c p ∧ (c'.acctOrEmpty p).lamports = 0 ∧ ¬ PortfolioOf c' dep.progId dex p ∧
+    (c'.acctOrEmpty owner).lamports.toNat = (c.acctOrEmpty owner).lamports.toNat + (c.acctOrEmpty p).lamports.toNat
 
 /-- **Everybody gets out of a dead market.** If the holders of a dead market hold no positions in other markets, then
 after calls that nobody has to sign (`NobodyStuckEver`, in the same two slots) all of them can take out all their money,

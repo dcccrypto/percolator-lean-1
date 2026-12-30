@@ -11,6 +11,7 @@ mod canonical_address_tests;
 mod close_checkpoint_tests;
 mod core_create_market_tests;
 mod core_flat_record_tests;
+mod core_leave_tests;
 mod core_market_tests;
 mod core_matcher_tests;
 mod core_money_tests;

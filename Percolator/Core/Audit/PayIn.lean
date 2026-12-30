@@ -13,7 +13,8 @@ Accounts, exactly these: dex, portfolio or market, payer (signs), token account 
 Data: `[op, amount : u64]`. The dex is only read, so it need not be writable.
 
 Anybody may pay into any portfolio and any market. The program does not check that a portfolio is yours, so check it
-before you sign: what you pay into a portfolio belongs to its owner, and only they can take it out. What you pay into
+before you sign: what you pay into a portfolio belongs to its owner, and only they can take it out. It cannot keep the
+portfolio open (`Exit.OwnerCanAlwaysClose`). What you pay into
 the insurance or the buffer is not yours any more: the key that the market names can take it out, and if it names
 none, the money goes to another pot when the market is resolved (Op 16).
 How to read `Allowed`: AUDIT.md, part 3.
