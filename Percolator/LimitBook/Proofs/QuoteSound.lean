@@ -304,17 +304,6 @@ theorem answer_quote (now : UInt64) (a : MatcherRow) (book new : ByteArray) (j :
     rw [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at c
     rw [← kdef, ite_eq_left c.1]
     exact c.2
-  have view_ := filled_view book size i k (UInt64.ofNat j) i_lt k_lt j_lt now best.2 o
-    (decide ((s i.toNat).link.toUInt64 < 8) && (s i.toNat).link.toUInt64 != i) apart
-  rw [r_, t_] at view_
-  dsimp only at view_
-  rw [ran] at view_
-  obtain ⟨marker, head, quotes, orders⟩ := view_
-  have same := filled_eq s i k i_lt now best.2 o kdef.symm
-  dsimp only at same
-  generalize fdef : filledBy now best.2 (s i.toNat) o (s k.toNat)
-    ((s i.toNat).link.toUInt64 < 8 && (s i.toNat).link.toUInt64 != i) = f at ran quotes orders same
-  have price_ : f.price = best.2 := by rw [← fdef]; rfl
   -- what the order gives is at most what it has
   have within : mostFor (s i.toNat) a ≤ cap (s i.toNat) := by
     unfold mostFor
@@ -326,19 +315,30 @@ theorem answer_quote (now : UInt64) (a : MatcherRow) (book new : ByteArray) (j :
         have : ¬ (cap (s i.toNat)).toNat ≤ a.makerContracts.toNat := fun c => gt (UInt64.le_iff_toNat_le.mpr c)
         exact UInt64.le_iff_toNat_le.mpr (by omega)
     · exact UInt64.le_refl _
-  have qty_ : f.qty = min a.qty (mostFor (s i.toNat) a) := by
-    have o_ : o = min a.qty (mostFor (s i.toNat) a) := by
-      rw [← odef, ← capValue]
-      rfl
-    have fq : f.qty = if o ≤ capOf (s i.toNat) then o else capOf (s i.toNat) := by rw [← fdef]; rfl
-    have small_ : o ≤ capOf (s i.toNat) := by
-      rw [o_, capOf_eq]
-      refine UInt64.le_trans ?_ within
-      change (if a.qty ≤ mostFor (s i.toNat) a then a.qty else mostFor (s i.toNat) a) ≤ _
-      split
-      · assumption
-      · exact UInt64.le_refl _
-    rw [fq, ite_eq_left small_, o_]
+  have o_ : o = min a.qty (mostFor (s i.toNat) a) := by
+    rw [← odef, ← capValue]
+    rfl
+  have small_ : o ≤ capOf (s i.toNat) := by
+    rw [o_, capOf_eq]
+    refine UInt64.le_trans ?_ within
+    change (if a.qty ≤ mostFor (s i.toNat) a then a.qty else mostFor (s i.toNat) a) ≤ _
+    split
+    · assumption
+    · exact UInt64.le_refl _
+  have view_ := filled_view book size i k (UInt64.ofNat j) i_lt k_lt j_lt now best.2 o a.makerContracts
+    (decide ((s i.toNat).link.toUInt64 < 8) && (s i.toNat).link.toUInt64 != i) apart
+  rw [r_, t_] at view_
+  dsimp only at view_
+  rw [ran] at view_
+  obtain ⟨marker, head, quotes, orders⟩ := view_
+  have same := filled_shrunk s i k i_lt now best.2 o a.makerContracts kdef.symm
+  dsimp only at same
+  generalize fdef : filledBy now best.2 (cutTo (s i.toNat) o a.makerContracts) o (cutTo (s k.toNat) o a.makerContracts)
+    ((s i.toNat).link.toUInt64 < 8 && (s i.toNat).link.toUInt64 != i) = f at ran quotes orders same
+  have price_ : f.price = best.2 := by rw [← fdef]; rfl
+  have fq : f.qty = o := by rw [← fdef]; exact cut_cap a.makerContracts small_
+  have qty_ : f.qty = min a.qty (mostFor (s i.toNat) a) := fq.trans o_
+  rw [← fq] at same
   have qtyNonzero : f.qty ≠ 0 := by
     rw [qty_]
     change (if a.qty ≤ mostFor (s i.toNat) a then a.qty else mostFor (s i.toNat) a) ≠ 0
@@ -349,7 +349,8 @@ theorem answer_quote (now : UInt64) (a : MatcherRow) (book new : ByteArray) (j :
     · rw [← capValue]
       exact gives
   have newSize : new.size = 896 := by rw [← ran, DslLifecycle.applyWordsBytes_size, size]
-  refine ⟨{ price := f.price, qty := f.qty }, filled now s i.toNat f.qty, ?_, newSize, fun n hn => ?_,
+  refine ⟨{ price := f.price, qty := f.qty }, filled now (shrunk s i.toNat f.qty a.makerContracts) i.toNat f.qty, ?_,
+    newSize, fun n hn => ?_,
     fun n hn => ?_, marker, head⟩
   · refine ⟨formed.1, formed.2.1, formed.2.2, i.toNat, i8, price_.symm ▸ eligible, fun m hm p c => ?_, qty_,
       qtyNonzero, rfl⟩

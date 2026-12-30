@@ -75,6 +75,11 @@ structure Filled where
   price : UInt64
   qty : UInt64
 
+/-- The order as a fill of `qty` meets it. If that closes the owner's whole position of `held`, an order "only reduce"
+has no more than `qty`, so nothing of it is left. -/
+def cutTo (r : Order) (qty held : UInt64) : Order :=
+  { r with remaining := if r.flags &&& REDUCE_ONLY ≠ 0 ∧ qty = held ∧ qty < r.remaining then qty else r.remaining }
+
 /-- Fill `r` at `price`. `t` is the order that `r` names; it counts only if `separate`, another one of the eight. -/
 def filledBy (now price : UInt64) (r : Order) (asked : UInt64) (t : Order) (separate : Bool) : Filled :=
   let qty := if asked <= capOf r then asked else capOf r

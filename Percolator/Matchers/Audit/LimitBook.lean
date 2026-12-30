@@ -30,7 +30,7 @@ Spoken of `Percolator.LimitBook.entry`, the program's six operations.
 8. Each row is answered by ONE order: of all that can, the one with the best price for the taker, at equal prices the
    lowest slot. The rest of the row is not taken from a second order, so a large row may be filled in part and the taker
    asks again. A linked order loses as much as was filled. Nothing else changes. With equal sizes the partner is gone
-   after a full fill; with unequal sizes the rest of the larger one stays live, without a link.
+   after a full fill; with unequal sizes the rest of the larger one stays live, without a link (12 overrides 8).
    WARNING: a small order at the best price gives a small fill, although a bigger order behind it could have filled
    everything.
 9. Without the owner's signature no order appears, grows or changes its terms; only a trailing order's watermark
@@ -38,6 +38,9 @@ Spoken of `Percolator.LimitBook.entry`, the program's six operations.
 10. Links are always mutual. Owner, Percolator program and DEX of a book never change.
 11. A book cannot be paused: nobody can stop quotes of a book, the owner stops an order by cancelling it.
 12. An order marked "only reduce" trades only against the owner's position in that market, and at most as much.
+    A fill of exactly that position uses up the order that gave it, if marked, and the order linked to that one, if
+    marked (also when the filled order is not): nothing of them stays for a position opened later. Other marked orders
+    stay, and so does every order when the position is closed outside this book, by the owner or by a liquidation.
     WARNING: the position is what Core writes in the request. The book cannot check it.
 13. No order is quoted when Core's request says that the price is old or the market winds down (`oldPrice`).
     A side that a liquidation has cut does not stop a quote: there a fill is at most one smallest unit off
@@ -344,6 +347,16 @@ def NeverBeyondSize : Prop := ∀ (dep : Deployment) (c c' : Chain) (k : Pubkey)
   QuoteRow dep (view (c.acctOrEmpty k).data).head.owner k c quotes c' → ∀ i < 8,
   (quotes.map fun f => taken f.1 f.2 i).sum + ((view (c'.acctOrEmpty k).data).order i).remaining.toNat ≤
     ((view (c.acctOrEmpty k).data).order i).remaining.toNat
+
+/-- A fill of exactly the owner's position uses up the order that gave it, if it is marked "only reduce", and its
+linked order, if that one is marked, whether or not the first is, however much was left of them (item 12). -/
+def DoneWhenClosed : Prop := ∀ (now : UInt64) (s s' : Orders) (a : MatcherRow) (q : Quote), Answer now s a q s' →
+  q.qty = a.makerContracts → ∃ i < 8, CanAnswer now (s i) a q.price.toNat ∧
+    (∀ k < 8, ∀ p, CanAnswer now (s k) a p → ¬ Better a.takerBuys p q.price.toNat ∧ (p = q.price.toNat → i ≤ k)) ∧
+    q.qty = min a.qty (mostFor (s i) a) ∧
+    ((s i).flags &&& REDUCE_ONLY ≠ 0 → (s' i).active = 0) ∧
+    let j := (s i).link.toNat
+    (j < 8 → j ≠ i → (s j).market = (s i).market → (s j).flags &&& REDUCE_ONLY ≠ 0 → (s' j).active = 0)
 
 /-- For the time, mark and band in the request: an order without a limit price trades within its slippage of the
 mark and within the market's band.

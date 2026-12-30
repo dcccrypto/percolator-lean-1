@@ -28,9 +28,10 @@ def quotes : List LimitBook.Quote := [⟨101000000, 2000000⟩, ⟨101000000, 10
 theorem only_answer (now : UInt64) (s : Orders) (a : MatcherRow) (i : Nat) (p n : UInt64) (side : a.takerBuys ≤ 1)
     (qty : 0 < a.qty) (mark : 0 < a.mark) (inside : i < 8) (can : CanAnswer now (s i) a p.toNat)
     (price : ∀ q, CanAnswer now (s i) a q → q = p.toNat) (others : ∀ k < 8, k ≠ i → ¬ ∃ q, CanAnswer now (s k) a q)
-    (size : n = min a.qty (mostFor (s i) a)) (some_ : n ≠ 0) :
+    (size : n = min a.qty (mostFor (s i) a)) (some_ : n ≠ 0) (whole : shrunk s i n a.makerContracts = s) :
     Answer now s a ⟨p, n⟩ (filled now s i n) := by
-  refine ⟨side, qty, mark, i, inside, can, fun k small q other => ?_, size, some_, rfl⟩
+  refine ⟨side, qty, mark, i, inside, can, fun k small q other => ?_, size, some_,
+    congrArg (fun t => filled now t i n) whole.symm⟩
   by_cases same : k = i
   · subst same
     rw [price q other]
@@ -93,9 +94,18 @@ theorem answered (now : UInt64) (s : Orders) (zero : s 0 = order 0 1) (one : s 1
     rfl rfl (plain 1 2 (.inr ⟨rfl, rfl⟩))
   refine ⟨_, _, only_answer now s ⟨1, 0, SIDE_LONG, 1, 2000000, 100000000, 500, 1000000⟩ 0 101000000 2000000
       (by decide) (by decide) (by decide) (by decide) (zero ▸ first.1) (fun q => zero ▸ first.2 q)
-      (fun k small h => cannot ?_) (by rw [zero]; decide +kernel) (by decide),
+      (fun k small h => cannot ?_) (by rw [zero]; decide +kernel) (by decide) (shrunk_off _ _ _ _ ?_),
     _, only_answer now (filled now s 0 2000000) ⟨1, 0, SIDE_FLAT, 2, 1000000, 100000000, 500, 0⟩ 1 101000000 1000000
-      (by decide) (by decide) (by decide) (by decide) ?_ ?_ (fun k small h => cannot ?_) ?_ (by decide), rfl⟩
+      (by decide) (by decide) (by decide) (by decide) ?_ ?_ (fun k small h => cannot ?_) ?_ (by decide)
+      (shrunk_off _ _ _ _ ?_), rfl⟩
+  rotate_left
+  · rintro k (rfl | ⟨rfl, lt⟩)
+    · rw [zero]; decide +kernel
+    · rw [link] at lt; exact absurd lt (by decide)
+  rotate_left 4
+  · rintro k (rfl | ⟨rfl, lt⟩)
+    · rw [other 1 (by decide), one]; decide +kernel
+    · rw [other 1 (by decide), one] at lt; exact absurd lt (by decide +kernel)
   · by_cases k1 : k = 1
     · subst k1
       rw [one]

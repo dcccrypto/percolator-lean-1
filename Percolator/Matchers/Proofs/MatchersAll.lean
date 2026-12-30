@@ -38,7 +38,8 @@ open Percolator.LimitBook.Proofs in
 /-- The sentences of the Limit order book. -/
 theorem limitBook_complete : LimitBookPromises :=
   ⟨onlySixCalls, emptyRefused, accountCounts, onlyIf, effects, works, quoteWorks, quoteGoodAnswer, Example.someQuote,
-    limitAndSize, linksAreMutual, ownerStays, neverGrows, neverBeyondSize, marketOrderPrice⟩
+    limitAndSize, linksAreMutual, ownerStays, neverGrows, neverBeyondSize, doneWhenClosed,
+    marketOrderPrice⟩
 
 /-- All of it together. -/
 theorem matchers_all_complete : MatchersAllPromises :=

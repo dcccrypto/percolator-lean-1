@@ -1,4 +1,5 @@
 import Percolator.LimitBook.Proofs.FillBytes
+import Percolator.LimitBook.Proofs.FillClose
 import LeanSVM.Verify.StepHandler
 import LeanSVM.Verify.TxForward
 
@@ -143,16 +144,16 @@ theorem cap_step {ord : Ptr} {s : SvmState} {slice : UInt64} (load : loadU64 ord
 
 /-- The last part of a fill: every read, then the stores. -/
 theorem finish (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : book.size = 896) (now i quoteAt p : UInt64)
-    (asked : UInt64) (below : i < 8) (quoteIn : quoteAt.toNat + 16 ≤ 896) (twap : Bool)
-    (isTwap : ((Order.readBytesAt book (orderAt i)).kind == TWAP) = twap) :
+    (qty held : UInt64) (below : i < 8) (quoteIn : quoteAt.toNat + 16 ≤ 896) (twap : Bool)
+    (isTwap : ((Order.readBytesAt book (orderAt i)).kind == TWAP) = twap)
+    (small : qty ≤ capOf (Order.readBytesAt book (orderAt i))) :
     let r := Order.readBytesAt book (orderAt i)
     let k := if r.link.toUInt64 < 8 then r.link.toUInt64 else i
-    let filled := filledBy now p r asked (Order.readBytesAt book (orderAt k))
+    let filled := filledBy now p (cutTo r qty held) qty (cutTo (Order.readBytesAt book (orderAt k)) qty held)
       (r.link.toUInt64 < 8 && r.link.toUInt64 != i)
     ∃ post, (do
         let ord := d + orderAt i
-        let qty := if asked <= capOf r then asked else capOf r
-        let left := r.remaining - qty
+        let left := if qty == held && (r.flags &&& REDUCE_ONLY) != 0 then 0 else r.remaining - qty
         let head ← loadU64 ord 0
         let link ← loadU8 ord 4
         let j := link.toUInt64
@@ -160,8 +161,10 @@ theorem finish (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : book.
         let otherHead ← loadU64 other 0
         let otherMarket ← loadU64 other 8
         let otherLeft ← loadU64 other 32
+        let otherFlags ← loadU8 other 3
         let linked := j < 8 && j != i && (← loadU8 other 0) != 0 && otherMarket == r.market
-        let rest := otherLeft - (if qty <= otherLeft then qty else otherLeft)
+        let rest := if qty == held && (otherFlags &&& REDUCE_ONLY) != 0 then 0
+          else otherLeft - (if qty <= otherLeft then qty else otherLeft)
         let fires := left != 0 && (r.kind == STOP || r.kind == TAKE || r.kind == TRAILING)
         let head := if fires then setByte head 3 (r.flags ||| FIRED) else head
         let head := if left == 0 then setByte (setByte head 0 0) 4 NONE else head
@@ -243,6 +246,12 @@ theorem finish (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : book.
         rw [show (0 : UInt64).toNat = 0 from rfl]
         omega)
       rwa [UInt64.add_zero] at this
+  have k3 : loadU8 (d + orderAt k) 3 s = .ok (Order.readBytesAt book (orderAt k)).flags s :=
+    m.load8 (orderAt k) 3 (by
+      rw [order_toNat k 3 kBelow (by decide), size]
+      have : k.toNat < 8 := UInt64.lt_iff_toNat_lt.mp kBelow
+      rw [show (3 : UInt64).toNat = 3 from rfl]
+      omega)
   have w : ∀ (x c v : UInt64) (f : Unit → SolanaM Unit) (t : SvmState), (d + x + c).toNat + 8 ≤ 2 ^ 64 →
       SolanaM.bind (storeU64 (d + x) c v) f t = f () (t.writeU64 (d + x + c) v) := fun x c v f t h =>
     store_then _ _ _ _ _ h
@@ -261,6 +270,7 @@ theorem finish (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : book.
   refine (load_then (read k kBelow)).trans ?_
   refine (load_then k8).trans ?_
   refine (load_then k32).trans ?_
+  refine (load_then k3).trans ?_
   refine (load_then k0).trans ?_
   have bounds : ∀ x c : UInt64, (x = orderAt i ∧ (c = 0 ∨ c = 32 ∨ c = 56)) ∨
       (x = orderAt k ∧ (c = 0 ∨ c = 32)) ∨ (x = quoteAt ∧ (c = 0 ∨ c = 8)) → (d + x + c).toNat + 8 ≤ 2 ^ 64 := by
@@ -273,15 +283,20 @@ theorem finish (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : book.
   refine (stores d s _ _ _ _ _ _ _ _ _ _ _ _ bounds).trans ?_
   refine congrArg (fun words => SvmStep.ok () (Contract.writeWords d s words)) ?_
   have same : (r.kind == TWAP) = twap := isTwap
-  simp only [filled, filledBy, Filled.words, same]
+  have low : qty ≤ capOf r := small
+  simp only [filled, filledBy, Filled.words, cut_cap held low, cut_left held low, cut_rest, cut_active, cut_kind,
+    cut_flags, cut_link, cut_market, same]
+  generalize (if (qty == held && (r.flags &&& REDUCE_ONLY) != 0) = true then (0 : UInt64) else r.remaining - qty) = left
+  generalize (if (qty == held && ((Order.readBytesAt book (orderAt k)).flags &&& REDUCE_ONLY) != 0) = true then
+    (0 : UInt64) else (Order.readBytesAt book (orderAt k)).remaining -
+      (if qty ≤ (Order.readBytesAt book (orderAt k)).remaining then qty
+        else (Order.readBytesAt book (orderAt k)).remaining)) = rest
   cases linked : (decide (r.link.toUInt64 < 8) && r.link.toUInt64 != i &&
       (Order.readBytesAt book (orderAt k)).active != 0 && (Order.readBytesAt book (orderAt k)).market == r.market)
   all_goals
-    cases empty : (r.remaining - (if asked ≤ capOf r then asked else capOf r) == 0)
+    cases empty : (left == 0)
   all_goals
-    cases rest : ((Order.readBytesAt book (orderAt k)).remaining -
-      (if (if asked ≤ capOf r then asked else capOf r) ≤ (Order.readBytesAt book (orderAt k)).remaining then
-        (if asked ≤ capOf r then asked else capOf r) else (Order.readBytesAt book (orderAt k)).remaining) == 0)
+    cases gone : (rest == 0)
   all_goals
     cases fires : (r.kind == STOP || r.kind == TAKE || r.kind == TRAILING)
   all_goals
@@ -289,9 +304,9 @@ theorem finish (room : d.toNat + 896 < 2 ^ 64) (m : Held s d book) (size : book.
     cases twap
   all_goals
     have empty' := empty
-    have rest' := rest
-    simp only [beq_eq_false_iff_ne, beq_iff_eq] at empty' rest'
-    simp [bne, empty, headOf_eq, setByte0, setByte3, setByte4, empty', rest']
+    have gone' := gone
+    simp only [beq_eq_false_iff_ne, beq_iff_eq] at empty' gone'
+    simp [bne, empty, headOf_eq, setByte0, setByte3, setByte4, empty', gone']
   all_goals rfl
 
 end one
