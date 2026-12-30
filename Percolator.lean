@@ -368,6 +368,7 @@ import Percolator.Core.Proofs.EverybodyOutDexClose
 import Percolator.Core.Proofs.EverybodyOutDexClaim
 import Percolator.Core.Proofs.EverybodyOutDex
 import Percolator.Core.Proofs.EverybodyOutDexExample
+import Percolator.Core.Proofs.EverybodyOutRent
 import Percolator.Core.Proofs.Cranks
 import Percolator.Core.Proofs.Price
 import Percolator.Core.Proofs.PriceExamples

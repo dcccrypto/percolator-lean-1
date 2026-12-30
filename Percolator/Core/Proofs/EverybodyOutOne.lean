@@ -16,7 +16,7 @@ namespace Percolator.Core.Proofs.EverybodyOut
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.Never (vaultOf)
-open Percolator.Core.Audit.Exit (free NoOpenPosition TokenInOrder CanReceive)
+open Percolator.Core.Audit.Exit (free NoOpenPosition TokenInOrder CanReceive takeAll)
 
 /-! ### The chain -/
 
@@ -78,7 +78,7 @@ private def withdrawal {c : Chain} {dex p to : Pubkey} (pid : Pubkey) (order : T
   c := c
   pid := pid
   sg := [(portfolioAt c p).owner]
-  ix := ⟨⟨IxOp.withdrawCollateral :: u64ToLeBytes (portfolioAt c p).capital⟩⟩
+  ix := takeAll
   metas := [⟨dex, false⟩, ⟨p, true⟩, ⟨(portfolioAt c p).owner, false⟩, ⟨to, true⟩, ⟨(dexAt c dex).quoteMint, false⟩,
     ⟨vaultOf c dex, true⟩, ⟨splTokenProgId, false⟩]
   cpi := defaultCpiHandler
@@ -98,8 +98,7 @@ private def withdrawal {c : Chain} {dex p to : Pubkey} (pid : Pubkey) (order : T
 
 private theorem amount_is {c : Chain} {pid dex p to : Pubkey} (order : TokenInOrder c dex)
     (can : CanReceive c dex p to) : (withdrawal pid order can).amount = (portfolioAt c p).capital :=
-  InitDex.word_back (withdrawal pid order can).start _ _ _ fun i small => match i, small with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+  ite_eq_left (show byteArrayReadU64 takeAll 1 = 0 by decide)
 
 /-- The vault holds the free money of each portfolio. -/
 private theorem covered {c : Chain} {pid dex vault p : Pubkey} (ready : Payable c pid dex vault)
@@ -181,7 +180,7 @@ theorem one_leaves {c : Chain} {pid dex vault p to : Pubkey} (ready : Payable c 
     (is : PortfolioOf c pid dex p) (closed : NoOpenPosition c p) (some_ : free c p ≠ 0)
     (can : CanReceive c dex p to) (room : tokens c to + free c p < 2 ^ 64) :
     ∃ d : Withdraw.Call, d.c = c ∧ d.pid = pid ∧ d.dex.key = dex ∧ d.pfl.key = p ∧ d.dest.key = to ∧
-      d.sg = [(portfolioAt c p).owner] ∧ d.amount = (portfolioAt c p).capital ∧ d.ok ∧
+      d.sg = [(portfolioAt c p).owner] ∧ d.ix = takeAll ∧ d.amount = (portfolioAt c p).capital ∧ d.ok ∧
       Payable d.after pid dex vault ∧ d.after.slot = c.slot ∧
       tokens d.after to = tokens c to + free c p ∧ tokens d.after vault + free c p = tokens c vault ∧
       portfolioAt d.after p = { portfolioAt c p with capital := 0 } ∧ positions d.after p = positions c p ∧
@@ -190,14 +189,14 @@ theorem one_leaves {c : Chain} {pid dex vault p to : Pubkey} (ready : Payable c 
   have amount := amount_is (pid := pid) ready.order can
   obtain ⟨dexIs, rfl, sane, backed, usable, lives, address, order⟩ := ready
   generalize same : withdrawal pid order can = d at ok amount
-  have onChain : d.c = c ∧ d.pid = pid ∧ d.sg = [(portfolioAt c p).owner] := by
+  have onChain : d.c = c ∧ d.pid = pid ∧ d.sg = [(portfolioAt c p).owner] ∧ d.ix = takeAll := by
     subst same
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   have named : d.dex.key = dex ∧ d.pfl.key = p ∧ d.dest.key = to ∧ d.vault.key = vaultOf c dex := by
     subst same
     exact ⟨rfl, rfl, rfl, rfl⟩
   clear same
-  obtain ⟨rfl, rfl, signs⟩ := onChain
+  obtain ⟨rfl, rfl, signs, data⟩ := onChain
   obtain ⟨rfl, rfl, rfl, vaultIs⟩ := named
   rw [← vaultIs] at lives backed address ⊢
   have usable_ := usable
@@ -227,7 +226,7 @@ theorem one_leaves {c : Chain} {pid dex vault p to : Pubkey} (ready : Payable c 
     rw [dexNow, vaultIs]
   have vault := HistoryMoneyPayments.sameVault_of (moved.sourceByOwner delegate) plain
   have livesNow := vault.funded lives
-  refine ⟨d, rfl, rfl, rfl, rfl, rfl, signs, amount, ok, ⟨?_, vaultNow, Withdraw.keepsSane d ok _ sane,
+  refine ⟨d, rfl, rfl, rfl, rfl, rfl, signs, data, amount, ok, ⟨?_, vaultNow, Withdraw.keepsSane d ok _ sane,
     Booked.balanced_keeps (List.nodup_cons.mpr ⟨List.not_mem_nil, .nil⟩) (Withdraw.theMoneyIsThere d ok funded).1
       backed, ?_, livesNow, dexNow ▸ address, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, others⟩
   · unfold DexOf at dexIs ⊢

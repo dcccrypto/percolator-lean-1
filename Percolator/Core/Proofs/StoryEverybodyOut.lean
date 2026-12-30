@@ -23,15 +23,15 @@ theorem all_ask : Exit.asking (chain cleoPaid) three = three := by
   unfold Exit.asking Exit.free
   decide +kernel
 
-private theorem dex_names_vault : vaultOf (chain cleoPaid) dex = vault := by decide +kernel
+theorem dex_names_vault : vaultOf (chain cleoPaid) dex = vault := by decide +kernel
 
-private theorem token_in_order : Exit.TokenInOrder (chain cleoPaid) dex where
+theorem token_in_order : Exit.TokenInOrder (chain cleoPaid) dex where
   mint := by decide +kernel
   vault := by decide +kernel
   unfrozen := by decide +kernel
   sizes k := Nat.le_trans (size_le (small_of (w := cleoPaid) (by decide +kernel)) k) (by decide)
 
-private theorem can_receive : ∀ l ∈ three, Exit.CanReceive (chain cleoPaid) dex l.1 l.2 := by
+theorem can_receive : ∀ l ∈ three, Exit.CanReceive (chain cleoPaid) dex l.1 l.2 := by
   intro l member
   refine ⟨?_, ?_, ?_⟩
   · unfold ChainAcct.isInitSplTokenV1
