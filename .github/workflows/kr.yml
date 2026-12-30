@@ -5,7 +5,8 @@ on:
 permissions:
   contents: read
 env:
-  SHA: 4cc05ff3678b5563cfae64a40a3bc6caee3f439f
+  BASE: 0a1b19e31136db3b0de9d6b05e3bfbcc7d221af1
+  SHA: 1096477306433d754ba1e55838b09f73e887ecc0
   TARGETS: LeanSVM.Svm.CheckerDeclTest LeanSVM.Svm.CheckerTest LeanSVM.Verify.DslCheckedResultTest
 jobs:
   build:
@@ -13,23 +14,53 @@ jobs:
     timeout-minutes: 120
     steps:
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: git clone -q https://github.com/aeyakovenko/lean-svm svm && git -C svm checkout -q $SHA && git -C svm log -1 --format='%H %cd'
+      - run: git clone -q https://github.com/dcccrypto/lean-svm svm && git -C svm checkout -q $SHA && git -C svm log -3 --format='%H %s'
       - uses: actions/cache@v4
         id: c
-        with: { path: svm/.lake, key: "kr1230-${{ env.SHA }}" }
+        with: { path: svm/.lake, key: "kr1230-${{ env.BASE }}" }
       - if: steps.c.outputs.cache-hit != 'true'
         run: cd svm && lake build $TARGETS 2>&1 | tail -30
   lists:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: git clone -q https://github.com/aeyakovenko/lean-svm svm && git -C svm checkout -q $SHA
+      - run: git clone -q https://github.com/dcccrypto/lean-svm svm && git -C svm checkout -q $SHA
       - uses: actions/cache/restore@v4
-        with: { path: svm/.lake, key: "kr1230-${{ env.SHA }}", fail-on-cache-miss: true }
-      - run: cd svm && bash ../lists.sh
+        with: { path: svm/.lake, key: "kr1230-${{ env.BASE }}", fail-on-cache-miss: true }
+      - run: cd svm && python3 -B scripts/check_reach.py && python3 -B scripts/check_docs.py && python3 -B scripts/check_tactics.py && bash ../lists.sh && git diff --stat $BASE HEAD
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: lists, path: out, retention-days: 14 }
+        with: { name: "lists", path: out, retention-days: 14, if-no-files-found: ignore }
+  times:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { round: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q https://github.com/dcccrypto/lean-svm svm && git -C svm checkout -q $SHA
+      - uses: actions/cache/restore@v4
+        with: { path: svm/.lake, key: "kr1230-${{ env.BASE }}", fail-on-cache-miss: true }
+      - run: cd svm && bash ../times.sh ${{ matrix.round }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "times-${{ matrix.round }}", path: out, retention-days: 14, if-no-files-found: ignore }
+  plant:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { case: [target1, target2, target3, shared, copy-across, copy-within, closed, one-argument] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q https://github.com/dcccrypto/lean-svm svm && git -C svm checkout -q $SHA
+      - uses: actions/cache/restore@v4
+        with: { path: svm/.lake, key: "kr1230-${{ env.BASE }}", fail-on-cache-miss: true }
+      - run: cd svm && bash ../plant.sh ${{ matrix.case }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "plant-${{ matrix.case }}", path: out, retention-days: 14, if-no-files-found: ignore }
