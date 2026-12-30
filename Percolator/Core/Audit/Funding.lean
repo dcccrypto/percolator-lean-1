@@ -26,8 +26,8 @@ stood. Who opens shortly before a late update pays for the whole wait; who close
 
 WARNING: somebody can move the premium by trading with themself. Only the trading fee deters it, and whoever receives
 the fees pays nothing. Contracts that open later take their share of it away (`Trade` sentence 8b), so a premium that was
-set while little was open counts only for that little. Look at who that is, at the cap and at the fade (`CreateMarket`, "Before you use somebody's
-market").
+set while little was open counts only for that little. Look at who receives the fees, at the cap and at the fade
+(`CreateMarket`, "Before you use somebody's market").
 -/
 set_option autoImplicit false
 

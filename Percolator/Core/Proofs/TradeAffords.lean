@@ -480,7 +480,8 @@ theorem fill_runs {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Posi
   -- the money
   obtain ⟨money'', h7, gB, gS⟩ := pay_all_works (t := t) (s := s) (qty := o.qty) (price := pick o.price o.price t.mark)
     (contracts := Impl.Settle.greatest long'.contracts short'.contracts) (fees := m.fees)
-    (premium := Proofs.TradeFill.start t slot m s.opens (Impl.Settle.greatest long'.contracts short'.contracts)) sums.feeBps
+    (premium := Proofs.TradeFill.start t slot m s.opens (Impl.Settle.greatest long'.contracts short'.contracts))
+    sums.feeBps
     (Nat.le_trans (Nat.mul_le_mul_right _ r.charged.1) r.small.1.2)
     (Nat.le_trans (Nat.mul_le_mul_right _ r.charged.2) r.small.2.2)
     (parts_fit buyer (by omega)) (parts_fit seller (by omega)) small fees
