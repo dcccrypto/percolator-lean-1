@@ -62,7 +62,7 @@ NOT OURS: whether settings, fees and capital are enough for a real asset, includ
 `maxMoveBps` lets the market follow.
 LEAVING: a market's settings never change. Its buffer key may take out the buffer at any time. Its insurance key may
 take out insurance at any time, as far as the market does not need it for the gains it owes (NO RUG), and all that is
-not lent once the market is resolved.
+not lent from the slot after the wind-down started.
 A trader reduces at the mark at any time if somebody takes the other side, or claims after the wind-down, or,
 when every market is over, with everything at once (`Exit.EverybodyLeavesTheDex`).
 
