@@ -307,7 +307,7 @@ theorem nobody_is_blocked {t : Terms} {feeBps asks gains other k : UInt64} {m : 
       ∀ held smallest need, (Impl.TradeFill.worth s (x.long + x.short)).eval = .ok held →
         (smallestPiece t feeBps s).eval = .ok smallest →
         (needed t feeBps s held (x.mm - x.lock) smallest).eval = .ok need →
-        ∃ qty, (taken held asks need smallest).eval = .ok qty)
+        ∃ qty, (taken asks need smallest).eval = .ok qty)
     (fresh : q.sum = ⟨0, 0, 0, 0, false⟩) (full : q.locked = q.allMm)
     (sums : q.allMm.toNat ≤ q.allIm.toNat ∧ q.allIm.toNat ≤ 2 ^ 62)
     (afford : q.allIm.toNat + x.im.toNat ≤ q.free.toNat + q.locked.toNat)

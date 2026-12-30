@@ -11,9 +11,9 @@ open Percolator.Core.Impl.TradeSides Percolator.Core.Impl.Takeover
 open Percolator.Core.Proofs.Settle Percolator.Core.Proofs.Takeover Percolator.Core.Proofs.TakeoverHelps
 
 /-- `taken` in plain words. -/
-theorem taken_ok {held asks need smallest qty : UInt64} (h : (taken held asks need smallest).eval = .ok qty) :
+theorem taken_ok {asks need smallest qty : UInt64} (h : (taken asks need smallest).eval = .ok qty) :
     qty.toNat = min asks.toNat need.toNat ∧
-      (qty = need ∨ (smallest.toNat ≤ qty.toNat ∧ smallest.toNat ≤ (held - qty).toNat / 2)) := by
+      (qty = need ∨ (smallest.toNat ≤ qty.toNat ∧ smallest.toNat ≤ (need - qty).toNat / 2)) := by
   simp only [taken, Scalar.eval_ok_bind, Scalar.eval_ok_require, Scalar.eval_ok_pure] at h
   obtain ⟨_, ok, rfl⟩ := h
   refine ⟨least_toNat _ _, ?_⟩
@@ -42,12 +42,15 @@ theorem piece_ok {t : Terms} {feeBps had held asks lock mm smallest need qty fee
     (hmm : mm.toNat = marginNat t.toTerms s had t.mmBps) (short : lock.toNat < mm.toNat)
     (h1 : (smallestPiece t feeBps s).eval = .ok smallest)
     (h2 : (needed t feeBps s held (mm - lock) smallest).eval = .ok need)
-    (h3 : (taken held asks need smallest).eval = .ok qty)
+    (h3 : (taken asks need smallest).eval = .ok qty)
     (h4 : (feeFor t feeBps s had held lock qty).eval = .ok fee)
     (h5 : (move s had held qty qty).eval = .ok (s', took, added)) :
     qty ≤ held ∧ fee.toNat ≤ lock.toNat ∧ (had - took = 0 ∨
       (marginNat t.toTerms s' (had - took) t.mmBps + fee.toNat < mm.toNat ∧
-        (qty = need → marginNat t.toTerms s' (had - took) t.mmBps + fee.toNat ≤ lock.toNat))) := by
+        (qty = need → marginNat t.toTerms s' (had - took) t.mmBps + fee.toNat ≤ lock.toNat) ∧
+        ∀ more, (more + roundingNat t.mark.toNat (decide (s.contracts < s.units))) * 10 ^ 4 ≤
+            valueUp t.mark.toNat qty.toNat * (t.mmBps.toNat - feeBps.toNat) →
+          marginNat t.toTerms s' (had - took) t.mmBps + fee.toNat + more < mm.toNat)) := by
   obtain ⟨a1, a2⟩ := taken_ok h3
   have b := needed_ok h2
   have le : qty ≤ held := by
@@ -87,7 +90,12 @@ theorem piece_ok {t : Terms} {feeBps had held asks lock mm smallest need qty fee
       rcases b with e | ⟨_, -, -, b1, b2⟩
       · exact absurd e whole
       · exact ⟨b1, fun _ => b2⟩
-    · exact ⟨p1, fun _ => by omega⟩
+    · have most_ : need.toNat ≤ held.toNat := by
+        rcases b with e | ⟨_, -, -, -, b⟩
+        · exact Nat.le_of_eq (congrArg UInt64.toNat e)
+        · omega
+      have := sub_toNat (a := need) (b := qty) (by omega)
+      exact ⟨p1, fun _ => by omega⟩
   have small := smallestPiece_ok mark.1 mark.2 h1 (by omega)
   have rest := parts.2 small.some
   -- what is left is worth at least the smallest piece
@@ -112,7 +120,7 @@ theorem piece_ok {t : Terms} {feeBps had held asks lock mm smallest need qty fee
   have hFee : fee.toNat ≤ valueFee t.mark.toNat feeBps.toNat qty.toNat := by
     unfold valueFee
     omega
-  constructor
+  refine ⟨?_, ?_, fun extra big => ?_⟩
   · rw [hmm]
     have := piece_helps (short := 0) hC m bps (Nat.le_of_lt small.more) some
       (by rw [Nat.zero_add]; exact small.helps _ parts.1 (by omega)) byValue hFee
@@ -125,6 +133,8 @@ theorem piece_ok {t : Terms} {feeBps had held asks lock mm smallest need qty fee
         (enoughFor_ok mark.1 mark.2 small.more b0 b1 (by omega)) byValue hFee
       rw [← hmm, sub_toNat (Nat.le_of_lt short)] at this
       omega
+  · rw [hmm]
+    exact piece_helps hC m bps (Nat.le_of_lt small.more) some big byValue hFee
 
 /-! ### The takeover itself -/
 
@@ -324,7 +334,7 @@ theorem topUp_ok (p : Purse) (x : Position) : let r := (topUp p x).2
 
 /-- **Every takeover leaves the position closer to a full lock**, also where a side was cut and a contract is rounded:
     either it is gone, or less is missing than before. If the taker asks for everything needed, nothing is
-    missing. -/
+    missing. If something still is, then less by what the value of the piece brings, but for the rounding. -/
 theorem takeOver_helps {t : Terms} {feeBps asks gains : UInt64} {young : Bool} {m m' : Book} {x y x' y' : Position}
     {p q p' q' : Purse} {other : UInt64} (limits : TradeReduces.InLimits t m) (mark : 0 < t.mark)
     (one : (x.long = 0) ≠ (x.short = 0)) (part : x.long + x.short ≤ (sideAt m x).units)
@@ -335,7 +345,11 @@ theorem takeOver_helps {t : Terms} {feeBps asks gains : UInt64} {young : Bool} {
       let s : Side := ⟨0, (sideAt m x).contracts, (sideAt m x).units⟩
       ∀ held smallest need, (Impl.TradeFill.worth s (x.long + x.short)).eval = .ok held →
         (smallestPiece t feeBps s).eval = .ok smallest →
-        (needed t feeBps s held (x.mm - x.lock) smallest).eval = .ok need → need ≤ asks → x'.lock = x'.mm) := by
+        (needed t feeBps s held (x.mm - x.lock) smallest).eval = .ok need → (need ≤ asks → x'.lock = x'.mm) ∧
+          (x'.lock < x'.mm → ∀ qty more, (taken asks need smallest).eval = .ok qty →
+            (more + roundingNat t.mark.toNat (decide (s.contracts < s.units))) * 10 ^ 4 ≤
+              valueUp t.mark.toNat qty.toNat * (t.mmBps.toNat - feeBps.toNat) →
+            x'.mm.toNat - x'.lock.toNat + more < x.mm.toNat - x.lock.toNat)) := by
   have sides : (sideAt m x).contracts.toNat ≤ (sideAt m x).units.toNat ∧ (sideAt m x).contracts.toNat ≤ 10 ^ 13 := by
     unfold sideAt
     split
@@ -380,21 +394,26 @@ theorem takeOver_helps {t : Terms} {feeBps asks gains : UInt64} {young : Bool} {
     ⟨UInt64.lt_iff_toNat_lt.mp mark, limits.mark⟩ limits.bps.1 hx.mm short h3 h4 h5 h6 moved
   obtain ⟨u1, u2, u3, top⟩ := topUp_ok p2 x1
   rw [u1, u2, u3]
-  rcases piece with gone | ⟨helps, full⟩
+  rcases piece with gone | ⟨helps, full, brings⟩
   · exact .inl (units.trans gone)
   refine .inr ?_
   have e : (x.lock - fee).toNat = x.lock.toNat - fee.toNat := sub_toNat fits
-  dsimp only at lock mm helps full
+  dsimp only at lock mm helps full brings
   rw [e] at lock
-  rw [← mm] at helps full
+  rw [← mm] at helps full brings
   have top := top (UInt64.le_iff_toNat_le.mpr (by omega))
   rw [u3] at top
-  refine ⟨top.2, by omega, fun n1 n2 n3 e1 e2 e3 all => UInt64.toNat_inj.mp ?_⟩
+  refine ⟨top.2, by omega, fun n1 n2 n3 e1 e2 e3 => ?_⟩
   obtain rfl := Except.ok.inj (h2.symm.trans e1)
   obtain rfl := Except.ok.inj (h3.symm.trans e2)
   obtain rfl := Except.ok.inj (h4.symm.trans e3)
-  rw [UInt64.le_iff_toNat_le] at all
-  have := full (UInt64.toNat_inj.mp ((taken_ok h5).1.trans (Nat.min_eq_right all)))
-  omega
+  refine ⟨fun all => UInt64.toNat_inj.mp ?_, fun lacks n4 more e4 big => ?_⟩
+  · rw [UInt64.le_iff_toNat_le] at all
+    have := full (UInt64.toNat_inj.mp ((taken_ok h5).1.trans (Nat.min_eq_right all)))
+    omega
+  · obtain rfl := Except.ok.inj (h5.symm.trans e4)
+    have := brings more big
+    rw [UInt64.lt_iff_toNat_lt] at lacks
+    omega
 
 end Percolator.Core.Proofs.TakeoverPiece

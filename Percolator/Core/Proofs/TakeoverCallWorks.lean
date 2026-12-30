@@ -188,8 +188,8 @@ theorem works : Works := by
 
 /-- Every sentence of the page. -/
 theorem promises : Promises :=
-  ⟨onlyIf, works, takesWhatIsNeeded, everyPieceHelps, noTinyPieces, theFee, piecesCostNoMore, onlyThisPositionMoves,
-    marketStays, othersKeepTheirs, takerCanCarryIt, onlyTheseAccounts⟩
+  ⟨onlyIf, works, takesWhatIsNeeded, everyPieceHelps, noTinyPieces, theFee, piecesCostNoMore, piecesTakeNoMore,
+    onlyThisPositionMoves, marketStays, othersKeepTheirs, takerCanCarryIt, onlyTheseAccounts⟩
 
 end Percolator.Core.Proofs.TakeoverCalls
 

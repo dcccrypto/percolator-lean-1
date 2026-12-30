@@ -51,6 +51,9 @@ def smallest : Nat := number (Takeover.smallestPiece h.terms h.m.liqFeeBps h.sid
 /-- The contracts that fill the lock and pay the fee: what the lock lacks and the rounding, divided by the
     `mmBps - liqFeeBps` that each dollar taken brings. -/
 def enough : Nat := number (Takeover.enoughFor h.terms h.m.liqFeeBps h.side (h.x.cachedMm - h.x.lockedMm))
+/-- The contracts that pay for the rounding of one piece alone: a few of the smallest units; on a side that was cut, also
+    what two of them are worth. -/
+def spare : Nat := number (Takeover.enoughFor h.terms h.m.liqFeeBps h.side 0)
 /-- **What is needed**: enough, but not less than the smallest piece; the whole position if no more than that is
     left. -/
 def needed : Nat := let n := max h.smallest h.enough; if h.held - n ≤ h.smallest then h.held else n
