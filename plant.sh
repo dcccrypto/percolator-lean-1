@@ -11,7 +11,7 @@ plain() { bash scripts/check-kernel-plain.sh "$@"; }
 src() { echo "${1//.//}.lean"; }
 compile() { lake env lean -R . -o $LIB/${1//.//}.olean "$(src $1)" || { echo "PLANT DID NOT COMPILE $1"; exit 1; }; }
 # a theorem added past the kernel: name, type, value
-skip() { f=$(src $1); { echo 'import Lean.Elab.Command'; cat $f; printf '\nset_option debug.skipKernelTC true in\nrun_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl <| .thmDecl { name := `%s, levelParams := [], type := .const ``%s [], value := .const ``%s [] }\n' $2 $3 $4; } > /tmp/p; cp /tmp/p $f; compile $1; }
+skip() { f=$(src $1); { echo 'import Lean.Elab.Command'; cat $f; printf '\nset_option debug.skipKernelTC true in\nrun_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl <| .thmDecl { name := `%s, levelParams := [], type := .const ``%s [], value := .const `%s [] }\n' $2 $3 $4; } > /tmp/p; cp /tmp/p $f; compile $1; }
 good() { printf '\ntheorem _root_.%s : %s := %s\n' "$2" "$3" "$4" >> $(src $1); compile $1; }
 refused() { p=$1; shift; echo "--- $* (must be refused: $p)"; if "$@" > /tmp/log 2>&1; then echo "NOT REFUSED"; tail -5 /tmp/log; exit 1; fi; grep -q -- "$p" /tmp/log || { echo "failed for another reason"; tail -30 /tmp/log; exit 1; }; echo REFUSED; grep -m4 -A3 -- "$p" /tmp/log; }
 accepted() { echo "--- $* (accepts)"; "$@" > /tmp/log 2>&1 || { echo "REFUSED"; tail -30 /tmp/log; exit 1; }; tail -3 /tmp/log; }
@@ -29,6 +29,22 @@ case $1 in
     skip LeanSVM.Sha256 plantedCopy True True; good LeanSVM.Keccak256 plantedCopy True True.intro
     accepted old $T1 $T2 $T3
     refused 'kernel rejects plantedCopy' new $T1 $T2 $T3 ;;
+  self) # a passed-over proof that is its own name, directly and through a second theorem
+    git show 10964773:scripts/check_copies.lean > /tmp/copies0.lean
+    sed 's#"$(dirname "$0")/check_copies.lean"#/tmp/copies0.lean#' scripts/check-kernel.sh > scripts/check-kernel-v1.sh
+    v1() { bash scripts/check-kernel-v1.sh "$@"; }
+    cp $(src $T1) /tmp/t1.lean; cp $(src $T2) /tmp/t2.lean
+    skip $T1 plantedSelf True plantedSelf; good $T2 plantedSelf True True.intro
+    refused plantedSelf old $T1 $T2 $T3
+    accepted v1 $T1 $T2 $T3
+    refused 'the proof of plantedSelf in .* uses plantedSelf' new $T1 $T2 $T3
+    cp /tmp/t1.lean $(src $T1); cp /tmp/t2.lean $(src $T2)
+    skip $T1 plantedLoop True plantedStep
+    printf '\nset_option debug.skipKernelTC true in\nrun_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl <| .thmDecl { name := `plantedStep, levelParams := [], type := .const ``True [], value := .const `plantedLoop [] }\n' >> $(src $T1); compile $T1
+    good $T2 plantedLoop True True.intro
+    refused 'planted' old $T1 $T2 $T3
+    accepted v1 $T1 $T2 $T3
+    refused 'the proof of plantedLoop in .* uses plantedLoop' new $T1 $T2 $T3 ;;
   closed)
     refused NoSuchModule new $T1 LeanSVM.NoSuchModule
     refused 'not a module name' new $T1 '--x'
