@@ -86,15 +86,16 @@ structure Call.Allowed (d : Call) : Prop where
   room : d.c.slot.toNat + d.config.before.epochSlots.toNat < 2 ^ 64 ∧
     d.config.before.activeEpochId.toNat + 1 < 2 ^ 64
 
-/-- The instruction grants what the claim writes: the DEX, the market and the two vaults, none of them a program. -/
+/-- The instruction grants what the claim writes: the market and the two vaults, none of them a program. The DEX is only
+    read, so a call locks no other market of it. -/
 def Call.Grants (d : Call) : Prop := d.claim ≠ 0 →
-  d.dex.writable ∧ d.market.writable ∧ d.dexVault.writable ∧ d.quoteVault.writable ∧
-  d.dex.old.executable = false ∧ d.market.old.executable = false ∧ d.dexVault.old.executable = false ∧
+  d.market.writable ∧ d.dexVault.writable ∧ d.quoteVault.writable ∧
+  d.market.old.executable = false ∧ d.dexVault.old.executable = false ∧
   d.quoteVault.old.executable = false
 
 /-- What Core is asked: the accounts (writable, signer) and the data. Only the reward authority signs. -/
 def Call.coreAccounts (d : Call) : List (Pubkey × Bool × Bool) :=
-  [(d.dex.key, true, false), (d.market.key, true, false), (d.authority.key, false, true),
+  [(d.dex.key, false, false), (d.market.key, true, false), (d.authority.key, false, true),
     (d.quoteVault.key, true, false), (d.quoteMint.key, false, false), (d.dexVault.key, true, false),
     (d.token.key, false, false)]
 def Call.coreData (d : Call) : List UInt8 := IxOp.claimReward :: u64ToLeBytes d.claim
@@ -151,7 +152,7 @@ def NothingElseChanges : Prop := ∀ d : Call, d.ok →
   d.config.OnlyDataChanges ∧ IsRecord d.config.new d.pid Rec.Reward.size Rec.Reward.marker ∧
   d.epoch.OnlyDataChanges ∧
   d.OnlyChanges ([d.config.key, d.epoch.key] ++
-    if d.claim = 0 then [] else [d.dex.key, d.market.key, d.dexVault.key, d.quoteVault.key])
+    if d.claim = 0 then [] else [d.market.key, d.dexVault.key, d.quoteVault.key])
 
 def Promises : Prop :=
   OnlyIf ∧ Works ∧ ClaimsWhatAccrued ∧ PotIsConserved ∧ OpensTheNextEpoch ∧ NothingElseChanges

@@ -281,7 +281,7 @@ theorem startOk : start.ok := by
         | (change metaIsWritable _ _ = true
            kinds)
         | exact List.mem_cons_self ..
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals
       first
         | kinds

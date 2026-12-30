@@ -110,7 +110,7 @@ theorem to_paid : Leads buffered (payMetas market cleoKey cleoTokens) [cleoKey]
   exact ⟨market_in, cleoTokens_in, vault_in, fun _ no => absurd no List.not_mem_nil⟩
 
 def asked' : List (Pubkey × Bool × Bool) :=
-  [(dex, true, false), (market, true, false), (cleoKey, false, true), (cleoTokens, true, false), (mint, false, false),
+  [(dex, false, false), (market, true, false), (cleoKey, false, true), (cleoTokens, true, false), (mint, false, false),
     (vault, true, false), (splTokenProgId, false, false)]
 def request' : List UInt8 := (DepositArrives.goalOf .insurance).op :: u64ToLeBytes 500000000
 
@@ -137,7 +137,7 @@ noncomputable def real' : Percolator.Core.Proofs.RealCall where
 /-! ### The second deposit -/
 
 def metas' : List TxAccMeta :=
-  [⟨insuranceKey, true⟩, ⟨second, true⟩, ⟨cleoKey, false⟩, ⟨dex, true⟩, ⟨market, true⟩, ⟨cleoTokens, true⟩,
+  [⟨insuranceKey, true⟩, ⟨second, true⟩, ⟨cleoKey, false⟩, ⟨dex, false⟩, ⟨market, true⟩, ⟨cleoTokens, true⟩,
     ⟨mint, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩, ⟨program, false⟩]
 
 theorem sizes_before : ∀ m ∈ metas', (before.acctOrEmpty m.key).data.size ≤ 1024 := by decide +kernel
@@ -170,7 +170,7 @@ theorem allowed' : pays'.Allowed := by
   have once : pays'.Distinct := show (metas'.map TxAccMeta.key).Nodup by decide +kernel
   unfold Deposit.Allowed Deposit.WellFormed Deposit.MarketTakesMoney IsMarketOf IsRecord
   exact ⟨⟨rfl, by decide +kernel, once, .head _, by decide +kernel, .inl fresh, by decide +kernel,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
+    ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- But for `cleo`'s receipt, the accounts are those of `buffered`. -/
@@ -186,7 +186,7 @@ theorem accepted' : pays'.CoreAccepts := by
     rw [kind_, amount_]
     rfl
   refine ⟨?_, fun c₁ ⟨clock, others, _⟩ => ?_⟩
-  · change ∀ a ∈ [before.acctOrEmpty dex, before.acctOrEmpty market, before.acctOrEmpty cleoTokens,
+  · change ∀ a ∈ [before.acctOrEmpty market, before.acctOrEmpty cleoTokens,
       before.acctOrEmpty vault], a.executable = false
     decide +kernel
   · rw [request_]
@@ -257,7 +257,7 @@ theorem after_at (k : Pubkey) : after.accts k =
   rw [keys_apart.1, keys_apart.2]
 
 /-- What Core changed, the deposit leaves as Core left it. -/
-theorem same_core : ∀ k ∈ [dex, market, cleoTokens, vault],
+theorem same_core : ∀ k ∈ [market, cleoTokens, vault],
     pays'.committed.acctOrEmpty k = (chain paidW).acctOrEmpty k := by
   obtain ⟨-, moved, cash, rest⟩ := DepositArrives.moneyArrives pays' ok' real'.deployed
   change Transferred _ _ _ cleoTokens vault cleoKey _ at moved
@@ -281,8 +281,7 @@ theorem same_core : ∀ k ∈ [dex, market, cleoTokens, vault],
   have first := token_now source (moved.sourceByOwner plain.2) (show _ = (2500000000 : UInt64) from
     UInt64.toNat_inj.mp (by omega))
   have last := token_now pot moved.destinationBytes (show _ = (5810000000 : UInt64) from UInt64.toNat_inj.mp (by omega))
-  obtain ⟨dexStays, owner, lamports⟩ := core_accounts pays' ok' real'.deployed
-    (sizes_before ⟨dex, true⟩ (.tail _ (.tail _ (.tail _ (.head _)))))
+  obtain ⟨owner, lamports⟩ := core_accounts pays' ok' real'.deployed
   have was : pays'.c.acctOrEmpty market = buffered.market.at_ market :=
     (old_at market (by decide)).trans (holds (w := buffered) market_in)
   have is := DepositArrives.marketStays pays' ok' real'.deployed
@@ -310,8 +309,7 @@ theorem same_core : ∀ k ∈ [dex, market, cleoTokens, vault],
       more)).trans paid_record
   intro k member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl
-  · exact dexStays.trans (old_at dex (by decide))
+  rcases member with rfl | rfl | rfl
   · refine Eq.trans ?_ (holds (w := paidW) market_in).symm
     have shell := Core.Proofs.Committed.shell pays' market
     rw [was] at shell
@@ -321,13 +319,13 @@ theorem same_core : ∀ k ∈ [dex, market, cleoTokens, vault],
 
 theorem committed_after_of (d : Audit.Deposit) (ok : d.ok) (on : d.c = before) (listed : d.metas = metas')
     (mine : d.committed.acctOrEmpty insuranceKey = poolNow ∧ d.committed.acctOrEmpty second = receiptNow)
-    (core_ : ∀ k ∈ [dex, market, cleoTokens, vault], d.committed.acctOrEmpty k = (chain paidW).acctOrEmpty k) :
+    (core_ : ∀ k ∈ [market, cleoTokens, vault], d.committed.acctOrEmpty k = (chain paidW).acctOrEmpty k) :
     d.committed = after := by
   obtain ⟨post, run, accepted⟩ := ok
   have is : d.committed = commitIx before metas' d.sg post := by
     unfold Attempt.committed
     rw [d.result_of_run run accepted, on, listed]
-  have writable : ∀ m ∈ metas', m.isWritable = true → m.key ∈ [insuranceKey, second, dex, market, cleoTokens, vault] := by
+  have writable : ∀ m ∈ metas', m.isWritable = true → m.key ∈ [insuranceKey, second, market, cleoTokens, vault] := by
     decide +kernel
   have there (k : Pubkey) (some_ : ∃ x, before.accts k = some x) : ∃ x, d.committed.accts k = some x := by
     rw [is]
@@ -354,9 +352,9 @@ theorem committed_after_of (d : Audit.Deposit) (ok : d.ok) (on : d.c = before) (
         (pool_in buffered .insurance))⟩) mine.1
     rw [ite_eq_right isPool]
     have old : before.accts k = (chain buffered).accts k := put_other isSecond
-    by_cases core : k ∈ [dex, market, cleoTokens, vault]
+    by_cases core : k ∈ [market, cleoTokens, vault]
     · have inside : k ∈ keys :=
-        (show ∀ a ∈ [dex, market, cleoTokens, vault], a ∈ keys by decide +kernel) k core
+        (show ∀ a ∈ [market, cleoTokens, vault], a ∈ keys by decide +kernel) k core
       obtain ⟨x, member, rfl⟩ := exists_of (w := paidW) inside
       obtain ⟨y, member', key⟩ := exists_of (w := buffered) inside
       rw [accts_of member]
@@ -377,13 +375,13 @@ theorem committed_after_of (d : Audit.Deposit) (ok : d.ok) (on : d.c = before) (
     rw [untouched, old]
     by_cases in_ : k ∈ keys
     · obtain ⟨a, member, rfl⟩ := exists_of (w := paidW) in_
-      have was : a ∈ allAccounts buffered := (kept a member).resolve_right fun is => core (.tail _ (by
+      have was : a ∈ allAccounts buffered := (kept a member).resolve_right fun is => core (by
         simp only [changed, List.mem_cons, List.not_mem_nil, or_false] at is
         rcases is with rfl | rfl | rfl
         all_goals first
           | exact .head _
           | exact .tail _ (.head _)
-          | exact .tail _ (.tail _ (.head _))))
+          | exact .tail _ (.tail _ (.head _)))
       rw [accts_of member, accts_of was]
     · rw [nothing in_, nothing in_]
   exact chain_ext accts (by rw [is]; rfl) (by rw [is]; rfl) (by rw [is]; rfl) (by rw [is]; rfl) (by rw [is]; rfl)
