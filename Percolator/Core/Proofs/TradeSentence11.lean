@@ -350,6 +350,14 @@ theorem limits_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
     have small := Nat.le_trans (FundingArith.premiumAt_abs (f.m d.before) d.before.slot.toNat) premiumTop
     change ((Proofs.TradeFill.faded (termsOf (f.m d.before)) d.before.slot (bookOf (f.m d.before))).toNat : Int) -
       PREM_ZERO.toNat = _ at faded
+    -- after the new contracts took their share of it
+    have faded := FundingArith.thinned_int (o := (Impl.TradeMoney.split (UInt64.ofNat f.qty) heldShort heldLong).opens)
+      (c := Impl.Settle.greatest m'.long.contracts m'.short.contracts) faded (by omega) (by omega)
+    have small := Nat.le_trans (FundingArith.thinned_abs _
+      (Impl.TradeMoney.split (UInt64.ofNat f.qty) heldShort heldLong).opens.toNat
+      (Impl.Settle.greatest m'.long.contracts m'.short.contracts).toNat) small
+    change ((Proofs.TradeFill.start (termsOf (f.m d.before)) d.before.slot (bookOf (f.m d.before)) _ _).toNat : Int) -
+      PREM_ZERO.toNat = _ at faded
     have zero : PREM_ZERO.toNat = 4611686018427387904 := by decide
     have full : PREM_FULL.toNat = 1000000000000 := rfl
     have moved := paid.moves (by omega) pr mk (by omega) (by omega) some

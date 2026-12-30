@@ -25,7 +25,8 @@ WARNING: the price is paid by who holds the position when the update comes, not 
 stood. Who opens shortly before a late update pays for the whole wait; who closes before it pays nothing.
 
 WARNING: somebody can move the premium by trading with themself. Only the trading fee deters it, and whoever receives
-the fees pays nothing. Look at who that is, at the cap and at the fade (`CreateMarket`, "Before you use somebody's
+the fees pays nothing. Contracts that open later take their share of it away (`Trade` sentence 8b), so a premium that was
+set while little was open counts only for that little. Look at who that is, at the cap and at the fade (`CreateMarket`, "Before you use somebody's
 market").
 -/
 set_option autoImplicit false
@@ -47,6 +48,11 @@ def speed (m : Rec.Market) : Nat := if fadeSlots m = 0 then 0 else top m / fadeS
 def size (m : Rec.Market) (i : Nat) : Nat := (premium m).natAbs - speed m * i
 /-- The premium as it is at `slot`. -/
 def premiumAt (m : Rec.Market) (slot : Nat) : Int := (premium m).sign * size m (slot - m.premiumSlot.toNat)
+/-- What is left of the premium `p` when `opens` of `all` open contracts are new: they take their share of it away. A
+    trade takes up to a quarter of it anyway (`Trade` sentence 8), so this is only what is above that. -/
+def thinned (p : Int) (opens all : Nat) : Int :=
+  let share := opens * 1000000 / all
+  if share ≤ 250000 then p else p.sign * (p.natAbs * (1000000 - share) / 750000 : Nat)
 /-- A price update counts at most ten times eight hours since the last one. -/
 def counted (m : Rec.Market) (slot : Nat) : Nat :=
   m.lastOracleSlot.toNat + min (slot - m.lastOracleSlot.toNat) (SLOTS_PER_8H.toNat * 10)

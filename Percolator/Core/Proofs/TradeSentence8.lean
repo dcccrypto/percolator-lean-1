@@ -18,6 +18,60 @@ open Percolator.Core.Proofs.TradeBatch (Offer Result whole batch batch_iff)
 open Percolator.Core.Proofs.TradePurse (topAll)
 open Percolator.Core.Proofs.TradeFill (fillTaker_eq)
 
+/-- A fill at the mark takes off the old premium `p` at least the share `s` of the contracts that it opens. `w` is the
+share of all that it moves. -/
+theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
+    (Funding.thinned p o c + ((0 * 1000000 - Funding.thinned p o c) * (min w 250000 : Nat)).tdiv 1000000).natAbs *
+      1000000 ≤ p.natAbs * (1000000 - o * 1000000 / c) + 1000000 := by
+  generalize eq : Funding.thinned p o c = q
+  have part : min w 250000 ≤ 250000 := Nat.min_le_right _ _
+  have size : (q + ((0 * 1000000 - q) * (min w 250000 : Nat)).tdiv 1000000).natAbs =
+      q.natAbs - q.natAbs * min w 250000 / 1000000 := by
+    have less : q.natAbs * min w 250000 / 1000000 ≤ q.natAbs := by
+      have := Nat.mul_le_mul_left q.natAbs part
+      omega
+    rw [Int.zero_mul, Int.zero_sub, Int.neg_mul, Int.neg_tdiv]
+    rcases Int.natAbs_eq q with h | h
+    · rw [show (q * ((min w 250000 : Nat) : Int)).tdiv 1000000 = ((q.natAbs * min w 250000 / 1000000 : Nat) : Int) by
+        rw [h, ← Int.natCast_mul]
+        simp only [Int.natAbs_natCast]
+        rfl]
+      omega
+    · rw [show (q * ((min w 250000 : Nat) : Int)).tdiv 1000000 = -((q.natAbs * min w 250000 / 1000000 : Nat) : Int) by
+        rw [h, Int.neg_mul, Int.neg_tdiv, ← Int.natCast_mul]
+        simp only [Int.natAbs_neg, Int.natAbs_natCast]
+        rfl]
+      omega
+  rw [size]
+  generalize share : o * 1000000 / c = s at more ⊢
+  unfold Funding.thinned at eq
+  dsimp only at eq
+  rw [share] at eq
+  by_cases low : s ≤ 250000
+  · rw [ite_eq_left low] at eq
+    subst eq
+    have a : p.natAbs * s ≤ p.natAbs * min w 250000 := Nat.mul_le_mul_left _ (Nat.le_min.mpr ⟨more, low⟩)
+    have b := Nat.mul_sub p.natAbs 1000000 s
+    generalize p.natAbs * min w 250000 = x at *
+    generalize p.natAbs * s = y at *
+    omega
+  · rw [ite_eq_right low] at eq
+    have whole : min w 250000 = 250000 := Nat.min_eq_right (by omega)
+    have le : q.natAbs ≤ p.natAbs * (1000000 - s) / 750000 := by
+      rw [← eq, Int.natAbs_mul, Int.natAbs_natCast]
+      have one : p.sign.natAbs ≤ 1 := by
+        rcases Int.lt_trichotomy p 0 with h | h | h
+        · rw [Int.sign_eq_neg_one_of_neg h]
+          decide
+        · rw [h]
+          decide
+        · rw [Int.sign_eq_one_of_pos h]
+          decide
+      exact Nat.le_trans (Nat.mul_le_mul_right _ one) (by omega)
+    rw [whole]
+    generalize p.natAbs * (1000000 - s) = x at *
+    omega
+
 /-- Sentence 8 of the trade pages. -/
 theorem premiumMoves {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex) :
     PremiumMoves d := by
@@ -185,10 +239,22 @@ theorem premiumMoves {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
   have topIs : (termsOf m).premTop.toNat = Funding.top m := Proofs.FundingArith.top_toNat ..
   have largest := Proofs.FundingArith.top_le m moveLe
   -- the premium that the fill starts from
-  have faded : ((Proofs.TradeFill.faded (termsOf m) d.before.slot (bookOf m)).toNat : Int) - PREM_ZERO.toNat =
-      old := Proofs.FundingArith.stored_int m d.before.slot
-  have oldMost : old.natAbs ≤ 150000000000 :=
+  have contracts : (Impl.Settle.greatest m'.long.contracts m'.short.contracts).toNat =
+      max (f.m d.after).oiLong.toNat (f.m d.after).oiShort.toNat := by
+    rw [oiL, oiS, Settle.greatest_toNat]
+  have before : (Funding.premiumAt m d.before.slot.toNat).natAbs ≤ 150000000000 :=
     Nat.le_trans (Proofs.FundingArith.premiumAt_abs m _) (Nat.le_trans premiumTop largest)
+  have faded : ((Proofs.TradeFill.start (termsOf m) d.before.slot (bookOf m)
+      (Impl.TradeMoney.split (UInt64.ofNat f.qty) short long).opens
+      (Impl.Settle.greatest m'.long.contracts m'.short.contracts)).toNat : Int) -
+      PREM_ZERO.toNat = old := by
+    have is := Proofs.FundingArith.thinned_int (w := Proofs.TradeFill.faded (termsOf m) d.before.slot (bookOf m))
+      (o := (Impl.TradeMoney.split (UInt64.ofNat f.qty) short long).opens)
+      (c := Impl.Settle.greatest m'.long.contracts m'.short.contracts)
+      (Proofs.FundingArith.stored_int m d.before.slot) (by omega) (by rw [opens]; omega)
+    rw [opens, contracts] at is
+    exact is
+  have oldMost : old.natAbs ≤ 150000000000 := Nat.le_trans (Proofs.FundingArith.thinned_abs _ _ _) before
   have z62 : PREM_ZERO.toNat = 4611686018427387904 := by decide
   have full : PREM_FULL.toNat = 1000000000000 := rfl
   have pulled := pulls (by omega) priceLe (by change m.markPrice.toNat ≤ _; omega) (by rw [over, opens]; exact bound)
@@ -239,9 +305,6 @@ theorem premiumMoves {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
       have le : Proofs.TradeStep.distance (termsOf m)
           (pick (UInt64.ofNat f.price) (UInt64.ofNat f.price) (termsOf m).mark) ≤ PREM_ZERO.toNat := by omega
       omega
-  have contracts : (Impl.Settle.greatest m'.long.contracts m'.short.contracts).toNat =
-      max (f.m d.after).oiLong.toNat (f.m d.after).oiShort.toNat := by
-    rw [oiL, oiS, Settle.greatest_toNat]
   have movedNat : (split_.over + split_.opens).toNat = f.handedOver d.before + f.bothOpen d.before := by
     rw [s_eq, Settle.add_toNat (by rw [over, opens]; omega), over, opens]
   rw [s_eq] at movedNat
@@ -257,7 +320,9 @@ theorem premiumMoves {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
     change ((f.m d.after).premiumEwma.toNat : Int) - PREM_ZERO.toNat = _
     rw [newWord, exact_]
     have gap : (PREM_ZERO.toNat : Int) + own -
-        (Proofs.TradeFill.faded (termsOf m) d.before.slot (bookOf m)).toNat = own - old := by omega
+        (Proofs.TradeFill.start (termsOf m) d.before.slot (bookOf m)
+      (Impl.TradeMoney.split (UInt64.ofNat f.qty) short long).opens
+      (Impl.Settle.greatest m'.long.contracts m'.short.contracts)).toNat = own - old := by omega
     rw [gap]
     change _ = old + ((own - old) * part).tdiv 1000000
     omega
@@ -270,5 +335,36 @@ theorem premiumMoves {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
     split
     · omega
     · exact Proofs.FundingArith.owedAt_int m d.before.slot moveLe within
+
+/-- Sentence 8b follows from sentence 8 alone. -/
+theorem oldPremiumThins {d : Deal} (moves : PremiumMoves d) : OldPremiumThins d := by
+  intro f mem m m' share fee opened atMark
+  have is := moves f mem
+  dsimp only at is
+  rw [ite_eq_right (by omega)] at is
+  have now := is.1
+  have own : (if f.price = 0 then (0 : Int) else if f.mark d.before ≤ f.price then
+      min (f.far d.before * 1000000 / f.mark d.before) (Funding.top (f.m d.before) / 1000000)
+      else -min (f.far d.before * 1000000 / f.mark d.before) (Funding.top (f.m d.before) / 1000000)) = 0 := by
+    split
+    · rfl
+    · next some =>
+      have eq := atMark.resolve_left some
+      have none : f.far d.before = 0 := by
+        unfold Fill.far
+        rw [eq]
+        omega
+      rw [ite_eq_left (Nat.le_of_eq eq.symm), none]
+      simp only [Int.natCast_zero, Int.zero_mul, Int.zero_ediv]
+      omega
+  rw [own] at now
+  clear own is atMark
+  change (Funding.premium m').natAbs * 1000000 ≤ (Funding.premiumAt m d.before.slot.toNat).natAbs *
+    (1000000 - share) + 1000000
+  change Funding.premium m' = _ at now
+  rw [now]
+  have more : share ≤ (f.handedOver d.before + f.bothOpen d.before) * 1000000 /
+      max m'.oiLong.toNat m'.oiShort.toNat := Nat.div_le_div_right (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
+  exact thins _ _ _ more
 
 end Percolator.Core.Proofs.TradeDone

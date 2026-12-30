@@ -114,8 +114,8 @@ Words of the input of `calcF`: 0.. the market, 20.. the taker's record, 30.. the
     Settle.payGains, Settle.payable,
     Settle.collect, Settle.settle, Settle.shareUp, Settle.shareDown, Settle.least, Settle.excess,
     Settle.most, TradeMoney.pay, TradeMoney.split, TradeMoney.Split.charged, TradeMoney.Split.takenOff,
-    TradeStep.movePremium, Funding.premiumAt, Funding.owedAt, Funding.area, Funding.left, Funding.signed,
-    Funding.sizeOf, Funding.top, Funding.speed, TradeSides.move, TradeBook.bookBoth, TradeBook.payBoth, TradeBook.book] (fillWords i o)
+    TradeStep.movePremium, Funding.premiumAt, Funding.thinned, Funding.owedAt, Funding.area, Funding.left,
+    Funding.signed, Funding.sizeOf, Funding.top, Funding.speed, TradeSides.move, TradeBook.bookBoth, TradeBook.payBoth, TradeBook.book] (fillWords i o)
 
 @[inline, dsl_unroll] def stepWork (room run leg ans d rt rm : Ptr) : SolanaM Unit := do
   copyWords d room

@@ -335,7 +335,8 @@ theorem fill_reduces {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : P
   generalize hD : priceDiff t o.qty price' = d at *
   obtain ⟨money', h7, zA, zA', zB, zB'⟩ := pay_works (t := t) (s := split o.qty heldShort heldLong) (qty := o.qty)
     (price := price') (contracts := Impl.Settle.greatest long.contracts short.contracts) (fees := m.fees)
-    (premium := Proofs.TradeFill.faded t slot m) (split_ok ..).2.2 ⟨(both true).1, (both false).1⟩ small
+    (premium := Proofs.TradeFill.start t slot m (split o.qty heldShort heldLong).opens
+      (Impl.Settle.greatest long.contracts short.contracts)) (split_ok ..).2.2 ⟨(both true).1, (both false).1⟩ small
   rw [hD] at zA zA' zB zB'
   -- the three words of the premium
   let change : UInt64 := if (split o.qty heldShort heldLong).over + (split o.qty heldShort heldLong).opens != 0 &&

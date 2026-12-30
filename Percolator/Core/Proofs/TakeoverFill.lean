@@ -115,7 +115,8 @@ theorem fill_free {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Posi
       simp only [Proofs.Settle.ceilDiv_eq]
       omega)
   have h7 := pay_free (qty := o.qty) (contracts := greatest long.contracts short.contracts) (fees := m.fees)
-    (premium := Proofs.TradeFill.faded t slot m) free small
+    (premium := Proofs.TradeFill.start t slot m (split o.qty heldShort heldLong).opens
+      (greatest long.contracts short.contracts)) free small
   have two (u v : UInt64) : ((if u = 0 then (0 : UInt64) else 1) + if v = 0 then 0 else 1).toNat ≤ 2 := by
     split <;> split <;> decide
   have h8 := sub_works legs

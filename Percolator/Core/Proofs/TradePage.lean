@@ -48,6 +48,8 @@ theorem openInterest : OpenInterest d := fun f mem =>
 
 theorem premiumMoves : PremiumMoves d := TradeDone.premiumMoves done sane
 
+theorem oldPremiumThins : OldPremiumThins d := TradeDone.oldPremiumThins (premiumMoves done sane)
+
 theorem marketMoney : MarketMoney d := fun _ mem => market_money done sane mem
 
 theorem othersKeepTheirs : OthersKeepTheirs d := TradeDone.othersKeepTheirs done sane
@@ -101,7 +103,7 @@ theorem tradesNothing : TradesNothing d := by
 theorem sentences : Sentences d matcher :=
   ⟨onlyWhatFits done sane, positionsMove done sane, exactCost done sane, moreNeedsAll done sane,
     noHiddenLoss done sane, bothGainsOrNone done sane, openInterest done sane, premiumMoves done sane,
-    marketMoney done sane, othersKeepTheirs done sane, nothingElseChanges done sane,
+    oldPremiumThins done sane, marketMoney done sane, othersKeepTheirs done sane, nothingElseChanges done sane,
     accountsStay done, tradesNothing done⟩
 
 omit done sane

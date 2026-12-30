@@ -59,6 +59,30 @@ fn eight_hours_of_premium() {
     w.check();
 }
 
+/// Ann and Bob trade one smallest unit sixteen times, $4 above the mark, until the premium of the empty market is near
+/// its cap. Then Cat and Dan open $10,000 at the mark. She must not pay eight hours of that premium: $55.68.
+#[test]
+fn a_premium_counts_only_for_what_was_open() {
+    let mut w = World::new();
+    let btc = w.market_with(&funding_terms(&w, 100));
+    let (ann, bob) = (w.owner(100 * U), w.owner(100 * U));
+    let (cat, dan) = (w.owner(2_000 * U), w.owner(2_000 * U));
+    for _ in 0..16 {
+        w.send(w.trade_ix(btc, &ann, &bob, 1, 104 * U), &[&ann.kp, &bob.kp]).unwrap();
+    }
+    assert!(w.of_market(btc, "rewardAccrued") <= 64);
+    let (cu, _) = w.trade(btc, &cat, &dan, 100 * U).unwrap();
+    println!("       [core] a trade that thins the premium: {cu} CU");
+    w.keeper();
+    let start = w.money(&cat);
+    w.wait(72_000);
+    w.price(btc, PRICE);
+    w.keeper();
+    let paid = start - w.money(&cat);
+    assert!(paid <= 1_000, "she paid {paid} for a premium from before she came");
+    w.check();
+}
+
 /// Ten updates charge what one update over the same slots charges.
 #[test]
 fn funding_does_not_depend_on_who_cranks() {

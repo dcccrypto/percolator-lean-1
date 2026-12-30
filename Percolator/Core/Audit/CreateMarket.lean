@@ -135,6 +135,7 @@ These are choices of the creator, and the program does not judge them:
 - `fundingCfg`, the funding cap and the fade (`Audit/Funding.lean`): the trading fee is all that deters moving the
   premium by trading with oneself. As a rule of thumb it pays only if `min(cap, maxMoveBps) × fade` is above `144,000 ×
   tradeFeeBps` (basis points and slots); a fade of 0 never ends, so there it always pays for somebody patient enough.
+  It holds also if the market was nearly empty when the premium was moved: what opens later thins it (`Trade` 8b).
   Example: $100,000 open on each side, a fee of 0.1%. Moving the premium to nine tenths of a cap of 5 bps costs about
   $500 in fees and then earns at most $45 per eight hours, less as it fades. With a cap and a `maxMoveBps` of 10% it
   earns $9,000 per eight hours. Nothing in the program checks this rule. Whoever receives the fees pays nothing.

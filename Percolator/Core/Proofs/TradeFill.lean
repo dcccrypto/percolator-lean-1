@@ -137,6 +137,10 @@ instance (t : Terms) (s : Impl.TradeMoney.Split) : Decidable (Moves t s) := by u
 def faded (t : Terms) (slot : UInt64) (m : Book) : UInt64 :=
   Impl.Funding.premiumAt t.premSpeed m.premium m.premiumSlot slot
 
+/-- The same after the contracts that the fill opens took their share of it away. -/
+def start (t : Terms) (slot : UInt64) (m : Book) (opens contracts : UInt64) : UInt64 :=
+  Impl.Funding.thinned (faded t slot m) opens contracts
+
 /-- What the old premium added up to until `slot`; nothing in a market where nobody held a unit. -/
 def owedNow (t : Terms) (slot : UInt64) (m : Book) : UInt64 :=
   if m.long.units = 0 ∧ m.short.units = 0 then PREM_ZERO
@@ -170,7 +174,8 @@ structure Filled (t : Terms) (o : Order) (slot : UInt64) (m m' : Book) (a b a' b
       ⟨b.lock, b.long + b.short, b.entryK, b.unpaid, 0, 0⟩).eval = .ok (m'.pool, x, y, ta.debt, tb.debt) ∧
     (move m.long b.long heldLong (s.takenOff false) (s.charged true)).eval = .ok (m'.long, sold, bought) ∧
     (move m.short a.short heldShort (s.takenOff true) (s.charged false)).eval = .ok (m'.short, covered, shorted) ∧
-    Paid t s o.qty price (Impl.Settle.greatest m'.long.contracts m'.short.contracts) m.fees (faded t slot m) z ∧
+    Paid t s o.qty price (Impl.Settle.greatest m'.long.contracts m'.short.contracts) m.fees
+      (start t slot m s.opens (Impl.Settle.greatest m'.long.contracts m'.short.contracts)) z ∧
     m'.fees = z.fees ∧ Premium t s slot m m' z ∧
     -- 10: the limits hold if somebody opened
     (s.opens = 0 ∨ (m'.long.contracts ≤ t.maxContracts ∧ m'.short.contracts ≤ t.maxContracts ∧
