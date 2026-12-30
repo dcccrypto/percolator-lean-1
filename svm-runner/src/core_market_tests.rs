@@ -170,6 +170,33 @@ fn insurance_stays_for_a_gain() {
     w.check();
 }
 
+/// A market that winds down pays no gain with its insurance, so from the next slot on nothing holds it.
+#[test]
+fn insurance_leaves_a_market_that_winds_down() {
+    let mut w = World::new();
+    let insurer = Keypair::new();
+    let btc = w.market_with(&Terms { insurance_auth: insurer.pubkey(), ..w.terms() });
+    w.donate(DEPOSIT_INSURANCE, btc, 1_000 * U);
+    let (ann, bob) = (w.owner(1_000 * U), w.owner(400 * U));
+    w.trade(btc, &ann, &bob, 40 * U).unwrap();
+    w.prices_without_keeper(&[(btc, 112 * U)]);
+    w.send(w.whole_portfolio_ix(vec![12], bob.pfl), &[]).unwrap(); // he owes $480 and has $400
+    w.refresh(ann.pfl);
+    let state = ["status", "realizedPool", "totalPosPnl"].map(|n| w.of_market(btc, n));
+    assert_eq!(state, [WINDING_DOWN, 400 * U, 480 * U]);
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &insurer.pubkey(), 0);
+    let all = w.pay_ix(WITHDRAW_INSURANCE, btc, insurer.pubkey(), tok, 1_000 * U);
+    w.refused(all.clone(), &[&insurer], "in the slot of the wind-down");
+    w.wait(1);
+    w.send(all, &[&insurer]).unwrap();
+    w.send(w.clear_ix(btc, ann.pfl), &[]).unwrap();
+    w.send(w.market_ix(RESOLVE, btc), &[]).unwrap();
+    let before = w.money(&ann);
+    w.send(w.claim_ix(btc, ann.pfl), &[]).unwrap();
+    assert!(400 * U - (w.money(&ann) - before) <= 1_000, "all that Bob had, with or without the insurance");
+    w.check();
+}
+
 /// The loser is $80 short and there is no buffer. Both winners get the same share, whoever comes first.
 #[test]
 fn a_shortfall_is_shared() {
