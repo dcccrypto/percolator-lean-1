@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "492", ref: "e3a88d878fc3409b89b1db961bfe7b3b27fc255a", sha: "e3a88d87" }
+          - { name: "492", ref: "cbaa8ca70e31555b52e9d11355905a22665979ee", sha: "cbaa8ca7" }
     name: "build-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -19,7 +19,7 @@ jobs:
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre="Percolator.Incentives.Proofs.AddedKept Percolator.Incentives.Proofs.ExampleLong Percolator.Incentives.Proofs.ExampleJoined"; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
+          pre="Percolator.Incentives.Proofs.AddedKept"; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
       - uses: actions/cache/save@v4
