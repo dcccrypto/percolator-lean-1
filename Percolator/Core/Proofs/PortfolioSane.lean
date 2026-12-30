@@ -421,6 +421,11 @@ theorem lending_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : 
       split <;> omega
     exact zero _ (by omega)
 
+theorem zero_or_rest {c : Prop} {_ : Decidable c} {x n : Nat} (h : x = if c then 0 else n) : x = 0 ∨ ¬ c ∧ x = n := by
+  split at h
+  · exact .inl h
+  · next no => exact .inr ⟨no, h⟩
+
 theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : Pubkey)
     (isM : MarketOf r.after r.pid r.dex.key k) : Limits (marketAt r.after k) := by
   have isM := (market_iff which h k).mp isM
@@ -462,10 +467,7 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
           rw [(stays a).1]
         -- in an active market no more is left than what was not closed
         have most : m'.status = STATUS_ACTIVE → m'.oiLong.toNat ≤ m0.oiLong.toNat - contracts l m0 := fun a => by
-          rw [(stays a).2]
-          split
-          · exact Nat.zero_le _
-          · exact Nat.le_refl _
+          rcases zero_or_rest (stays a).2 with none | ⟨-, rest⟩ <;> omega
         have wl := le_nat.mp wholeL
         have ws := le_nat.mp wholeS
         rcases sides with s | s | s
@@ -515,10 +517,10 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
         have kept (act : m'.status = STATUS_ACTIVE) :
             ShareKept m'.oiLong.toNat m'.rawBasisLong.toNat ∧ ShareKept m'.oiShort.toNat m'.rawBasisShort.toNat := by
           obtain ⟨same, now⟩ := stays act
-          rw [same, now]
-          split
-          · exact ⟨.inl rfl, .inl rfl⟩
-          next no =>
+          rw [same]
+          rcases zero_or_rest now with gone | ⟨no, rest⟩
+          · exact ⟨.inl gone, .inl gone⟩
+          rw [rest]
           by_cases none : m0.oiLong = 0
           · have zero : m0.oiLong.toNat - contracts l m0 = 0 := by
               rw [none]
