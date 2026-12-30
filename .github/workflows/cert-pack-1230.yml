@@ -1,0 +1,103 @@
+name: cert-pack-1230
+on:
+  push:
+    branches: ["ci/cert-pack-1230*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: 25f0dc1e6e7f8f059c9b9ca5dca19f829c95ef0a
+  NEW: 8ff43acfb119e46847a267b1c60597377f35f1eb
+  RUN: "52679715141"
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          git clone -q https://github.com/aeyakovenko/lean-svm a && git -C a checkout -q $BASE
+          git clone -q https://github.com/dcccrypto/lean-svm b && git -C b checkout -q $NEW
+          git -C b diff --stat $BASE $NEW
+          cd b && python3 -B scripts/check_docs.py && python3 -B scripts/check_tactics.py && python3 -B scripts/check_reach.py
+      - uses: actions/download-artifact@v4
+        with: { name: lake, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - run: tar -C a --zstd -xf lake.tzst && rm lake.tzst
+      - run: |
+          cd a
+          T=$(tr '\n' ' ' < scripts/check-certify-kernel.sh | sed 's/\\//g' | grep -oE 'lake build lean-svm [A-Za-z0-9_. ]*' | head -1)
+          echo "$T"
+          (time $T) 2>&1 | grep -E 'Built|error|real|Build' | tail -40
+          cp -a .lake ../b/.lake
+          cd ../b
+          (time $T) 2>&1 | grep -E 'Built|error|real|Build' | tail -20
+      - run: tar -cf - a b | zstd -3 -T0 -o trees.tzst && ls -lh trees.tzst
+      - uses: actions/upload-artifact@v4
+        with: { name: trees, path: trees.tzst, compression-level: 0, retention-days: 3 }
+
+  plants:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees }
+      - run: tar --zstd -xf trees.tzst && rm -rf trees.tzst a
+      - run: cd b && bash ../ci/perf/plants.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: plants, path: out, retention-days: 10 }
+
+  script:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { round: 1, order: "a b" }
+          - { round: 2, order: "b a" }
+          - { round: 3, order: "a b" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && lscpu | grep 'Model name' && nproc && free -g | head -2 && mkdir -p out
+      - run: |
+          for t in ${{ matrix.order }}; do
+            (cd "$t"
+              lake build lean-svm > /dev/null 2>&1
+              uptime
+              sudo sh -c 'free -s 5 -m > /tmp/free.log' &
+              sleep 1
+              /usr/bin/time -o ../out/$t.time -f '%e %U %S %M' bash scripts/check-certify-kernel.sh 2>&1 | python3 -u ../ci/perf/stamp.py > ../out/$t.log
+              echo "exit ${PIPESTATUS[0]}" >> ../out/$t.time
+              sudo pkill -x free || true
+              awk '/^Mem/{if($3>m)m=$3} END{print "most memory in use, MB:",m}' /tmp/free.log | tee ../out/$t.mem
+              for d in .lake/build/cert-cache/*/*/; do
+                ls "$d"LsvmKernelCert_*.olean 2>/dev/null | grep -qE '/LsvmKernelCert_[0-9a-f]+\.olean$' || continue
+                echo "$(ls "$d"*.lean | wc -l) $(basename "$d" | sed 's/_[0-9]*$//')"
+              done | sort -k2 > ../out/$t.modules
+              echo "total_modules=$(awk '{s+=$1} END{print s}' ../out/$t.modules) certs=$(wc -l < ../out/$t.modules)" | tee ../out/$t.modsum
+            )
+            echo "$t $(tail -2 out/$t.time | tr '\n' ' ') PASS $(grep -c 'kernel-proof PASS' out/$t.log) refused $(grep -c 'refused: OK' out/$t.log)"
+            grep -q '^exit 0$' out/$t.time || { tail -40 out/$t.log; exit 1; }
+          done
+          for t in a b; do
+            grep -oE 'PASS: LsvmKernelCert_[0-9a-f]*\.[A-Za-z_]* .*' out/$t.log | sed -E 's/Cert_[0-9a-f]+//' | sort > out/$t.statements
+            grep -E ' axioms: ' out/$t.log | sed 's/.*axioms/axioms/' | sort | uniq -c
+          done
+          cmp out/a.statements out/b.statements && echo "same statements, same .so hashes"
+          if [ "${{ matrix.round }}" = "1" ]; then
+            bash ci/perf/compare_lists.sh
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "round-${{ matrix.round }}", path: out, retention-days: 10 }
