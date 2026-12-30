@@ -1,15 +1,33 @@
-name: fixhigh-1230 red
+name: fixhigh-1230 gate
 on: { push: { branches: ["ci/fixhigh-1230"] } }
-permissions: { contents: read, actions: read }
+permissions: { contents: read }
 jobs:
-  red:
-    name: "red-461-on-main"
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "461", ref: "43022d41738f37fb632cdb5a57d0918b4e6c9c06", sha: "43022d41" }
+    name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env: { GH_TOKEN: "${{ github.token }}" }
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: "fd654e5203910b4412939412702285a93e0635b1" }
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
-          gh run download 52709463355 -R $GITHUB_REPOSITORY -n so-main -D build; sha256sum build/percolator.so
-          cargo test --manifest-path svm-runner/Cargo.toml --release a_premium_counts -- --nocapture 2>&1 | grep -E "she paid| CU|panicked|test result|^error"
+          python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
+          pre=""; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
+          lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
+          tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
+      - run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; free -g; df -h / /mnt | tail -2
+      - run: CERTIFY_JOBS=1 ./scripts/build-and-test.sh
+      - if: always()
+        run: ls -l build/*.so; sha256sum build/*.so; cat programs.json
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}" }
