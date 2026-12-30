@@ -17,10 +17,10 @@ The dex is only read, so it need not be writable.
 
 THE BUFFER KEY AND THE REWARD RECIPIENT CAN TAKE THEIR WHOLE POT AT ANY TIME, also while positions are open and in
 every state of the market. A trader must not count on a buffer that has a key.
-INSURANCE LEAVES ONLY WHEN NO GAIN NEEDS IT. While the market is not resolved, its key cannot lower what the market can
+INSURANCE LEAVES ONLY WHEN NO GAIN NEEDS IT. While the market is active, its key cannot lower what the market can
 pay toward the gains it owes: with O all gains owed and F what it can pay now (`funds`), it can still pay at least
 min(O, F) afterwards. All above that leaves at any time, so a smaller amount works where a large one is refused. Once
-the market is resolved, all of it can leave.
+the slot is over in which the wind-down started, all of it can leave: a market that winds down pays no gain with it.
 How to read `Allowed`: AUDIT.md, part 3.
 -/
 set_option autoImplicit false
@@ -87,9 +87,10 @@ def Call.Allowed {pot : Pot} (d : Call pot) : Prop :=
   d.vault.key = d.dex.before.vaultPda ∧ d.mint.key = d.dex.before.quoteMint ∧ TokenProgramAllowed d.token.key ∧
   d.dest.old.lamports ≠ 0 ∧ d.vault.old.lamports ≠ 0 ∧
   0 < d.amount ∧ d.amount ≤ pot.held m ∧
-  -- until the market is resolved, what it can pay toward the gains it owes does not fall. A buffer or a reward that
-  -- leaves changes nothing of that.
-  (m.status ≠ STATUS_RESOLVED → min m.totalPosPnl.toNat (funds m) ≤ funds (pot.take m d.amount)) ∧
+  -- while the market is active, and in the slot in which its wind-down started, what it can pay toward the gains it
+  -- owes does not fall. A buffer or a reward that leaves changes nothing of that.
+  (m.status ≠ STATUS_RESOLVED → (m.status = STATUS_WINDDOWN → m.windDownSlot = d.c.slot) →
+    min m.totalPosPnl.toNat (funds m) ≤ funds (pot.take m d.amount)) ∧
   (pot = .insurance → Countable m)
 
 /-- `Payment.VaultReady`. That the vault holds enough is sentence 0 of `Headline`. -/

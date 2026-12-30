@@ -141,7 +141,7 @@ theorem ready_buffered : WithdrawRealCore.Ready (base buffered small_buffered) :
   all_goals
     first
       | decide +kernel
-      | (refine ⟨fun _ => by decide +kernel, fun _ => by
+      | (refine ⟨fun _ _ => by decide +kernel, fun _ => by
            unfold Core.Audit.PotPayout.Countable
            decide +kernel⟩)
       | (refine ⟨?_, show ed25519IsOffCurve vault = true by decide +kernel, by decide +kernel⟩
@@ -158,7 +158,7 @@ theorem ready_once : WithdrawRealCore.Ready (base once small_once) := by
   all_goals
     first
       | decide +kernel
-      | (refine ⟨fun _ => by decide +kernel, fun _ => by
+      | (refine ⟨fun _ _ => by decide +kernel, fun _ => by
            unfold Core.Audit.PotPayout.Countable
            decide +kernel⟩)
       | (refine ⟨?_, show ed25519IsOffCurve vault = true by decide +kernel, by decide +kernel⟩

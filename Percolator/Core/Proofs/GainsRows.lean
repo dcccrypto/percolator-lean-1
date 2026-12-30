@@ -55,9 +55,11 @@ def GainsOpStep (op : UInt8) : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (
 
 /-! ### Operations that pay no gain -/
 
-/-- The market is still there, and until it is resolved it can pay toward what it owes no less than before. -/
+/-- The market is still there, and while it is active, and in the slot in which its wind-down starts, it can pay toward
+what it owes no less than before. -/
 def Funds (c c' : Chain) (k : Pubkey) : Prop :=
   (c'.acctOrEmpty k).data.size = Rec.Market.size.toNat ∧ ((marketAt c' k).status ≠ STATUS_RESOLVED →
+    ((marketAt c' k).status = STATUS_WINDDOWN → (marketAt c' k).windDownSlot = c.slot) →
     min (marketAt c k).totalPosPnl.toNat (funds (marketAt c k)) ≤ funds (marketAt c' k))
 
 /-- What one attempt shows about every market that is still there. -/
@@ -81,11 +83,12 @@ theorem gains_of_funds {op : UInt8} {run : Ptr → SolanaM Unit}
     rw [eq]
   refine backed_of_funds (sane dex) market once are ?_
   rw [view]
-  exact now.2 (view ▸ kept.2.2.1)
+  exact now.2 (view ▸ kept.2.2.1.1) (view ▸ kept.2.2.1.2)
 
 theorem Funds.of_record {c c' : Chain} {k x : Pubkey} {a b : Rec.Market} (before : marketAt c x = a)
     (after : marketAt c' x = b) (size : (c'.acctOrEmpty x).data.size = Rec.Market.size.toNat)
-    (stays : b.status ≠ STATUS_RESOLVED → min a.totalPosPnl.toNat (funds a) ≤ funds b) (here : k = x) :
+    (stays : b.status ≠ STATUS_RESOLVED → (b.status = STATUS_WINDDOWN → b.windDownSlot = c.slot) →
+      min a.totalPosPnl.toNat (funds a) ≤ funds b) (here : k = x) :
     Funds c c' k := by
   subst here before after
   exact ⟨size, stays⟩
@@ -95,7 +98,7 @@ theorem Funds.data {c c' : Chain} {pid dex k : Pubkey} (was : MarketOf c pid dex
   have view : marketAt c' k = marketAt c k := by
     unfold marketAt
     rw [same]
-  exact ⟨by rw [same]; exact was.2.1, fun _ => view ▸ Nat.min_le_right _ _⟩
+  exact ⟨by rw [same]; exact was.2.1, fun _ _ => view ▸ Nat.min_le_right _ _⟩
 
 theorem Funds.of_keys {c c' : Chain} {pid dex k : Pubkey} (was : MarketOf c pid dex k) (keys : List Pubkey)
     (rest : ∀ k ∉ keys, c'.acctOrEmpty k = c.acctOrEmpty k) (each : k ∈ keys → Funds c c' k) : Funds c c' k := by
@@ -215,7 +218,7 @@ theorem price_funds : GainsOpStep IxOp.updateOracle :=
     have record := (price_checks call done).2.2.2.2.2.1
     obtain ⟨_, -, now, data, -, only⟩ := price_written call done
     refine .of_keys is [call.mkt.key] (fun x out => call.after_of_onlyChanges done only out) fun m => ?_
-    refine .of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl (data.2.2.trans record.2.2.1) (fun _ => ?_)
+    refine .of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl (data.2.2.trans record.2.2.1) (fun _ _ => ?_)
       (List.mem_singleton.mp m)
     rw [now]
     exact Nat.min_le_right _ _
@@ -234,7 +237,7 @@ theorem windDown_funds : GainsOpStep IxOp.startWindDown :=
       (data.2.2.trans
         (show (call.c.acctOrEmpty call.mkt.key).data.size = _ by
           rw [← was]; exact is.2.1))
-      (fun _ => ?_) was
+      (fun _ _ => ?_) was
     rw [now]
     exact Nat.min_le_right _ _
 
@@ -252,7 +255,7 @@ theorem resolve_funds : GainsOpStep IxOp.resolveMarket :=
       (data.2.2.trans
         (show (call.c.acctOrEmpty call.mkt.key).data.size = _ by
           rw [← was]; exact is.2.1))
-      (fun open_ => ?_) was
+      (fun open_ _ => ?_) was
     refine absurd ?_ open_
     rw [now]
     unfold settled Percolator.Core.Audit.Resolve.handOn
@@ -273,7 +276,7 @@ theorem claim_funds : GainsOpStep IxOp.claimResolved :=
     refine .of_keys is [call.mkt.key, call.pfl.key] (fun x out => call.after_of_onlyChanges done only out) fun m => ?_
     rcases List.mem_cons.mp m with here | m
     · refine .of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl mktRec.2.2.1
-        (fun open_ => ?_) here
+        (fun open_ _ => ?_) here
       refine absurd ?_ open_
       rw [now]
       unfold settled Percolator.Core.Audit.Resolve.handOn
@@ -304,7 +307,7 @@ theorem deposit_funds (kind : Audit.PayIn.Goal) : GainsOpStep kind.op :=
           (data.2.2.trans
             (show (call.c.acctOrEmpty call.goal.key).data.size = _ by
               rw [← here]; exact is.2.1))
-          (fun _ => ?_) here
+          (fun _ _ => ?_) here
         have fits : (marketAt call.c call.goal.key).insurance.toNat + call.amount.toNat < 2 ^ 64 :=
           (Audit.PayIn.onlyIf.1 _ call done).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
         refine Nat.le_trans (Nat.min_le_right _ _) ?_
@@ -325,7 +328,7 @@ theorem deposit_funds (kind : Audit.PayIn.Goal) : GainsOpStep kind.op :=
         have gained : marketAt call.after call.goal.key = { marketAt call.c call.goal.key with
             buffer := (marketAt call.c call.goal.key).buffer + call.amount } := got
         exact .of_record rfl gained (data.2.2.trans (show (call.c.acctOrEmpty call.goal.key).data.size = _ by
-          rw [← here]; exact is.2.1)) (fun _ => Nat.min_le_right _ _) here
+          rw [← here]; exact is.2.1)) (fun _ _ => Nat.min_le_right _ _) here
     · exact absurd here (not_size is moves.source.2.1 sizes.1)
     · exact absurd here (not_size is moves.destination.2.1 sizes.1)
 
@@ -348,10 +351,12 @@ theorem potPayout_funds (pot : Audit.PotPayout.Pot) : GainsOpStep pot.op :=
         (data.2.2.trans
           (show (call.c.acctOrEmpty call.mkt.key).data.size = _ by
             rw [← here]; exact is.2.1))
-        (fun open_ => ?_) here
-      have was : (marketAt call.c call.mkt.key).status ≠ STATUS_RESOLVED := by
-        cases pot <;> exact open_
-      exact stays was
+        (fun open_ since => ?_) here
+      have was : (marketAt call.c call.mkt.key).status ≠ STATUS_RESOLVED ∧
+          ((marketAt call.c call.mkt.key).status = STATUS_WINDDOWN →
+            (marketAt call.c call.mkt.key).windDownSlot = call.c.slot) := by
+        cases pot <;> exact ⟨open_, since⟩
+      exact stays was.1 was.2
     · exact absurd here (not_size is moves.destination.2.1 sizes.1)
     · exact absurd here (not_size is moves.source.2.1 sizes.1)
 
@@ -367,7 +372,7 @@ theorem clear_funds : GainsOpStep IxOp.clearDeadLeg :=
     obtain ⟨⟨l, -, -, theirs⟩, market, -, -, -, rest, -⟩ := Proofs.ClearPosition.closesOnePosition r happened
     by_cases mine : k ∈ [r.mkt.key, r.pfl.key]
     · rcases List.mem_cons.mp mine with first | second
-      · refine .of_record (a := r.m) (b := r.m') rfl rfl (market.2.1) (fun _ => ?_) first
+      · refine .of_record (a := r.m) (b := r.m') rfl rfl (market.2.1) (fun _ _ => ?_) first
         rw [theirs.1]
         exact Nat.min_le_right _ _
       · exact absurd (List.mem_singleton.mp second) (not_size is isPfl.2.1 sizes.2.1)

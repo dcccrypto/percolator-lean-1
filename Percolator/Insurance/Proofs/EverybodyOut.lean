@@ -249,7 +249,7 @@ theorem facts {d : Withdraw kind} (ready : Ready kind ins c pool (l :: ls)) (cha
       by rw [mktR, k0]; exact mktKey, by rw [k0]; exact pot.notZero, by rw [k7, dexB]; rfl,
       by rw [k6, dexB]; exact dexMint.symm, old5 ▸ intoLive, old7 ▸ pot.vault.1, ?_, ?_, ?_, pid ▸ pot.notToken, ?_⟩
     · rw [mktR]
-      refine ⟨fun open_ => ?_, fun _ => ready.countable⟩
+      refine ⟨fun open_ _ => ?_, fun _ => ready.countable⟩
       have free := ready.free
       cases kind
       · rcases free rfl with resolved | none_

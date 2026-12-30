@@ -47,7 +47,7 @@ def Ready : Prop :=
   IsRecord d.mkt.old d.core.key Percolator.Rec.Market.size Percolator.Rec.Market.marker ∧
   m.dex = d.dex.key ∧ (potOf kind).key m = d.pool.key ∧ d.pool.key ≠ Pubkey.zero ∧
   d.vault.key = dex.vaultPda ∧ d.mint.key = dex.quoteMint ∧ d.dest.old.lamports ≠ 0 ∧ d.vault.old.lamports ≠ 0 ∧
-  ((m.status ≠ STATUS_RESOLVED →
+  ((m.status ≠ STATUS_RESOLVED → (m.status = STATUS_WINDDOWN → m.windDownSlot = d.c.slot) →
       min m.totalPosPnl.toNat (Core.Audit.Positions.funds m) ≤
         Core.Audit.Positions.funds ((potOf kind).take m (UInt64.ofNat d.payout))) ∧
     (potOf kind = Core.Audit.PotPayout.Pot.insurance → Core.Audit.PotPayout.Countable m)) ∧
@@ -75,7 +75,7 @@ theorem ready_of (would : d.CoreWouldPay) : Ready d := by
     change Percolator.Core.Audit.Payment.VaultReady _ _ _ _ _ _ _ _ _
       (byteArrayReadU64 ⟨d.request.toArray⟩ 1) at ready
     rw [amount] at ready
-    change (_ → _ ≤ Core.Audit.Positions.funds (Core.Audit.PotPayout.Pot.take _ _
+    change (_ → _ → _ ≤ Core.Audit.Positions.funds (Core.Audit.PotPayout.Pot.take _ _
       (byteArrayReadU64 ⟨d.request.toArray⟩ 1))) at pays
     rw [amount] at pays
     exact ⟨dexRec, mktRec, sameDex, key, fun zero => nonzero (key.trans zero), atVault, atMint, destLives, vaultLives,
@@ -84,7 +84,7 @@ theorem ready_of (would : d.CoreWouldPay) : Ready d := by
 /-- Core's call for the payment, on a chain where the pool and the receipt have other data, obeys Core's rules. -/
 theorem still (may : d.Allowed) (would : Ready d) {c₁ : Chain}
     (others : ∀ k, k ≠ d.pool.key → k ≠ d.receipt.key → c₁.acctOrEmpty k = d.c.acctOrEmpty k)
-    (same : ∀ k, (c₁.acctOrEmpty k).data.size = (d.c.acctOrEmpty k).data.size) :
+    (same : ∀ k, (c₁.acctOrEmpty k).data.size = (d.c.acctOrEmpty k).data.size) (moment : c₁.slot = d.c.slot) :
     ∃ core : Call (potOf kind), core.c = c₁ ∧ core.pid = d.core.key ∧ core.metas = metasOf d.asked ∧
       core.ix = ⟨d.request.toArray⟩ ∧ core.ix.data.toList = d.request ∧ core.sg = [d.pool.key] ∧
       core.Allowed ∧ core.TokensReady ∧ LocalTxSetup core.c core.metas core.sg core.ix core.pid := by
@@ -191,7 +191,7 @@ theorem still (may : d.Allowed) (would : Ready d) {c₁ : Chain}
       exact Nat.lt_of_lt_of_le least enough
     · rw [paid, mktRead, UInt64.le_iff_toNat_le, toNat, ← cash]
       exact most
-    · rw [paid, mktRead]
+    · rw [paid, mktRead, show core.c.slot = d.c.slot from moment]
       exact pays
     · rw [mktRead]
       exact countable
@@ -203,7 +203,7 @@ theorem still (may : d.Allowed) (would : Ready d) {c₁ : Chain}
 
 theorem would_of (may : d.Allowed) (ready : Ready d) : d.CoreWouldPay := by
   obtain ⟨core, onChain, isCore, listed, ix, _, signed, allowed, tokens, _⟩ :=
-    still d may ready (fun _ _ _ => rfl) fun _ => rfl
+    still d may ready (fun _ _ _ => rfl) (fun _ => rfl) rfl
   exact ⟨⟨core, onChain, isCore, signed, listed, ix, allowed, tokens⟩, ready.2.2.2.2.2.2.2.2.2.2.2⟩
 
 theorem coreAccepts (may : d.Allowed) (would : d.CoreWouldPay) (answers : d.CoreAnswers) : d.CoreAccepts := by
@@ -367,7 +367,7 @@ theorem instruction (formed : d.WellFormed) (b : PoolData d)
 /-- The payment as one instruction of Core, run on `chainAt`. -/
 noncomputable def paymentAt (natives : ∀ k ∈ [d.vault.key, d.dest.key], (d.c.acctOrEmpty k).splIsNative = 0)
     (b : PoolData d) : Core.Proofs.RealCall :=
-  have found := still d may would (fun _ ne _ => chainAt_other d b.val ne) (chainAt_same d b)
+  have found := still d may would (fun _ ne _ => chainAt_other d b.val ne) (chainAt_same d b) rfl
   have spec := Classical.choose_spec found
   have facts := instruction d may.1 b natives (Classical.choose found) spec.1 spec.2.1 spec.2.2.1 spec.2.2.2.2.1
     spec.2.2.2.2.2.1 spec.2.2.2.2.2.2.1 spec.2.2.2.2.2.2.2.1 spec.2.2.2.2.2.2.2.2
@@ -518,7 +518,7 @@ theorem ready (kind : PoolKind) : Ready (WithdrawExamples.attempt kind false fal
   all_goals
     first
       | decide +kernel
-      | (refine ⟨fun _ => by decide +kernel, fun _ => by
+      | (refine ⟨fun _ _ => by decide +kernel, fun _ => by
            unfold Core.Audit.PotPayout.Countable
            decide +kernel⟩)
       | (refine ⟨?_, show ed25519IsOffCurve abiVaultKey = true by decide +kernel, by decide +kernel⟩

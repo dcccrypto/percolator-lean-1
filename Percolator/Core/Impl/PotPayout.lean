@@ -10,7 +10,8 @@ import Percolator.Core.Impl.Settle
 # Core Op 9 `WithdrawInsurance` and Op 25 `WithdrawBuffer`: the key of a pot takes money out of it
 
 One handler for both; the pot is which key and which sum of the market. The dex is only read.
-While a market is not resolved, insurance that it needs to pay the gains it owes cannot leave.
+While a market is active, and in the slot in which its wind-down starts, insurance that it needs to pay the gains it
+owes cannot leave. After that it pays no gain any more (`Settle.payable`).
 -/
 set_option autoImplicit false
 
@@ -99,18 +100,21 @@ open PotPayout in
   after    := splAfter payment
 
 open PotPayout in
-/-- The insurance stands behind the gains of its market until it is resolved. -/
-@[inline] def insured : Query (Fin PotPayout.count) 9 Backing := do
+/-- The insurance stands behind the gains of its market while that is active, and until the slot is over in which its
+    wind-down starts: else money lent for one transaction could count as margin and leave in the same transaction. -/
+@[inline] def insured (now : UInt64) : Query (Fin PotPayout.count) 9 Backing := do
   let status ← Market.q.status mkt
+  let since ← Market.q.windDownSlot mkt
   let owed ← Market.q.totalPosPnl mkt
   return ⟨(← Market.q.maxFrontBps mkt).toUInt64, ← Market.q.realizedPool mkt,
-    if status == STATUS_RESOLVED then 0 else owed, ← Market.q.insFronted mkt⟩
+    if status == STATUS_RESOLVED || (status == STATUS_WINDDOWN && since != now) then 0 else owed,
+    ← Market.q.insFronted mkt⟩
 
 open PotPayout in
 @[inline] def insurance (now : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 :=
   withdraw IxOp.withdrawInsurance (keyIsZero (Market.q.insuranceAuth mkt))
     (same (Market.q.insuranceAuth mkt) (.account auth)) (Market.q.insurance mkt)
-    insured insuranceStays (fun v => Market.set [.insurance v]) now
+    (insured now) insuranceStays (fun v => Market.set [.insurance v]) now
 
 open PotPayout in
 @[inline] def buffer (now : UInt64) : Handler 1 (Fin PotPayout.count) 9 Seen UInt64 :=

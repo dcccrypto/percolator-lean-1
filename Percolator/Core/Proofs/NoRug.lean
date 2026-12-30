@@ -226,7 +226,7 @@ theorem gainsStayBacked (ops : OpsStep) (each : GainsCall) : GainsStayBacked := 
   | @entry a b c' e n step kept rest ih =>
     have later := reached_next reached (.entry step (.nil _))
     have keeps := kept
-    obtain ⟨marketB, -, openB, areB⟩ := keeps
+    obtain ⟨marketB, -, ⟨openB, -⟩, areB⟩ := keeps
     have ours : dep.progId ≠ Pubkey.zero := reached.2.1
     have one : backed a k ps ≤ backed b k ps + (ps.map fun p => paid a b k p + lost a b k p).sum := by
       cases e with

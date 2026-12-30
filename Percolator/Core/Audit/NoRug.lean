@@ -18,13 +18,13 @@ gone. (`LockStays`. A position that is made smaller: sentence 4c, for each call.
 
 **3. The money behind your gain.** What the market has for your gain, it still has later, or it has paid it to you, or
 your own loss has taken the gain. The same for several traders together: one amount of money never stands behind two
-gains. (`GainsStayBacked`, until the market is resolved.) What "paid" and "lost" count is read from the positions; that
-a gain goes nowhere else says each operation's page: `PortfolioText.GainsPaidOrKept` and `ClosesExactlyTheBroke`
+gains. (`GainsStayBacked`, until the slot is over in which the market starts to wind down.) What "paid" and "lost"
+count is read from the positions; that a gain goes nowhere else says each operation's page: `PortfolioText.GainsPaidOrKept` and `ClosesExactlyTheBroke`
 (Ops 10, 12), `BothGainsOrNone` (trades), a takeover and a clearing leave every unpaid gain (Ops 15, 13).
 
 NOT PROMISED: that you never fall below the initial margin later, by a price move or by your own losses. NOT PROMISED:
 that the share of your gain that counts as margin stays. When the market comes to owe others more, your share of the
-same money is smaller. A market that is resolved pays no insurance to winners.
+same money is smaller. A market that winds down pays no insurance to winners.
 At the largest number (18 trillion dollars) a gain that no longer fits is dropped; `paid` can then count it. -/
 set_option autoImplicit false
 
@@ -59,13 +59,16 @@ def lost (a b : Chain) (k p : Pubkey) : Nat := unpaidIn a k p - bookedIn a b k p
 def backed (c : Chain) (k : Pubkey) (ps : List Pubkey) : Nat :=
   min (funds (marketAt c k)) (ps.map (unpaidIn c k)).sum
 
-/-- The same market is still there and not resolved, and the portfolios are still open. -/
+/-- The same market is still there, active or in the slot in which its wind-down started, and the portfolios are still
+open. -/
 def StillLive (pid dex k : Pubkey) (ps : List Pubkey) (a b : Chain) : Prop :=
   MarketOf b pid dex k ∧ (marketAt b k).marketId = (marketAt a k).marketId ∧
-  (marketAt b k).status ≠ STATUS_RESOLVED ∧ ∀ p ∈ ps, PortfolioOf b pid dex p
+  ((marketAt b k).status ≠ STATUS_RESOLVED ∧
+    ((marketAt b k).status = STATUS_WINDDOWN → (marketAt b k).windDownSlot = a.slot)) ∧
+  ∀ p ∈ ps, PortfolioOf b pid dex p
 
-/-- **No rug, 3.** Over any history in which the market is not resolved: the money behind the gains of these traders
-falls by no more than what they were paid and what their losses took from those gains. -/
+/-- **No rug, 3.** Over any history in which the market is active, or in the slot in which its wind-down started: the
+money behind the gains of these traders falls by no more than what they were paid and what their losses took from those gains. -/
 def GainsStayBacked : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (ps : List Pubkey) (c c' : Chain) (gone : Nat),
   Reached Percolator.Core.program dep c → MarketOf c dep.progId dex k → (marketAt c k).status ≠ STATUS_RESOLVED →
   ps.Nodup → (∀ p ∈ ps, PortfolioOf c dep.progId dex p) →

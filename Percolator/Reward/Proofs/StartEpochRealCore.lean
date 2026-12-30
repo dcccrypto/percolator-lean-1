@@ -113,7 +113,7 @@ theorem succeedsWithTheRealCore : SucceedsWithTheRealCore := fun d may grants re
     · rw [paid]
       exact UInt64.pos_iff_ne_zero.mpr some_
     · rw [paid, mktRead, claimed]
-      exact ⟨UInt64.le_refl _, fun _ => Nat.min_le_right _ _, fun insurance => nomatch insurance⟩
+      exact ⟨UInt64.le_refl _, fun _ _ => Nat.min_le_right _ _, fun insurance => nomatch insurance⟩
   have tokens : core.TokensReady := by
     unfold Percolator.Core.Audit.PotPayout.Call.TokensReady
     rw [dexRead, paid, vaultOld, mintOld, destOld]
