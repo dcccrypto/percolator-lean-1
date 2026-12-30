@@ -58,5 +58,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: trees }
       - run: tar --zstd -xf trees.tzst && rm -rf trees.tzst a; sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - run: |
+          mkdir -p $HOME/.cache/solana/v1.58/platform-tools
+          curl -sSfL https://github.com/anza-xyz/platform-tools/releases/download/v1.58/platform-tools-linux-x86_64.tar.bz2 | tar -xj -C $HOME/.cache/solana/v1.58/platform-tools
       - run: cd b && time bash scripts/build-and-test.sh 2>&1 | grep -vE 'Hygiene|Replayed' | tail -150
         shell: bash -eo pipefail {0}
