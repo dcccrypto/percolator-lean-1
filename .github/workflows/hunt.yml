@@ -1,74 +1,22 @@
-name: hunt-gains-1230
-on: { push: { branches: ["ci/hunt-gains-1230"] } }
+name: hunt-gains-1230-proofs
+on: { push: { branches: ["ci/hunt-gains-1230p"] } }
 permissions: { contents: read }
 jobs:
-  so:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: "main", ref: "76357670f114691412ec56f642ad3146c7382293" }
-          - { name: "485", ref: "c4339094aef8652be39cb32fe6ee61763684ad52" }
-          - { name: "457", ref: "2d5221c92e910d878c2f486b71ea32d0f27bb540" }
-    name: "so-${{ matrix.name }}"
+  pcore:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+        with: { persist-credentials: false, ref: "0f7d5eb5bb37061f867c8543cfb1d1a0d1e2c322" }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache/restore@v4
-        with: { path: .lake, key: "so-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "so-${{ matrix.name }}-\nso-" }
-      - run: |
-          set -euo pipefail
-          grep -E '^build \S+ \S+ -o ' scripts/build-and-test.sh > /tmp/lines
-          lake build lean-svm:lean-svm $(cut -d' ' -f2 /tmp/lines) > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
-          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
-          date; LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" xargs -P 2 -L 1 $D/bin/lean-svm < /tmp/lines | grep -E "output|rror|PASS|FAIL"; date
-          ls -l build/*.so; sha256sum build/*.so; python3 -B scripts/check_certified_artifacts.py --check-build-dir build || true
-      - uses: actions/upload-artifact@v4
-        with: { name: "so-${{ matrix.name }}", path: "build/*.so" }
-      - uses: actions/cache/save@v4
-        if: always()
-        with: { path: .lake, key: "so-${{ matrix.name }}-${{ github.run_id }}" }
-  merges:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: "458", ref: "b0d1541f37f5c782b5f59b801e184a1856eef2ac" }
-          - { name: "460", ref: "fe0e2683f7d7f9858be5158c1fc82e50212ce42a" }
-          - { name: "480", ref: "8f97120f039a27428f8c0ce6d039fbdfd720e558" }
-          - { name: "492", ref: "d42f210a35f8de33456b807c70127cbe557ef599" }
-          - { name: "494", ref: "7b04c356681915ddddf96417a5b73a5575ef4038" }
-          - { name: "495", ref: "c78f8552bb0c3a591994310c5339d850b2b41658" }
-          - { name: "497", ref: "1b546f1c0dc263def246b48e2a3143e1521caa63" }
-    name: "merge-${{ matrix.name }}"
+      - run: lake build --wfail Percolator.Core.Proofs.PotPayoutExample Percolator.Core.Proofs.PotPayoutRuns Percolator.Core.Proofs.GainsRows Percolator.Core.Proofs.SaneExamples > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -400; exit 1; }
+      - run: tail -3 build.log
+  pall:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+        with: { persist-credentials: false, ref: "0f7d5eb5bb37061f867c8543cfb1d1a0d1e2c322" }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: proofs
-        run: |
-          lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -400; exit 1; }
-          tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -5
-      - name: more memory
-        run: |
-          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
-          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
-      - name: programs
-        if: always()
-        run: |
-          set -euo pipefail
-          grep -E '^build \S+ \S+ -o ' scripts/build-and-test.sh > /tmp/lines
-          lake build lean-svm:lean-svm $(cut -d' ' -f2 /tmp/lines) > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
-          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
-          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" xargs -P 1 -L 1 $D/bin/lean-svm < /tmp/lines > /tmp/cert.log 2>&1 || { tail -40 /tmp/cert.log; exit 1; }
-          sha256sum build/*.so; python3 -B scripts/check_certified_artifacts.py --check-build-dir build || true
-      - name: stories
-        if: always()
-        run: |
-          bad=0; cargo test --manifest-path svm-runner/Cargo.toml --release > out.txt 2>&1 || bad=1
-          grep -E "FAILED|panicked|^error|^test result|^    [a-z_0-9:]+$" out.txt | sort -u | head -100; exit $bad
+      - run: lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -400; exit 1; }
+      - run: tail -3 build.log
