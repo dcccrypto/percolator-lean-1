@@ -7,8 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "480", ref: "05edb7c7d281d2b0ffa8a9c07b2cb73c024a932e", sha: "05edb7c7" }
-          - { name: "458", ref: "bd6e4ed7d59175e652047e8e186b9ab07df9352e", sha: "bd6e4ed7" }
+          - { name: "480", ref: "d6d434e62115bb9345a0916799dedd2ab2694ab6", sha: "d6d434e6" }
     name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
