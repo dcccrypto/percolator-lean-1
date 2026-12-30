@@ -1,0 +1,29 @@
+name: pair-1230
+on:
+  push:
+    branches: ["ci/pair-1230*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  REPO: https://github.com/aeyakovenko/lean-svm
+  SHA: 7affa770
+  RUN: "52679715141"
+jobs:
+  pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0, 1, 2, 3, 4, 5] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q $REPO svm && git -C svm checkout -q $SHA
+      - uses: actions/download-artifact@v4
+        with: { name: lake, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - run: tar -C svm --zstd -xf lake.tzst && rm lake.tzst && cd svm && lake build lean-svm 2>&1 | tail -2
+      - run: bash perf/pair.sh ${{ matrix.shard }} 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pair-${{ matrix.shard }}", path: out, retention-days: 10 }
