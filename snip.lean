@@ -156,7 +156,6 @@ theorem movePremium_ok {t : Terms} {opens qty contracts price old : UInt64}
       rw [UInt64.le_iff_toNat_le] at hc
       have far : (excess (least goal PREM_ZERO) old).toNat = Nat.min goal.toNat PREM_ZERO.toNat - old.toNat := by
         rw [excess_toNat, least_toNat]
-        rfl
       have short : Nat.min goal.toNat PREM_ZERO.toNat ≤ goal.toNat := Nat.min_le_left _ _
       obtain ⟨part, less⟩ := part_toNat (n := excess (least goal PREM_ZERO) old) (more := more) (by omega) hMore
       have first := add_toNat (a := old)
@@ -185,7 +184,6 @@ theorem movePremium_ok {t : Terms} {opens qty contracts price old : UInt64}
       rw [UInt64.le_iff_toNat_le] at hc
       have far : (excess old (greatest goal PREM_ZERO)).toNat = old.toNat - Nat.max goal.toNat PREM_ZERO.toNat := by
         rw [excess_toNat, greatest_toNat]
-        rfl
       have short : goal.toNat ≤ Nat.max goal.toNat PREM_ZERO.toNat := Nat.le_max_left _ _
       obtain ⟨part, less⟩ := part_toNat (n := excess old (greatest goal PREM_ZERO)) (more := more) (by omega) hMore
       have first := sub_toNat (a := old)
@@ -297,7 +295,7 @@ theorem thins (p : Int) (o c : Nat) {w : Nat} (more : o * 1000000 / c ≤ w) :
         simp only [Int.natAbs_neg, Int.natAbs_natCast]
         rfl]
       omega
-  rw [size, share]
+  rw [size]
   by_cases low : s ≤ 250000
   · rw [show s - 250000 = 0 by omega, Nat.zero_min, Nat.mul_zero, Nat.zero_div, Nat.sub_zero] at is
     rw [is]
