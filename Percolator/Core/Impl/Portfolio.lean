@@ -72,15 +72,15 @@ structure Purse where
 @[inline] def cutTooFar (contracts units : UInt64) : Bool :=
   if contracts = 0 then units ≠ 0 else contracts * 1000 < units
 
-/-- The market stays active only if some buffer is left and neither side is cut too far. `had` counts the contracts of
-    the closed position's side before the closing: a side that had none cannot be cut. -/
-@[inline] def staysActive (active : Bool) (buffer had contracts units otherUnits : UInt64) : Bool :=
-  active && buffer ≠ 0 &&
-    (had = 0 || (!cutTooFar contracts units && (contracts = 0 || !cutTooFar contracts otherUnits)))
+/-- After a closing a side is cut too far: both sides lose the contracts that are left. `had` counts the contracts
+    of the closed position's side before the closing: a side that had none cannot be cut. -/
+@[inline] def wipes (had contracts units otherUnits : UInt64) : Bool :=
+  had ≠ 0 && (cutTooFar contracts units || (contracts ≠ 0 && cutTooFar contracts otherUnits))
 
-/-- Close a broke position. The buffer pays what it can of the debt; the rest is missing in the market. The other side
-    gives up as many contracts and keeps its units. If the buffer is empty then, or a side is cut too far, the market
-    winds down, and the other side keeps its contracts. -/
+/-- Close a broke position. The buffer pays what it can of the debt; the rest is missing in the market. If the buffer is
+    empty then, the market winds down, and the other side keeps its contracts. Otherwise the market stays active, and
+    the other side gives up as many contracts and keeps its units. If a side is cut too far, no contract is left on
+    either side; anybody can clear the units then (`ClearPosition`). -/
 @[inline] def close (q : Position) : Scalar Position := do
   Scalar.require (q.rest.mayClose = true) PErr.oracleStale
   let fromBuffer := least q.debt q.rest.buffer
@@ -88,14 +88,15 @@ structure Purse where
   let pool ← collect q.pool fromBuffer
   let closed ← Scalar.ite (q.side.units ≤ q.side.contracts) (Scalar.pure q.trader.units)
     (mulDivFloor q.trader.units q.side.contracts q.side.units)
-  let contracts ← checkedSub q.side.contracts closed
+  let left ← checkedSub q.side.contracts closed
   let units ← checkedSub q.side.units q.trader.units
   let openPositions ← checkedSub q.rest.openPositions 1
-  let active := staysActive q.terms.active buffer q.side.contracts contracts units q.rest.units
-  let others ← checkedSub q.rest.contracts (if active then closed else 0)
+  let active := q.terms.active && buffer ≠ 0
+  let contracts := if active && wipes q.side.contracts left units q.rest.units then 0 else left
   return { q with
     terms := { q.terms with active }, side := { q.side with contracts, units }, pool
-    rest := { q.rest with contracts := others, buffer, openPositions }
+    -- in an active market both sides have the same contracts
+    rest := { q.rest with contracts := if active then contracts else q.rest.contracts, buffer, openPositions }
     trader := ⟨0, 0, 0, 0, 0, 0⟩, debt := q.debt - fromBuffer }
 
 @[inline] def closeBroke : List Position → Scalar (List Position)

@@ -223,7 +223,7 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
     have empty : (marketAt r.after l.market).buffer = 0 := UInt64.toNat_inj.mp (by
       change _ = 0
       omega)
-    have wound := down.mpr (.inr (.inl empty))
+    have wound := down.mpr (.inr empty)
     rw [wound] at active
     exact absurd active (by decide)
   obtain ⟨status, long, short, covered, leftLong, leftShort⟩ := stays

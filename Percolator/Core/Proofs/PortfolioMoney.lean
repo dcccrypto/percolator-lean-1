@@ -359,9 +359,6 @@ theorem onlyMoneyMoves {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.
       exact eq ▸ withPool_moves ..
     · exact absurd none some
 
-theorem not_both {n : Nat} {P : Prop} : ¬ (n ≠ 0 ∧ ¬ P) ↔ n = 0 ∨ P := by
-  by_cases z : n = 0 <;> by_cases p : P <;> simp [z, p]
-
 private theorem nonzero (x : UInt64) : x ≠ 0 ↔ x.toNat ≠ 0 := not_congr UInt64.toNat_inj.symm
 
 theorem othersInTheMarket : OthersInTheMarket := by
@@ -398,10 +395,10 @@ theorem othersInTheMarket : OthersInTheMarket := by
   have gone : contractsDown q.side q.trader.units = contracts l (r.m l) := by
     rw [side, units]
     rfl
-  rw [gone] at le contractsLeft active others
-  rw [side] at le contractsLeft unitsLeft active
+  rw [gone] at le contractsLeft
+  rw [side] at le contractsLeft unitsLeft
   rw [units, show (at_ r l).trader.units = l.rawBasis from rfl] at unitsLeft
-  rw [rest] at openLeft otherUnits active others buffer
+  rw [rest] at openLeft otherUnits others buffer contractsLeft
   rw [terms] at active
   have wasActive : (at_ r l).terms.active = true ↔ (r.m l).status = STATUS_ACTIVE := beq_iff_eq
   rw [wasActive] at active
@@ -438,8 +435,11 @@ theorem othersInTheMarket : OthersInTheMarket := by
     unfold CutTooFar TooFar
     rw [one, least]
     omega
+  have both (on : q'.terms.active = true) : (r.m l).oiShort = (r.m l).oiLong := (equal (active.mp on).1).symm
+  have downs : ¬ q'.terms.active = true ↔ ¬ (r.m l).status = STATUS_ACTIVE ∨ q'.rest.buffer.toNat = 0 := by
+    rw [active, Decidable.not_and_iff_not_or_not, Decidable.not_not]
   simp only [stays, ends, was, cut]
-  refine ⟨?_, legsLeft, by rw [← ends]; exact either, ?_⟩
+  refine ⟨?_, legsLeft, by rw [← ends]; exact either, downs, ?_⟩
   · rw [after]
     cases l.side == SIDE_LONG <;> rfl
   by_cases long : l.side = SIDE_LONG
@@ -457,27 +457,20 @@ theorem othersInTheMarket : OthersInTheMarket := by
       rfl
     have oo : (at_ r l).rest.contracts = (r.m l).oiShort := ite_eq_left long
     have ou : (at_ r l).rest.units = (r.m l).rawBasisShort := ite_eq_left long
-    rw [oi] at le contractsLeft active
+    rw [oi] at le contractsLeft
     rw [raw] at unitsLeft
     rw [oo] at others
-    rw [ou] at active otherUnits
-    simp only [long, ↓reduceIte, not_true_eq_false, false_or, true_or, true_implies, false_implies, and_true]
+    rw [ou] at contractsLeft otherUnits
+    simp only [long, ↓reduceIte]
     rw [after]
     simp only [withSides, withPool, ↓reduceIte]
-    refine ⟨?_, by omega, rfl, by omega, ?_, ?_⟩
-    · rw [active]
-      by_cases a : (r.m l).status = STATUS_ACTIVE
-      · have same : (r.m l).oiLong.toNat = (r.m l).oiShort.toNat := congrArg _ (equal a)
-        simp only [a, true_and, not_true_eq_false, false_or, same]
-        rw [show (r.m l).oiLong ≠ 0 ↔ (r.m l).oiShort.toNat ≠ 0 from same ▸ nonzero _]
-        exact not_both
-      · simp only [a, false_and, not_false_eq_true, true_or]
-    · intro on
-      rw [ite_eq_left on] at others
-      omega
-    · intro off
-      rw [ite_eq_right off] at others
-      exact UInt64.toNat_inj.mp others
+    refine ⟨by omega, rfl, fun on => ?_, fun off => ?_⟩
+    · rw [ite_eq_left on] at others
+      refine ⟨others, ?_⟩
+      exact contractsLeft.trans (ite_congr (by simp only [nonzero, on, true_and]) (fun _ => rfl) fun _ => rfl)
+    · rw [ite_eq_right off] at others
+      rw [ite_eq_right fun c => off c.1] at contractsLeft
+      exact ⟨contractsLeft, by rw [others]; rfl⟩
   · have side : (l.side == SIDE_LONG) = false := beq_eq_false_iff_ne.mpr long
     rw [side] at after
     have oi : (at_ r l).side.contracts = (r.m l).oiShort := by
@@ -492,26 +485,21 @@ theorem othersInTheMarket : OthersInTheMarket := by
       rfl
     have oo : (at_ r l).rest.contracts = (r.m l).oiLong := ite_eq_right long
     have ou : (at_ r l).rest.units = (r.m l).rawBasisLong := ite_eq_right long
-    rw [oi] at le contractsLeft active
+    rw [oi] at le contractsLeft
     rw [raw] at unitsLeft
     rw [oo] at others
-    rw [ou] at active otherUnits
-    simp only [long, ↓reduceIte, not_false_eq_true, false_or, true_or, true_implies, false_implies, true_and]
+    rw [ou] at contractsLeft otherUnits
+    simp only [long, ↓reduceIte]
     rw [after]
     simp only [withSides, withPool, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨?_, rfl, by omega, ?_, by omega, ?_⟩
-    · rw [active]
-      by_cases a : (r.m l).status = STATUS_ACTIVE
-      · have same : (r.m l).oiLong.toNat = (r.m l).oiShort.toNat := congrArg _ (equal a)
-        simp only [a, true_and, not_true_eq_false, false_or, same]
-        rw [show (r.m l).oiShort ≠ 0 ↔ (r.m l).oiShort.toNat ≠ 0 from nonzero _]
-        exact not_both
-      · simp only [a, false_and, not_false_eq_true, true_or]
-    · intro on
-      rw [ite_eq_left on] at others
-      omega
-    · intro off
-      rw [ite_eq_right off] at others
-      exact UInt64.toNat_inj.mp others
+    refine ⟨rfl, by omega, fun on => ?_, fun off => ?_⟩
+    · rw [ite_eq_left on] at others
+      rw [both on] at contractsLeft
+      refine ⟨others.symm, ?_⟩
+      rw [others]
+      exact contractsLeft.trans (ite_congr (by simp only [nonzero, on, true_and]) (fun _ => rfl) fun _ => rfl)
+    · rw [ite_eq_right off] at others
+      rw [ite_eq_right fun c => off c.1] at contractsLeft
+      exact ⟨by rw [others]; rfl, contractsLeft⟩
 
 end Percolator.Core.Proofs.PortfolioMoney

@@ -70,6 +70,7 @@ def OnlySums (h h' : Rec.Portfolio) : Prop :=
     contracts are gone while the own side still has units, or a side keeps too small a share of its contracts. -/
 def CutTooFar (n own other : Nat) : Prop :=
   (n = 0 ∧ 0 < own) ∨ (0 < n ∧ (n * ADL_ONE.toNat < ADL_MIN.toNat * own ∨ n * ADL_ONE.toNat < ADL_MIN.toNat * other))
+instance (n own other : Nat) : Decidable (CutTooFar n own other) := by unfold CutTooFar; infer_instance
 /-- How many units one contract of a side may at most be split into. -/
 def UNITS_PER_CONTRACT : Nat := 1000
 /-- A side has at most `UNITS_PER_CONTRACT` units for a contract, unless it has no contract left at all. -/

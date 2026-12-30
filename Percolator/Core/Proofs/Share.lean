@@ -6,9 +6,8 @@ import Percolator.Core.Proofs.PortfolioClose
 
 A side has `contracts` open and its traders hold `units`. `Shared` says that there are at most 1000 units for a
 contract, or that the side has no contract left. A fill keeps it (`move_keeps_share`), and so does closing a broke
-position in a market that stays active (`close_keeps_share`). Where it would not, the market leaves `active` in the
-same call. The side whose own units change never loses its last contract while units are left; only the OTHER side of a
-closing can. -/
+position in a market that stays active (`close_keeps_share`). Where the rest would be less, both
+sides have no contract left. -/
 set_option autoImplicit false
 
 namespace Percolator.Core.Proofs.Share
@@ -156,7 +155,7 @@ theorem move_keeps_share {s s' : Side} {had held removes adds taken added : UInt
     have : t.toNat * s.contracts.toNat ≤ s.units.toNat * s.contracts.toNat := Nat.mul_le_mul_right _ T.1
     omega
 
-/-- **Closing a broke position keeps the share, or ends `active` in the same call.** The first two premises are true of
+/-- **Closing a broke position keeps the share while the market stays active.** The first two premises are true of
     an active market: both sides have the same contracts. -/
 theorem close_keeps_share {q q' : Position} (h : (close q).eval = .ok q')
     (small : q.side.contracts.toNat < 2 ^ 50) (same : q.rest.contracts = q.side.contracts)
@@ -164,11 +163,9 @@ theorem close_keeps_share {q q' : Position} (h : (close q).eval = .ok q')
     (other : Shared q.rest.contracts.toNat q.rest.units.toNat)
     (part : q.trader.units.toNat ≤ q.side.units.toNat) (stays : q'.terms.active = true) :
     Shared q'.side.contracts.toNat q'.side.units.toNat ∧
-      Shared q'.rest.contracts.toNat q'.rest.units.toNat ∧
-      (0 < q.side.contracts.toNat → q'.side.contracts.toNat = 0 → q'.side.units.toNat = 0) := by
-  obtain ⟨-, -, -, -, -, -, -, -, few, left, units, -, -, others, act, rest⟩ := close_ok small h
+      Shared q'.rest.contracts.toNat q'.rest.units.toNat := by
+  obtain ⟨-, -, -, -, -, -, -, -, few, left, units, -, -, others, -, rest⟩ := close_ok small h
   rw [ite_eq_left stays] at rest
-  obtain ⟨-, -, fine⟩ := act.mp stays
   have le := own.1
   have W : contractsDown q.side q.trader.units + q.side.units.toNat ≤
       q.side.contracts.toNat + q.side.units.toNat ∧
@@ -179,22 +176,17 @@ theorem close_keeps_share {q q' : Position} (h : (close q).eval = .ok q')
     · omega
     · have := held_bounds le part rfl (by omega)
       omega
-  rw [same] at other rest
-  unfold TooFar at fine
+  rw [same] at other
+  rw [rest, others]
   unfold Shared ShareKept UNITS_PER_CONTRACT at *
-  refine ⟨⟨by omega, by omega⟩, ⟨?_, by rw [others]; omega⟩, fun pos gone => ?_⟩
-  · rw [others]
-    have := other.1
-    omega
-  · have le := own.1
-    have whole : q.side.units.toNat ≤ q.trader.units.toNat := by
-      have closed : contractsDown q.side q.trader.units = q.side.contracts.toNat := by omega
-      unfold contractsDown at closed
-      split at closed <;> rename_i full <;> rw [UInt64.le_iff_toNat_le] at full
-      · omega
-      · have low := (held_bounds own.1 part rfl (by omega)).1
-        rw [closed, Nat.mul_comm q.side.contracts.toNat] at low
-        exact Nat.le_of_mul_le_mul_right low pos
-    omega
+  by_cases cut : q.side.contracts.toNat ≠ 0 ∧ TooFar (q.side.contracts.toNat - contractsDown q.side q.trader.units)
+      q'.side.units.toNat q.rest.units.toNat
+  · rw [ite_eq_left ⟨stays, cut⟩] at left
+    rw [left]
+    exact ⟨⟨Nat.zero_le _, .inl rfl⟩, ⟨Nat.zero_le _, .inl rfl⟩⟩
+  rw [ite_eq_right fun c => cut c.2] at left
+  unfold TooFar at cut
+  have := other.1
+  exact ⟨⟨by omega, by omega⟩, ⟨by omega, by omega⟩⟩
 
 end Percolator.Core.Proofs.Share

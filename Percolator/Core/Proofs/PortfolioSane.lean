@@ -421,6 +421,11 @@ theorem lending_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : 
       split <;> omega
     exact zero _ (by omega)
 
+theorem zero_or_rest {c : Prop} {_ : Decidable c} {x n : Nat} (h : x = if c then 0 else n) : x = 0 ∨ ¬ c ∧ x = n := by
+  split at h
+  · exact .inl h
+  · next no => exact .inr ⟨no, h⟩
+
 theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : Pubkey)
     (isM : MarketOf r.after r.pid r.dex.key k) : Limits (marketAt r.after k) := by
   have isM := (market_iff which h k).mp isM
@@ -432,7 +437,7 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
     by_cases broke : r.Broke l
     · have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
       have age := closedAtAYoungPrice r isC h l m broke
-      obtain ⟨only, -, status, winds, rawL, rawS, downL, downS, keepS, keepL⟩ := othersInTheMarket r isC h l m broke
+      obtain ⟨only, -, status, -, rawL, rawS, stays, down⟩ := othersInTheMarket r isC h l m broke
       have sides := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 l m).2.2.2.1
       have open_ := broke_open broke
       obtain ⟨inL, inS, -⟩ := h.2.1 [r.portfolio.key] (by simp) (by simpa using is_portfolio which h) l.market isM
@@ -443,7 +448,7 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
       have differ : SIDE_SHORT ≠ SIDE_LONG := by decide
       have apart : STATUS_ACTIVE ≠ STATUS_WINDDOWN := by decide
       have lending := lending_after which h m
-      unfold Call.m at age status winds rawL rawS downL downS keepS keepL only lending
+      unfold Call.m at age status rawL rawS stays down only lending
       generalize marketAt r.after l.market = m' at *
       generalize marketAt r.c l.market = m0 at *
       obtain ⟨equal, oiL, oiS, wholeL, wholeS, maxL, maxS, value, b1, b2, b3, b4, b5, b6, b7, b8, b9, -, -, -, keys⟩ := old
@@ -459,46 +464,44 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
           m'.oiLong.toNat ≤ m'.rawBasisLong.toNat ∧ m'.oiShort.toNat ≤ m'.rawBasisShort.toNat ∧
           (m'.status = STATUS_ACTIVE → m'.oiLong.toNat = m'.oiShort.toNat) := by
         have both : m'.status = STATUS_ACTIVE → m'.oiLong.toNat = m'.oiShort.toNat := fun a => by
-          rw [downL (.inr a), downS (.inr a), equal (was a)]
+          rw [(stays a).1]
+        -- in an active market no more is left than what was not closed
+        have most : m'.status = STATUS_ACTIVE → m'.oiLong.toNat ≤ m0.oiLong.toNat - contracts l m0 := fun a => by
+          rcases zero_or_rest (stays a).2 with none | ⟨-, rest⟩ <;> omega
         have wl := le_nat.mp wholeL
         have ws := le_nat.mp wholeS
         rcases sides with s | s | s
         · exact absurd s open_
-        · have sideL := downL (.inl s)
-          simp only [units, s, ↓reduceIte] at inL rawL rawS
+        · simp only [units, s, ↓reduceIte] at inL rawL rawS down
           have left := side_left wholeL inL
           have is : contracts l m0 = if m0.rawBasisLong ≤ m0.oiLong then l.rawBasis.toNat else
               l.rawBasis.toNat * m0.oiLong.toNat / m0.rawBasisLong.toNat := by
             unfold contracts Percolator.Core.Audit.sideUnits Percolator.Core.Audit.sideContracts
             rw [s]
             rfl
-          rw [is] at sideL downS
-          have sideS : m'.oiShort.toNat ≤ m0.oiShort.toNat := by
-            rcases ends with a | w
-            · rw [downS (.inr a)]
-              exact Nat.sub_le ..
-            · rw [keepS s w]
-              exact Nat.le_refl _
-          exact ⟨by omega, sideS, by omega, by omega, both⟩
-        · have no : l.side ≠ SIDE_LONG := by
-            rw [s]
-            exact differ
-          have sideS := downS (.inl no)
-          simp only [units, s, differ, ↓reduceIte] at inS rawL rawS
+          rw [is] at most down
+          rcases ends with a | w
+          · have := most a
+            have := both a
+            have := congrArg UInt64.toNat (equal (was a))
+            exact ⟨by omega, by omega, by omega, by omega, both⟩
+          · have := down w
+            exact ⟨by omega, by omega, by omega, by omega, both⟩
+        · simp only [units, s, differ, ↓reduceIte] at inS rawL rawS down
           have left := side_left wholeS inS
           have is : contracts l m0 = if m0.rawBasisShort ≤ m0.oiShort then l.rawBasis.toNat else
               l.rawBasis.toNat * m0.oiShort.toNat / m0.rawBasisShort.toNat := by
             unfold contracts Percolator.Core.Audit.sideUnits Percolator.Core.Audit.sideContracts
             rw [s]
             rfl
-          rw [is] at sideS downL
-          have sideL : m'.oiLong.toNat ≤ m0.oiLong.toNat := by
-            rcases ends with a | w
-            · rw [downL (.inr a)]
-              exact Nat.sub_le ..
-            · rw [keepL no w]
-              exact Nat.le_refl _
-          exact ⟨sideL, by omega, by omega, by omega, both⟩
+          rw [is] at most down
+          rcases ends with a | w
+          · have := most a
+            have := both a
+            have := congrArg UInt64.toNat (equal (was a))
+            exact ⟨by omega, by omega, by omega, by omega, both⟩
+          · have := down w
+            exact ⟨by omega, by omega, by omega, by omega, both⟩
       obtain ⟨a, b, c, d, e⟩ := less
       have rl : m'.rawBasisLong.toNat ≤ m0.rawBasisLong.toNat := by rw [rawL]; exact Nat.sub_le ..
       have rs : m'.rawBasisShort.toNat ≤ m0.rawBasisShort.toNat := by rw [rawS]; exact Nat.sub_le ..
@@ -513,25 +516,17 @@ theorem limits_after (which : r.isRefresh ∨ r.isClose) (h : r.Happened) (k : P
           ends.elim (fun a => resolved.1 (a.symm.trans done)) (fun w => resolved.2 (w.symm.trans done))
         have kept (act : m'.status = STATUS_ACTIVE) :
             ShareKept m'.oiLong.toNat m'.rawBasisLong.toNat ∧ ShareKept m'.oiShort.toNat m'.rawBasisShort.toNat := by
-          have nL := downL (.inr act)
-          have nS := downS (.inr act)
-          rw [← equal (was act), ← nL] at nS
-          have whole : m0.oiLong.toNat - contracts l m0 = m'.oiLong.toNat := nL.symm
-          rw [nS]
-          by_cases none : (if l.side = SIDE_LONG then m0.oiLong else m0.oiShort) = 0
-          · have zero : m'.oiLong.toNat = 0 := by
-              have same := equal (was act)
-              have z : (0 : UInt64).toNat = 0 := rfl
-              by_cases long : l.side = SIDE_LONG
-              · simp only [long, ↓reduceIte] at none
-                rw [← whole, none, z]
-                omega
-              · simp only [long, ↓reduceIte] at none
-                rw [← whole, same, none, z]
-                omega
+          obtain ⟨same, now⟩ := stays act
+          rw [same]
+          rcases zero_or_rest now with gone | ⟨no, rest⟩
+          · exact ⟨.inl gone, .inl gone⟩
+          rw [rest]
+          by_cases none : m0.oiLong = 0
+          · have zero : m0.oiLong.toNat - contracts l m0 = 0 := by
+              rw [none]
+              exact Nat.zero_sub _
             exact ⟨.inl zero, .inl zero⟩
-          have no (c) := apart (act.symm.trans (winds.mpr (.inr (.inr ⟨none, c⟩))))
-          rw [whole] at no
+          have no := fun c => no ⟨none, c⟩
           by_cases long : l.side = SIDE_LONG
           · simp only [long, ↓reduceIte] at no
             exact shareKept_of_not_cut no

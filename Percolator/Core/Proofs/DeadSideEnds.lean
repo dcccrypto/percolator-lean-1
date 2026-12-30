@@ -72,22 +72,18 @@ theorem stays_or_winds {op : UInt8} (r : Call op) (which : r.isRefresh ∨ r.isC
   have all := Proofs.PortfolioMoney.othersInTheMarket r close h l inside broke
   dsimp only at all
   rw [before, here] at all
-  obtain ⟨-, -, status, down, -, -, long, short, -⟩ := all
+  obtain ⟨-, -, status, down, -, -, stays, -⟩ := all
   by_cases winds : (marketAt r.after mkt).status = STATUS_WINDDOWN
   · refine .inr ⟨winds, ?_⟩
-    rcases down.mp winds with was | empty | ⟨contract, -⟩
+    rcases down.mp winds with was | empty
     · exact absurd (none.1.symm.trans was) (by decide)
     · exact empty
-    · refine absurd ?_ contract
-      split
-      · exact none.2.1
-      · exact none.2.2
   · have active : (marketAt r.after mkt).status = STATUS_ACTIVE := (status.resolve_right winds).trans none.1
-    refine .inl ⟨active, UInt64.toNat_inj.mp ?_, UInt64.toNat_inj.mp ?_⟩
-    · rw [long (.inr active), none.2.1]
-      simp
-    · rw [short (.inr active), none.2.2]
-      simp
+    obtain ⟨same, now⟩ := stays active
+    have zero : (marketAt r.after mkt).oiLong = 0 := UInt64.toNat_inj.mp (by
+      rw [now, none.2.1]
+      simp)
+    exact .inl ⟨active, zero, same.trans zero⟩
 
 /-- A settled position in a market without contracts can be cleared by anybody. -/
 theorem clear_worthless {c : Chain} {pid dex vault p mkt : Pubkey} (h : Holder c pid dex vault p)

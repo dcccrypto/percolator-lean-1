@@ -204,29 +204,30 @@ def HealthyKeepsItsLock : Prop := ∀ {op : UInt8} (r : Call op), r.isClose → 
     l'.lockedMm.toNat = min (l.lockedMm.toNat - r.loss l) (mm l (r.m l))
 
 /-- 13. What the others in the market of a closed position notice. The buffer pays first (sentence 8). The rest is
-    missing when the market pays its winners. The other side keeps its units, but in an active market its contracts
-    fall by as many as were closed. If the buffer is empty afterwards, or a side is cut too far, the market winds
-    down, for no other reason, and then only my side falls. A side that had no contract before cannot be cut further.
-    Closing one of its positions can still cost the buffer, and only an empty buffer ends the market then. Prices and
-    the market's rules stay.
-    WARNING: if the closed position held every contract of its side, the holders of the other side are out too. Their
-    units are worth nothing, and the market takes no new position until every one of them is cleared (`ClearPosition`,
-    anybody may). -/
+    missing when the market pays its winners. **The market winds down only if the buffer is empty afterwards.** Then
+    only my side's contracts fall. Otherwise an active market stays active: the other side keeps its units, and the
+    contracts of both sides fall by as many as were closed. If a side is cut too far, to less than a contract for a
+    thousand units, both sides have no contract afterwards. A side that had no contract before cannot be cut further.
+    Prices and the market's rules stay.
+    WARNING: if a side is cut too far and the market stays active, the others in the market are out too, on both sides,
+    at the last price and without a fee. It is so whenever the closed position held every contract, and sooner on a
+    side that was cut before, because it has more units for a contract. Their units are worth nothing, and the market
+    takes no new position until every one of them is cleared (`ClearPosition`, anybody may; `Exit.MarketOpensAgain`). -/
 def OthersInTheMarket : Prop := ∀ {op : UInt8} (r : Call op), r.isClose → r.Happened → ∀ l ∈ r.mine, r.Broke l →
   let m := r.m l; let m' := marketAt r.after l.market; let long := l.side = SIDE_LONG
   let own := if long then m'.rawBasisLong else m'.rawBasisShort
   let other := if long then m'.rawBasisShort else m'.rawBasisLong
+  let left := m.oiLong.toNat - contracts l m
   OnlyMoneyAndSides m m' ∧ m'.activeLegs.toNat + 1 = m.activeLegs.toNat ∧
   (m'.status = m.status ∨ m'.status = STATUS_WINDDOWN) ∧
-  (m'.status = STATUS_WINDDOWN ↔ m.status = STATUS_WINDDOWN ∨ m'.buffer = 0 ∨
-    (if long then m.oiLong else m.oiShort) ≠ 0 ∧
-      CutTooFar (m.oiLong.toNat - contracts l m) own.toNat other.toNat) ∧
+  (m'.status = STATUS_WINDDOWN ↔ m.status = STATUS_WINDDOWN ∨ m'.buffer = 0) ∧
   m'.rawBasisLong.toNat = m.rawBasisLong.toNat - (if long then l.rawBasis.toNat else 0) ∧
   m'.rawBasisShort.toNat = m.rawBasisShort.toNat - (if long then 0 else l.rawBasis.toNat) ∧
-  (long ∨ m'.status = STATUS_ACTIVE → m'.oiLong.toNat = m.oiLong.toNat - contracts l m) ∧
-  (¬ long ∨ m'.status = STATUS_ACTIVE → m'.oiShort.toNat = m.oiShort.toNat - contracts l m) ∧
-  (long → m'.status = STATUS_WINDDOWN → m'.oiShort = m.oiShort) ∧
-  (¬ long → m'.status = STATUS_WINDDOWN → m'.oiLong = m.oiLong)
+  (m'.status = STATUS_ACTIVE → m'.oiShort = m'.oiLong ∧
+    m'.oiLong.toNat = if m.oiLong ≠ 0 ∧ CutTooFar left own.toNat other.toNat then 0 else left) ∧
+  (m'.status = STATUS_WINDDOWN →
+    m'.oiLong.toNat = m.oiLong.toNat - (if long then contracts l m else 0) ∧
+    m'.oiShort.toNat = m.oiShort.toNat - (if long then 0 else contracts l m))
 
 /-- 14. A position is closed only at a young price, or in a market that winds down. This never blocks: the market's own
     `maxStaleness` decides both, so a price is either young, or old enough that anybody may start the wind-down at once

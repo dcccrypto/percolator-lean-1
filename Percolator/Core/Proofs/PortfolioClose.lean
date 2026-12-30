@@ -102,6 +102,8 @@ def contractsDown (s : Side) (units : UInt64) : Nat :=
 def TooFar (contracts own other : Nat) : Prop :=
   (contracts = 0 ∧ 0 < own) ∨ (0 < contracts ∧ (contracts * 1000 < own ∨ contracts * 1000 < other))
 
+instance (contracts own other : Nat) : Decidable (TooFar contracts own other) := by unfold TooFar; infer_instance
+
 theorem cutTooFar_iff {n u : UInt64} (hn : n.toNat < 2 ^ 50) :
     cutTooFar n u = true ↔ (n.toNat = 0 ∧ 0 < u.toNat) ∨ (0 < n.toNat ∧ n.toNat * 1000 < u.toNat) := by
   have z : (0 : UInt64).toNat = 0 := rfl
@@ -119,17 +121,15 @@ theorem cutTooFar_iff {n u : UInt64} (hn : n.toNat < 2 ^ 50) :
     rw [decide_eq_true_eq, UInt64.lt_iff_toNat_lt, m]
     omega
 
-theorem staysActive_iff {a : Bool} {b had n u v : UInt64} (hn : n.toNat < 2 ^ 50) :
-    staysActive a b had n u v = true ↔
-      a = true ∧ b.toNat ≠ 0 ∧ ¬ (had.toNat ≠ 0 ∧ TooFar n.toNat u.toNat v.toNat) := by
+theorem wipes_iff {had n u v : UInt64} (hn : n.toNat < 2 ^ 50) :
+    wipes had n u v = true ↔ had.toNat ≠ 0 ∧ TooFar n.toNat u.toNat v.toNat := by
   have e (x : UInt64) : x = 0 ↔ x.toNat = 0 := UInt64.toNat_inj.symm
-  simp only [staysActive, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-    ← Bool.not_eq_true, cutTooFar_iff hn, ne_eq, e, TooFar, and_assoc]
-  refine and_congr_right fun _ => and_congr_right fun _ => ?_
+  simp only [wipes, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, cutTooFar_iff hn, ne_eq, e, TooFar]
+  refine and_congr_right fun _ => ?_
   omega
 
-/-- Closing one position. The buffer pays, the pool gets it, the position is gone. The other side keeps its units and
-    gives up its contracts only while the market stays active. -/
+/-- Closing one position. The buffer pays, the pool gets it, the position is gone. The other side keeps its units,
+    and while the market stays active it has as many contracts as the closed one. -/
 theorem close_ok {q q' : Position} (hn : q.side.contracts.toNat < 2 ^ 50) (h : (close q).eval = .ok q') :
     let gone := contractsDown q.side q.trader.units
     let left := q.side.contracts.toNat - gone
@@ -139,14 +139,15 @@ theorem close_ok {q q' : Position} (hn : q.side.contracts.toNat < 2 ^ 50) (h : (
     q'.pool.cash.toNat + q'.pool.insurance.toNat = q.pool.cash.toNat + q.pool.insurance.toNat + paid ∧
     q'.pool.lent.toNat = q.pool.lent.toNat - paid ∧ q'.pool.owed = q.pool.owed ∧
     q'.pool.insurance.toNat + q'.pool.lent.toNat = q.pool.insurance.toNat + q.pool.lent.toNat ∧
-    gone ≤ q.side.contracts.toNat ∧ q'.side.contracts.toNat = left ∧
+    gone ≤ q.side.contracts.toNat ∧
+    q'.side.contracts.toNat = (if q'.terms.active = true ∧ q.side.contracts.toNat ≠ 0 ∧
+      TooFar left q'.side.units.toNat q.rest.units.toNat then 0 else left) ∧
     q'.side.units.toNat + q.trader.units.toNat = q.side.units.toNat ∧ q'.side.k = q.side.k ∧
     q'.rest.openPositions.toNat + 1 = q.rest.openPositions.toNat ∧ q'.rest.units = q.rest.units ∧
-    (q'.terms.active = true ↔ q.terms.active = true ∧ q'.rest.buffer.toNat ≠ 0 ∧
-      ¬ (q.side.contracts.toNat ≠ 0 ∧ TooFar left q'.side.units.toNat q.rest.units.toNat)) ∧
-    q'.rest.contracts.toNat + (if q'.terms.active then gone else 0) = q.rest.contracts.toNat := by
+    (q'.terms.active = true ↔ q.terms.active = true ∧ q'.rest.buffer.toNat ≠ 0) ∧
+    q'.rest.contracts = (if q'.terms.active = true then q'.side.contracts else q.rest.contracts) := by
   simp only [close, collect, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
-  obtain ⟨u, h1, p, ⟨ins, h2, cash, h3, rfl⟩, c, h4, own, h5, units, h6, open', h7, oth, h8, rfl⟩ := h
+  obtain ⟨u, h1, p, ⟨ins, h2, cash, h3, rfl⟩, c, h4, own, h5, units, h6, open', h7, rfl⟩ := h
   have hc : c.toNat = contractsDown q.side q.trader.units := by
     rw [Scalar.eval_ite] at h4
     unfold contractsDown
@@ -167,24 +168,26 @@ theorem close_ok {q q' : Position} (hn : q.side.contracts.toNat < 2 ^ 50) (h : (
   obtain ⟨l5, -, a5⟩ := checkedSub_exact h5
   obtain ⟨l6, -, a6⟩ := checkedSub_exact h6
   obtain ⟨l7, -, a7⟩ := checkedSub_exact h7
-  obtain ⟨l8, -, a8⟩ := checkedSub_exact h8
   have one : (1 : UInt64).toNat = 1 := rfl
-  have zero : (0 : UInt64).toNat = 0 := rfl
-  have act := staysActive_iff (a := q.terms.active) (b := q.rest.buffer - least q.debt q.rest.buffer) (u := units)
-    (had := q.side.contracts) (v := q.rest.units) (n := own) (by omega)
-  generalize staysActive _ _ _ _ _ _ = active at *
+  have act : (q.terms.active && decide (q.rest.buffer - least q.debt q.rest.buffer ≠ 0)) = true ↔
+      q.terms.active = true ∧ (q.rest.buffer - least q.debt q.rest.buffer).toNat ≠ 0 := by
+    rw [Bool.and_eq_true, decide_eq_true_eq, ne_eq, ← UInt64.toNat_inj]
+    rfl
+  have wiped := wipes_iff (had := q.side.contracts) (n := own) (u := units) (v := q.rest.units) (by omega)
+  generalize (q.terms.active && decide (q.rest.buffer - least q.debt q.rest.buffer ≠ 0)) = active at *
+  generalize wipes q.side.contracts own units q.rest.units = cut at *
   intro gone left paid
   have hg : gone = c.toNat := hc.symm
   have hl : left = own.toNat := by omega
   clear_value gone left
-  refine ⟨require_ok h1, rfl, s2.trans (by omega), s1.trans (by omega), ?_, ?_, rfl, ?_, by omega, hl.symm, ?_, rfl,
-    ?_, rfl, by rw [hl]; exact act, ?_⟩ <;> dsimp only
+  refine ⟨require_ok h1, rfl, s2.trans (by omega), s1.trans (by omega), ?_, ?_, rfl, ?_, by omega, ?_, ?_, rfl,
+    ?_, rfl, act, rfl⟩ <;> dsimp only
   · omega
   · omega
   · omega
+  · simp only [hl, ← wiped]
+    cases active <;> cases cut <;> simp
   · omega
   · omega
-  · rw [hg]
-    cases active <;> simp only [Bool.false_eq_true, ↓reduceIte] at l8 a8 ⊢ <;> omega
 
 end Percolator.Core.Proofs.Portfolio
