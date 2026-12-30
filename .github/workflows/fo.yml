@@ -7,7 +7,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "458", ref: "97b5862c0181cff58a2e91b1f6a65b52b0f6859b", sha: "97b5862c" }
+          - { name: "480", ref: "05edb7c7d281d2b0ffa8a9c07b2cb73c024a932e", sha: "05edb7c7" }
+          - { name: "458", ref: "bd6e4ed7d59175e652047e8e186b9ab07df9352e", sha: "bd6e4ed7" }
     name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -19,7 +20,7 @@ jobs:
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre=""; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
+          pre="Percolator.LimitBook.Proofs.FillStore Percolator.LimitBook.Proofs.QuoteSound Percolator.Matchers.Proofs.LimitSentences Percolator.Matchers.Proofs.LimitExample Percolator.Matchers.Proofs.LimitExampleLinked Percolator.Matchers.Proofs.LimitBookTradeNV Percolator.Matchers.Proofs.LimitLinks Percolator.Matchers.Proofs.LimitQuoteWorks "; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
       - run: |
