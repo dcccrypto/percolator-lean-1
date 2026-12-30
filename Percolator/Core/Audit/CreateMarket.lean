@@ -136,8 +136,8 @@ These are choices of the creator, and the program does not judge them:
   premium by trading with oneself. As a rule of thumb it pays only if `min(cap, maxMoveBps) × fade` is above `144,000 ×
   tradeFeeBps` (basis points and slots); a fade of 0 never ends, so there it always pays for somebody patient enough.
   The rule counts what was open when the premium was moved. Contracts that open later thin the premium (`Trade` 8b), but
-  they also pay what is owed and not charged yet. That is little while every update charges all of it, and at most 80
-  hours of the largest premium if the price moves too fast for that (`Funding`, first warning; `Cranks`).
+  they also pay what is owed and not charged yet: what came since the last update, and up to 80 hours of the largest
+  premium that updates left over because the price moved too fast (`Funding`, first warning; `Cranks`).
   Example: $100,000 open on each side, a fee of 0.1%. Moving the premium to nine tenths of a cap of 5 bps costs about
   $500 in fees and then earns at most $45 per eight hours, less as it fades. With a cap and a `maxMoveBps` of 10% it
   earns $9,000 per eight hours. Nothing in the program checks this rule. Whoever receives the fees pays nothing.
