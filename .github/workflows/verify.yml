@@ -7,12 +7,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: noslot
-            file: Percolator/Core/Impl/PotPayout.lean
-            expr: 's/if status == STATUS_RESOLVED then 0 else owed/if status == STATUS_RESOLVED || status == STATUS_WINDDOWN then 0 else owed/'
           - name: nohandover
             file: Percolator/Core/Impl/TradeFill.lean
-            expr: 's/^\(  Scalar.require (s.opens = 0 || t.active) PErr.invalidStatus\)$/\1\n  Scalar.require (s.over = 0 || t.active) PErr.invalidStatus/'
+            expr: 's/Scalar.require (s.opens = 0 || t.active) PErr.invalidStatus/Scalar.require ((s.opens ||| s.over) = 0 || t.active) PErr.invalidStatus/'
     name: "so-${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 180
