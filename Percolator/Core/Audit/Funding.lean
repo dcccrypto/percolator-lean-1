@@ -25,10 +25,10 @@ WARNING: the price is paid by who holds the position when the update comes, not 
 stood. Who opens shortly before a late update pays for the whole wait; who closes before it pays nothing.
 
 WARNING: somebody can move the premium by trading with themself. Only the trading fee deters it, and whoever receives
-the fees pays nothing. Contracts that open later take their share of it away (`Trade` sentence 8b), unless they trade
-at it themselves. So from then on a premium that was set while little was open counts only for that little. What it
-added up to before, they still pay (the warning above). Look at who receives the fees, at the cap and at the fade
-(`CreateMarket`, "Before you use somebody's market").
+the fees pays nothing. Contracts that open later take their share of it away (`Trade` sentence 8b), except the part
+that their own price confirms: a fill on the same side and at least as far from the mark takes nothing away. What the
+premium added up to before, they still pay (the warning above). Look at who receives the fees, at the cap and at the
+fade (`CreateMarket`, "Before you use somebody's market").
 -/
 set_option autoImplicit false
 

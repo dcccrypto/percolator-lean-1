@@ -162,10 +162,10 @@ def OpenInterest (d : Deal) : Prop := ∀ f ∈ d.fills, let m := f.m d.before; 
 fill's own premium, by a share: the contracts handed over or opened, divided by the open contracts, a quarter at most,
 rounded down. It starts from what is left of it after the fade. If more than a quarter of the open contracts are new,
 the old premium is made smaller first, but not what the fill's own premium confirms (`Funding.thinned`), so that
-together with the fill's quarter the whole share of the new contracts is gone (sentence 8b). The premium is in parts of
-`PREM_FULL`; a fill's own premium is cut to millionths, and to the market's largest premium. What the old premium added
-up to until now is written down, so the new one counts only from this slot on. Into a market where nobody held a unit,
-nothing is owed. A fill that only closes, and every fill of a market without a fee, changes none of this.
+together with the fill's quarter the new contracts' whole share of the rest is gone (sentence 8b). The premium is in
+parts of `PREM_FULL`; a fill's own premium is cut to millionths, and to the market's largest premium. What the old
+premium added up to until now is written down, so the new one counts only from this slot on. Into a market where nobody
+held a unit, nothing is owed. A fill that only closes, and every fill of a market without a fee, changes none of this.
 WARNING: a quarter per fill, not per slot. Somebody who receives the fees can push it for free by self-trading, and so
 decide who pays funding and how much, up to the cap. -/
 def PremiumMoves (d : Deal) : Prop := ∀ f ∈ d.fills,
@@ -182,11 +182,10 @@ def PremiumMoves (d : Deal) : Prop := ∀ f ∈ d.fills,
     Funding.premium m' = old + ((own - old) * part).tdiv 1000000 ∧ m'.premiumSlot = d.before.slot ∧
     Funding.owed m' = if m.rawBasisLong = 0 ∧ m.rawBasisShort = 0 then 0 else Funding.owedAt m slot
 
-/-- 8b. **A premium counts only for the contracts that were open with it**, or that trade at it. What opens at the mark
-takes its whole share of the old premium away. The share is rounded down to millionths, and the rest up by at most two
-parts of `PREM_FULL`. Example: somebody trades one smallest unit with themself until the premium is at its cap, and
-then $100,000 open: next to nothing of the premium is left.
-What was owed already is not thinned (`Funding`, first warning). -/
+/-- 8b. **New contracts at the mark thin an old premium.** They take their whole share of it away. The share is rounded
+down to millionths, and what is left can be two parts of `PREM_FULL` more than that. Example: somebody trades one
+smallest unit with themself until the premium is at its cap, and then $100,000 open at the mark: next to nothing of the
+premium is left. What was owed already is not thinned (`Funding`, first warning). -/
 def OldPremiumThins (d : Deal) : Prop := ∀ f ∈ d.fills,
   let m := f.m d.before; let m' := f.m d.after
   let share := f.bothOpen d.before * 1000000 / max m'.oiLong.toNat m'.oiShort.toNat
