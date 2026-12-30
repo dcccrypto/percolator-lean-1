@@ -2,6 +2,7 @@
 set -uo pipefail
 T1=LeanSVM.Svm.CheckerDeclTest T2=LeanSVM.Svm.CheckerTest T3=LeanSVM.Verify.DslCheckedResultTest
 LIB=.lake/build/lib/lean
+lake env true  # fetch the toolchain now, so that no output compared below holds the download
 git show $BASE:scripts/check-kernel.sh > /tmp/old.sh
 sed 's/ \&\& lean --run "\$3" "\$2"//' scripts/check-kernel.sh > scripts/check-kernel-plain.sh
 new() { bash scripts/check-kernel.sh "$@"; }
@@ -10,7 +11,7 @@ plain() { bash scripts/check-kernel-plain.sh "$@"; }
 src() { echo "${1//.//}.lean"; }
 compile() { lake env lean -R . -o $LIB/${1//.//}.olean "$(src $1)" || { echo "PLANT DID NOT COMPILE $1"; exit 1; }; }
 # a theorem added past the kernel: name, type, value
-skip() { f=$(src $1); { echo 'import Lean.Elab.Command'; cat $f; printf '\nset_option debug.skipKernelTC true in\nrun_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl <| .thmDecl\n  { name := `%s, levelParams := [], type := .const ``%s [], value := .const ``%s [] }\n' $2 $3 $4; } > /tmp/p; cp /tmp/p $f; compile $1; }
+skip() { f=$(src $1); { echo 'import Lean.Elab.Command'; cat $f; printf '\nset_option debug.skipKernelTC true in\nrun_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl <| .thmDecl { name := `%s, levelParams := [], type := .const ``%s [], value := .const ``%s [] }\n' $2 $3 $4; } > /tmp/p; cp /tmp/p $f; compile $1; }
 good() { printf '\ntheorem _root_.%s : %s := %s\n' "$2" "$3" "$4" >> $(src $1); compile $1; }
 refused() { p=$1; shift; echo "--- $* (must be refused: $p)"; if "$@" > /tmp/log 2>&1; then echo "NOT REFUSED"; tail -5 /tmp/log; exit 1; fi; grep -q -- "$p" /tmp/log || { echo "failed for another reason"; tail -30 /tmp/log; exit 1; }; echo REFUSED; grep -m4 -A3 -- "$p" /tmp/log; }
 accepted() { echo "--- $* (accepts)"; "$@" > /tmp/log 2>&1 || { echo "REFUSED"; tail -30 /tmp/log; exit 1; }; tail -3 /tmp/log; }
