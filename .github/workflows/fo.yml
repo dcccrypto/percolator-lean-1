@@ -1,27 +1,28 @@
-name: fixhigh-1230 build
+name: fixhigh-1230 core
 on: { push: { branches: ["ci/fixhigh-1230"] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
-  build:
+  core:
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: "461", ref: "4cd9301f8141bda03d78f172292d0c9aa3d681e1", sha: "4cd9301f" }
-    name: "build-${{ matrix.name }}-${{ matrix.sha }}"
+    name: "core-${{ matrix.name }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 120
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
-        with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
+        with: { path: .lake, key: "fo-none", restore-keys: "fo-461-" }
       - run: |
-          python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre="Percolator.Core.Proofs.TradeSentence8 Percolator.Core.Proofs.TradePage"; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
-          lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
-          tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
-      - uses: actions/cache/save@v4
-        if: always()
-        with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}" }
+          set -euo pipefail
+          lake build lean-svm:lean-svm Percolator.Core.Program > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          date -u; gh run download 52708804772 -R $GITHUB_REPOSITORY -n so-461 -D build; rm build/percolator.so; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify 2>&1 | tail -15
+          date -u; ls -l build/percolator.so; sha256sum build/percolator.so; bad=0
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=4 > out.txt 2>&1 || bad=1
+          grep -E " CU|FAILED|panicked|^error|^test result|^    [a-z_0-9:]+$" out.txt | sort -u | head -250; exit $bad
