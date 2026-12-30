@@ -1,5 +1,5 @@
 name: fixothers-1230 open issues on main
-on: { push: { branches: ["ci/fixothers-1230-open"] } }
+on: { push: { branches: ["ci/fixothers-1230-open2"] } }
 permissions: { contents: read, actions: read }
 jobs:
   stories:
@@ -7,17 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "open", ref: "6ae73bf4151ef3929c2febc24c118960d0304a20", only: "open_issues" }
-          - { name: "455", ref: "736bda46fc3bed4386afbfcf29313c1340e9baae", only: "ewma_band" }
-          - { name: "456", ref: "38cc7bd90a03ad2b84579a4437c892380930f895", only: "a_veto_stops" }
-          - { name: "457", ref: "4b27ad27647682da7ce8cba96a2e294acc6c32d8", only: "core_spent" }
-          - { name: "464", ref: "2ec517024aba3458af14f29547fa026d9a58ad81", only: "adapter_crank" }
-          - { name: "478", ref: "00e120e464fa0c0da52581b285c79f8c92bfef81", only: "borrowed_margin" }
-          - { name: "486", ref: "7163e1da78507db09a6c39b7b0027a19fbc61833", only: "deposit_floor" }
-          - { name: "488c", ref: "977d251dcf5a98f71c40fc0ba603357bfcd95745", only: "chainlink" }
-          - { name: "488l", ref: "d663d882a9dc39b54934968530d2fba2c622dad1", only: "limitbook" }
-          - { name: "489", ref: "23a98f3dcb93efd5ce33fc172fdb410c9569d777", only: "pyth_clock_lag" }
-          - { name: "493", ref: "d449d93b14d8c02eb2f21929c08e3d307367ef10", only: "retired_target" }
+          - { name: "open", ref: "19dbe10cc03ce40ef00a329ca435fe5465663bcc", only: "open_issues" }
     name: "issue-${{ matrix.name }}-on-main"
     runs-on: ubuntu-latest
     timeout-minutes: 40
