@@ -1,20 +1,20 @@
 [
-  {"entry": "Percolator.Core.program", "file": "percolator.so", "size": 255376,
-   "sha256": "c2efd61446b5f6038040cef21a7a02484921b933381fbf16607c9bc52b094efe"},
+  {"entry": "Percolator.Core.program", "file": "percolator.so", "size": 255712,
+   "sha256": "2a94fa018410792e97ab8cd5bef1de4267a45a4d18a7608510ac08040ef2ff89"},
   {"entry": "Percolator.InsuranceModule.dispatch", "file": "insurance_module.so", "size": 44112,
-   "sha256": "e3903ec887d64de7f46b0378f468ecf6707fc30bf466f7ad80e75842d8d2ef8c"},
+   "sha256": "1dbbfb9beab689f72c618aa78bb6b913f5f46eb4dcb6e0de4bd007f356ffeebd"},
   {"entry": "Percolator.Reward.Handlers.dispatch", "file": "reward_module.so", "size": 36000,
-   "sha256": "8afe86986c8d5ef8d9b5ee4107a89b4773979500e932f45d91e281923803d143"},
+   "sha256": "2488979d06ba1675b287236a7ebcfaeb0856f4f5dac032eab91bde776c8f8725"},
   {"entry": "Percolator.GovernanceModule.dispatch", "file": "governance_module.so", "size": 29448,
    "sha256": "c1371475260378bdf05f94dec7241df33fc8798073ed10bfefcac653f4c4dd76"},
   {"entry": "Percolator.Incentives.entry", "file": "incentives_module.so", "size": 61064,
    "sha256": "c1397ca5a12c20f0c9e4d20a1bcaa9cb594a4979a4ce41258a5597d3675e8490"},
   {"entry": "Percolator.Oracle.Adapter.dispatch", "file": "oracle_adapter.so", "size": 64976,
-   "sha256": "3f33da6dd6b396c7bf18937206a70ee17c149ad1b71533f47e4e47ce0ae11967"},
+   "sha256": "3d9febbb2cc9b8ba5ae161df5826618acc0d233a4b49fe23670e24e5ff2af8b8"},
   {"entry": "Percolator.EwmaOracle.dispatch", "file": "ewma_oracle.so", "size": 51408,
-   "sha256": "847b2c363ff37dfb5752451e17f8252c9d0d39b8eddd462feab2a42e9fca4911"},
+   "sha256": "6cb95ba64d2fee16747333bb307e0f4e9e9ec4222f7169ca24f13a9aff32de72"},
   {"entry": "Percolator.PropAmm.entry", "file": "propamm.so", "size": 19584,
    "sha256": "14b7c4ad7c496d0c9cfcadc3e1867f7834c814d29ee15f79153c246630a3ffe3"},
   {"entry": "Percolator.LimitBook.entry", "file": "limit_book.so", "size": 24968,
-   "sha256": "3f0fa1ff909a5c51e0e364d28e735dca87da486753526a65a61c7e42eaa64ab2"}
+   "sha256": "169928e1bc6330b2166f104421a9f380ce6639c2aa04064fa17ad5f546be8431"}
 ]
