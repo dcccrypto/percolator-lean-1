@@ -167,7 +167,6 @@ theorem close_ok {q q' : Position} (hn : q.side.contracts.toNat < 2 ^ 50) (h : (
   obtain ⟨l6, -, a6⟩ := checkedSub_exact h6
   obtain ⟨l7, -, a7⟩ := checkedSub_exact h7
   have one : (1 : UInt64).toNat = 1 := rfl
-  have zero : (0 : UInt64).toNat = 0 := rfl
   have act : (q.terms.active && decide (q.rest.buffer - least q.debt q.rest.buffer ≠ 0)) = true ↔
       q.terms.active = true ∧ (q.rest.buffer - least q.debt q.rest.buffer).toNat ≠ 0 := by
     rw [Bool.and_eq_true, decide_eq_true_eq, ne_eq, ← UInt64.toNat_inj]
