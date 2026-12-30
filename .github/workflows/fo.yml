@@ -1,14 +1,14 @@
-name: fixhigh-1230 build
+name: fixhigh-1230 gate
 on: { push: { branches: ["ci/fixhigh-1230"] } }
 permissions: { contents: read }
 jobs:
-  build:
+  gate:
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: "481", ref: "853208c9e404ca7bd19b242f09368b7f6cb21240", sha: "853208c9" }
-    name: "build-${{ matrix.name }}-${{ matrix.sha }}"
+    name: "gate-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -19,9 +19,15 @@ jobs:
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre="Percolator.Core.Proofs.PortfolioSane Percolator.Core.Proofs.DeadSideEnds Percolator.Core.Proofs.LentPortfolio Percolator.Core.Proofs.PremisesHold"; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
+          pre=""; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
+      - run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; free -g; df -h / /mnt | tail -2
+      - run: CERTIFY_JOBS=1 ./scripts/build-and-test.sh
+      - if: always()
+        run: ls -l build/*.so; sha256sum build/*.so; cat programs.json
       - uses: actions/cache/save@v4
         if: always()
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}" }
