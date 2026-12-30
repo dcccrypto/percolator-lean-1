@@ -359,6 +359,8 @@ theorem onlyMoneyMoves {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.
       exact eq ▸ withPool_moves ..
     · exact absurd none some
 
+private theorem nonzero (x : UInt64) : x ≠ 0 ↔ x.toNat ≠ 0 := not_congr UInt64.toNat_inj.symm
+
 theorem othersInTheMarket : OthersInTheMarket := by
   intro op r isC h l member broke
   have age := closedAtAYoungPrice r isC h l member broke
@@ -465,8 +467,7 @@ theorem othersInTheMarket : OthersInTheMarket := by
     refine ⟨by omega, rfl, fun on => ?_, fun off => ?_⟩
     · rw [ite_eq_left on] at others
       refine ⟨others, ?_⟩
-      rw [contractsLeft, otherUnits, nonzero]
-      simp only [on, true_and]
+      simp only [contractsLeft, nonzero, on, true_and]
     · rw [ite_eq_right off] at others
       rw [ite_eq_right fun c => off c.1] at contractsLeft
       exact ⟨contractsLeft, by rw [others]; rfl⟩
@@ -495,8 +496,7 @@ theorem othersInTheMarket : OthersInTheMarket := by
     · rw [ite_eq_left on] at others
       rw [both on] at contractsLeft
       refine ⟨others.symm, ?_⟩
-      rw [others, contractsLeft, otherUnits, nonzero]
-      simp only [on, true_and]
+      simp only [others, contractsLeft, nonzero, on, true_and]
     · rw [ite_eq_right off] at others
       rw [ite_eq_right fun c => off c.1] at contractsLeft
       exact ⟨by rw [others]; rfl, contractsLeft⟩

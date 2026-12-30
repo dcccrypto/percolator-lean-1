@@ -184,7 +184,7 @@ theorem close_ok {q q' : Position} (hn : q.side.contracts.toNat < 2 ^ 50) (h : (
   · omega
   · omega
   · omega
-  · rw [hl, ← wiped]
+  · simp only [hl, ← wiped]
     cases active <;> cases cut <;> simp
   · omega
   · omega
