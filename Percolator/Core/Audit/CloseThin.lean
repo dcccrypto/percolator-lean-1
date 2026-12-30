@@ -31,11 +31,15 @@ open Percolator.Core.Audit.Headline
 /-- **No free ride.** A position either has something at stake, or anybody can close it: after at most two calls that
     nobody signs, in the same slot, each position of mine in this market is gone, has an unpaid gain, has a lock that
     is not thin, or would end the market. The calls are a refresh or Op 12, then Op 12.
+    ASSUMED, as for the way out of a dead market (`Exit`): nobody but the program can sign for the vault, it holds
+    fewer than 2^64 - 1 tokens and no account is larger than Solana allows.
     NOT SAID: that anybody will call, as nobody is paid for it. Nothing about this market when its price is old, it
-    winds down or it is resolved. My positions in other markets must be in markets that wind down, or are active with a
-    young price: otherwise a broke one blocks both calls. -/
+    winds down or it is resolved. My open positions in other markets must be in markets that wind down, or are active
+    with a young price: otherwise a broke one blocks both calls. -/
 def NoFreeRide : Prop := ∀ (dep : Deployment) (dex k p : Pubkey) (c : Chain),
-  Reached Percolator.Core.program dep c → MarketOf c dep.progId dex k → PortfolioOf c dep.progId dex p →
+  Reached Percolator.Core.program dep c → DexOf c dep.progId dex → OnlyItSigns dep (dexAt c dex).vaultPda →
+  tokens c (dexAt c dex).vaultPda < most → (∀ x, (c.acctOrEmpty x).data.size ≤ MAX_PERMITTED_DATA_LENGTH) →
+  MarketOf c dep.progId dex k → PortfolioOf c dep.progId dex p →
   (marketAt c k).status = STATUS_ACTIVE → Young c (marketAt c k) →
   (∀ l ∈ positions c p, l.side ≠ SIDE_FLAT → (marketAt c l.market).status = STATUS_WINDDOWN ∨
     ((marketAt c l.market).status = STATUS_ACTIVE ∧ Young c (marketAt c l.market))) →

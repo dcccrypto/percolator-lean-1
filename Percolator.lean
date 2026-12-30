@@ -305,6 +305,7 @@ import Percolator.Core.Proofs.Exit
 import Percolator.Core.Proofs.ExitForms
 import Percolator.Core.Proofs.ExactHistory
 import Percolator.Core.Proofs.ExactEach
+import Percolator.Core.Proofs.Holder
 import Percolator.Core.Proofs.ExitRelease
 import Percolator.Core.Proofs.OwnerStep
 import Percolator.Core.Impl.ClearPosition
@@ -415,6 +416,7 @@ import Percolator.Core.Proofs.ThinLock
 import Percolator.Core.Audit.CloseThin
 import Percolator.Core.Proofs.CleanWord
 import Percolator.Core.Proofs.CloseEmptied
+import Percolator.Core.Proofs.NoFreeRide
 import Percolator.Core.Proofs.LendTrade
 import Percolator.Core.Proofs.MarketTrade
 import Percolator.Core.Proofs.InTime
