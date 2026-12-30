@@ -341,11 +341,13 @@ theorem oldPremiumThins {d : Deal} (moves : PremiumMoves d) : OldPremiumThins d 
   intro f mem m m' share fee opened atMark
   have is := moves f mem
   dsimp only at is
-  rw [ite_eq_right (by omega)] at is
+  rw [ite_eq_right fun c => c.elim fee fun z => opened (Nat.add_eq_zero_iff.mp z).2] at is
   have now := is.1
   have own : (if f.price = 0 then (0 : Int) else if f.mark d.before ≤ f.price then
-      min (f.far d.before * 1000000 / f.mark d.before) (Funding.top (f.m d.before) / 1000000)
-      else -min (f.far d.before * 1000000 / f.mark d.before) (Funding.top (f.m d.before) / 1000000)) = 0 := by
+      Min.min ((f.far d.before : Int) * 1000000 / (f.mark d.before : Int))
+        ((Funding.top (f.m d.before) : Int) / 1000000)
+      else -Min.min ((f.far d.before : Int) * 1000000 / (f.mark d.before : Int))
+        ((Funding.top (f.m d.before) : Int) / 1000000)) = 0 := by
     split
     · rfl
     · next some =>

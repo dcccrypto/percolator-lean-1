@@ -26,7 +26,7 @@ holds old and new code side by side, so it gets no number.
 | PropAmm, LimitBook | 10 of 10 | 2,037 | 1,228 |
 | **All finished** | | **10,771** | **10,693** |
 
-For comparison, their proofs, which nobody has to read: 184,584 lines.
+For comparison, their proofs, which nobody has to read: 184,585 lines.
 <!-- end lines -->
 
 ## The operations
