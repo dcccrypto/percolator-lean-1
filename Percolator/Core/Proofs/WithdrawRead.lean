@@ -61,6 +61,10 @@ theorem bounded (now : UInt64) : (withdraw now).toUpdateN.Bounded := by
 abbrev portfolio (x : Inputs (Fin 7)) : Rec.Portfolio := Rec.Portfolio.readBytes (x.acct pfl).data
 abbrev dexAt (x : Inputs (Fin 7)) : Rec.Dex := Rec.Dex.readBytes (x.acct dex).data
 
+/-- What is taken out: the number in the data, or all free money for 0. -/
+def taken (x : Inputs (Fin 7)) : UInt64 :=
+  if byteArrayReadU64 x.ix 1 = 0 then (portfolio x).capital else byteArrayReadU64 x.ix 1
+
 /-- What the program checks about the accounts, apart from the open positions. -/
 structure Linked (x : Inputs (Fin 7)) : Prop where
   dexIs : (portfolio x).dex = x.key dex
@@ -69,11 +73,11 @@ structure Linked (x : Inputs (Fin 7)) : Prop where
   vaultIs : (dexAt x).vaultPda = x.key vault
   destLives : (x.acct dest).lamports ≠ 0
   vaultLives : (x.acct vault).lamports ≠ 0
-  amount : 0 < byteArrayReadU64 x.ix 1
+  amount : 0 < taken x
 
 /-- What a successful read returns. -/
 def seen (x : Inputs (Fin 7)) : Seen where
-  amount := byteArrayReadU64 x.ix 1
+  amount := taken x
   free := (portfolio x).capital
   locked := (portfolio x).totalLockedMm
   margin := (portfolio x).totalIm
@@ -91,7 +95,7 @@ theorem read_iff {x : Inputs (Fin 7)} {now : UInt64} {r : Seen} :
     Rec.Dex.q.vaultBump]
   simp only [query_bind, Query.same, Query.check, Query.arg, Query.word, Query.byte, Key.get, Query.requireLamports,
     Query.lamports, Except.ok.injEq, exists_eq_left', exists_unit, succeeds_test, and_true, decide_eq_true_eq,
-    bne_iff_ne]
+    bne_iff_ne, beq_iff_eq]
   constructor
   · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h⟩
     exact ⟨(Except.ok.inj h).symm, ⟨of_decide_eq_true h1, of_decide_eq_true h2, of_decide_eq_true h3,

@@ -102,7 +102,7 @@ theorem everybodyCanLeave_of_payable {pid dex vault : Pubkey} (leavers : Leavers
       have fits : tokens c to + free c p < 2 ^ 64 := by
         dsimp only at room
         omega
-      obtain ⟨d, rfl, rfl, rfl, rfl, rfl, signs, all, ok, ready', slot, arrived, paid, record, legs, same⟩ :=
+      obtain ⟨d, rfl, rfl, rfl, rfl, rfl, signs, -, all, ok, ready', slot, arrived, paid, record, legs, same⟩ :=
         one_leaves ready is flat empty can fits
       have noTo := fun l member => no_token (closedRest l member).1 can.token.1.2.1
       have next : ∀ l ∈ rest, d.after.acctOrEmpty l.1 = d.c.acctOrEmpty l.1 := fun l member =>

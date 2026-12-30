@@ -12,7 +12,7 @@ import Percolator.Core.Program
 
 The owner takes free money out of a portfolio.
 Accounts: dex, portfolio, owner (signs), receiving token account, mint, vault, token program, then the markets of the
-open positions, in any order. Data: `[7, amount : u64]`.
+open positions, in any order. Data: `[7, amount : u64]`, where 0 asks for all free money.
 How to read `Allowed`: AUDIT.md, part 3.
 -/
 set_option autoImplicit false
@@ -27,7 +27,10 @@ svm_call Call accounts Withdraw entry Core.program opcode IxOp.withdrawCollatera
 
 namespace Call
 variable (d : Call)
-def amount : UInt64 := byteArrayReadU64 d.ix 1
+/-- The number in the data. -/
+def asked : UInt64 := byteArrayReadU64 d.ix 1
+/-- What is taken out: the number asked for, and for 0 all free money, however much it is when the call runs. -/
+def amount : UInt64 := if d.asked = 0 then d.pfl.before.capital else d.asked
 /-- The open positions. -/
 def positions : List Rec.Leg := (Positions.positions d.c d.pfl.key).filter (·.side ≠ SIDE_FLAT)
 /-- What stays in the portfolio, free and locked. -/

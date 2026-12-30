@@ -125,7 +125,7 @@ theorem out_ready : (withdrawCall small_helped .one annTokens 100000000 out_once
 theorem to_annOut : Leads helped (withdrawMetas .one annTokens) [annKey]
     (amountData IxOp.withdrawCollateral 100000000) annOut := by
   have p := put_ann helped annOut.ann annOut.vault 4100000000
-  refine withdraw_step small_helped .one annTokens annKey 100000000 out_once annOut.ann
+  refine withdraw_step small_helped .one annTokens annKey 100000000 (by decide) out_once annOut.ann
     4000000000 4100000000 5315000000 5215000000 annTokens_in vault_in out_allowed out_ready ⟨rfl, rfl, by decide⟩
     ⟨by decide +kernel, by decide +kernel⟩ ?_ ?_ (by decide) rfl (by decide +kernel) p.1 p.2
   · simp only [World.of]
