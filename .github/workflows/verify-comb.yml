@@ -1,0 +1,50 @@
+name: verify-comb-1230
+on:
+  push:
+    branches: ["ci/verify-comb-1230*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: a48f1f48   # newest main 25f0dc1e + the change posted on lean-svm#173 this morning
+  NEW: 5e03499f    # the same + packing
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst
+      - run: |
+          set -euo pipefail
+          for p in "a $BASE" "b $NEW"; do set -- $p; cd $1; git fetch -q https://github.com/dcccrypto/lean-svm verify/pack-on-small-1230; git checkout -q -f $2; git log --oneline -1
+            T=$(tr '\n' ' ' < scripts/check-certify-kernel.sh | sed 's/\\//g' | grep -oE 'lake build lean-svm [A-Za-z0-9_. ]*' | head -1); $T > ../$1.build.log 2>&1 || { tail -30 ../$1.build.log; exit 1; }; cd ..; done
+          tar -cf - a b | zstd -3 -T0 -o comb.tzst
+      - uses: actions/upload-artifact@v4
+        with: { name: comb, path: comb.tzst, compression-level: 0, retention-days: 3 }
+  rounds:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ round: 1, order: "a b" }, { round: 2, order: "b a" }, { round: 3, order: "a b" }] }
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: comb }
+      - run: tar --zstd -xf comb.tzst && rm comb.tzst && nproc && mkdir -p out
+      - run: |
+          for t in ${{ matrix.order }}; do (cd $t; lake build lean-svm > /dev/null 2>&1; rm -rf .lake/build/cert-cache
+              sudo sh -c 'free -s 2 -m > /tmp/free.log' & sleep 1
+              /usr/bin/time -o ../out/$t.time -f '%e %U %S %M' bash scripts/check-certify-kernel.sh > ../out/$t.log 2>&1; rc=$?
+              sudo pkill -x free; m=$(awk '/^Mem/{if($3>m)m=$3} END{print m}' /tmp/free.log)
+              mods=0; certs=0; for d in .lake/build/cert-cache/*/*/; do ls "$d" | grep -qE '^LsvmKernelCert_[0-9a-f]+\.olean$' || continue; certs=$((certs+1)); mods=$((mods + $(ls "$d"*.lean | wc -l))); done
+              echo "COMB round=${{ matrix.round }} tree=$t rc=$rc wall_user_sys_kb=$(tail -1 ../out/$t.time) mem_mb=$m certs=$certs modules=$mods pass=$(grep -c 'kernel-proof PASS' ../out/$t.log) refused=$(grep -c 'refused: OK' ../out/$t.log)" | tee ../out/$t.sum); done
+          for t in a b; do grep -oE 'PASS: LsvmKernelCert_[0-9a-f]*\.[A-Za-z_]* .*' out/$t.log | sed -E 's/Cert_[0-9a-f]+//' | sort > out/$t.st; done
+          cmp out/a.st out/b.st && echo "COMB same statements and .so hashes" | tee out/same
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "comb-${{ matrix.round }}", path: out, retention-days: 10 }
