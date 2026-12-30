@@ -1,0 +1,60 @@
+name: verify-dump-1230
+on:
+  push:
+    branches: ["ci/verify-dump-1230*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: { prog: [f8, f16, redeem] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
+      - run: |
+          mkdir -p out
+          for w in 8 16; do for t in a b; do python3 -I ci/v/model.py $PWD/$t ${{ matrix.prog }} $w | tee -a out/model-${{ matrix.prog }}.txt; done; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "v-model-${{ matrix.prog }}", path: out, retention-days: 10 }
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix: { tree: [a, b] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && nproc && free -g | head -2
+      - run: bash ci/v/dump.sh ${{ matrix.tree }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "v-dump-${{ matrix.tree }}", path: out, retention-days: 10 }
+  dump-diff:
+    needs: [dump]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: v-dump-*, merge-multiple: true }
+      - run: |
+          set -euo pipefail
+          mkdir out; cat a.count b.count | tee out/dumpdiff.txt
+          zstd -dq a.all.zst -o a; zstd -dq b.all.zst -o b; export LC_ALL=C
+          echo "rows a=$(wc -l < a) b=$(wc -l < b) thm-rows=$(cut -f3 a | grep -cx thm) only-a=$(comm -23 a b | wc -l) only-b=$(comm -13 a b | wc -l)" | tee -a out/dumpdiff.txt
+          comm -23 a b | cut -f1,3,4 | head -15 | sed 's/^/only-a /' | tee -a out/dumpdiff.txt
+          comm -13 a b | cut -f1,3,4 | head -15 | sed 's/^/only-b /' | tee -a out/dumpdiff.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-dumpdiff, path: out, retention-days: 10 }
