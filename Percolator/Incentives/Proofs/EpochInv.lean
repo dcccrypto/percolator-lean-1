@@ -32,7 +32,6 @@ def IsPool (pid : Pubkey) (c : Chain) (k : Pubkey) : Prop := Rec pid c k EpochPo
 instance (pid : Pubkey) (c : Chain) (k : Pubkey) : Decidable (IsTarget pid c k) :=
   inferInstanceAs (Decidable (Rec _ _ _ _ _))
 
-def targetAt (c : Chain) (k : Pubkey) : IncentiveTarget := IncentiveTarget.readBytes (c.acctOrEmpty k).data
 def epochNow (c : Chain) (g : Pubkey) : Nat := epochAt (configAt c g) c.slot
 def wr (c : Chain) (g : Pubkey) : Nat := (configAt c g).weightReserve.toNat
 /-- The weight of the target `k` in the epoch `e`. -/

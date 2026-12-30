@@ -19,11 +19,15 @@ open LeanSVM LeanSVM.Verify
 svm_call ApplyWeight accounts WeightApplyAcc entry entry opcode 12 records cfg : IncentiveConfig, prop : GovProposal,
   applied : AppliedProposal, target : IncentiveTarget
 
-/-- A proposal never replaces one with a higher number (the last line of `Allowed`): the voters' later word stands. The
+/-- A proposal never replaces one with a higher number (the last line but one of `Allowed`): the voters' later word stands. The
 number stays when the weight takes force. A veto sets it to 0 again, so an older passed proposal can be applied after
 the veto of a newer one. An equal number that is not 0 is the same proposal, which the mark stops; 0 stands both for
 nothing pending and for the realm's first proposal. A later passed proposal replaces one that is still pending, which
-then never takes force. -/
+then never takes force.
+
+One plan is not replaced (the last line): that of a target without a weight in force. It has to start first, or be
+vetoed. So whoever added a target cannot take the realm's veto away with a second vote (`AddedUntilStart` in
+Percolator/Incentives/Audit/History.lean). A target that was cut to 0 waits in the same way for its next weight. -/
 def ApplyWeight.Allowed (d : ApplyWeight) : Prop :=
   let c := d.cfg.before
   let p := d.prop.before
@@ -41,7 +45,8 @@ def ApplyWeight.Allowed (d : ApplyWeight) : Prop :=
   applyDeadline c p < 2 ^ 64 ∧ now + c.activationDelayEpochs.toNat < 2 ^ 64 ∧
   p.actionKind = SET_WEIGHT ∧ p.newValue.toNat ≤ FULL ∧ d.target.writable ∧
   IsRecord d.target.old d.pid IncentiveTarget.size TARGET ∧ t.cfg = d.cfg.key ∧ d.target.key = p.targetKey ∧
-  held ≤ c.weightReserve.toNat ∧ c.weightReserve.toNat - held + held' ≤ FULL ∧ t.pendingPropId ≤ p.proposalId
+  held ≤ c.weightReserve.toNat ∧ c.weightReserve.toNat - held + held' ≤ FULL ∧ t.pendingPropId ≤ p.proposalId ∧
+  (0 < t.activeWeight.toNat ∨ t.pendingActivateEpoch.toNat ≤ now)
 
 def ApplyWeight.OnlyIf : Prop := ∀ d : ApplyWeight, d.ok → d.Allowed
 /-- That the payer can pay the rent is asked here only: a success shows that they paid. -/

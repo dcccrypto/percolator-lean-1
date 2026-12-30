@@ -512,24 +512,25 @@ theorem held_history (a : Added) (dep : Deployment) (c c' : Chain) (history : Li
     exact ih (reached_after reached (.time slot accts (.nil _)))
       (held_same a _ _ _ (fun k _ => same k) (fun k _ => same k) held)
 
-/-- With any governance program that keeps the two rules. -/
-theorem oneTarget_of_keeps : ∀ (dep : Deployment) (d₁ d₂ : AddTarget) (between : List TxEntry),
-    Reached entry dep d₁.c → Stepped dep d₁ → Stepped dep d₂ →
-    GovernanceKeeps d₁.cfg.before.govProgram d₁.c d₁.committed →
-    HistoryPath (GovernedStep dep d₁.cfg.before.govProgram) d₁.committed between d₂.c →
-    d₁.cfg.key = d₂.cfg.key → d₁.prop.before.proposalId = d₂.prop.before.proposalId → False := by
-  intro dep d₁ d₂ between reached stepped₁ stepped₂ first path sameCfg sameNumber
+/-- The distributor, the proposal and the target of an `AddTarget`. -/
+def addedBy (d : AddTarget) : Added :=
+  ⟨d.cfg.key, d.cfg.before.govProgram, d.cfg.before.govRealm, d.prop.before.proposalId, d.prop.before.targetKey,
+    d.prop.key, d.target.key⟩
+
+/-- What an `AddTarget` leaves. -/
+theorem added_held {dep : Deployment} {d₁ : AddTarget} (reached : Reached entry dep d₁.c) (stepped₁ : Stepped dep d₁)
+    (first : GovernanceKeeps d₁.cfg.before.govProgram d₁.c d₁.committed) :
+    Held (addedBy d₁) dep.progId d₁.committed ∧ TargetIn d₁.committed dep.progId d₁.target.key ∧
+    (targetAt d₁.committed d₁.target.key).cfg = d₁.cfg.key ∧
+    (targetAt d₁.committed d₁.target.key).activeWeight = 0 ∧
+    (targetAt d₁.committed d₁.target.key).pendingPropId = d₁.prop.before.proposalId := by
   obtain ⟨cpi, linked, returns, policy, unlinked, ok₁, after, -⟩ := stepped_ran reached.1 stepped₁
-  obtain ⟨cpi', linked', returns', policy', unlinked', ok₂, -, -⟩ := stepped_ran reached.1 stepped₂
   have allowed₁ := addTarget_onlyIf _ ok₁
-  have allowed₂ := addTarget_onlyIf _ ok₂
-  obtain ⟨new, survives, marker, mine, named, -, -, -, -, soon, waits, -⟩ := addTarget_effect _ ok₁
+  obtain ⟨new, survives, marker, mine, named, -, -, idle, -, soon, waits, -⟩ := addTarget_effect _ ok₁
   obtain ⟨-, -, -, -, -, -, -, -, config, ⟨owner, size, live, magic, realm, passed, -⟩, kind, rewarded₁, at₁, -⟩ :=
     allowed₁
-  obtain ⟨-, -, -, -, -, -, -, -, -, ⟨-, -, -, -, realm₂, passed₂, -⟩, -, rewarded₂, at₂, unused, -⟩ := allowed₂
   let a : Added := ⟨d₁.cfg.key, d₁.cfg.before.govProgram, d₁.cfg.before.govRealm, d₁.prop.before.proposalId,
     d₁.prop.before.targetKey, d₁.prop.key, d₁.target.key⟩
-  have next : Reached entry dep d₁.committed := reached_after reached (.entry stepped₁.2 (.nil _))
   have isProp : IsGovProposal d₁.c a.gov a.prop := ⟨live, owner, size, magic⟩
   have passed_ : (govProposalAt d₁.c a.prop).passed ≠ 0 := by
     change d₁.prop.before.passed ≠ 0
@@ -595,6 +596,30 @@ theorem oneTarget_of_keeps : ∀ (dep : Deployment) (d₁ d₂ : AddTarget) (bet
         rfl
     · rw [data]
       exact ⟨mine, named.trans rewarded₁, .inr (waits ▸ safe)⟩
+  refine ⟨start, there, ?_, ?_, ?_⟩
+  all_goals
+    unfold targetAt
+    rw [show d₁.target.key = a.target from rfl, data]
+  · exact mine
+  · exact idle
+  · exact waits
+
+/-- With any governance program that keeps the two rules. -/
+theorem oneTarget_of_keeps : ∀ (dep : Deployment) (d₁ d₂ : AddTarget) (between : List TxEntry),
+    Reached entry dep d₁.c → Stepped dep d₁ → Stepped dep d₂ →
+    GovernanceKeeps d₁.cfg.before.govProgram d₁.c d₁.committed →
+    HistoryPath (GovernedStep dep d₁.cfg.before.govProgram) d₁.committed between d₂.c →
+    d₁.cfg.key = d₂.cfg.key → d₁.prop.before.proposalId = d₂.prop.before.proposalId → False := by
+  intro dep d₁ d₂ between reached stepped₁ stepped₂ first path sameCfg sameNumber
+  obtain ⟨cpi, linked, returns, policy, unlinked, ok₁, -, -⟩ := stepped_ran reached.1 stepped₁
+  obtain ⟨cpi', linked', returns', policy', unlinked', ok₂, -, -⟩ := stepped_ran reached.1 stepped₂
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rewarded₁, at₁, -⟩ := addTarget_onlyIf _ ok₁
+  obtain ⟨-, -, -, -, -, -, -, -, -, ⟨-, -, -, -, realm₂, passed₂, -⟩, -, rewarded₂, at₂, unused, -⟩ :=
+    addTarget_onlyIf _ ok₂
+  let a : Added := ⟨d₁.cfg.key, d₁.cfg.before.govProgram, d₁.cfg.before.govRealm, d₁.prop.before.proposalId,
+    d₁.prop.before.targetKey, d₁.prop.key, d₁.target.key⟩
+  have next : Reached entry dep d₁.committed := reached_after reached (.entry stepped₁.2 (.nil _))
+  have start : Held a dep.progId d₁.committed := (added_held reached stepped₁ first).1
   have held := held_history a dep _ _ between path next start
   have before : d₂.cfg.before = configAt d₂.c a.cfg := by
     show IncentiveConfig.readBytes (d₂.c.acctOrEmpty d₂.cfg.key).data = _

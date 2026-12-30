@@ -226,7 +226,7 @@ theorem weightOk {c : Chain} (h : Start c)
     refine ⟨by change [cfgKey, weightProp, weightMark, user, systemProgId, targetKey].Nodup; decide, rfl,
       by change (bytes [12]).size = 1; decide +kernel, rfl, by rfl, by rfl, by change user ∈ [user]; decide, by rfl,
       h.cfg.is, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, weightMarkAt, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by rfl,
-      h.target.is, h.target.cfg, ?_, ?_, ?_, ?_⟩
+      h.target.is, h.target.cfg, ?_, ?_, ?_, ?_, .inl ?_⟩
     · rw [propOld, cfg, h.voting.program]; rfl
     · rw [propOld]; decide +kernel
     · rw [propOld]; decide
@@ -251,6 +251,7 @@ theorem weightOk {c : Chain} (h : Start c)
       rw [show ∀ x, inForce 10000 x 0 0 = 10000 from fun x => by simp [inForce]]
       decide +kernel
     · rw [target, h.voting.none]; exact UInt64.zero_le
+    · rw [target, h.voting.active]; decide
   have amount : missing d.c.rent d.applied AppliedProposal.size ≤ 10000000 := cheap rent _ _ (by decide +kernel)
   exact applyWeight_works d (by rw [markOld]; decide +kernel) (by
       obtain ⟨l, is, -⟩ := h.world.money

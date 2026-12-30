@@ -83,7 +83,7 @@ theorem applyRate_replaces_of (rate : ApplyRate.Rate) : ApplyRate.Replaces := fu
 
 theorem applyWeight_neverOlder_of (only : ∀ d : ApplyWeight, d.ok → d.Allowed) (weight : ApplyWeight.Weight) :
     ApplyWeight.NeverOlder := fun d h => by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, newer⟩ := only d h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, newer, _⟩ := only d h
   obtain ⟨_, _, _, after, _⟩ := weight d h
   rw [after]
   exact newer

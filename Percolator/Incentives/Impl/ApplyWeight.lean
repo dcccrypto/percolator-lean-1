@@ -81,6 +81,8 @@ open WeightApplyAcc in
     Scalar.require (slot < deadline) refused
     let now := (slot - v.genesis) / v.len
     let activate ← Scalar.add now v.delay
+    -- an added target waits for its start, so that the vote which added it can still be vetoed
+    Scalar.require (0 < v.active || v.activate <= now) refused
     Scalar.require (v.value <= 10000) refused
     let effective := inEffect v.active v.pending v.activate now
     let old := taken v.active v.pending v.activate
