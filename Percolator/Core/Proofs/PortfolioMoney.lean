@@ -467,7 +467,7 @@ theorem othersInTheMarket : OthersInTheMarket := by
     refine ⟨by omega, rfl, fun on => ?_, fun off => ?_⟩
     · rw [ite_eq_left on] at others
       refine ⟨others, ?_⟩
-      simp only [contractsLeft, nonzero, on, true_and]
+      exact contractsLeft.trans (if_congr (by simp only [nonzero, on, true_and]) rfl rfl)
     · rw [ite_eq_right off] at others
       rw [ite_eq_right fun c => off c.1] at contractsLeft
       exact ⟨contractsLeft, by rw [others]; rfl⟩
@@ -496,7 +496,8 @@ theorem othersInTheMarket : OthersInTheMarket := by
     · rw [ite_eq_left on] at others
       rw [both on] at contractsLeft
       refine ⟨others.symm, ?_⟩
-      simp only [others, contractsLeft, nonzero, on, true_and]
+      rw [others]
+      exact contractsLeft.trans (if_congr (by simp only [nonzero, on, true_and]) rfl rfl)
     · rw [ite_eq_right off] at others
       rw [ite_eq_right fun c => off c.1] at contractsLeft
       exact ⟨by rw [others]; rfl, contractsLeft⟩

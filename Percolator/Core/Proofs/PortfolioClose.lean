@@ -102,6 +102,8 @@ def contractsDown (s : Side) (units : UInt64) : Nat :=
 def TooFar (contracts own other : Nat) : Prop :=
   (contracts = 0 ∧ 0 < own) ∨ (0 < contracts ∧ (contracts * 1000 < own ∨ contracts * 1000 < other))
 
+instance (contracts own other : Nat) : Decidable (TooFar contracts own other) := by unfold TooFar; infer_instance
+
 theorem cutTooFar_iff {n u : UInt64} (hn : n.toNat < 2 ^ 50) :
     cutTooFar n u = true ↔ (n.toNat = 0 ∧ 0 < u.toNat) ∨ (0 < n.toNat ∧ n.toNat * 1000 < u.toNat) := by
   have z : (0 : UInt64).toNat = 0 := rfl
