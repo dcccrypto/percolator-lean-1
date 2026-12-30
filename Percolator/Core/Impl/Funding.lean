@@ -33,14 +33,6 @@ open Percolator.Core.Impl.Settle (least greatest excess)
 @[inline] def premiumAt (speed premium since slot : UInt64) : UInt64 :=
   signed premium (left (sizeOf premium) speed (excess slot since))
 
-/-- What is left of the premium when a fill opened `opens` of the `contracts` that are open after it: the new contracts
-    take their share of it away. The fill itself (`TradeStep.movePremium`) takes up to a quarter, so here is what is
-    above that. -/
-@[inline] def thinned (premium opens contracts : UInt64) : UInt64 :=
-  let share := opens * POS_SCALE / contracts
-  if share ≤ MAX_PREM_WEIGHT_E6 then premium
-  else signed premium (sizeOf premium * excess POS_SCALE share / (POS_SCALE - MAX_PREM_WEIGHT_E6))
-
 /-- The sizes of the `len` slots that start with the size `q`, added up. -/
 @[inline] def area (q speed len : UInt64) : UInt64 :=
   let n := if speed = 0 then len else least len ((q + speed - 1) / speed)

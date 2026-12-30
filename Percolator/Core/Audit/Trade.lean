@@ -161,19 +161,19 @@ def OpenInterest (d : Deal) : Prop := ∀ f ∈ d.fills, let m := f.m d.before; 
 /-- 8. **The premium** (`Audit/Funding.lean`; it also moves the mark while the live feed is down) moves towards this
 fill's own premium, by a share: the contracts handed over or opened, divided by the open contracts, a quarter at most,
 rounded down. It starts from what is left of it after the fade. If more than a quarter of the open contracts are new,
-the old premium is made smaller first (`Funding.thinned`), so that together with the fill's quarter the whole share of
-the new contracts is gone (sentence 8b). The premium is in parts of `PREM_FULL`; a fill's own
-premium is cut to millionths, and to the market's largest premium. What the old premium added up to until now is
-written down, so the new one counts only from this slot on. Into a market where nobody held a unit, nothing is owed. A
-fill that only closes, and every fill of a market without a fee, changes none of this.
+the old premium is made smaller first, but not what the fill's own premium confirms (`Funding.thinned`), so that
+together with the fill's quarter the whole share of the new contracts is gone (sentence 8b). The premium is in parts of
+`PREM_FULL`; a fill's own premium is cut to millionths, and to the market's largest premium. What the old premium added
+up to until now is written down, so the new one counts only from this slot on. Into a market where nobody held a unit,
+nothing is owed. A fill that only closes, and every fill of a market without a fee, changes none of this.
 WARNING: a quarter per fill, not per slot. Somebody who receives the fees can push it for free by self-trading, and so
 decide who pays funding and how much, up to the cap. -/
 def PremiumMoves (d : Deal) : Prop := ∀ f ∈ d.fills,
   let m := f.m d.before; let m' := f.m d.after; let slot := d.before.slot.toNat
-  let old : Int := Funding.thinned (Funding.premiumAt m slot) (f.bothOpen d.before)
-    (max m'.oiLong.toNat m'.oiShort.toNat)
   let far : Int := min (f.far d.before * 1000000 / f.mark d.before) (Funding.top m / 1000000)
   let own : Int := (if f.price = 0 then 0 else if f.mark d.before ≤ f.price then far else -far) * 1000000
+  let old : Int := Funding.thinned (Funding.premiumAt m slot) own (f.bothOpen d.before)
+    (max m'.oiLong.toNat m'.oiShort.toNat)
   let moved := f.handedOver d.before + f.bothOpen d.before
   let part := min (moved * 1000000 / max m'.oiLong.toNat m'.oiShort.toNat) 250000
   if m.tradeFeeBps = 0 ∨ moved = 0 then
@@ -182,17 +182,17 @@ def PremiumMoves (d : Deal) : Prop := ∀ f ∈ d.fills,
     Funding.premium m' = old + ((own - old) * part).tdiv 1000000 ∧ m'.premiumSlot = d.before.slot ∧
     Funding.owed m' = if m.rawBasisLong = 0 ∧ m.rawBasisShort = 0 then 0 else Funding.owedAt m slot
 
-/-- 8b. **A premium counts only for the contracts that were open with it.** What opens at the mark takes its whole share
-of the old premium away. The share is rounded down to millionths, and the rest up by at most one part of `PREM_FULL`.
-Example: somebody trades one smallest unit with
-themself until the premium is at its cap, and then $100,000 open: next to nothing of the premium is left.
+/-- 8b. **A premium counts only for the contracts that were open with it**, or that trade at it. What opens at the mark
+takes its whole share of the old premium away. The share is rounded down to millionths, and the rest up by at most two
+parts of `PREM_FULL`. Example: somebody trades one smallest unit with themself until the premium is at its cap, and
+then $100,000 open: next to nothing of the premium is left.
 What was owed already is not thinned (`Funding`, first warning). -/
 def OldPremiumThins (d : Deal) : Prop := ∀ f ∈ d.fills,
   let m := f.m d.before; let m' := f.m d.after
   let share := f.bothOpen d.before * 1000000 / max m'.oiLong.toNat m'.oiShort.toNat
   m.tradeFeeBps ≠ 0 → f.bothOpen d.before ≠ 0 → f.price = 0 ∨ f.price = f.mark d.before →
     (Funding.premium m').natAbs * 1000000 ≤
-      (Funding.premiumAt m d.before.slot.toNat).natAbs * (1000000 - share) + 1000000
+      (Funding.premiumAt m d.before.slot.toNat).natAbs * (1000000 - share) + 2000000
 
 /-- 9. **Each market pays only its own winners.** In each traded market by itself, pool and insurance together get what
 the two traders lost in it and pay the part of their gains in it that is paid now; nothing goes to or comes from another

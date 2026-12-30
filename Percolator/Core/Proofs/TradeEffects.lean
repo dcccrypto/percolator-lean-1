@@ -886,15 +886,12 @@ theorem fill_premium {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m
       (Proofs.TradeFill.Moves t s → m'.premiumSlot = slot ∧ m'.fundingOwed = Proofs.TradeFill.owedNow t slot m ∧
         (t.premTop.toNat ≤ 1000000000000 → (pick o.price o.price t.mark).toNat ≤ 10 ^ 12 → t.mark.toNat ≤ 10 ^ 12 →
           s.over.toNat + s.opens.toNat ≤ 10 ^ 13 →
-          (PREM_ZERO.toNat ≤ (Proofs.TradeFill.start t slot m s.opens
-              (Impl.Settle.greatest m'.long.contracts m'.short.contracts)).toNat + PREM_FULL.toNat ∧
-            (Proofs.TradeFill.start t slot m s.opens
-              (Impl.Settle.greatest m'.long.contracts m'.short.contracts)).toNat ≤ PREM_ZERO.toNat + PREM_FULL.toNat) →
+          (PREM_ZERO.toNat ≤ (Proofs.TradeFill.faded t slot m).toNat + PREM_FULL.toNat ∧
+            (Proofs.TradeFill.faded t slot m).toNat ≤ PREM_ZERO.toNat + PREM_FULL.toNat) →
           s.over.toNat + s.opens.toNat ≠ 0 →
-          Percolator.Core.Proofs.TradeStep.Pulled t (s.over + s.opens)
+          Percolator.Core.Proofs.TradeStep.Pulled t s.opens (s.over + s.opens)
             (Impl.Settle.greatest m'.long.contracts m'.short.contracts) (pick o.price o.price t.mark)
-            (Proofs.TradeFill.start t slot m s.opens (Impl.Settle.greatest m'.long.contracts m'.short.contracts))
-            m'.premium)) := by
+            (Proofs.TradeFill.faded t slot m) m'.premium)) := by
   obtain ⟨heldShort, heldLong, -, -, z, -, -, -, -, hs, hl, -, -, -, -, -, -, -, paid, -, prem, -⟩ :=
     (fill_ok h).parts
   have es : (heldOf m.short a.short).toUInt64 = heldShort := by

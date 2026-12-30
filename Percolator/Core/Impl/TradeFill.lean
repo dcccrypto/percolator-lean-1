@@ -94,8 +94,7 @@ structure Purse where
   let value ← mulDivCeil contracts t.mark POS_SCALE
   Scalar.require (s.opens = 0 || (contracts ≤ t.maxContracts && contracts ≤ MAX_OI && value ≤ MAX_MKT_NOTIONAL))
     PErr.oiLimitExceeded
-  let z ← pay t s o.qty price contracts m.fees
-    (Funding.thinned (Funding.premiumAt t.premSpeed m.premium m.premiumSlot slot) s.opens contracts)
+  let z ← pay t s o.qty price contracts m.fees (Funding.premiumAt t.premSpeed m.premium m.premiumSlot slot)
   -- only a fill that opens or hands over moves the premium, and only where there is a fee. What the old premium added
   -- up to is written down first; a market where nobody held a unit owes nothing.
   let change : UInt64 := if s.over + s.opens != 0 && t.feeBps != 0 then 1 else 0

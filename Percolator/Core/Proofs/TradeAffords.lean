@@ -284,7 +284,7 @@ theorem fill_of_parts {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : 
       decide (Impl.Settle.greatest long.contracts short.contracts ≤ MAX_OI) &&
       decide (value ≤ MAX_MKT_NOTIONAL))) = true)
     (hm : (pay t s o.qty price (Impl.Settle.greatest long.contracts short.contracts) m.fees
-        (Proofs.TradeFill.start t slot m s.opens (Impl.Settle.greatest long.contracts short.contracts))).eval = .ok z)
+        (Proofs.TradeFill.faded t slot m)).eval = .ok z)
     (hf : (checkedSub m.openLegs ((if a.long + a.short = 0 then 0 else 1) +
       if b.long + b.short = 0 then 0 else 1)).eval = .ok fewer)
     (ho : (checkedAdd fewer ((if a.long + bought + (a.short - covered) = 0 then 0 else 1) +
@@ -480,8 +480,7 @@ theorem fill_runs {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Posi
   -- the money
   obtain ⟨money'', h7, gB, gS⟩ := pay_all_works (t := t) (s := s) (qty := o.qty) (price := pick o.price o.price t.mark)
     (contracts := Impl.Settle.greatest long'.contracts short'.contracts) (fees := m.fees)
-    (premium := Proofs.TradeFill.start t slot m s.opens (Impl.Settle.greatest long'.contracts short'.contracts))
-    sums.feeBps
+    (premium := Proofs.TradeFill.faded t slot m) sums.feeBps
     (Nat.le_trans (Nat.mul_le_mul_right _ r.charged.1) r.small.1.2)
     (Nat.le_trans (Nat.mul_le_mul_right _ r.charged.2) r.small.2.2)
     (parts_fit buyer (by omega)) (parts_fit seller (by omega)) small fees

@@ -51,6 +51,6 @@ structure Money where
   let fees ← checkedAdd fees bothFees
   let moved := s.over + s.opens
   return { buyerGets := sellerPays, buyerPays := buyerAll, sellerGets := buyerPays, sellerPays := sellerAll, fees
-           premium := if moved = 0 then premium else movePremium t moved contracts price premium }
+           premium := if moved = 0 then premium else movePremium t s.opens moved contracts price premium }
 
 end Percolator.Core.Impl.TradeMoney
