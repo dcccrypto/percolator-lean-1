@@ -78,9 +78,10 @@ WHAT IS LEFT, and is not a bug:
 * The first time somebody else's closed position cuts my side of a market, my maintenance margin there can rise, by at
   most a millionth of a dollar per started 2 coins (2,000,000 contracts). Covered to the last unit, I am short at the
   next call.
-* If a closed broke position held every contract of its side, or left less than one for a thousand units of a side,
-  everybody else in the market is out too, on both sides, at the last price: their units are worth nothing, and the
-  market takes no new position until every one of them is cleared. Anybody may clear them, after a refresh.
+* If a closed broke position held every contract of its side, or left less than one for a thousand units of a side, and
+  the market's buffer is not empty, everybody else in the market is out too, on both sides, at the last price: their
+  units are worth nothing, and the market takes no new position until every one of them is cleared. Anybody may clear
+  them, after a refresh.
   Each clearing takes its units off, and a side on which nobody holds a position has none left.
 * A market whose oracle stops blocks my new positions until someone starts its wind-down (its `maxStaleness`).
 * At most 8 positions. -/
