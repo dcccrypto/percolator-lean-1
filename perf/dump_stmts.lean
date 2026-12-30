@@ -48,44 +48,46 @@ unsafe def main (args : List String) : IO Unit := do
   let mut allLines : Array String := #[]
   let mut certCount : Nat := 0
   let mut totalMods : Nat := 0
-  let mut totalThms : Nat := 0
-  let mut totalAll : Nat := 0
   for line in lines do
     let [dirStr, modName, entry, sha, oleansStr] := line.splitOn "\t"
       | throw (IO.userError s!"bad manifest line: {line}")
     let oleans := (oleansStr.splitOn ",").filter fun s => !s.isEmpty
     certCount := certCount + 1
     searchPathRef.set (System.FilePath.mk dirStr :: basePath)
-    withImportModules #[{ module := Name.mkSimple modName }] {} fun env => do
-      let loaded : Std.HashSet String :=
-        env.header.moduleNames.foldl (init := {}) fun s m => s.insert (toString m)
-      for m in oleans do
-        unless loaded.contains m do
-          throw (IO.userError s!"unimported olean {m} in {dirStr}")
-      let mut seen : Std.HashSet Name := {}
-      let mut certMods : Nat := 0
-      for h : i in [0:env.header.moduleData.size] do
-        let mStr := toString env.header.moduleNames[i]!
-        if mStr == modName || mStr.startsWith (modName ++ "_") then
-          certMods := certMods + 1
-          let data := env.header.moduleData[i]
-          for n in data.constNames, ci in data.constants do
-            if seen.contains n then
-              throw (IO.userError s!"duplicate declaration {n} in {dirStr}")
-            seen := seen.insert n
-            let k := kindOf ci
-            let nn := toString (normName modName n)
-            let nt := oneLine (toString (normExpr modName ci.type))
-            let row := s!"{entry}\t{sha}\t{k}\t{nn}\t{nt}"
-            allLines := allLines.push row
-            totalAll := totalAll + 1
-            if k == "thm" then
-              thmLines := thmLines.push row
-              totalThms := totalThms + 1
-      totalMods := totalMods + certMods
+    let (certMods, cThms, cAll) ←
+      withImportModules #[{ module := Name.mkSimple modName }] {} fun env => do
+        let loaded : Std.HashSet String :=
+          env.header.moduleNames.foldl (init := {}) fun s m => s.insert (toString m)
+        for m in oleans do
+          unless loaded.contains m do
+            throw (IO.userError s!"unimported olean {m} in {dirStr}")
+        let mut seen : Std.HashSet Name := {}
+        let mut certMods : Nat := 0
+        let mut cThms : Array String := #[]
+        let mut cAll : Array String := #[]
+        for h : i in [0:env.header.moduleData.size] do
+          let mStr := toString env.header.moduleNames[i]!
+          if mStr == modName || mStr.startsWith (modName ++ "_") then
+            certMods := certMods + 1
+            let data := env.header.moduleData[i]
+            for n in data.constNames, ci in data.constants do
+              if seen.contains n then
+                throw (IO.userError s!"duplicate declaration {n} in {dirStr}")
+              seen := seen.insert n
+              let k := kindOf ci
+              let nn := toString (normName modName n)
+              let nt := oneLine (toString (normExpr modName ci.type))
+              let row := s!"{entry}\t{sha}\t{k}\t{nn}\t{nt}"
+              cAll := cAll.push row
+              if k == "thm" then
+                cThms := cThms.push row
+        return (certMods, cThms, cAll)
+    totalMods := totalMods + certMods
+    thmLines := thmLines ++ cThms
+    allLines := allLines ++ cAll
   let writeLines (p : String) (arr : Array String) : IO Unit := do
     let sorted := arr.qsort (· < ·)
     IO.FS.writeFile p (String.join (sorted.toList.map (· ++ "\n")))
   writeLines (outPrefix ++ ".thms") thmLines
   writeLines (outPrefix ++ ".all") allLines
-  IO.println s!"certs={certCount} cert_modules={totalMods} thms={totalThms} all_decls={totalAll}"
+  IO.println s!"certs={certCount} cert_modules={totalMods} thms={thmLines.size} all_decls={allLines.size}"

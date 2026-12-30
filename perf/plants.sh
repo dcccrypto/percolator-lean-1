@@ -25,7 +25,7 @@ new_call = """  let plant := (← IO.getEnv "LSVM_PLANT").getD ""
 assert s.count(old_call) == 1, "old_call not found uniquely"
 s = s.replace(old_call, new_call, 1)
 
-anchor = """  let footer := s!"end {modName}\\n" """.strip()
+anchor = '  let footer := s!"end {modName}\\n"'
 plant_code = """  let parts := match plant with
     | "side0_bad" =>
       { parts with side := match parts.side with
@@ -59,13 +59,13 @@ plant_code = """  let parts := match plant with
       { parts with late := parts.late.map fun (n, nd, txt) =>
           if n == "supplied" then (n, nd, txt.replace "by decide +kernel" "by sorry") else (n, nd, txt) }
     | _ => parts
-  """ + anchor
+""" + anchor
 assert s.count(anchor) == 1, "anchor not found uniquely"
 s = s.replace(anchor, plant_code, 1)
 open(p, 'w').write(s)
 PY
 
-lake build lean-svm "$MOD" 2>&1 | tail -20
+lake build lean-svm "$MOD" 2>&1 | tail -60
 bin=.lake/build/bin/lean-svm
 
 echo "=== control: LSVM_PLANT=none ==="

@@ -1,43 +1,14 @@
-name: cert-pack-1230
+name: cert-pack-1230-verify
 on:
   push:
-    branches: ["ci/cert-pack-1230*"]
+    branches: ["ci/cert-pack-1230b*"]
 permissions:
   contents: read
   actions: read
 env:
-  BASE: 25f0dc1e6e7f8f059c9b9ca5dca19f829c95ef0a
-  NEW: 8ff43acfb119e46847a267b1c60597377f35f1eb
-  RUN: "52679715141"
+  TREES_RUN: "52820333458"
 jobs:
-  prep:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: |
-          git clone -q https://github.com/aeyakovenko/lean-svm a && git -C a checkout -q $BASE
-          git clone -q https://github.com/dcccrypto/lean-svm b && git -C b checkout -q $NEW
-          git -C b diff --stat $BASE $NEW
-          cd b && python3 -B scripts/check_docs.py && python3 -B scripts/check_tactics.py && python3 -B scripts/check_reach.py
-      - uses: actions/download-artifact@v4
-        with: { name: lake, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
-      - run: tar -C a --zstd -xf lake.tzst && rm lake.tzst
-      - run: |
-          cd a
-          T=$(tr '\n' ' ' < scripts/check-certify-kernel.sh | sed 's/\\//g' | grep -oE 'lake build lean-svm [A-Za-z0-9_. ]*' | head -1)
-          echo "$T"
-          (time $T) 2>&1 | grep -E 'Built|error|real|Build' | tail -40
-          cp -a .lake ../b/.lake
-          cd ../b
-          (time $T) 2>&1 | grep -E 'Built|error|real|Build' | tail -20
-      - run: tar -cf - a b | zstd -3 -T0 -o trees.tzst && ls -lh trees.tzst
-      - uses: actions/upload-artifact@v4
-        with: { name: trees, path: trees.tzst, compression-level: 0, retention-days: 3 }
-
   plants:
-    needs: prep
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -45,59 +16,87 @@ jobs:
         with: { path: ci }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
-        with: { name: trees }
+        with: { name: trees, run-id: "${{ env.TREES_RUN }}", github-token: "${{ github.token }}" }
       - run: tar --zstd -xf trees.tzst && rm -rf trees.tzst a
       - run: cd b && bash ../ci/perf/plants.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: plants, path: out, retention-days: 10 }
 
-  script:
-    needs: prep
+  dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { round: 1, order: "a b" }
-          - { round: 2, order: "b a" }
-          - { round: 3, order: "a b" }
+        tree: ["a", "b"]
     steps:
       - uses: actions/checkout@v4
         with: { path: ci }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
-        with: { name: trees }
-      - run: tar --zstd -xf trees.tzst && rm trees.tzst && lscpu | grep 'Model name' && nproc && free -g | head -2 && mkdir -p out
+        with: { name: trees, run-id: "${{ env.TREES_RUN }}", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && mkdir -p out
       - run: |
-          for t in ${{ matrix.order }}; do
-            (cd "$t"
-              lake build lean-svm > /dev/null 2>&1
-              uptime
-              sudo sh -c 'free -s 5 -m > /tmp/free.log' &
-              sleep 1
-              /usr/bin/time -o ../out/$t.time -f '%e %U %S %M' bash scripts/check-certify-kernel.sh 2>&1 | python3 -u ../ci/perf/stamp.py > ../out/$t.log
-              echo "exit ${PIPESTATUS[0]}" >> ../out/$t.time
-              sudo pkill -x free || true
-              awk '/^Mem/{if($3>m)m=$3} END{print "most memory in use, MB:",m}' /tmp/free.log | tee ../out/$t.mem
-              for d in .lake/build/cert-cache/*/*/; do
-                ls "$d"LsvmKernelCert_*.olean 2>/dev/null | grep -qE '/LsvmKernelCert_[0-9a-f]+\.olean$' || continue
-                echo "$(ls "$d"*.lean | wc -l) $(basename "$d" | sed 's/_[0-9]*$//')"
-              done | sort -k2 > ../out/$t.modules
-              echo "total_modules=$(awk '{s+=$1} END{print s}' ../out/$t.modules) certs=$(wc -l < ../out/$t.modules)" | tee ../out/$t.modsum
-            )
-            echo "$t $(tail -2 out/$t.time | tr '\n' ' ') PASS $(grep -c 'kernel-proof PASS' out/$t.log) refused $(grep -c 'refused: OK' out/$t.log)"
-            grep -q '^exit 0$' out/$t.time || { tail -40 out/$t.log; exit 1; }
-          done
-          for t in a b; do
-            grep -oE 'PASS: LsvmKernelCert_[0-9a-f]*\.[A-Za-z_]* .*' out/$t.log | sed -E 's/Cert_[0-9a-f]+//' | sort > out/$t.statements
-            grep -E ' axioms: ' out/$t.log | sed 's/.*axioms/axioms/' | sort | uniq -c
-          done
-          cmp out/a.statements out/b.statements && echo "same statements, same .so hashes"
-          if [ "${{ matrix.round }}" = "1" ]; then
-            bash ci/perf/compare_lists.sh
-          fi
+          t=${{ matrix.tree }}
+          (cd "$t" && lake build lean-svm > /dev/null 2>&1 && bash scripts/check-certify-kernel.sh > "../out/$t.log" 2>&1) || { tail -40 "out/$t.log"; exit 1; }
+          python3 -I - "$t/.lake/build/cert-cache" "out/$t.manifest" <<'PY'
+          import os, re, sys
+          root, out = sys.argv[1], sys.argv[2]
+          rows = []
+          for sha in sorted(os.listdir(root)):
+              sp = os.path.join(root, sha)
+              if not os.path.isdir(sp): continue
+              for run in sorted(os.listdir(sp)):
+                  rp = os.path.join(sp, run)
+                  if not os.path.isdir(rp): continue
+                  oleans = sorted(f[:-6] for f in os.listdir(rp) if f.endswith('.olean'))
+                  finals = [m for m in oleans if re.fullmatch(r'LsvmKernelCert_[0-9a-f]+', m)]
+                  if not finals: continue
+                  assert len(finals) == 1, (rp, finals)
+                  entry = re.sub(r'_[0-9]+$', '', run)
+                  rows.append(f"{os.path.abspath(rp)}\t{finals[0]}\t{entry}\t{sha}\t{','.join(oleans)}\n")
+          open(out, 'w').writelines(rows)
+          print(f"{out}: {len(rows)} passing certs")
+          PY
+          (cd "$t" && lake env lean --run ../ci/perf/dump_stmts.lean "../out/$t.manifest" "../out/$t") | tee "out/$t.dump.summary"
+          LC_ALL=C sort "out/$t.thms" | zstd -3 -o "out/$t.thms.zst"
+          LC_ALL=C sort "out/$t.all"  | zstd -3 -o "out/$t.all.zst"
+          rm -f "out/$t.thms" "out/$t.all"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "round-${{ matrix.round }}", path: out, retention-days: 10 }
+        with: { name: "dump-${{ matrix.tree }}", path: out, retention-days: 10 }
+
+  diff-lists:
+    needs: [dump]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dump-a, path: da }
+      - uses: actions/download-artifact@v4
+        with: { name: dump-b, path: db }
+      - run: |
+          mkdir -p out
+          cat da/a.dump.summary db/b.dump.summary | tee out/lists.summary
+          for ext in thms all; do
+            zstd -d "da/a.$ext.zst" -o "a.$ext"
+            zstd -d "db/b.$ext.zst" -o "b.$ext"
+            na=$(wc -l < "a.$ext")
+            nb=$(wc -l < "b.$ext")
+            ob=$(LC_ALL=C comm -23 "a.$ext" "b.$ext" | wc -l)
+            oa=$(LC_ALL=C comm -13 "a.$ext" "b.$ext" | wc -l)
+            echo "LIST $ext: before=$na after=$nb only-before=$ob only-after=$oa" | tee -a out/lists.summary
+            sha256sum "a.$ext" "b.$ext" | tee -a out/lists.summary
+            if [ "$ob" != 0 ] || [ "$oa" != 0 ]; then
+              echo "--- sample only-before ($ext) ---"
+              LC_ALL=C comm -23 "a.$ext" "b.$ext" | head -10 | cut -c1-200
+              echo "--- sample only-after ($ext) ---"
+              LC_ALL=C comm -13 "a.$ext" "b.$ext" | head -10 | cut -c1-200
+              exit 1
+            fi
+          done
+          echo "ALL (name, statement) LISTS EXACTLY EQUAL" | tee -a out/lists.summary
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lists-diff, path: out, retention-days: 10 }
