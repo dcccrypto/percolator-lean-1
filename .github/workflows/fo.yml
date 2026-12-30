@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "481", ref: "2081e875f1949a5b9142101463d371f2ec3d3cd7", sha: "2081e875" }
+          - { name: "481", ref: "b4d475ae26f4f08798797b374d2f3011547580cf", sha: "b4d475ae" }
     name: "build-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -19,7 +19,7 @@ jobs:
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
           python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
-          pre="Percolator.Core.Proofs.PortfolioClose Percolator.Core.Proofs.Share Percolator.Core.Proofs.PortfolioMoney Percolator.Core.Proofs.PortfolioSane Percolator.Core.Proofs.PortfolioWorkable Percolator.Core.Proofs.DeadSideEnds Percolator.Core.Proofs.PremisesHold"; if [ -n "$pre" ]; then lake build --wfail $pre > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -500; exit 1; }; fi
+          pre="Percolator.Core.Proofs.PortfolioClose Percolator.Core.Proofs.Share Percolator.Core.Proofs.PortfolioMoney Percolator.Core.Proofs.PortfolioSane Percolator.Core.Proofs.PortfolioWorkable Percolator.Core.Proofs.DeadSideEnds Percolator.Core.Proofs.LentPortfolio Percolator.Core.Proofs.PremisesHold"; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
           lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
           tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
       - uses: actions/cache/save@v4
