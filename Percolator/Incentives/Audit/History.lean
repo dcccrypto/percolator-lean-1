@@ -91,6 +91,23 @@ def TargetsWithinMax : Prop := ∀ (dep : Deployment) (c : Chain) (cfg : Pubkey)
   IsRecord (c.acctOrEmpty cfg) dep.progId IncentiveConfig.size CONFIG →
   (configAt c cfg).targetCount.toNat ≤ (configAt c cfg).maxTargets.toNat ∧ (configAt c cfg).maxTargets.toNat ≤ 1024
 
+/-- What a vote changes has not started for `delay - 1` whole epochs after it is applied, also if that happens in the
+last slot of an epoch: so long a veto is not too late (ops 8, 10, 11; a later passed vote can take the change's place,
+see Percolator/Incentives/Audit/Veto.lean). `delay` is at least 2, which `Init` checks and nothing changes. -/
+def VetoInTime : Prop :=
+  (∀ (dep : Deployment) (c : Chain) (cfg : Pubkey), Reached entry dep c →
+    IsRecord (c.acctOrEmpty cfg) dep.progId IncentiveConfig.size CONFIG →
+    2 ≤ (configAt c cfg).activationDelayEpochs.toNat) ∧
+  (∀ (dep : Deployment) (d : ApplyRate) (slot : UInt64), Reached entry dep d.c → d.pid = dep.progId → d.ok →
+    slot.toNat ≤ d.c.slot.toNat + (d.cfg.before.activationDelayEpochs.toNat - 1) * d.cfg.before.epochLenSlots.toNat →
+    epochAt d.cfg.after slot < d.cfg.after.pendingMintActivateEpoch.toNat) ∧
+  (∀ (dep : Deployment) (d : ApplyWeight) (slot : UInt64), Reached entry dep d.c → d.pid = dep.progId → d.ok →
+    slot.toNat ≤ d.c.slot.toNat + (d.cfg.before.activationDelayEpochs.toNat - 1) * d.cfg.before.epochLenSlots.toNat →
+    epochAt d.cfg.after slot < d.target.after.pendingActivateEpoch.toNat) ∧
+  (∀ (dep : Deployment) (d : AddTarget) (slot : UInt64), Reached entry dep d.c → d.pid = dep.progId → d.ok →
+    slot.toNat ≤ d.c.slot.toNat + (d.cfg.before.activationDelayEpochs.toNat - 1) * d.cfg.before.epochLenSlots.toNat →
+    epochAt d.cfg.after slot < d.target.after.pendingActivateEpoch.toNat)
+
 /-- The pools of one epoch, over all targets of a distributor, may together mint, and have together minted, at most
 what the schedule gives that epoch. A voted rate lowers each pool's cap (`OpenPool.cap`); for the pools of the running
 epoch together see `PastEpochAtItsRate`. With `PoolsKept` no minted amount leaves the sum. -/

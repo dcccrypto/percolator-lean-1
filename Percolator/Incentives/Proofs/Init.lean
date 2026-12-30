@@ -116,7 +116,7 @@ private theorem bind_eq_ok {ε α β : Type} {x : Except ε α} {f : α → Exce
 theorem init_computed_iff (d : Init) :
     ((init d.c.slot).compute (initView d) d.c.slot).eval = .ok () ↔
     0 < (byteArrayReadU64 d.ix 1).toNat ∧ byteArrayReadU64 d.ix 1 ≤ byteArrayReadU64 d.ix 17 ∧
-    2 ≤ (byteArrayReadU64 d.ix 25).toNat ∧ 1 ≤ (byteArrayReadU64 d.ix 33).toNat ∧
+    2 ≤ (byteArrayReadU64 d.ix 25).toNat ∧ 2 ≤ (byteArrayReadU64 d.ix 33).toNat ∧
     1 ≤ (byteArrayReadU64 d.ix 41).toNat ∧ (byteArrayReadU64 d.ix 41).toNat ≤ 1024 := by
   have le (a b : UInt64) : a ≤ b ↔ a.toNat ≤ b.toNat := UInt64.le_iff_toNat_le
   have lt (a b : UInt64) : a < b ↔ a.toNat < b.toNat := UInt64.lt_iff_toNat_lt
@@ -127,10 +127,10 @@ theorem init_computed_iff (d : Init) :
   simp only [init, Scalar.eval_bind, bind_eq_ok, Scalar.eval_ok_require]
   change (∃ _, (decide (0 < byteArrayReadU64 d.ix 1) && decide (byteArrayReadU64 d.ix 1 ≤ byteArrayReadU64 d.ix 17))
       = true ∧
-    ∃ _, (decide (2 ≤ byteArrayReadU64 d.ix 25) && decide (1 ≤ byteArrayReadU64 d.ix 33)) = true ∧
+    ∃ _, (decide (2 ≤ byteArrayReadU64 d.ix 25) && decide (2 ≤ byteArrayReadU64 d.ix 33)) = true ∧
     (decide (1 ≤ byteArrayReadU64 d.ix 41) && decide (byteArrayReadU64 d.ix 41 ≤ 1024)) = true) ↔ _
   simp only [Bool.and_eq_true, decide_eq_true_eq]
-  rw [lt, le 2, le 1, le 1, le _ 1024, zero, one, two, most]
+  rw [lt, le 2, le 2, le 1, le _ 1024, zero, one, two, most]
   exact ⟨fun ⟨_, ⟨a, b⟩, _, ⟨c, e⟩, f, g⟩ => ⟨a, b, c, e, f, g⟩,
     fun ⟨a, b, c, e, f, g⟩ => ⟨(), ⟨a, b⟩, (), ⟨c, e⟩, f, g⟩⟩
 

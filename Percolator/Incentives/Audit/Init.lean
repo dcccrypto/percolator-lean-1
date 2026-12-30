@@ -18,7 +18,8 @@ svm_call Init accounts InitAcc entry entry opcode 0 records cfg : IncentiveConfi
 
 Data: `[0, initMint, ramp, terminal, epochLen, delay, maxTargets : u64, govProgram, govRealm : 32]`. The client has
 made `cfg` with the System program (owned by this program, of the record's size), and it signs. `Init.Effect` states
-every field, so nothing that was in it stays. -/
+every field, so nothing that was in it stays. The delay is at least 2 epochs: with 1, a change applied in the last slot
+of an epoch takes force in the next slot, which leaves a veto one slot. See `VetoInTime` in History. -/
 
 /-- The mint is a classic SPL mint that only the program's address `auth` can mint, and nobody can freeze. -/
 def Init.MintReady (d : Init) : Prop :=
@@ -33,7 +34,7 @@ def Init.Allowed (d : Init) : Prop :=
   IsRecord d.cfg.old d.pid IncentiveConfig.size 0 ∧ d.MintReady ∧
   AtCanonical (u32ToLeBytes seedMint ++ pubkeyToBytes d.cfg.key) d.pid d.auth.key ∧
   0 < initMint.toNat ∧ initMint ≤ byteArrayReadU64 d.ix 17 ∧ 2 ≤ (byteArrayReadU64 d.ix 25).toNat ∧
-  1 ≤ (byteArrayReadU64 d.ix 33).toNat ∧ 1 ≤ maxTargets.toNat ∧ maxTargets.toNat ≤ 1024
+  2 ≤ (byteArrayReadU64 d.ix 33).toNat ∧ 1 ≤ maxTargets.toNat ∧ maxTargets.toNat ≤ 1024
 
 def Init.WhoCan : Prop := ∀ d : Init, d.ok ↔ d.Allowed
 

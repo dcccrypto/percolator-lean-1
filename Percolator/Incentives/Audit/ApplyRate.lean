@@ -46,7 +46,7 @@ def ApplyRate.Marks : Prop := ∀ d : ApplyRate, d.ok →
   d.applied.after.closeSlot.toNat = applyDeadline d.cfg.before d.prop.before ∧
   d.applied.after.payer = d.payer.key
 
-/-- A new rate takes force `activationDelayEpochs ≥ 1` epochs from now, never in a running epoch. The record may then
+/-- A new rate takes force `activationDelayEpochs ≥ 2` epochs from now, never in a running epoch. The record may then
 give another rate for the previous epoch than was in force in it. Nothing reads that: a pool takes the rate of its own
 epoch when it opens. -/
 def ApplyRate.Rate : Prop := ∀ d : ApplyRate, d.ok →

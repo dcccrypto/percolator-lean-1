@@ -58,7 +58,7 @@ def ApplyWeight.Marks : Prop := ∀ d : ApplyWeight, d.ok →
   d.applied.after.closeSlot.toNat = applyDeadline d.cfg.before d.prop.before ∧
   d.applied.after.payer = d.payer.key
 
-/-- A new weight takes force `activationDelayEpochs ≥ 1` epochs from now, and the reserve follows it. The record may
+/-- A new weight takes force `activationDelayEpochs ≥ 2` epochs from now, and the reserve follows it. The record may
 then give another weight for the previous epoch than was in force in it. Nothing reads that: a pool takes the weight of
 its own epoch when it opens. -/
 def ApplyWeight.Weight : Prop := ∀ d : ApplyWeight, d.ok →

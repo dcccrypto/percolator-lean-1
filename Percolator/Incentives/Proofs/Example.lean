@@ -104,9 +104,9 @@ def chain (who : Pubkey) : Chain := WitnessAuto.mkChain 10 (cfgAcct who :: other
 
 def dep : Deployment := Deployment.anyone pid entry (fun _ => False) (fun _ => False)
 
-/-- Schedule: 1000 an epoch of 100 slots, delay 1, at most 4 targets. -/
+/-- Schedule: 1000 an epoch of 100 slots, delay 2, at most 4 targets. -/
 def initData : ByteArray :=
-  bytes ([0] ++ u64ToLeBytes 1000 ++ u64ToLeBytes 0 ++ u64ToLeBytes 1000 ++ u64ToLeBytes 100 ++ u64ToLeBytes 1 ++
+  bytes ([0] ++ u64ToLeBytes 1000 ++ u64ToLeBytes 0 ++ u64ToLeBytes 1000 ++ u64ToLeBytes 100 ++ u64ToLeBytes 2 ++
     u64ToLeBytes 4 ++ pubkeyToBytes gov ++ pubkeyToBytes gov)
 /-- A vault target with the whole weight; the last one. -/
 def addData : ByteArray := bytes ([5, 0] ++ pubkeyToBytes receiptProg ++ u64ToLeBytes 10000 ++ [1])
@@ -352,7 +352,7 @@ theorem init_allowed : initCall.Allowed := by
       byteArrayReadPubkey mintAcct.data 4 = authKey
     decide +kernel
   · change 0 < (byteArrayReadU64 initData 1).toNat ∧ byteArrayReadU64 initData 1 ≤ byteArrayReadU64 initData 17 ∧
-      2 ≤ (byteArrayReadU64 initData 25).toNat ∧ 1 ≤ (byteArrayReadU64 initData 33).toNat ∧
+      2 ≤ (byteArrayReadU64 initData 25).toNat ∧ 2 ≤ (byteArrayReadU64 initData 33).toNat ∧
       1 ≤ (byteArrayReadU64 initData 41).toNat ∧ (byteArrayReadU64 initData 41).toNat ≤ 1024
     decide +kernel
 
@@ -370,14 +370,14 @@ structure Built (a : ChainAcct) : Prop where
   rate : inForce (cfgOf a).activeMintBps (cfgOf a).pendingMintBps (cfgOf a).pendingMintActivateEpoch 0 = 10000
   program : (cfgOf a).govProgram = gov
   realm : (cfgOf a).govRealm = gov
-  delay : (cfgOf a).activationDelayEpochs = 1
+  delay : (cfgOf a).activationDelayEpochs = 2
   nothing : (cfgOf a).pendingMintPropId = 0
 
 /-- What a vote finds after `AddFirst`, in the config and in the first target. -/
 structure Voting (cfg target : ChainAcct) : Prop where
   program : (cfgOf cfg).govProgram = gov
   realm : (cfgOf cfg).govRealm = gov
-  delay : (cfgOf cfg).activationDelayEpochs = 1
+  delay : (cfgOf cfg).activationDelayEpochs = 2
   nothing : (cfgOf cfg).pendingMintPropId = 0
   count : (cfgOf cfg).targetCount = 1
   max : (cfgOf cfg).maxTargets = 4
@@ -407,7 +407,7 @@ theorem afterInit : ∃ (c : Chain) (ms : List TxAccMeta) (sg : List Pubkey) (ix
     max.trans (show byteArrayReadU64 initData 41 = 4 by decide +kernel), count, reserve, ?_,
     program.trans (show byteArrayReadPubkey initData 49 = gov by decide +kernel),
     realm.trans (show byteArrayReadPubkey initData 81 = gov by decide +kernel),
-    delay.trans (show byteArrayReadU64 initData 33 = 1 by decide +kernel), propId⟩
+    delay.trans (show byteArrayReadU64 initData 33 = 2 by decide +kernel), propId⟩
   change inForce initCall.cfg.after.activeMintBps initCall.cfg.after.pendingMintBps
     initCall.cfg.after.pendingMintActivateEpoch 0 = 10000
   rw [bps, pend, from_]
