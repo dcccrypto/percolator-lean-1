@@ -33,7 +33,7 @@ share of it. In a buffer pool, broke positions can cost all of the buffer.
 **WARNING.** Core lets insurance leave only as far as the market does not need it for the gains it owes (Core's page
 `PotPayout`). While winners are owed money that the market can pay only with it, a withdrawal from an insurance pool is
 refused, all or in part. Try fewer shares. Anybody can refresh the winners, which pays them; else wait for them to be
-paid or to lose the gain, or for the market to be resolved.
+paid or to lose the gain, or for the slot after the one in which the market starts to wind down.
 
 Lent money does not lock you in by itself, unless all of the insurance is lent, or so much that your part is less than
 one unit.

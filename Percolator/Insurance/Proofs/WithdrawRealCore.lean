@@ -214,7 +214,7 @@ theorem coreAccepts (may : d.Allowed) (would : d.CoreWouldPay) (answers : d.Core
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, apart, _⟩ := formed
     exact apart
   obtain ⟨core, onChain, isCore, listed, _, data, signed, allowed, ready, setup⟩ :=
-    still d may (ready_of d would) shown.2.1 fun k => (shown.2.2 k).2
+    still d may (ready_of d would) shown.2.1 (fun k => (shown.2.2 k).2) (congrArg Prod.fst shown.1)
   have run := Percolator.Core.Audit.PotPayout.runs core allowed ready setup (caller := d.pid)
     (by exact other) (accounts := d.asked) listed (fun key => by
       rw [signed]
