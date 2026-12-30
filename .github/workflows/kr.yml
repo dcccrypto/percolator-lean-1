@@ -1,0 +1,35 @@
+name: kernel-once-1230
+on:
+  push:
+    branches: ["ci/kernel-once-1230*"]
+permissions:
+  contents: read
+env:
+  SHA: 4cc05ff3678b5563cfae64a40a3bc6caee3f439f
+  TARGETS: LeanSVM.Svm.CheckerDeclTest LeanSVM.Svm.CheckerTest LeanSVM.Verify.DslCheckedResultTest
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q https://github.com/aeyakovenko/lean-svm svm && git -C svm checkout -q $SHA && git -C svm log -1 --format='%H %cd'
+      - uses: actions/cache@v4
+        id: c
+        with: { path: svm/.lake, key: "kr1230-${{ env.SHA }}" }
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: cd svm && lake build $TARGETS 2>&1 | tail -30
+  lists:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q https://github.com/aeyakovenko/lean-svm svm && git -C svm checkout -q $SHA
+      - uses: actions/cache/restore@v4
+        with: { path: svm/.lake, key: "kr1230-${{ env.SHA }}", fail-on-cache-miss: true }
+      - run: cd svm && bash ../lists.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lists, path: out, retention-days: 14 }
