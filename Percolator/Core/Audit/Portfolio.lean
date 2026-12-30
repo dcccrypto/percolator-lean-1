@@ -209,10 +209,10 @@ def HealthyKeepsItsLock : Prop := ∀ {op : UInt8} (r : Call op), r.isClose → 
     contracts of both sides fall by as many as were closed. If a side is cut too far, to less than a contract for a
     thousand units, both sides have no contract afterwards. A side that had no contract before cannot be cut further.
     Prices and the market's rules stay.
-    WARNING: if a side is cut too far, the others in the market are out too, on both sides, at the last price and
-    without a fee. It is so whenever the closed position held every contract, and sooner on a side that was cut before,
-    because it has more units for a contract. Their units are worth nothing, and the market takes no new position until
-    every one of them is cleared (`ClearPosition`, anybody may; `Exit.MarketOpensAgain`). -/
+    WARNING: if a side is cut too far and the market stays active, the others in the market are out too, on both sides,
+    at the last price and without a fee. It is so whenever the closed position held every contract, and sooner on a
+    side that was cut before, because it has more units for a contract. Their units are worth nothing, and the market
+    takes no new position until every one of them is cleared (`ClearPosition`, anybody may; `Exit.MarketOpensAgain`). -/
 def OthersInTheMarket : Prop := ∀ {op : UInt8} (r : Call op), r.isClose → r.Happened → ∀ l ∈ r.mine, r.Broke l →
   let m := r.m l; let m' := marketAt r.after l.market; let long := l.side = SIDE_LONG
   let own := if long then m'.rawBasisLong else m'.rawBasisShort

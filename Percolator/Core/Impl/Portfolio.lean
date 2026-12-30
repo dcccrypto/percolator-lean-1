@@ -72,7 +72,7 @@ structure Purse where
 @[inline] def cutTooFar (contracts units : UInt64) : Bool :=
   if contracts = 0 then units ≠ 0 else contracts * 1000 < units
 
-/-- After a closing a side is cut too far: both sides lose the few contracts that are left. `had` counts the contracts
+/-- After a closing a side is cut too far: both sides lose the contracts that are left. `had` counts the contracts
     of the closed position's side before the closing: a side that had none cannot be cut. -/
 @[inline] def wipes (had contracts units otherUnits : UInt64) : Bool :=
   had ≠ 0 && (cutTooFar contracts units || (contracts ≠ 0 && cutTooFar contracts otherUnits))
