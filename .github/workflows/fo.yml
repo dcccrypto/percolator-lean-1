@@ -1,17 +1,16 @@
-name: fixnext-1230 so
+name: fixnext-1230 build
 on: { push: { branches: ["ci/fixnext-1230"] } }
 permissions: { contents: read }
 jobs:
-  so:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "main", ref: "a6c7e9d12f5b183a3a4e83139a90475af8ca1416" }
           - { name: "492", ref: "e3a88d878fc3409b89b1db961bfe7b3b27fc255a", sha: "e3a88d87" }
-    name: "so-${{ matrix.name }}"
+    name: "build-${{ matrix.name }}-${{ matrix.sha }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
@@ -19,32 +18,10 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}", restore-keys: "fo-${{ matrix.name }}-\nfo-" }
       - run: |
-          set -euo pipefail
-          grep -E '^build \S+ \S+ -o ' scripts/build-and-test.sh > /tmp/lines
-          lake build lean-svm:lean-svm $(cut -d' ' -f2 /tmp/lines) > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
-          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
-          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" xargs -P 2 -L 1 $D/bin/lean-svm < /tmp/lines | grep -E "output|rror|PASS|FAIL"
-          ls -l build/*.so; sha256sum build/*.so; python3 -B scripts/check_certified_artifacts.py --check-build-dir build || true
-      - uses: actions/upload-artifact@v4
-        with: { name: "so-${{ matrix.name }}", path: "build/*.so" }
-  stories:
-    needs: so
-    if: always()
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: "492", ref: "e3a88d878fc3409b89b1db961bfe7b3b27fc255a", on: "492" }
-          - { name: "492", ref: "e3a88d878fc3409b89b1db961bfe7b3b27fc255a", on: "main" }
-    name: "stories-${{ matrix.name }}-on-${{ matrix.on }}"
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
-      - uses: actions/download-artifact@v4
-        with: { name: "so-${{ matrix.on }}", path: build }
-      - run: |
-          sha256sum build/*.so; bad=0
-          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=4 > out.txt 2>&1 || bad=1
-          grep -E " CU|she paid|FAILED|panicked|^error|^test result|^    [a-z_0-9:]+$" out.txt | sort -u | head -250; exit $bad
+          python3 -B scripts/check_orphans.py; python3 -B scripts/check_docs.py
+          pre="Percolator.Incentives.Proofs.AddedKept Percolator.Incentives.Proofs.ExampleLong Percolator.Incentives.Proofs.ExampleJoined"; if [ -n "$pre" ]; then r=0; lake build $pre > build.log 2>&1 || r=1; grep -A40 -E '^error|^warning|^✖|^⚠' build.log | cut -c1-900 | head -600; [ $r = 0 ] || exit 1; fi
+          lake build --wfail Percolator > build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' build.log | cut -c1-900 | head -700; exit 1; }
+          tail -3 build.log; lake env lean -DwarningAsError=true scripts/AxiomAudit.lean 2>&1 | tail -20
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "fo-${{ matrix.name }}-${{ github.run_id }}" }
