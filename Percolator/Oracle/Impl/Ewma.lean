@@ -161,6 +161,8 @@ already past the edge in the direction of the push stays where it is. -/
   Query.Scalar.require
     (usable || (!m.empty && i.cfg.lastLive != 0 && drift != m.mark && i.slot - i.cfg.liveSlot <= i.cfg.maxDrift))
       OErr.feedStale
+  -- A mark at $0.01 does not follow a price below that. If it stood there and stayed fresh, nobody could leave alone.
+  Query.Scalar.require (!usable || i.feed.price >= BPS_DEN || m.mark != BPS_DEN) OErr.feedStale
   let next := if usable then stepTowardU64 m.mark target allowed m.empty else drift
   -- The last good price goes only as far as it must to lie between the new mark and the feed: a mark on its way
   -- back after a drift does not take the band along.
