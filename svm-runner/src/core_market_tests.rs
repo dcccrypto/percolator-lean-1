@@ -60,7 +60,7 @@ fn eight_hours_of_premium() {
 }
 
 /// Ann and Bob trade one smallest unit sixteen times, $4 above the mark, until the premium of the empty market is near
-/// its cap. Then Cat and Dan open $10,000 at the mark. She must not pay eight hours of that premium: $55.68.
+/// its cap. Then Cat and Dan open $10,000 at the mark. She must not pay eight hours of that premium: $51.80.
 #[test]
 fn a_premium_counts_only_for_what_was_open() {
     let mut w = World::new();
