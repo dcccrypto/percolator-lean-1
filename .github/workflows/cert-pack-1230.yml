@@ -1,7 +1,7 @@
 name: cert-pack-1230-verify
 on:
   push:
-    branches: ["ci/cert-pack-1230c*"]
+    branches: ["ci/cert-pack-1230d*"]
 permissions:
   contents: read
   actions: read
@@ -36,7 +36,7 @@ jobs:
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
         with: { name: trees, run-id: "${{ env.TREES_RUN }}", github-token: "${{ github.token }}" }
-      - run: tar --zstd -xf trees.tzst && rm trees.tzst && mkdir -p out
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst && mkdir -p out/parts
       - run: |
           set -euo pipefail
           t=${{ matrix.tree }}
@@ -60,12 +60,27 @@ jobs:
           open(out, 'w').writelines(rows)
           print(f"{out}: {len(rows)} passing certs")
           PY
-          (cd "$t" && lake env lean --run ../ci/perf/dump_stmts.lean "../out/$t.manifest" "../out/$t") | tee "out/$t.dump.summary"
-          test -s "out/$t.thms"
-          test -s "out/$t.all"
-          LC_ALL=C sort "out/$t.thms" | zstd -3 -o "out/$t.thms.zst"
-          LC_ALL=C sort "out/$t.all"  | zstd -3 -o "out/$t.all.zst"
-          rm -f "out/$t.thms" "out/$t.all"
+          # One clean lean process per certificate (4 in parallel) to avoid repeated withImportModules unmap issues.
+          LP=$(cd "$t" && lake env printenv LEAN_PATH)
+          LEAN_BIN=$(cd "$t" && lake env sh -c 'command -v lean')
+          export LP LEAN_BIN
+          idx=0
+          pids=()
+          while IFS=$'\t' read -r d m e s o; do
+            idx=$((idx + 1))
+            LEAN_PATH="$LP" "$LEAN_BIN" --run ci/perf/dump_stmts.lean "$d" "$m" "$e" "$s" "$o" "out/parts/$idx" > "out/parts/$idx.sum" &
+            pids+=($!)
+            if [ "${#pids[@]}" -ge 4 ]; then
+              wait "${pids[0]}"
+              pids=("${pids[@]:1}")
+            fi
+          done < "out/$t.manifest"
+          for p in "${pids[@]}"; do wait "$p"; done
+          cat out/parts/*.sum | sort > "out/$t.per_cert.summary"
+          awk -F'[\t=]' '{c++; m+=$3; th+=$5; al+=$7} END{printf "certs=%d cert_modules=%d thms=%d all_decls=%d\n", c, m, th, al}' "out/$t.per_cert.summary" | tee "out/$t.dump.summary"
+          cat out/parts/*.thms | LC_ALL=C sort | zstd -3 -o "out/$t.thms.zst"
+          cat out/parts/*.all  | LC_ALL=C sort | zstd -3 -o "out/$t.all.zst"
+          rm -rf out/parts
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "dump-${{ matrix.tree }}", path: out, retention-days: 10 }

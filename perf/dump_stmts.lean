@@ -1,8 +1,7 @@
 /- Dump every constant (entry, sha, kind, normalized name, 128-bit structural hash of normalized
-   type Expr) from all passing certificates listed in MANIFEST, checking that every .olean in each
-   cert dir is imported by the final module and no two modules in a cert dir declare the same name.
-   Manifest lines: DIR<TAB>MODNAME<TAB>ENTRY<TAB>SHA<TAB>OLEAN1,OLEAN2,...
-   Usage: lake env lean --run dump_stmts.lean MANIFEST OUT_PREFIX -/
+   type Expr) from ONE passing certificate directory, checking that every .olean in the dir is
+   imported by the final module and no two modules in the dir declare the same constant name.
+   Usage: lake env lean --run dump_stmts.lean DIR MODNAME ENTRY SHA OLEANS OUT_PREFIX -/
 import Lean
 open Lean
 
@@ -84,60 +83,44 @@ partial def normExprHash (pref : String) (e : Expr) : StateM (Std.HashMap Expr H
   modify (·.insert e h)
   return h
 
-unsafe def main (args : List String) : IO Unit := do
-  let [manifestPath, outPrefix] := args
-    | throw (IO.userError "usage: dump_stmts.lean MANIFEST OUT_PREFIX")
+def main (args : List String) : IO Unit := do
+  let [dirStr, modName, entry, sha, oleansStr, outPrefix] := args
+    | throw (IO.userError "usage: dump_stmts.lean DIR MODNAME ENTRY SHA OLEANS OUT_PREFIX")
   initSearchPath (← findSysroot)
-  let basePath ← searchPathRef.get
-  let content ← IO.FS.readFile manifestPath
-  let lines := (content.splitOn "\n").filter fun l => !l.isEmpty
+  searchPathRef.modify (System.FilePath.mk dirStr :: ·)
+  let oleans := (oleansStr.splitOn ",").filter fun s => !s.isEmpty
+  let env ← importModules #[{ module := Name.mkSimple modName }] {}
+  let loaded : Std.HashSet String :=
+    env.header.moduleNames.foldl (init := {}) fun s m => s.insert (toString m)
+  for m in oleans do
+    unless loaded.contains m do
+      throw (IO.userError s!"unimported olean {m} in {dirStr}")
   let hThms ← IO.FS.Handle.mk (outPrefix ++ ".thms") .write
   let hAll ← IO.FS.Handle.mk (outPrefix ++ ".all") .write
-  let mut certCount : Nat := 0
-  let mut totalMods : Nat := 0
-  let mut totalThms : Nat := 0
-  let mut totalAll : Nat := 0
-  for line in lines do
-    let [dirStr, modName, entry, sha, oleansStr] := line.splitOn "\t"
-      | throw (IO.userError s!"bad manifest line: {line}")
-    let oleans := (oleansStr.splitOn ",").filter fun s => !s.isEmpty
-    certCount := certCount + 1
-    searchPathRef.set (System.FilePath.mk dirStr :: basePath)
-    let (certMods, nThms, nAll) ←
-      withImportModules #[{ module := Name.mkSimple modName }] {} fun env => do
-        let loaded : Std.HashSet String :=
-          env.header.moduleNames.foldl (init := {}) fun s m => s.insert (toString m)
-        for m in oleans do
-          unless loaded.contains m do
-            throw (IO.userError s!"unimported olean {m} in {dirStr}")
-        let mut seen : Std.HashSet Name := {}
-        let mut cache : Std.HashMap Expr H128 := {}
-        let mut certMods : Nat := 0
-        let mut nThms : Nat := 0
-        let mut nAll : Nat := 0
-        for h : i in [0:env.header.moduleData.size] do
-          let mStr := toString env.header.moduleNames[i]!
-          if mStr == modName || mStr.startsWith (modName ++ "_") then
-            certMods := certMods + 1
-            let data := env.header.moduleData[i]
-            for n in data.constNames, ci in data.constants do
-              if seen.contains n then
-                throw (IO.userError s!"duplicate declaration {n} in {dirStr}")
-              seen := seen.insert n
-              let k := kindOf ci
-              let nn := toString (normName modName n)
-              let (th, cache') := (normExprHash modName ci.type).run cache
-              cache := cache'
-              let row := s!"{entry}\t{sha}\t{k}\t{nn}\t{th.1}:{th.2}"
-              hAll.putStrLn row
-              nAll := nAll + 1
-              if k == "thm" then
-                hThms.putStrLn row
-                nThms := nThms + 1
-        return (certMods, nThms, nAll)
-    totalMods := totalMods + certMods
-    totalThms := totalThms + nThms
-    totalAll := totalAll + nAll
+  let mut seen : Std.HashSet Name := {}
+  let mut cache : Std.HashMap Expr H128 := {}
+  let mut certMods : Nat := 0
+  let mut nThms : Nat := 0
+  let mut nAll : Nat := 0
+  for h : i in [0:env.header.moduleData.size] do
+    let mStr := toString env.header.moduleNames[i]!
+    if mStr == modName || mStr.startsWith (modName ++ "_") then
+      certMods := certMods + 1
+      let data := env.header.moduleData[i]
+      for n in data.constNames, ci in data.constants do
+        if seen.contains n then
+          throw (IO.userError s!"duplicate declaration {n} in {dirStr}")
+        seen := seen.insert n
+        let k := kindOf ci
+        let nn := toString (normName modName n)
+        let (th, cache') := (normExprHash modName ci.type).run cache
+        cache := cache'
+        let row := s!"{entry}\t{sha}\t{k}\t{nn}\t{th.1}:{th.2}"
+        hAll.putStrLn row
+        nAll := nAll + 1
+        if k == "thm" then
+          hThms.putStrLn row
+          nThms := nThms + 1
   hThms.flush
   hAll.flush
-  IO.println s!"certs={certCount} cert_modules={totalMods} thms={totalThms} all_decls={totalAll}"
+  IO.println s!"{entry}\tmods={certMods}\tthms={nThms}\tall={nAll}"

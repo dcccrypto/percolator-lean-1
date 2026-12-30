@@ -26,7 +26,7 @@ assert s.count(old_call) == 1, "old_call not found uniquely"
 s = s.replace(old_call, new_call, 1)
 
 anchor = '  let footer := s!"end {modName}\\n"'
-plant_code = """  let parts := match plant with
+plant_code = """  let parts : CertDump.CertParts := match plant with
     | "side0_bad" =>
       { parts with side := (match parts.side with
           | h :: t => (h ++ "\\ntheorem plant_side0_bad : _root_.False := _root_.True.intro\\n") :: t
@@ -56,8 +56,8 @@ plant_code = """  let parts := match plant with
           | (n, txt) :: t => (n, txt.replace "by decide +kernel" "by sorry") :: t
           | [] => []) }
     | "late_sorry" =>
-      { parts with late := parts.late.map fun (n, nd, txt) =>
-          if n == "supplied" then (n, nd, txt.replace "by decide +kernel" "by sorry") else (n, nd, txt) }
+      { parts with late := List.map (fun (n, nd, txt) =>
+          if n == "supplied" then (n, nd, txt.replace "by decide +kernel" "by sorry") else (n, nd, txt)) parts.late }
     | _ => parts
 """ + anchor
 assert s.count(anchor) == 1, "anchor not found uniquely"
@@ -65,7 +65,8 @@ s = s.replace(anchor, plant_code, 1)
 open(p, 'w').write(s)
 PY
 
-lake build lean-svm "$MOD" 2>&1 | grep -vE 'Replayed|Hygiene' | tail -60
+lake build LeanSVM.Compiler.CertKernel
+lake build lean-svm "$MOD" > /dev/null
 bin=.lake/build/bin/lean-svm
 
 echo "=== control: LSVM_PLANT=none ==="
@@ -82,7 +83,7 @@ fi
 echo "confirmed packed split layout: side0, side1, late0 present; 0 apart files"
 
 # Smoke-test dump_stmts.lean on the control certificate right away.
-python3 -I - "$cdir" "$OUT/smoke.manifest" <<'PY'
+python3 -I - "$cdir" "$OUT/smoke.args" <<'PY'
 import os, re, sys
 rp, out = sys.argv[1], sys.argv[2]
 oleans = sorted(f[:-6] for f in os.listdir(rp) if f.endswith('.olean'))
@@ -90,9 +91,10 @@ finals = [m for m in oleans if re.fullmatch(r'LsvmKernelCert_[0-9a-f]+', m)]
 assert len(finals) == 1, (rp, finals)
 open(out, 'w').write(f"{os.path.abspath(rp)}\t{finals[0]}\tExamples.Counter.entrypoint\tcontrol\t{','.join(oleans)}\n")
 PY
-lake env lean --run ../ci/perf/dump_stmts.lean "$OUT/smoke.manifest" "$OUT/smoke" | tee "$OUT/smoke.summary"
+IFS=$'\t' read -r s_dir s_mod s_entry s_sha s_oleans < "$OUT/smoke.args"
+lake env lean --run ../ci/perf/dump_stmts.lean "$s_dir" "$s_mod" "$s_entry" "$s_sha" "$s_oleans" "$OUT/smoke" | tee "$OUT/smoke.summary"
 test -s "$OUT/smoke.thms"
-rm -f "$OUT/smoke.thms" "$OUT/smoke.all"
+rm -f "$OUT/smoke.thms" "$OUT/smoke.all" "$OUT/smoke.args"
 
 check_refused() {
   local kind=$1 want=$2 log="$OUT/plant-$1.log"
