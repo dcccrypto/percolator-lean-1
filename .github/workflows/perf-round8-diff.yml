@@ -1,0 +1,105 @@
+name: perf-round8-diff
+on:
+  push:
+    branches: ["perf/round8-ab-diff"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dump-a
+          run-id: "52937473825"
+          path: dump-a
+          github-token: "${{ github.token }}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dump-b
+          run-id: "52937473825"
+          path: dump-b
+          github-token: "${{ github.token }}"
+      - run: |
+          python3 - <<'PY'
+          import glob, re
+          from collections import Counter
+
+          for label in ['dump-a', 'dump-b']:
+              sums = sorted(glob.glob(f'{label}/parts/*.sum'))
+              tot_m = tot_th = tot_all = 0
+              entries = []
+              for p in sums:
+                  lines = [l for l in open(p).read().splitlines() if '\tmods=' in l]
+                  assert len(lines) == 1, f"{p}: {lines}"
+                  m = re.match(r'^([^\t]+)\tmods=(\d+)\tthms=(\d+)\tall=(\d+)$', lines[0])
+                  assert m, lines[0]
+                  entries.append(m.group(1))
+                  tot_m += int(m.group(2))
+                  tot_th += int(m.group(3))
+                  tot_all += int(m.group(4))
+              print(f"{label}: certs={len(sums)} unique_entries={len(set(entries))} modules={tot_m} thms={tot_th} decls={tot_all}")
+              assert len(sums) == 58 and len(set(entries)) == 58
+
+          def load(pat):
+              s = set()
+              for p in glob.glob(pat):
+                  for line in open(p):
+                      s.add(line.rstrip('\n'))
+              return s
+
+          a = load('dump-a/parts/*.all')
+          b = load('dump-b/parts/*.all')
+          print(f"unique_rows: a={len(a)} b={len(b)}")
+          assert len(a) > 40000 and len(b) > 40000
+
+          def is_aux(row):
+              name = row.split('\t')[3]
+              return ('._proof_' in name) or (not name.startswith('CERT.'))
+
+          a_main = {r for r in a if not is_aux(r)}
+          b_main = {r for r in b if not is_aux(r)}
+          main_only_a = a_main - b_main
+          main_only_b = b_main - a_main
+          thm_a = sum(1 for r in a_main if r.split('\t')[2] == 'thm')
+          thm_b = sum(1 for r in b_main if r.split('\t')[2] == 'thm')
+          def_a = sum(1 for r in a_main if r.split('\t')[2] == 'def')
+          def_b = sum(1 for r in b_main if r.split('\t')[2] == 'def')
+          print(f"main_CERT_decls: a={len(a_main)} b={len(b_main)} (thms={thm_a}/{thm_b}, defs={def_a}/{def_b}) only-a={len(main_only_a)} only-b={len(main_only_b)}")
+          assert len(a_main) > 30000 and len(main_only_a) == 0 and len(main_only_b) == 0
+
+          only_a, only_b = a - b, b - a
+          def norm_proof(row):
+              parts = row.split('\t')
+              name = re.sub(r'\._proof_\d+(_\d+)?$', '._proof_X', parts[3])
+              return (parts[0], parts[1], parts[2], name, parts[4])
+
+          pa = Counter(norm_proof(r) for r in only_a if '._proof_' in r.split('\t')[3])
+          pb = Counter(norm_proof(r) for r in only_b if '._proof_' in r.split('\t')[3])
+          print(f"renumbered_proof_helpers: only-a={sum(pa.values())} only-b={sum(pb.values())} unmatched-a={sum((pa-pb).values())} unmatched-b={sum((pb-pa).values())}")
+          assert sum((pa - pb).values()) == 0 and sum((pb - pa).values()) == 0
+
+          non_p_a = sorted({r.split('\t')[3] for r in only_a if '._proof_' not in r.split('\t')[3]})
+          non_p_b = sorted({r.split('\t')[3] for r in only_b if '._proof_' not in r.split('\t')[3]})
+          print(f"auto_simp_eq_only_a={non_p_a} auto_simp_eq_only_b={non_p_b}")
+
+          ax_a = [r for r in a if r.split('\t')[2] == 'axiom']
+          ax_b = [r for r in b if r.split('\t')[2] == 'axiom']
+          print(f"axioms_in_cert_modules: a={len(ax_a)} b={len(ax_b)}")
+          assert len(ax_a) == 0 and len(ax_b) == 0
+
+          # Check duplicate names with two different types/values
+          by_key_b = {}
+          dups_b = 0
+          for r in b:
+              p = r.split('\t')
+              k = (p[0], p[1], p[3])
+              if k in by_key_b and by_key_b[k] != r:
+                  dups_b += 1
+              by_key_b[k] = r
+          print(f"names_with_two_statements_b={dups_b}")
+          assert dups_b == 0
+          print("VERIFY_DUMP=PASS")
+          PY
