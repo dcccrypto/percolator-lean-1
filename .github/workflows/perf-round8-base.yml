@@ -1,0 +1,220 @@
+name: perf-round8-base
+on:
+  push:
+    branches: ["perf/round8-base*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  svm-prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: main
+          run-id: "52888832097"
+          github-token: "${{ github.token }}"
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          tar --zstd -xf main.tzst a
+          rm -f main.tzst
+          mv a svm
+          cd svm
+          git remote set-url origin https://github.com/aeyakovenko/lean-svm.git
+          git fetch -q origin 0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116
+          git checkout -q -f 0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116
+          git log --oneline -3
+          /usr/bin/time -o ../out/svm-inc-build.time -f '%e %U %S %M' lake build > ../out/svm-inc-build.log 2>&1 || { tail -40 ../out/svm-inc-build.log; exit 1; }
+          echo "svm-inc-build: $(tail -1 ../out/svm-inc-build.time)" | tee ../out/prep.sum
+          cd ..
+          tar -cf - svm | zstd -3 -T0 -o svm-0b32dc0c.tzst
+          ls -lh svm-0b32dc0c.tzst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: svm-0b32dc0c
+          path: svm-0b32dc0c.tzst
+          compression-level: 0
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svm-prep-logs
+          path: out
+          retention-days: 10
+
+  svm-measure:
+    needs: [svm-prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: svm-0b32dc0c
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          tar --zstd -xf svm-0b32dc0c.tzst
+          rm -f svm-0b32dc0c.tzst
+          lscpu | grep -E 'Model name|CPU\(s\):' | tee out/hw.txt
+          free -h | tee -a out/hw.txt
+          cd svm
+          echo "=== check-certify-examples.sh ==="
+          /usr/bin/time -o ../out/cert-ex.time -f '%e %U %S %M' bash scripts/check-certify-examples.sh > ../out/cert-ex.log 2>&1
+          echo "check-certify-examples: $(tail -1 ../out/cert-ex.time)" | tee -a ../out/svm-summary.txt
+
+          echo "=== perf89_scaling.lean ==="
+          /usr/bin/time -o ../out/perf89.time -f '%e %U %S %M' lake env lean --run scripts/perf89_scaling.lean > ../out/perf89.log 2>&1
+          echo "perf89_scaling: $(tail -1 ../out/perf89.time)" | tee -a ../out/svm-summary.txt
+
+          echo "=== check-kernel.sh (per target) ==="
+          for mod in LeanSVM.Svm.CheckerDeclTest LeanSVM.Svm.CheckerTest LeanSVM.Verify.DslCheckedResultTest; do
+            /usr/bin/time -o "../out/ck-${mod}.time" -f '%e %U %S %M' lake env leanchecker --fresh "$mod" > "../out/ck-${mod}.log" 2>&1
+            echo "check-kernel ${mod}: $(tail -1 "../out/ck-${mod}.time")" | tee -a ../out/svm-summary.txt
+          done
+
+          echo "=== check-certify-kernel.sh ==="
+          rm -rf .lake/build/cert-cache
+          /usr/bin/time -o ../out/cert-kern.time -f '%e %U %S %M' bash scripts/check-certify-kernel.sh > ../out/cert-kern.log 2>&1
+          mods=0; certs=0
+          for d in .lake/build/cert-cache/*/*/; do
+            ls "$d" | grep -qE '^LsvmKernelCert_[0-9a-f]+\.olean$' || continue
+            certs=$((certs+1)); mods=$((mods + $(ls "$d"*.lean | wc -l)))
+          done
+          echo "check-certify-kernel: $(tail -1 ../out/cert-kern.time) certs=$certs modules=$mods pass=$(grep -c 'kernel-proof PASS' ../out/cert-kern.log) refused=$(grep -c 'refused: OK' ../out/cert-kern.log)" | tee -a ../out/svm-summary.txt
+
+          echo "=== Individual kernel-proof timings (threads 1 vs 4) ==="
+          bin=.lake/build/bin/lean-svm
+          for item in \
+            "Examples.Counter:Examples.Counter.entrypoint" \
+            "LeanSVM.Verify.HandlerClosesTest:LeanSVM.Verify.HandlerClosesTest.redeemEntry" \
+            "LeanSVM.Svm.CertScaleProg:LeanSVM.Svm.CertScaleProg.branches16Entry" \
+            "LeanSVM.Svm.CertScaleProg:LeanSVM.Svm.CertScaleProg.joins20Entry" \
+            "LeanSVM.Verify.DslStoresTest:LeanSVM.Verify.DslStoresTest.eightNoClock" \
+            "LeanSVM.Verify.MeaningLoopTest:LeanSVM.Verify.MeaningLoopTest.manyWaysEntry"; do
+            mod="${item%%:*}"; decl="${item#*:}"; tag="${decl##*.}"
+            for th in 1 4; do
+              rm -rf .lake/build/cert-cache
+              /usr/bin/time -o "../out/kp-${tag}-t${th}.time" -f '%e %U %S %M' \
+                lake env "$bin" certify "$mod" "$decl" --kernel-proof --jobs 4 --threads "$th" > "../out/kp-${tag}-t${th}.log" 2>&1 || true
+              echo "kp ${tag} t=${th}: $(tail -1 "../out/kp-${tag}-t${th}.time")" | tee -a ../out/svm-summary.txt
+            done
+          done
+
+          echo "=== svm-runner ==="
+          /usr/bin/time -o ../out/svm-cargo-build.time -f '%e %U %S %M' cargo build --manifest-path svm-runner/Cargo.toml --release > ../out/svm-cargo-build.log 2>&1 || true
+          echo "svm-runner cargo build: $(tail -1 ../out/svm-cargo-build.time)" | tee -a ../out/svm-summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svm-measure-out
+          path: out
+          retention-days: 10
+
+  plean-measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          lscpu | grep -E 'Model name|CPU\(s\):' | tee out/hw.txt
+          free -h | tee -a out/hw.txt
+          git clone https://github.com/aeyakovenko/percolator-lean.git plean
+          cd plean
+          git checkout -q -f 4fa84501
+          git log --oneline -3
+
+          echo "=== Step 0: orphans & artifacts ==="
+          /usr/bin/time -o ../out/p-step0.time -f '%e %U %S %M' bash -c 'python3 -B scripts/check_orphans.py && python3 -B scripts/check_certified_artifacts.py --no-build-dir' > ../out/p-step0.log 2>&1
+          echo "step0: $(tail -1 ../out/p-step0.time)" | tee -a ../out/plean-summary.txt
+
+          echo "=== Step 1a: lake build targets ==="
+          /usr/bin/time -o ../out/p-build.time -f '%e %U %S %M' \
+            lake build Percolator Percolator.Core.Program Percolator.PropAmm Percolator.OracleAdapter \
+              Percolator.RewardModule Percolator.BufferPoolsModule \
+              Percolator.TestMatcher Percolator.LimitBook \
+              Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule \
+              Examples.Noop > ../out/p-build.log 2>&1
+          echo "step1a lake-build: $(tail -1 ../out/p-build.time)" | tee -a ../out/plean-summary.txt
+
+          echo "=== Step 1b: AxiomAudit ==="
+          /usr/bin/time -o ../out/p-axiom.time -f '%e %U %S %M' \
+            lake env lean -DwarningAsError=true scripts/AxiomAudit.lean > ../out/p-axiom.log 2>&1
+          echo "step1b axiom-audit: $(tail -1 ../out/p-axiom.time)" | tee -a ../out/plean-summary.txt
+
+          echo "=== Step 1c: lake build lean-svm ==="
+          /usr/bin/time -o ../out/p-lsvm.time -f '%e %U %S %M' \
+            lake build lean-svm:lean-svm > ../out/p-lsvm.log 2>&1
+          echo "step1c build-leansvm: $(tail -1 ../out/p-lsvm.time)" | tee -a ../out/plean-summary.txt
+
+          echo "=== Step 2: per-program --certify ==="
+          LEAN_SVM_DIR=".lake/packages/lean-svm"
+          LEAN_SVM_BIN="${LEAN_SVM_DIR}/.lake/build/bin/lean-svm"
+          LEAN_SVM_LIB="${LEAN_SVM_DIR}/.lake/build/lib/lean"
+          mkdir -p build build/certify-logs
+          while read -r cmd mod decl dash outf rest; do
+            name=$(basename "$outf" .so)
+            /usr/bin/time -o "../out/p-cert-${name}.time" -f '%e %U %S %M' \
+              env LEAN_PATH="${LEAN_SVM_LIB}:.lake/build/lib/lean" \
+              "${LEAN_SVM_BIN}" "$cmd" "$mod" "$decl" "$dash" "$outf" $rest > "../out/p-cert-${name}.log" 2>&1
+            echo "certify ${name}: $(tail -1 "../out/p-cert-${name}.time")" | tee -a ../out/plean-summary.txt
+          done <<'EOF'
+          build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify
+          build Percolator.PropAmm Percolator.PropAmm.entry -o build/propamm.so --certify
+          build Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch -o build/oracle_adapter.so --certify
+          build Percolator.RewardModule Percolator.Reward.Handlers.dispatch -o build/reward_module.so --certify
+          build Percolator.BufferPoolsModule Percolator.BufferPoolsModule.dispatch -o build/buffer_pools.so --certify
+          build Percolator.TestMatcher Percolator.TestMatcher.entry -o build/test_matcher.so --certify --require-read-bounds
+          build Percolator.LimitBook Percolator.LimitBook.entry -o build/limit_book.so --certify
+          build Percolator.EwmaOracle Percolator.EwmaOracle.dispatch -o build/ewma_oracle.so --certify
+          build Percolator.GovernanceModule Percolator.GovernanceModule.dispatch -o build/governance_module.so --certify
+          build Percolator.IncentivesModule Percolator.Incentives.entry -o build/incentives_module.so --certify
+          build Examples.Noop Examples.Noop.entrypoint -o build/noop.so --certify
+          EOF
+
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build | tee -a ../out/plean-summary.txt
+
+          echo "=== Step 3: svm-runner cargo build + tests + CU table ==="
+          /usr/bin/time -o ../out/p-cargo-build.time -f '%e %U %S %M' \
+            cargo test --manifest-path svm-runner/Cargo.toml --release --no-run > ../out/p-cargo-build.log 2>&1
+          echo "step3a cargo-build: $(tail -1 ../out/p-cargo-build.time)" | tee -a ../out/plean-summary.txt
+
+          /usr/bin/time -o ../out/p-cargo-test.time -f '%e %U %S %M' \
+            cargo test --manifest-path svm-runner/Cargo.toml --release > ../out/p-cargo-test.log 2>&1
+          echo "step3b cargo-test: $(tail -1 ../out/p-cargo-test.time)" | tee -a ../out/plean-summary.txt
+
+          cargo test --manifest-path svm-runner/Cargo.toml --release compute_units -- --nocapture > ../out/cu-table.txt 2>&1
+          cat ../out/cu-table.txt
+
+          echo "=== Step 4: check-kernel.sh (Percolator.Core.Proofs.Program) ==="
+          /usr/bin/time -o ../out/p-ck.time -f '%e %U %S %M' \
+            bash scripts/check-kernel.sh > ../out/p-ck.log 2>&1 || true
+          echo "step4 check-kernel: $(tail -1 ../out/p-ck.time)" | tee -a ../out/plean-summary.txt
+
+          cd ..
+          tar --exclude='plean/svm-runner/target' -cf - plean | zstd -3 -T0 -o plean-4fa84501.tzst
+          ls -lh plean-4fa84501.tzst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plean-measure-out
+          path: out
+          retention-days: 10
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: plean-4fa84501
+          path: plean-4fa84501.tzst
+          compression-level: 0
+          retention-days: 5
