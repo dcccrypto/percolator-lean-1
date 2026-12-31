@@ -1,0 +1,44 @@
+name: verify-perf8-1231
+on:
+  push:
+    branches: ["ci/verify-perf8-1231*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { round: 1, order: "a b c p q" }
+          - { round: 2, order: "c q a p b" }
+          - { round: 3, order: "b p c q a" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: svm-0b32dc0c, run-id: "52920608666", github-token: "${{ github.token }}" }
+      - run: mkdir out && lscpu | grep 'Model name' > out/hw.txt && nproc >> out/hw.txt && df -h . && bash ci/v/trees.sh a b c p q
+      - run: bash ci/v/suite.sh ${{ matrix.order }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "suite-${{ matrix.round }}", path: out, retention-days: 10 }
+  single:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: svm-0b32dc0c, run-id: "52920608666", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: plean-4fa84501, run-id: "52920608666", github-token: "${{ github.token }}" }
+      - run: mkdir out && lscpu | grep 'Model name' > out/hw.txt && bash ci/v/trees.sh a b c && bash ci/v/single.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: single, path: out, retention-days: 10 }

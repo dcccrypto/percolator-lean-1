@@ -1,0 +1,117 @@
+diff --git a/LeanSVM/Compiler/CertKernel.lean b/LeanSVM/Compiler/CertKernel.lean
+index 1f125fd1..4429ddb2 100644
+--- a/LeanSVM/Compiler/CertKernel.lean
++++ b/LeanSVM/Compiler/CertKernel.lean
+@@ -187,10 +187,63 @@ private def libraryImports (text : String) : List String :=
+ def everyImport : List String :=
+   libraryImports (proofImports ++ callImports ++ CertDump.importLines "" true)
+ 
+-/-- The most modules that the theorems beside the lowering chunks are spread over. There are more of them
+-    than are compiled at a time, so that one dear module does not hold back the rest. -/
++/-- The most modules that the theorems beside the lowering chunks are spread over when the data itself is split. -/
+ private def sideModules : Nat := 32
+ 
++/-- The most modules that `parts.late` is packed into when the data is not split. -/
++private def lateModules : Nat := 4
++
++/-- Joins `parts` into at most `limit` texts so that every part stays in the same group as the parts it needs,
++    in its original order. -/
++private def packLate (limit : Nat) (parts : List (String × List String × String)) : List String :=
++  if parts.isEmpty then [] else
++  let n := parts.length
++  let indexed := parts.zipIdx
++  let idxOf : Std.HashMap String Nat :=
++    indexed.foldl (init := {}) fun m ((name, _, _), i) => m.insert name i
++  let adj : Array (List Nat) :=
++    indexed.foldl (init := Array.replicate n []) fun g ((_, needs, _), i) =>
++      needs.foldl (init := g) fun g dep =>
++        match idxOf[dep]? with
++        | some j =>
++          let g := g.set! i (j :: g[i]!)
++          g.set! j (i :: g[j]!)
++        | none => g
++  let comps : List (List Nat) := Id.run do
++    let mut seen : Array Bool := Array.replicate n false
++    let mut res : List (List Nat) := []
++    for start in List.range n do
++      if !seen[start]! then
++        let mut stk : Array Nat := #[start]
++        seen := seen.set! start true
++        let mut comp : List Nat := []
++        while !stk.isEmpty do
++          let v := stk.back!
++          stk := stk.pop
++          comp := v :: comp
++          for u in adj[v]! do
++            if !seen[u]! then
++              seen := seen.set! u true
++              stk := stk.push u
++        res := comp :: res
++    return res.reverse
++  let textArr : Array String := (parts.map (·.2.2)).toArray
++  let compSize (c : List Nat) : Nat := c.foldl (fun s i => s + textArr[i]!.utf8ByteSize) 0
++  let k := min (max 1 limit) comps.length
++  let sortedComps := (comps.toArray.qsort fun a b => compSize a > compSize b).toList
++  let buckets : Array (Nat × List Nat) :=
++    sortedComps.foldl (init := Array.replicate k (0, [])) fun bs c =>
++      let sz := compSize c
++      let best := (List.range k).foldl (init := 0) fun b i =>
++        if bs[i]!.1 < bs[b]!.1 then i else b
++      let (cur, idxs) := bs[best]!
++      bs.set! best (cur + sz, idxs ++ c)
++  buckets.toList.filterMap fun (_, idxs) =>
++    if idxs.isEmpty then none
++    else
++      let ordered := (idxs.toArray.qsort (· < ·)).toList
++      some ("\n".intercalate (ordered.map fun i => textArr[i]!))
++
+ /-- The most lowering chunks in one module, whatever the number of jobs: the kernel's memory grows much faster
+ than the number of theorems that one process checks. -/
+ private def chunksPerModule : Nat := 100
+@@ -259,8 +312,9 @@ private def splitDataAbove : Nat := 40000000
+ 
+ /-- The certificate's modules, or why the program is outside the supported class. With `jobs ≥ 2` and enough
+     lowering chunks, these go into `jobs` modules of their own (more for a large program,
+-    `chunksPerModule`), and the other theorems that need the base only into
+-    up to `sideModules` more. -/
++    `chunksPerModule`). When the data is not split (`splitDataAbove`), `side` and `apart` share up to `jobs`
++    modules (the first of `side` alone) and `late` is packed into up to `lateModules` modules along `needs`;
++    when the data is split, `side` spreads over up to `sideModules` and `apart`/`late` stay separate. -/
+ def renderKernelModules (env : Environment) (modName targetMod : String) (entry : Name)
+     (res : CertifiedCompileResult) (so : ByteArray) (jobs : Nat) :
+     Except String KernelModules := do
+@@ -334,8 +388,10 @@ def renderKernelModules (env : Environment) (modName targetMod : String) (entry
+     (s!"{modName}_chunks{k}",
+       imports ++ s!"import {modName}_base\n" ++ parts.header ++ "\n".intercalate thms ++ "\n\n" ++
+         footer)
+-  let sides := min sideModules parts.side.length
+-  let numberedSide := parts.side.zipIdx
++  let sideItems := if split then parts.side else parts.side ++ parts.apart.map (·.2)
++  let sideLimit := if split then sideModules else jobs
++  let sides := min sideLimit sideItems.length
++  let numberedSide := sideItems.zipIdx
+   let sideMods := (List.range sides).map fun k =>
+     -- The first theorem block has a module to itself, and the others share the rest round robin.
+     let home (i : Nat) := if i == 0 then 0 else 1 + (i - 1) % (sides - 1)
+@@ -357,14 +413,18 @@ def renderKernelModules (env : Environment) (modName targetMod : String) (entry
+   let own (needs : List String) (name body : String) :=
+     let others := "".intercalate (needs.map fun n => s!"import {n}\n")
+     (name, needs, imports ++ s!"import {modName}_base\n" ++ others ++ body)
+-  let apartMods := parts.apart.map fun (name, text) =>
++  let apartMods := if !split then [] else parts.apart.map fun (name, text) =>
+     (s!"{modName}_apart_{name}",
+       imports ++ s!"import {modName}_base\n" ++ parts.header ++ text ++ "\n" ++ footer)
+   -- What uses the chunks and the sides.
+   let lateName (name : String) := s!"{modName}_late_{name}"
+   let needed := (chunkMods ++ sideMods).map (·.1)
+-  let lateMods := parts.late.map fun (name, needs, text) =>
+-    own (needed ++ needs.map lateName) (lateName name) (parts.header ++ text ++ "\n" ++ footer)
++  let lateMods := if split then
++    parts.late.map fun (name, needs, text) =>
++      own (needed ++ needs.map lateName) (lateName name) (parts.header ++ text ++ "\n" ++ footer)
++  else
++    (packLate (min jobs lateModules) parts.late).zipIdx.map fun (text, k) =>
++      own needed s!"{modName}_late{k}" (parts.header ++ text ++ "\n" ++ footer)
+   let beside := (stepMods ++ chunkMods ++ sideMods ++ apartMods).map (fun (name, text) => (name, [], text)) ++
+     lateMods ++
+     (readBackModules modName meaning).map fun (name, needs, body) =>

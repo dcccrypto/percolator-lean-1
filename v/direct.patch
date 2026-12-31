@@ -1,0 +1,57 @@
+diff --git a/LeanSVM/Compiler/CertKernel.lean b/LeanSVM/Compiler/CertKernel.lean
+index 0db82658..b47a7cc4 100644
+--- a/LeanSVM/Compiler/CertKernel.lean
++++ b/LeanSVM/Compiler/CertKernel.lean
+@@ -473,6 +473,32 @@ private def nativeLibrary (leanPath : String) : IO (Except String String) := do
+     return .error s!"`lean` would take `LeanSVM` from {found}, the native library is built from {built}"
+   return .ok library.toString
+ 
++/-- Resolve the `lean` executable and its Lake environment once so every worker module runs `lean` directly
++    instead of spawning `lake env` per module. Falls back to `lake env lean` if probing fails. -/
++private def resolveLeanEnv (leanPath : String) :
++    IO (String × Array String × Array (String × Option String)) := do
++  let probe ← IO.Process.output
++    { cmd := "lake",
++      args := #["env", "sh", "-c",
++        "printf '%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n' \"$(command -v lean)\" \"${LEAN_PATH:-}\" " ++
++        "\"${LEAN_SRC_PATH:-}\" \"${LEAN_SYSROOT:-}\" \"${LD_LIBRARY_PATH:-}\" " ++
++        "\"${DYLD_LIBRARY_PATH:-}\" \"${PATH:-}\""],
++      env := #[("LEAN_PATH", some leanPath)] }
++  if probe.exitCode != 0 then
++    return ("lake", #["env", "lean"], #[("LEAN_PATH", some leanPath)])
++  match probe.stdout.splitOn "\n" with
++  | leanBin :: lp :: lsp :: sysroot :: ld :: dyld :: path :: _ =>
++    if leanBin.isEmpty || lp.isEmpty then
++      return ("lake", #["env", "lean"], #[("LEAN_PATH", some leanPath)])
++    let mut env : Array (String × Option String) := #[("LEAN_PATH", some lp)]
++    if !lsp.isEmpty then env := env.push ("LEAN_SRC_PATH", some lsp)
++    if !sysroot.isEmpty then env := env.push ("LEAN_SYSROOT", some sysroot)
++    if !ld.isEmpty then env := env.push ("LD_LIBRARY_PATH", some ld)
++    if !dyld.isEmpty then env := env.push ("DYLD_LIBRARY_PATH", some dyld)
++    if !path.isEmpty then env := env.push ("PATH", some path)
++    return (leanBin, #[], env)
++  | _ => return ("lake", #["env", "lean"], #[("LEAN_PATH", some leanPath)])
++
+ /-- Generate, compile and check. `so?` is the deployed image (default: the compiler output).
+     With `native` the tactics run as native code. Returns the process exit code. -/
+ def certify (env : Environment) (targetMod : String) (entry : Name)
+@@ -522,15 +548,16 @@ def certify (env : Environment) (targetMod : String) (entry : Name)
+   IO.println s!"certificate : {file}"
+   unless mods.beside.isEmpty do
+     IO.println s!"              and {written.length} modules beside it, up to {jobs} at a time"
++  let (leanCmd, leanPreArgs, leanEnv) ← resolveLeanEnv leanPath
+   let compile (name : String) : IO IO.Process.Output :=
+     IO.Process.output
+-      { cmd := "lake",
++      { cmd := leanCmd,
+         -- The text of the certificate is the same for every number of threads, and so is the proof. `weak.`: not every
+         -- module imports `svm_same`.
+-        args := #["env", "lean"] ++ load ++ #[s!"-Dweak.svm_same.threads={threads}", "-R", dir.toString, "-o",
++        args := leanPreArgs ++ load ++ #[s!"-Dweak.svm_same.threads={threads}", "-R", dir.toString, "-o",
+           (dir / s!"{name}.olean").toString,
+           (dir / s!"{name}.lean").toString],
+-        env := #[("LEAN_PATH", some leanPath)] }
++        env := leanEnv }
+   let mut outs ← compileAll compile jobs (mods.beside.map fun (name, needs, _) => (name, needs))
+   if outs.all (·.exitCode == 0) then
+     outs := outs ++ [← compile modName]
