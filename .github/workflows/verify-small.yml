@@ -1,0 +1,27 @@
+name: verify-small-1231
+on:
+  push:
+    branches: ["ci/verify-small-1231*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: { prog: [counter, mini, arith, loops] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: main, run-id: "52868681291", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf main.tzst && rm main.tzst && nproc && free -g | head -2
+      - run: |
+          mkdir -p out
+          set -o pipefail; for w in 8 16 32; do for t in a b; do python3 -I ci/v/model.py $PWD/$t ${{ matrix.prog }} $w | tee -a out/model-${{ matrix.prog }}.txt; done; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "v-model-${{ matrix.prog }}", path: out, retention-days: 10 }
