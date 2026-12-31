@@ -6,8 +6,8 @@ import Percolator.Core.Proofs.StoryWorld
 What the accounts hold after each operation. Dollars and coins have six decimals.
 
 Ann, Bob and Cleo pay money in. Ann buys 1000 coins from Bob at 1.00, both with a margin of 60%. At 1.08 Ann has won 80
-and Bob has lost them. Ann is refreshed first, so the insurance lends 80 until Bob is refreshed too. Bob's lock is then
-smaller than his maintenance margin, and Cleo takes over a part of his position. Ann takes out 100.
+and Bob has lost them. Ann is refreshed first, so the cross-margin buffer lends 80 until Bob is refreshed too. Bob's
+lock is then smaller than his maintenance margin, and Cleo takes over a part of his position. Ann takes out 100.
 
 Then there is a second market, and Ann buys 10 coins there from Cleo. Both now hold two markets with one margin. The
 first market goes to 1.10, so Ann has won 20 more. In the end its price is old, and the second market has a young one.
@@ -30,7 +30,7 @@ def otherVaultWords : List (Nat × Nat) := [(0, 7685177427024), (40, 13930739570
 def dexOf (vaultIs : List (Nat × Nat)) (nextId : Nat) : Body :=
   ⟨program, 10000000, words 80 ([(8, 12), (72, nextId)] ++ vaultIs)⟩
 
-/-- The market's keys for the insurance and the buffer, at their places in a market. -/
+/-- The market's keys for the cross-margin buffer and the bankruptcy buffer, at their places in a market. -/
 def poolWords : List (Nat × Nat) := [(112, 2519544817045158905), (120, 7500280602427027394),
   (128, 15521518179844873505), (136, 15478295245594853938), (144, 5261427106627307706), (152, 15852235105872580425),
   (160, 16721775761512611923), (168, 5205490661961606840)]
@@ -66,10 +66,10 @@ def nothingYet : World where
   vault := ⟨systemProgId, 1, ByteArray.empty⟩
   otherVault := ⟨systemProgId, 1, ByteArray.empty⟩
   payer := wallet
-  insurancePool := ⟨systemProgId, 1, ByteArray.empty⟩
-  bufferPool := ⟨systemProgId, 1, ByteArray.empty⟩
-  insuranceReceipt := ⟨systemProgId, 10000000, ByteArray.empty⟩
-  bufferReceipt := ⟨systemProgId, 10000000, ByteArray.empty⟩
+  crossMarginBufferPool := ⟨systemProgId, 1, ByteArray.empty⟩
+  bankruptcyBufferPool := ⟨systemProgId, 1, ByteArray.empty⟩
+  crossMarginBufferReceipt := ⟨systemProgId, 10000000, ByteArray.empty⟩
+  bankruptcyBufferReceipt := ⟨systemProgId, 10000000, ByteArray.empty⟩
   quotes := ⟨matcher, 10000000, words 144 []⟩
   annHas := 5000000000
   bobHas := 5000000000
@@ -131,61 +131,65 @@ def cleoPaid : World := { bobPaid with
     vault := tokensOf vault 3610000000
     cleoHas := 3000000000 }
 
-/-- The System program has given the Insurance program two accounts, for two receipts. All their bytes are 0. -/
+/-- The System program has given the BufferPools program two accounts, for two receipts. All their bytes are 0. -/
 def receiptsBlank : World := { cleoPaid with
-    insuranceReceipt := ⟨insurer, 10000000, words 128 []⟩
-    bufferReceipt := ⟨insurer, 10000000, words 128 []⟩ }
+    crossMarginBufferReceipt := ⟨crossMarginFunder, 10000000, words 128 []⟩
+    bankruptcyBufferReceipt := ⟨crossMarginFunder, 10000000, words 128 []⟩ }
 
 /-- What the account of a pool needs to stay. -/
 def poolRent : UInt64 := UInt64.ofNat (rentExemptMinBalance ({} : RentSysvar) 168)
 
 /-- A pool of this market for a DEX of this mint, with no waiting times. The first word is the marker, the bump of its
 address and its kind. -/
-def poolOf (first shares : Nat) : Body := ⟨insurer, poolRent, words 168 ([
+def poolOf (first shares : Nat) : Body := ⟨crossMarginFunder, poolRent, words 168 ([
   (0, first), (16, shares), (24, 1), (56, 10), (88, 18), (120, 12), (160, 1)])⟩
-def insurancePoolOf : Nat → Body := poolOf (1347636809 + 254 * 2 ^ 32)
-def bufferPoolOf : Nat → Body := poolOf (1347636809 + 253 * 2 ^ 32 + 2 ^ 40)
+def crossMarginBufferPoolOf : Nat → Body := poolOf (1347636809 + 254 * 2 ^ 32)
+def bankruptcyBufferPoolOf : Nat → Body := poolOf (1347636809 + 253 * 2 ^ 32 + 2 ^ 40)
 
 /-- A receipt of this pool for `saver`. Its shares were paid for in slot 1000. -/
-def receiptOf (pool : List (Nat × Nat)) (shares : Nat) : Body := ⟨insurer, 10000000, words 128 ([
+def receiptOf (pool : List (Nat × Nat)) (shares : Nat) : Body := ⟨crossMarginFunder, 10000000, words 128 ([
   (0, 1381191241), (8, shares), (48, 39), (80, 1000), (104, 1000), (120, shares)] ++ pool)⟩
 
-/-- `InitPool` for the insurance, its part in the System program: the account of the pool, with rent, all 0. -/
-def insuranceMarked : World := { receiptsBlank with
-    insurancePool := ⟨insurer, poolRent, words 168 []⟩
+/-- `InitPool` for the cross-margin buffer, its part in the System program: the account of the pool, with rent, all 0.
+    -/
+def crossMarginBufferMarked : World := { receiptsBlank with
+    crossMarginBufferPool := ⟨crossMarginFunder, poolRent, words 168 []⟩
     payer := ⟨systemProgId, 1000000003 - 2 * tokenRent - poolRent, ByteArray.empty⟩ }
 /-- Then the pool is written. -/
-def insuranceMade : World := { insuranceMarked with insurancePool := insurancePoolOf 0 }
+def crossMarginBufferMade : World := { crossMarginBufferMarked with crossMarginBufferPool := crossMarginBufferPoolOf 0 }
 
-/-- `InitPool` for the buffer. -/
-def bufferMarked : World := { insuranceMade with
-    bufferPool := ⟨insurer, poolRent, words 168 []⟩
+/-- `InitPool` for the bankruptcy buffer. -/
+def bankruptcyBufferMarked : World := { crossMarginBufferMade with
+    bankruptcyBufferPool := ⟨crossMarginFunder, poolRent, words 168 []⟩
     payer := ⟨systemProgId, 1000000004 - 2 * tokenRent - 2 * poolRent, ByteArray.empty⟩ }
-def bufferMade : World := { bufferMarked with bufferPool := bufferPoolOf 0 }
+def bankruptcyBufferMade : World := { bankruptcyBufferMarked with bankruptcyBufferPool := bankruptcyBufferPoolOf 0 }
 
-/-- `Deposit` of 1600 into the insurance pool: the shares are written, and Core is not called yet. The first 1000 shares
+/-- `Deposit` of 1600 into the cross-margin buffer pool: the shares are written, and Core is not called yet. The first
+    1000 shares
 belong to nobody. -/
-def insuranceShared : World := { bufferMade with
-    insurancePool := insurancePoolOf 1600000000
-    insuranceReceipt := receiptOf [(16, 2519544817045158905), (24, 7500280602427027394), (32, 15521518179844873505),
+def crossMarginBufferShared : World := { bankruptcyBufferMade with
+    crossMarginBufferPool := crossMarginBufferPoolOf 1600000000
+    crossMarginBufferReceipt := receiptOf [(16, 2519544817045158905), (24, 7500280602427027394), (32,
+        15521518179844873505),
       (40, 15478295245594853938)] 1599999000 }
 
-/-- Op 8, called by the Insurance program: 1600 into the insurance. -/
-def insured : World := { insuranceShared with
+/-- Op 8, called by the BufferPools program: 1600 into the cross-margin buffer. -/
+def crossMarginBacked : World := { crossMarginBufferShared with
     market := marketOf 1 [
       (288, 1000), (296, 4611686018427387904), (304, 4611686018427387904), (312, 4611686018427387904),
       (368, 1600000000)]
     vault := tokensOf vault 5210000000
     poolHas := 3400000000 }
 
-/-- `Deposit` of 100 into the buffer pool, before Core is called. -/
-def bufferShared : World := { insured with
-    bufferPool := bufferPoolOf 100000000
-    bufferReceipt := receiptOf [(16, 5261427106627307706), (24, 15852235105872580425), (32, 16721775761512611923),
+/-- `Deposit` of 100 into the bankruptcy buffer pool, before Core is called. -/
+def bankruptcyBufferShared : World := { crossMarginBacked with
+    bankruptcyBufferPool := bankruptcyBufferPoolOf 100000000
+    bankruptcyBufferReceipt := receiptOf [(16, 5261427106627307706), (24, 15852235105872580425), (32,
+        16721775761512611923),
       (40, 5205490661961606840)] 99999000 }
 
-/-- Op 24, called by the Insurance program: 100 into the buffer. -/
-def buffered : World := { bufferShared with
+/-- Op 24, called by the BufferPools program: 100 into the bankruptcy buffer. -/
+def bankruptcyBacked : World := { bankruptcyBufferShared with
     market := marketOf 1 [
       (288, 1000), (296, 4611686018427387904), (304, 4611686018427387904), (312, 4611686018427387904),
       (368, 1600000000), (392, 100000000)]
@@ -193,7 +197,7 @@ def buffered : World := { bufferShared with
     poolHas := 3300000000 }
 
 /-- Time passes. -/
-def nextSlot : World := { buffered with slot := 1001 }
+def nextSlot : World := { bankruptcyBacked with slot := 1001 }
 
 /-- Op 4: the first price, 1.00. -/
 def priced : World := { nextSlot with
@@ -221,7 +225,7 @@ def moved : World := { later with
       (312, 4611686007627387904), (320, 1000000000), (328, 1000000000), (336, 1000000000), (344, 1000000000),
       (352, 2), (368, 1600000000), (392, 100000000), (400, 2000000), (440, 1001)] }
 
-/-- Op 10: Ann has won 80. Bob has not paid yet, so the insurance lends it. -/
+/-- Op 10: Ann has won 80. Bob has not paid yet, so the cross-margin buffer lends it. -/
 def annFresh : World := { moved with
     market := marketOf 1 [(280, 1080000), (288, 1010), (296, 4611686018427387904), (304, 4611686029227387904),
       (312, 4611686007627387904), (320, 1000000000), (328, 1000000000), (336, 1000000000), (344, 1000000000),
@@ -230,7 +234,7 @@ def annFresh : World := { moved with
       (104, 539000000), (112, 540000000), (120, 540000000), (128, 648000000), (136, 257), (144, 1), (152, 18),
       (184, 1000000000), (192, 4611686029227387904), (208, 540000000), (216, 648000000), (224, 540000000)] }
 
-/-- Op 10: Bob pays the 80, and the insurance has its money back. His lock is not full. -/
+/-- Op 10: Bob pays the 80, and the cross-margin buffer has its money back. His lock is not full. -/
 def bobFresh : World := { annFresh with
     market := marketOf 1 [(280, 1080000), (288, 1010), (296, 4611686018427387904), (304, 4611686029227387904),
       (312, 4611686007627387904), (320, 1000000000), (328, 1000000000), (336, 1000000000), (344, 1000000000),
@@ -325,16 +329,16 @@ def keyBy (w : Nat → UInt64) (o : Nat) : Pubkey := ⟨w o, w (o + 8), w (o + 1
 /-- The market with these bytes `r` and these words `w`. -/
 def marketBy (r : Nat → UInt8) (w : Nat → UInt64) : Rec.Market :=
   { status := r 4, reserved := r 5, maxFrontBps := short r 6, marketId := w 8, dex := keyBy w 16,
-    oracleAuth := keyBy w 48, rewardRecipient := keyBy w 80, insuranceAuth := keyBy w 112,
-    bufferAuth := keyBy w 144, rentTo := keyBy w 176, imBps := w 208, mmBps := w 216,
+    oracleAuth := keyBy w 48, rewardRecipient := keyBy w 80, crossMarginBufferAuth := keyBy w 112,
+    bankruptcyBufferAuth := keyBy w 144, rentTo := keyBy w 176, imBps := w 208, mmBps := w 216,
     liqFeeBps := w 224, tradeFeeBps := w 232, maxMoveBps := w 240, maxOi := w 248,
     minMm := w 256, maxStaleness := w 264, fundingCfg := w 272, markPrice := w 280,
     lastOracleSlot := w 288, premiumEwma := w 296, kLong := w 304, kShort := w 312,
     oiLong := w 320, oiShort := w 328, rawBasisLong := w 336, rawBasisShort := w 344,
-    activeLegs := w 352, realizedPool := w 360, insurance := w 368, totalPosPnl := w 376,
-    insFronted := w 384, buffer := w 392, rewardAccrued := w 400, resolvedNum := w 408,
+    activeLegs := w 352, realizedPool := w 360, crossMarginBuffer := w 368, totalPosPnl := w 376,
+    crossMarginLent := w 384, bankruptcyBuffer := w 392, rewardAccrued := w 400, resolvedNum := w 408,
     resolvedDen := w 416, remLong := w 424, remShort := w 432,
-    premiumSlot := w 440, fundingOwed := w 448 }
+    premiumSlot := w 440, fundingOwed := w 448, windDownSlot := w 456, minBankruptcyBufferBps := w 464 }
 
 theorem market_read (l : List (Nat × Nat)) :
     Rec.Market.readBytes (words Rec.Market.size.toNat l) = marketBy (readOf Rec.Market.size.toNat l)
@@ -352,13 +356,14 @@ theorem of_key {a b : Pubkey} : a = b ↔ a.w0 = b.w0 ∧ a.w1 = b.w1 ∧ a.w2 =
 /-- The fields of a market as numbers. The kernel compares these; `DecidableEq` of the record takes it a minute. -/
 def numbers (m : Rec.Market) : List Nat :=
   [m.status.toNat, m.reserved.toNat, m.maxFrontBps.toNat, m.marketId.toNat] ++ ofKey m.dex ++ ofKey m.oracleAuth ++
-  ofKey m.rewardRecipient ++ ofKey m.insuranceAuth ++ ofKey m.bufferAuth ++ ofKey m.rentTo ++
+  ofKey m.rewardRecipient ++ ofKey m.crossMarginBufferAuth ++ ofKey m.bankruptcyBufferAuth ++ ofKey m.rentTo ++
   [m.imBps.toNat, m.mmBps.toNat, m.liqFeeBps.toNat, m.tradeFeeBps.toNat, m.maxMoveBps.toNat, m.maxOi.toNat,
     m.minMm.toNat, m.maxStaleness.toNat, m.fundingCfg.toNat, m.markPrice.toNat, m.lastOracleSlot.toNat,
     m.premiumEwma.toNat, m.kLong.toNat, m.kShort.toNat, m.oiLong.toNat, m.oiShort.toNat, m.rawBasisLong.toNat,
-    m.rawBasisShort.toNat, m.activeLegs.toNat, m.realizedPool.toNat, m.insurance.toNat, m.totalPosPnl.toNat,
-    m.insFronted.toNat, m.buffer.toNat, m.rewardAccrued.toNat, m.resolvedNum.toNat, m.resolvedDen.toNat,
-    m.remLong.toNat, m.remShort.toNat, m.premiumSlot.toNat, m.fundingOwed.toNat]
+    m.rawBasisShort.toNat, m.activeLegs.toNat, m.realizedPool.toNat, m.crossMarginBuffer.toNat, m.totalPosPnl.toNat,
+    m.crossMarginLent.toNat, m.bankruptcyBuffer.toNat, m.rewardAccrued.toNat, m.resolvedNum.toNat, m.resolvedDen.toNat,
+    m.remLong.toNat, m.remShort.toNat, m.premiumSlot.toNat, m.fundingOwed.toNat, m.windDownSlot.toNat,
+    m.minBankruptcyBufferBps.toNat]
 
 theorem of_numbers {a b : Rec.Market} (h : numbers a = numbers b) : a = b := by
   cases a
@@ -392,7 +397,7 @@ theorem of_places {f g : Nat → Rec.Leg} (h : ((List.range 8).map f).map ofLeg 
   List.map_inj_left.mp (of_legs h) _ (List.mem_range.mpr low)
 
 def ofPortfolio (p : Rec.Portfolio) : List Nat :=
-  [p.reserved.toNat] ++ ofKey p.dex ++ ofKey p.owner ++ ofKey p.matcherCtx ++
+  [p.bankrupt.toNat] ++ ofKey p.dex ++ ofKey p.owner ++ ofKey p.matcherCtx ++
   [p.capital.toNat, p.totalLockedMm.toNat, p.totalMm.toNat, p.totalIm.toNat]
 
 theorem of_portfolio {a b : Rec.Portfolio} (h : ofPortfolio a = ofPortfolio b) : a = b := by
@@ -406,7 +411,8 @@ end Read
 /-- The bytes of a market as a record: each word is looked up in the list of its account. -/
 macro "market_record" : tactic => `(tactic| (
   simp only [withMarket, withAnn, withBob, withCleo, annPaid, bobPaid, cleoPaid, receiptsBlank,
-    insuranceMarked, insuranceMade, bufferMarked, bufferMade, insuranceShared, insured, bufferShared, buffered,
+    crossMarginBufferMarked, crossMarginBufferMade, bankruptcyBufferMarked, bankruptcyBufferMade,
+        crossMarginBufferShared, crossMarginBacked, bankruptcyBufferShared, bankruptcyBacked,
     nextSlot, priced,
     traded, later, moved, taken, helped, annOut, withSecond, soon, bothPriced, crossed, idle, risen, silent, old,
     marketOf, marketWith, poolWords]
@@ -416,8 +422,9 @@ macro "market_record" : tactic => `(tactic| (
 /-- Facts about the bytes of a stage: each word is looked up in the list of its account. -/
 macro "looked_up" : tactic => `(tactic| (
   simp only [blank, withDex, withBoth, withMarket, withAnn, withBob, withCleo, annPaid, bobPaid, cleoPaid,
-    receiptsBlank, insuranceMarked, insuranceMade, bufferMarked, bufferMade, insuranceShared, insured, bufferShared,
-    buffered, nextSlot, priced, traded, later, moved, annFresh, bobFresh, taken, helped, annOut,
+    receiptsBlank, crossMarginBufferMarked, crossMarginBufferMade, bankruptcyBufferMarked, bankruptcyBufferMade,
+        crossMarginBufferShared, crossMarginBacked, bankruptcyBufferShared,
+    bankruptcyBacked, nextSlot, priced, traded, later, moved, annFresh, bobFresh, taken, helped, annOut,
     withSecond, soon, bothPriced, crossed, idle, risen, silent, old,
     dexOf, marketOf, marketWith, poolWords, portfolioOf, Rec.Dex.readBytes, Rec.Market.readBytes,
     Rec.Portfolio.readBytes,

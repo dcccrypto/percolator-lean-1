@@ -2,7 +2,7 @@ import Percolator.Core.Impl.NewPrice
 import Percolator.Core.Proofs.Settle
 
 /-!
-# The arithmetic behind `LentInsuranceComesBack`
+# The arithmetic behind `LentCrossMarginBufferComesBack`
 
 In an active market `S * (pool - lent - owed)` stays at least the sum, over all open positions, of
 `units * (index - entryK)`. Two facts carry it: a price step does not raise the sum, and booking rounds for the market.

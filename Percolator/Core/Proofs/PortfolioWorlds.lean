@@ -45,22 +45,23 @@ structure Spec where
   unpaid : UInt64 := 0
   lock : UInt64 := 5
   pool : UInt64 := 0
-  buffer : UInt64 := 0
+  bankruptcyBuffer : UInt64 := 0
   /-- The slot of the last price. The call is in slot 100, and a price may be 10 slots old. -/
   last : UInt64 := 100
   /-- In a resolved market: a gain is paid at `num / den`. -/
   num : UInt64 := 0
   den : UInt64 := 0
-  bufferKey : UInt64 := 0
+  bankruptcyBufferKey : UInt64 := 0
 
 def place (s : Spec) : Pubkey := key (100 + s.id)
 def flat (s : Spec) : Bool := s.side == SIDE_FLAT
 
 def marketWords (s : Spec) : List (Nat × UInt64) :=
-  [(0, MAGIC_MARKET.toUInt64 ||| (s.status.toUInt64 <<< 32)), (8, s.id), (16, 10), (112, 9), (144, s.bufferKey),
+  [(0, MAGIC_MARKET.toUInt64 ||| (s.status.toUInt64 <<< 32)), (8, s.id), (16, 10), (112, 9), (144,
+      s.bankruptcyBufferKey),
     (256, 5), (264, 10), (280, 1000000), (288, s.last), (296, PREM_ZERO), (304, 100000000), (312, 100000000),
     (320, s.units), (328, s.units), (336, s.units), (344, s.units), (352, if flat s then 0 else 1), (360, s.pool),
-    (376, s.unpaid), (392, s.buffer), (408, s.num), (416, s.den), (448, PREM_ZERO)]
+    (376, s.unpaid), (392, s.bankruptcyBuffer), (408, s.num), (416, s.den), (448, PREM_ZERO)]
 
 def marketOf (s : Spec) : Rec.Market where
   status := s.status
@@ -80,7 +81,7 @@ def marketOf (s : Spec) : Rec.Market where
   maxMoveBps := 0
   maxOi := 0
   realizedPool := s.pool
-  insurance := 0
+  crossMarginBuffer := 0
   totalPosPnl := s.unpaid
   oiLong := s.units
   oiShort := s.units
@@ -96,10 +97,12 @@ def marketOf (s : Spec) : Rec.Market where
   rewardRecipient := Pubkey.zero
   fundingCfg := 0
   premiumEwma := PREM_ZERO
-  insFronted := 0
-  insuranceAuth := key 9
-  buffer := s.buffer
-  bufferAuth := key s.bufferKey
+  crossMarginLent := 0
+  windDownSlot := 0
+  minBankruptcyBufferBps := 0
+  crossMarginBufferAuth := key 9
+  bankruptcyBuffer := s.bankruptcyBuffer
+  bankruptcyBufferAuth := key s.bankruptcyBufferKey
   remLong := 0
   remShort := 0
   premiumSlot := 0
@@ -158,7 +161,7 @@ structure Holds : Prop where
   legs : ∀ j < 8, positionIn (bytes 904 (portfolioWords w)) j = (w.specs[j]?.map legOf).getD noPosition
   few : w.specs.length ≤ 8
   locked : (locks w).toNat = (w.specs.map (·.lock.toNat)).sum
-  money : w.capital.toNat + (locks w).toNat + (w.specs.map fun s => s.pool.toNat + s.buffer.toNat).sum ≤ 1000
+  money : w.capital.toNat + (locks w).toNat + (w.specs.map fun s => s.pool.toNat + s.bankruptcyBuffer.toNat).sum ≤ 1000
 
 /-! ### Finding an account -/
 
@@ -449,7 +452,7 @@ theorem backed : VaultCovers (chain w) (key 1) (key 10) (key 13) := by
         ite_eq_left (is_portfolio h), portfolio_rec h]
       rfl
     have mkts : ((w.specs.map place).map (owedBy (chain w) (key 1) (key 10))).sum =
-        (w.specs.map fun s => s.pool.toNat + s.buffer.toNat).sum := by
+        (w.specs.map fun s => s.pool.toNat + s.bankruptcyBuffer.toNat).sum := by
       rw [List.map_map]
       refine congrArg List.sum (List.map_congr_left fun s m => ?_)
       dsimp only [Function.comp_apply]

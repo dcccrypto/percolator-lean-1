@@ -48,20 +48,20 @@ def Impl.NewPortfolio.initEntry (input : Ptr) : SolanaM Unit :=
 def Impl.Deposit.collateralEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry exactly collateral LeanSVM.getClockSlot PErr.aliasedAccounts input
 
-def Impl.Deposit.insuranceEntry (input : Ptr) : SolanaM Unit :=
-  dsl_entry exactly insurance LeanSVM.getClockSlot PErr.aliasedAccounts input
+def Impl.Deposit.crossMarginBufferEntry (input : Ptr) : SolanaM Unit :=
+  dsl_entry exactly crossMarginBuffer LeanSVM.getClockSlot PErr.aliasedAccounts input
 
-def Impl.Deposit.bufferEntry (input : Ptr) : SolanaM Unit :=
-  dsl_entry exactly buffer LeanSVM.getClockSlot PErr.aliasedAccounts input
+def Impl.Deposit.bankruptcyBufferEntry (input : Ptr) : SolanaM Unit :=
+  dsl_entry exactly bankruptcyBuffer LeanSVM.getClockSlot PErr.aliasedAccounts input
 
 def Impl.Withdraw.withdrawEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry withdraw LeanSVM.getClockSlot PErr.aliasedAccounts input
 
-def Impl.PotPayout.insuranceEntry (input : Ptr) : SolanaM Unit :=
-  dsl_entry exactly insurance LeanSVM.getClockSlot PErr.aliasedAccounts input
+def Impl.PotPayout.crossMarginBufferEntry (input : Ptr) : SolanaM Unit :=
+  dsl_entry exactly crossMarginBuffer LeanSVM.getClockSlot PErr.aliasedAccounts input
 
-def Impl.PotPayout.bufferEntry (input : Ptr) : SolanaM Unit :=
-  dsl_entry exactly buffer LeanSVM.getClockSlot PErr.aliasedAccounts input
+def Impl.PotPayout.bankruptcyBufferEntry (input : Ptr) : SolanaM Unit :=
+  dsl_entry exactly bankruptcyBuffer LeanSVM.getClockSlot PErr.aliasedAccounts input
 
 def Impl.ClaimReward.claimEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry exactly claim LeanSVM.getClockSlot PErr.aliasedAccounts input
@@ -81,6 +81,9 @@ def Impl.Claim.claimEntry (input : Ptr) : SolanaM Unit :=
 def Impl.ClosePortfolio.closePortfolioEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry exactly closePortfolio LeanSVM.getClockSlot 1 input
 
+def Impl.ClosePortfolio.closeEmptiedEntry (input : Ptr) : SolanaM Unit :=
+  dsl_entry exactly closeEmptied LeanSVM.getClockSlot 1 input
+
 def Impl.SetMatcher.setMatcherEntry (input : Ptr) : SolanaM Unit :=
   dsl_entry exactly setMatcher LeanSVM.getClockSlot 1 input
 
@@ -94,8 +97,8 @@ def rows : OpcodeRows :=
    (IxOp.initPortfolio, NewPortfolio.initEntry),
    (IxOp.depositCollateral, Deposit.collateralEntry),
    (IxOp.withdrawCollateral, Withdraw.withdrawEntry),
-   (IxOp.depositInsurance, Deposit.insuranceEntry),
-   (IxOp.withdrawInsurance, PotPayout.insuranceEntry),
+   (IxOp.depositCrossMarginBuffer, Deposit.crossMarginBufferEntry),
+   (IxOp.withdrawCrossMarginBuffer, PotPayout.crossMarginBufferEntry),
    (IxOp.refreshLeg, PortfolioProgram.refresh.entry),
    (IxOp.trade, Trade.entry),
    (IxOp.liquidate, PortfolioProgram.closeBroken.entry),
@@ -108,9 +111,10 @@ def rows : OpcodeRows :=
    (IxOp.claimReward, ClaimReward.claimEntry),
    (IxOp.setPortfolioMatcher, SetMatcher.setMatcherEntry),
    (IxOp.tradeWithMatcher, TradeWithMatcher.entry),
-   (IxOp.depositBuffer, Deposit.bufferEntry),
-   (IxOp.withdrawBuffer, PotPayout.bufferEntry),
-   (IxOp.closeMarket, CloseMarket.closeMarketEntry)]
+   (IxOp.depositBankruptcyBuffer, Deposit.bankruptcyBufferEntry),
+   (IxOp.withdrawBankruptcyBuffer, PotPayout.bankruptcyBufferEntry),
+   (IxOp.closeMarket, CloseMarket.closeMarketEntry),
+   (IxOp.closeEmptied, ClosePortfolio.closeEmptiedEntry)]
 
 def program (input : Ptr) : SolanaM Unit :=
   unroll_entry (dispatchRows rows Err.invalidInstructionData input)

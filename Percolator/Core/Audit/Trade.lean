@@ -179,12 +179,13 @@ def PremiumMoves (d : Deal) : Prop := ∀ f ∈ d.fills,
     Funding.premium m' = old + ((own - old) * part).tdiv 1000000 ∧ m'.premiumSlot = d.before.slot ∧
     Funding.owed m' = if m.rawBasisLong = 0 ∧ m.rawBasisShort = 0 then 0 else Funding.owedAt m slot
 
-/-- 9. **Each market pays only its own winners.** In each traded market by itself, pool and insurance together get what
+/-- 9. **Each market pays only its own winners.** In each traded market by itself, pool and cross-margin buffer together
+    get what
 the two traders lost in it and pay the part of their gains in it that is paid now; nothing goes to or comes from another
 market. The price difference is between the two traders and the fees go to the reward account, so neither is in it. -/
 def MarketMoney (d : Deal) : Prop := ∀ f ∈ d.fills, let m := f.m d.before; let m' := f.m d.after
   let paid (p : Pubkey) : Int := f.gain d.before p - unpaid d.after p f.market
-  (m'.realizedPool.toNat + m'.insurance.toNat : Int) = m.realizedPool.toNat + m.insurance.toNat +
+  (m'.realizedPool.toNat + m'.crossMarginBuffer.toNat : Int) = m.realizedPool.toNat + m.crossMarginBuffer.toNat +
     f.loss d.before f.buyer + f.loss d.before f.seller - paid f.buyer - paid f.seller
 
 /-- 10. **Nobody else loses a contract.** In a cut market a trade can make another's position grow, by at most 2 of the
@@ -204,8 +205,8 @@ def OthersKeepTheirs (d : Deal) : Prop := ∀ ps : List Pubkey, ps.Nodup →
 
 /-- 11. **Nothing else changes.** Only the two portfolios, the traded markets and, in Op 23, the matcher's account
 (`written`), which is no token account (13): a trade moves no tokens. In a portfolio only money, margins and the
-positions in traded markets; in a market no price, rule, key, status or buffer. Insurance is only lent, up to the
-market's limit. The market's counts follow the two traders' positions exactly. -/
+positions in traded markets; in a market no price, rule, key, status or bankruptcy buffer. Cross-margin buffer is only
+lent, up to the market's limit. The market's counts follow the two traders' positions exactly. -/
 def NothingElseChanges (d : Deal) (written : List Pubkey) : Prop :=
   (∀ k, k ∉ d.a :: d.b :: written ++ d.fills.map (·.market) → d.after.acctOrEmpty k = d.before.acctOrEmpty k) ∧
   (∀ p ∈ [d.a, d.b], OnlySums (portfolioAt d.before p) (portfolioAt d.after p) ∧
@@ -216,11 +217,12 @@ def NothingElseChanges (d : Deal) (written : List Pubkey) : Prop :=
                   rawBasisShort := m'.rawBasisShort,
                   activeLegs := m'.activeLegs, rewardAccrued := m'.rewardAccrued, premiumEwma := m'.premiumEwma,
                   premiumSlot := m'.premiumSlot, fundingOwed := m'.fundingOwed,
-                  realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl, insurance := m'.insurance,
-                  insFronted := m'.insFronted } ∧
-    m'.insurance.toNat + m'.insFronted.toNat = m.insurance.toNat + m.insFronted.toNat ∧
-    m'.insFronted.toNat ≤ max m.insFronted.toNat
-      ((m.insurance.toNat + m.insFronted.toNat) * m.maxFrontBps.toNat / BPS_DEN.toNat)
+                  realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl,
+                  crossMarginBuffer := m'.crossMarginBuffer,
+                  crossMarginLent := m'.crossMarginLent } ∧
+    m'.crossMarginBuffer.toNat + m'.crossMarginLent.toNat = m.crossMarginBuffer.toNat + m.crossMarginLent.toNat ∧
+    m'.crossMarginLent.toNat ≤ max m.crossMarginLent.toNat
+      ((m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) * m.maxFrontBps.toNat / BPS_DEN.toNat)
 
 /-- 11b. **The accounts stay.** Both stay portfolios of this DEX, and the traded markets stay its markets. All of them
 keep their owner, their size and their SOL. -/

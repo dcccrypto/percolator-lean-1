@@ -35,7 +35,7 @@ def dexData : ByteArray :=
 def marketData : ByteArray :=
   ⟨⟨u32ToLeBytes MAGIC_MARKET ++ [0, 0, 0, 0] ++ u64ToLeBytes 7 ++ pubkeyToBytes wDex ++ List.replicate 32 0 ++
     pubkeyToBytes wAuthority ++ List.replicate 328 0 ++
-    u64ToLeBytes 0 ++ u64ToLeBytes PREM_ZERO⟩⟩
+    u64ToLeBytes 0 ++ u64ToLeBytes PREM_ZERO ++ List.replicate 16 0⟩⟩
 
 def mintData : ByteArray := ⟨⟨List.replicate 44 0 ++ [6, 1] ++ List.replicate 36 0⟩⟩
 

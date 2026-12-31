@@ -77,7 +77,7 @@ fn start(markets: usize) -> Owner {
 
     let markets: Vec<Address> = (0..markets as u64)
         .map(|id| {
-            let mut data = vec![0u8; 456];
+            let mut data = vec![0u8; crate::new_market::MARKET_SIZE];
             data[0..4].copy_from_slice(b"MKTP");
             put(
                 &mut data,

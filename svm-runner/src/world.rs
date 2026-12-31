@@ -319,7 +319,7 @@ impl World {
     pub fn check(&self) {
         let portfolios: u64 = self.portfolios.iter()
             .map(|p| self.of_portfolio(*p, "capital") + self.of_portfolio(*p, "totalLockedMm")).sum();
-        let pots = ["realizedPool", "insurance", "rewardAccrued", "buffer"];
+        let pots = ["realizedPool", "crossMarginBuffer", "rewardAccrued", "bankruptcyBuffer"];
         let markets: u64 = self.markets.iter().flat_map(|m| pots.map(|pot| self.of_market(*m, pot))).sum();
         assert_eq!(token_amount(&self.svm, &self.vault), portfolios + markets, "the money in the vault");
         for m in &self.markets {
@@ -354,7 +354,7 @@ impl World {
         self.send(self.pay_ix(WITHDRAW, o.pfl, o.kp.pubkey(), o.tok, amount), &[&o.kp])
     }
 
-    /// Somebody new pays `amount` into the insurance or the buffer of a market.
+    /// Somebody new pays `amount` into the cross-margin buffer or the bankruptcy buffer of a market.
     pub fn donate(&mut self, op: u8, mkt: Address, amount: u64) {
         let kp = Keypair::new();
         let tok = create_tok_acc(&mut self.svm, &self.mint, &kp.pubkey(), amount);
@@ -452,6 +452,11 @@ impl World {
         self.ix(vec![19], vec![AccountMeta::new(pfl, false), AccountMeta::new(owner, true)])
     }
 
+    /// Op 27: anybody closes a portfolio that a bankruptcy emptied, and `taker` gets its SOL.
+    pub fn close_emptied_ix(&self, pfl: Address, taker: Address) -> Instruction {
+        self.ix(vec![27], vec![AccountMeta::new(pfl, false), AccountMeta::new(taker, false)])
+    }
+
     /// Op 26: the resolved, empty market goes, and its SOL goes to `rent_to`.
     pub fn close_market_ix(&self, mkt: Address, rent_to: Address) -> Instruction {
         self.ix(vec![26], vec![AccountMeta::new(mkt, false), AccountMeta::new(rent_to, false)])
@@ -537,9 +542,9 @@ impl World {
 
 pub(crate) const DEPOSIT: u8 = 6;
 pub(crate) const WITHDRAW: u8 = 7;
-pub(crate) const DEPOSIT_INSURANCE: u8 = 8;
-pub(crate) const WITHDRAW_INSURANCE: u8 = 9;
-pub(crate) const DEPOSIT_BUFFER: u8 = 24;
-pub(crate) const WITHDRAW_BUFFER: u8 = 25;
+pub(crate) const DEPOSIT_CROSS_MARGIN_BUFFER: u8 = 8;
+pub(crate) const WITHDRAW_CROSS_MARGIN_BUFFER: u8 = 9;
+pub(crate) const DEPOSIT_BANKRUPTCY_BUFFER: u8 = 24;
+pub(crate) const WITHDRAW_BANKRUPTCY_BUFFER: u8 = 25;
 pub(crate) const START_WIND_DOWN: u8 = 14;
 pub(crate) const RESOLVE: u8 = 16;

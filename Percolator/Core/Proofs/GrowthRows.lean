@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.TakeoverRow
 import Percolator.Core.Proofs.TradeSignedRow
 import Percolator.Core.Proofs.TradeWithMatcherRow
@@ -194,13 +195,13 @@ theorem deposit_growth (kind : Audit.PayIn.Goal) : GrowthOpStep kind.op :=
     · cases kind with
       | portfolio =>
         have gained : Rec.Portfolio.readBytes call.goal.new.data = { Rec.Portfolio.readBytes call.goal.old.data with
-            capital := (Rec.Portfolio.readBytes call.goal.old.data).capital + call.amount } := got
+            capital := (Rec.Portfolio.readBytes call.goal.old.data).capital + call.amount, bankrupt := 0 } := got
         refine .places (dex := (portfolioAt call.c call.goal.key).dex)
           ⟨takes.1.2.1, takes.1.2.2.1, takes.1.2.2.2, rfl⟩ ?_ fun j within => legs rfl j within
         change (Rec.Portfolio.readBytes call.goal.new.data).dex = (Rec.Portfolio.readBytes call.goal.old.data).dex
         rw [gained]
-      | insurance => exact .none (not_portfolio (.inr (.inr (.inr after.1.2.2.1))))
-      | buffer => exact .none (not_portfolio (.inr (.inr (.inr after.1.2.2.1))))
+      | crossMarginBuffer => exact .none (not_portfolio (.inr (.inr (.inr after.1.2.2.1))))
+      | bankruptcyBuffer => exact .none (not_portfolio (.inr (.inr (.inr after.1.2.2.1))))
     · exact token done (moves.sourceBytes.2.1.trans moves.source.2.1)
     · exact token done (moves.destinationBytes.2.1.trans moves.destination.2.1)
 
@@ -254,8 +255,8 @@ theorem portfolio_shrinks {op : UInt8} (r : PortfolioText.Call op) (which : r.is
     rw [first]
     refine .portfolio isP now.2.2.2 fun l' mem _ => ?_
     have stays := Proofs.PortfolioThen.positionsStay r which happ
-    obtain ⟨l, inside, number, fine, open_⟩ := stays.2 l' mem
-    obtain ⟨l'', member, eq⟩ := (stays.1 l inside fine).2 open_
+    obtain ⟨l, inside, number, fine, open_, unspent⟩ := stays.2 l' mem
+    obtain ⟨l'', member, eq⟩ := (stays.1 l inside fine unspent).2 open_
     have nodup := ((Proofs.PortfolioSane.sane_after which happ).2.1 _ now).2.2.1
     have number'' : l''.marketId = l'.marketId := by
       rw [eq]
@@ -397,6 +398,23 @@ theorem closePortfolio_growth : GrowthOpStep IxOp.closeAccount :=
     · rw [List.mem_singleton.mp m]
       exact .same (congrArg (·.data) paid) (congrArg (·.owner) paid)
 
+open Percolator.Core.Audit Percolator.Core.Audit.OwnerOps in
+theorem closeEmptied_growth : GrowthOpStep IxOp.closeEmptied :=
+  of_each Percolator.Core.itself fun d ok _ => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+    have done : call.ok := ok
+    obtain ⟨shut, paid, -, only⟩ := CloseEmptiedText.closed call done
+    refine of_keys [call.pfl.key, call.taker.key]
+      (fun k out => call.after_of_onlyChanges done only out) fun k m => ?_
+    rcases List.mem_cons.mp m with first | m
+    · rw [first]
+      have size := (gone call done _ shut.2.1 shut.2.2).1
+      exact .none (not_portfolio (.inr (.inl size)))
+    · rw [List.mem_singleton.mp m]
+      exact .same (congrArg (·.data) paid) (congrArg (·.owner) paid)
+
 open Percolator.Core.Audit.OwnerOps in
 theorem closeMarket_growth : GrowthOpStep IxOp.closeMarket :=
   of_each Percolator.Core.itself fun d ok _ => by
@@ -421,7 +439,8 @@ theorem growthOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, GrowthOpSt
   intro op listed
   obtain ⟨⟨_, run⟩, member, rfl⟩ := List.mem_map.mp listed
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-  rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+  rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
@@ -431,8 +450,8 @@ theorem growthOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, GrowthOpSt
     | exact newPfl_growth
     | exact deposit_growth .portfolio
     | exact withdraw_growth
-    | exact deposit_growth .insurance
-    | exact potPayout_growth .insurance
+    | exact deposit_growth .crossMarginBuffer
+    | exact potPayout_growth .crossMarginBuffer
     | exact refresh_growth
     | exact TradeSignedAttempts.laterRows.growth
     | exact liquidate_growth
@@ -442,11 +461,12 @@ theorem growthOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, GrowthOpSt
     | exact resolve_growth
     | exact claim_growth
     | exact closePortfolio_growth
+    | exact closeEmptied_growth
     | exact potPayout_growth .reward
     | exact matcher_growth
     | exact TradeWithMatcherAttempts.laterRows.growth
-    | exact deposit_growth .buffer
-    | exact potPayout_growth .buffer
+    | exact deposit_growth .bankruptcyBuffer
+    | exact potPayout_growth .bankruptcyBuffer
     | exact closeMarket_growth
 
 /-- **Sentence 6 of the never page.** -/

@@ -17,7 +17,7 @@ open Percolator.Core.Audit Percolator.Oracles.Audit Percolator.Oracles.Audit.Ada
 open Percolator.Oracles.Audit.PriceFromTheFeed
 open Percolator.Oracles.Audit.AdapterCrank (Crank)
 open Percolator.Core.Audit.Cranks (Price)
-open Percolator.Insurance.Audit.ShareValue (Step CoreRun CoreRuns)
+open Percolator.BufferPools.Audit.ShareValue (Step CoreRun CoreRuns)
 open Percolator.Core.Proofs.Story (dex market vault otherVault)
 open Percolator.Oracles.Proofs.AdapterRuns (pid adapter authority)
 open Percolator.Oracles.Proofs.AdapterCrankReal (update)
@@ -250,7 +250,7 @@ theorem priceMoves (own : ∀ b bump, IsProgramAddress (AdapterInit.seeds b) bum
     rw [same]
     exact priceStep
   refine ⟨d, ok, adapterIs, marketIs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine .insurance ?_ (.core run1 (.nil _)) ?_
+  · refine .crossMarginBuffer ?_ (.core run1 (.nil _)) ?_
     · have after : d.committed = commitIx d.c d.metas d.sg post := by rw [committed, was, metas, sg]
       have start : d.start = { serializeTxWithCpi ready d.metas d.sg d.ix d.pid d.cpi with
           linkedCalleeProgs := d.linked, cpiReturnDataHandler := d.returns } := by

@@ -1,4 +1,5 @@
 import Percolator.Core.Proofs.NeverStep
+import Percolator.Core.Proofs.PortfolioKeeps
 import Percolator.Core.Proofs.OtherDexes
 import Percolator.Core.Proofs.Program
 import Percolator.Core.Proofs.WithdrawSane
@@ -56,9 +57,11 @@ open LeanSVM.Verify.Query Percolator.Core.Proofs.OtherDexes Percolator.Core.Proo
 theorem walk_others {len : UInt64} {chk : Query (Fin 2) len.toNat Unit}
     {dec : PassedWalk.State → Scalar PassedWalk.State}
     {comp : PassedWalk.State → PortfolioWalk.Seen → PortfolioWalk.Place → Scalar PortfolioWalk.Written}
-    {words : PortfolioWalk.Written → LeanSVM.Writes} {entry : Ptr → SolanaM Unit} {op : UInt8}
-    (wf : (PortfolioWalk.walk len chk dec comp words).WellFormed) (d : Attempt entry op 2)
-    (ran : RanCalling ((PortfolioWalk.walk len chk dec comp words).entry getClockSlot) d.c d.metas d.sg d.ix d.pid
+    {words : PortfolioWalk.Written → LeanSVM.Writes} {cap : PassedWalk.State → UInt64}
+    {marks : PassedWalk.State → Bool} {entry : Ptr → SolanaM Unit} {op : UInt8}
+    (wf : (PortfolioWalk.walk len chk dec comp words cap (markIf marks)).WellFormed) (d : Attempt entry op 2)
+    (ran : RanCalling ((PortfolioWalk.walk len chk dec comp words cap (markIf marks)).entry getClockSlot) d.c d.metas
+        d.sg d.ix d.pid
       d.committed d.calls) (ok : d.ok) (clear : ∀ v, Words.Clear (words v).words 8 96) :
     OthersStay d.c d.after d.pid (d.key 0) := by
   obtain ⟨facts, -⟩ := facts wf d ran
@@ -75,7 +78,8 @@ theorem walk_others {len : UInt64} {chk : Query (Fin 2) len.toNat Unit}
   · exact ⟨.inr facts.pfl, .inr ⟨now.size.trans facts.pfl.2.1.symm,
       fun long => absurd (long.symm.trans facts.pfl.2.1) (by decide), fun _ => (congrArg Rec.Portfolio.dex header :)⟩⟩
   · obtain ⟨a, member, rfl⟩ := List.mem_map.mp market
-    obtain ⟨v, new, -⟩ := (PortfolioWalk.walk len chk dec comp words).attempt_passed wf d ran ok _ member
+    obtain ⟨v, new, -⟩ := (PortfolioWalk.walk len chk dec comp words cap (markIf marks)).attempt_passed wf d ran ok _
+        member
     obtain ⟨_, -, -, is⟩ := mem_passed member
     have old : d.c.acctOrEmpty a.key = a.old := by rw [is]; rfl
     have after : d.after.acctOrEmpty a.key = a.new := by rw [is]; rfl
@@ -109,25 +113,28 @@ private theorem market_clear (w : PortfolioWalk.Written) :
   constructor
   · exact ClearPosition.clear_of (offs := [360, 368, 376, 384]) rfl (by decide)
   · by_cases long : (w.side == SIDE_LONG) = true
-    · refine ClearPosition.clear_of (offs := [360, 368, 376, 384, 0, 392, 352, 320, 336, 328]) ?_ (by decide)
+    · refine ClearPosition.clear_of (offs := [360, 368, 376, 384, 0, 456, 392, 352, 320, 336, 328]) ?_ (by decide)
       unfold PortfolioWalk.sideWords
       simp only [ite_eq_left long]
       rfl
-    · refine ClearPosition.clear_of (offs := [360, 368, 376, 384, 0, 392, 352, 328, 344, 320]) ?_ (by decide)
+    · refine ClearPosition.clear_of (offs := [360, 368, 376, 384, 0, 456, 392, 352, 328, 344, 320]) ?_ (by decide)
       unfold PortfolioWalk.sideWords
       simp only [ite_eq_right long]
       rfl
 
-open Percolator.Core.Audit.PortfolioText Percolator.Core.Proofs.PortfolioSane in
+open Percolator.Core.Audit.PortfolioText Percolator.Core.Proofs.PortfolioSane Percolator.Core.Proofs.PortfolioAttempt in
 /-- A successful portfolio call writes only records of its DEX. -/
 theorem portfolio_others {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (ok : r.ok) :
     OtherDexes.OthersStay r.c r.after r.pid r.dex.key := by
   rcases which with is | is
   all_goals cases is
-  · exact walk_others PortfolioProgram.refresh.wellFormed r (PortfolioRan.refresh_ran ok) ok
-      fun v => (market_clear v).1
-  · exact walk_others PortfolioProgram.closeBroken.wellFormed r (PortfolioRan.close_ran ok) ok
-      fun v => (market_clear v).2
+  · have wf := PortfolioProgram.refresh.wellFormed
+    have ran := PortfolioRan.refresh_ran ok
+    unfold Impl.PortfolioWalk.refresh at wf ran
+    rw [PortfolioKeeps.no_mark] at wf ran
+    exact walk_others (cap := (·.c)) (marks := fun _ => false) wf r ran ok fun v => (market_clear v).1
+  · exact walk_others (cap := fun _ => 0) (marks := (·.c != 0)) PortfolioProgram.closeBroken.wellFormed r
+      (PortfolioRan.close_ran ok) ok fun v => (market_clear v).2
 
 open Percolator.Core.Audit.PortfolioText Percolator.Core.Proofs.PortfolioSane in
 /-- A successful portfolio call in a sane DEX: a step, and every DEX is sane afterwards. -/

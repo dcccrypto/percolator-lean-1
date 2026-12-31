@@ -1,5 +1,6 @@
 import Percolator.Core.Proofs.PortfolioLegs
 import Percolator.Core.Proofs.ClearPositionRecords
+import LeanSVM.Verify.ReadBytesInverse
 
 /-!
 # The portfolio after a refresh or mode 0
@@ -14,13 +15,14 @@ open LeanSVM.Verify.HandlerContract LeanSVM.Verify.DslSubWordAndSize LeanSVM.Ver
 open Percolator Percolator.Core.Audit.Positions Percolator.Core.Proofs.Words Percolator.Core.Proofs.PortfolioAttempt
 open Percolator.Core.Audit (positionIn noPosition)
 open Percolator.Core.Proofs.PortfolioBooked (placeAt tableOf)
+open Percolator.Core.Proofs.PortfolioAttempt (markIf markWords markIf_words)
 open Percolator.Core.Proofs.PortfolioLegs (placeAt_leg)
 open Percolator.Core.Proofs.ClearPosition (clear_of apart_of put_append put_cons)
 open Percolator.Core.Impl.PortfolioWalk (walk Seen Place Written place seen placeWords)
 
 variable {len : UInt64} {chk : Query (Fin 2) len.toNat Unit} {dec : State → Scalar State}
   {comp : State → Seen → Place → Scalar Written} {words : Written → LeanSVM.Writes}
-  {entry : Ptr → SolanaM Unit} {op : UInt8}
+  {cap : State → UInt64} {marks : State → Bool} {entry : Ptr → SolanaM Unit} {op : UInt8}
 
 /-! ### One record -/
 
@@ -187,7 +189,7 @@ theorem leg_elsewhere {d : ByteArray} {j k : Nat} (hj : j < 8) (ne : k ≠ j) (v
   omega
 
 theorem row_eq (j : Nat) (v : Written) :
-    Walk.shift ((walk len chk dec comp words).recAt j) ((placeWords v).words ++
+    Walk.shift ((walk len chk dec comp words cap (markIf marks)).recAt j) ((placeWords v).words ++
       if v.gone then (List.range (Rec.Leg.size.toNat / 8)).map fun k => ((UInt64.ofNat (8 * k), 0) : UInt64 × UInt64)
       else []) = row (136 + j * 96) v := by
   unfold row Walk.shift
@@ -243,7 +245,7 @@ theorem TurnOf.same {t u : ByteArray} {e : TrailEntry} {s : State} {j : Nat} {v 
 abbrev stateAfter (v : Written) : State := ⟨v.free, v.debt, v.spare, v.slot⟩
 
 theorem turn {g g' : Walk.Done} {e : TrailEntry} (size : g.table.size = 904)
-    (h : (walk len chk dec comp words).writeStep g e = .ok g') :
+    (h : (walk len chk dec comp words cap (markIf marks)).writeStep g e = .ok g') :
     ∃ j v, TurnOf comp g.table e g.state j v ∧ g'.state = stateAfter v ∧
       g'.table = put g.table (row (136 + j * 96) v) ∧ g'.head = g.head ++ row (136 + j * 96) v ∧
       positionIn g'.table j = written (positionIn g.table j) v ∧ ∀ k ≠ j, positionIn g'.table k = positionIn g.table
@@ -257,7 +259,8 @@ theorem turn {g g' : Walk.Done} {e : TrailEntry} (size : g.table.size = 904)
   cases one
   rw [inUse_eq] at used
   rw [recMarket_eq] at key
-  have both := row_eq (len := len) (chk := chk) (dec := dec) (comp := comp) (words := words) j v
+  have both := row_eq (cap := cap) (marks := marks) (len := len) (chk := chk) (dec := dec) (comp := comp) (words :=
+      words) j v
   have table : g'.table = put g.table (row (136 + j * 96) v) := by
     cases h
     exact (applyWords_eq _ _).trans (congrArg (put g.table) both)
@@ -296,7 +299,8 @@ structure Turned (comp : State → Seen → Place → Scalar Written) (g g' : Wa
   still : (∀ p < es.length, positionIn g'.table (js p) = positionIn g.table (js p)) → g'.table = g.table
 
 theorem turned : ∀ (es : List TrailEntry) {g g' : Walk.Done}, g.table.size = 904 → (es.map (·.key)).Nodup →
-    es.foldlM (walk len chk dec comp words).writeStep g = .ok g' → ∃ state js, Turned comp g g' es state js
+    es.foldlM (walk len chk dec comp words cap (markIf marks)).writeStep g = .ok g' → ∃ state js,
+        Turned comp g g' es state js
   | [], g, _, size, _, h => by
     cases h
     exact ⟨fun _ => g.state, fun _ => 0, rfl, rfl, size, ⟨[], by simp, rfl, fun _ m => nomatch m⟩,
@@ -364,6 +368,27 @@ theorem header_words {d : ByteArray} (size : d.size = 904) (free locked mm im : 
     [u32_other (c 4 4 (by decide)) d, key_other (c 8 32 (by decide)) d, key_other (c 40 32 (by decide)) d,
       key_other (c 72 32 (by decide)) d, v 104 (by decide), v 112 (by decide), v 120 (by decide), v 128 (by decide)]
 
+/-- The same with the mark in front. -/
+theorem header_marked {d : ByteArray} (size : d.size = 904) (b : Bool) (free locked mm im : UInt64) :
+    Rec.Portfolio.readBytes (put d (markWords b ++ [(104, free), (112, locked), (120, mm), (128, im)])) =
+      { Rec.Portfolio.readBytes d with
+        bankrupt := if b then 1 else (Rec.Portfolio.readBytes d).bankrupt
+        capital := free, totalLockedMm := locked, totalMm := mm, totalIm := im } := by
+  cases b
+  · exact header_words size free locked mm im
+  have offs : (markWords true ++ [(104, free), (112, locked), (120, mm), (128, im)] : Contract.Words).map (·.1.toNat) =
+    [0, 104, 112, 120, 128] := rfl
+  have c (o m : Nat) (h : ∀ a ∈ [0, 104, 112, 120, 128], o + m ≤ a ∨ a + 8 ≤ o) := clear_of offs h
+  have v (o : Nat) (h : (∀ a ∈ [0, 104, 112, 120, 128], a = o ∨ o + 8 ≤ a ∨ a + 8 ≤ o) ∧ o + 8 ≤ 904) :=
+    u64_put (apart_of offs h.1) (size ▸ h.2)
+  have word : byteArrayReadU64 (put d (markWords true ++ [(104, free), (112, locked), (120, mm), (128, im)])) 0 =
+      Rec.Portfolio.bankruptWord := v 0 (by decide)
+  have mark : byteArrayReadU32 (put d (markWords true ++ [(104, free), (112, locked), (120, mm), (128, im)])) 4 = 1 :=
+    (LeanSVM.Verify.ReadBytesInverse.u64Of_inj (lo' := Rec.Portfolio.marker) (hi' := 1) word).2
+  svm_struct_congr
+    [mark, key_other (c 8 32 (by decide)) d, key_other (c 40 32 (by decide)) d,
+      key_other (c 72 32 (by decide)) d, v 104 (by decide), v 112 (by decide), v 120 (by decide), v 128 (by decide)]
+
 theorem header_other {ws : Contract.Words} (h : Clear ws 0 136) (d : ByteArray) :
     Rec.Portfolio.readBytes (put d ws) = Rec.Portfolio.readBytes d := by
   have c {o n : Nat} (le : o + n ≤ 136) : Clear ws o n := h.sub (Nat.zero_le _) (by omega)
@@ -374,7 +399,8 @@ theorem header_other {ws : Contract.Words} (h : Clear ws 0 136) (d : ByteArray) 
       u64_other (c (o := 120) (by decide)) d, u64_other (c (o := 128) (by decide)) d]
 
 /-- The portfolio data `t'` after the call, from the data `t` before it. -/
-structure After (comp : State → Seen → Place → Scalar Written) (passed : List (AttemptAccount Rec.Market))
+structure After (comp : State → Seen → Place → Scalar Written) (cap : State → UInt64) (marks : State → Bool)
+    (passed : List (AttemptAccount Rec.Market))
     (t t' : ByteArray) (state : Nat → State) (js : Nat → Nat) : Prop where
   size : t'.size = 904
   marker : byteArrayReadU32 t' 0 = byteArrayReadU32 t 0
@@ -384,20 +410,25 @@ structure After (comp : State → Seen → Place → Scalar Written) (passed : L
       state (p + 1) = stateAfter v ∧ positionIn t' (js p) = written (positionIn t (js p)) v
   others : ∀ k < 8, (∀ p < passed.length, js p ≠ k) → positionIn t' k = positionIn t k
   header : ∃ locked mm im : UInt64, Rec.Portfolio.readBytes t' = { Rec.Portfolio.readBytes t with
-      capital := (state passed.length).c, totalLockedMm := locked, totalMm := mm, totalIm := im } ∧
+      bankrupt := if marks (state passed.length) then 1 else (Rec.Portfolio.readBytes t).bankrupt
+      capital := cap (state passed.length), totalLockedMm := locked, totalMm := mm, totalIm := im } ∧
     locked.toNat = summed t' (·.lockedMm) ∧ mm.toNat = summed t' (·.cachedMm) ∧ im.toNat = summed t' (·.cachedIm)
   /-- If header and records read the same, not a single byte has changed. -/
   still : Rec.Portfolio.readBytes t' = Rec.Portfolio.readBytes t → (∀ j < 8, positionIn t' j = positionIn t j) → t' = t
 
-theorem table_after (wf : (walk len chk dec comp words).WellFormed) (d : Attempt entry op 2)
-    (ran : RanCalling ((walk len chk dec comp words).entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed
+theorem table_after (wf : (walk len chk dec comp words cap (markIf marks)).WellFormed) (d : Attempt entry op 2)
+    (ran : RanCalling ((walk len chk dec comp words cap (markIf marks)).entry getClockSlot) d.c d.metas d.sg d.ix d.pid
+        d.committed
       d.calls) (ok : d.ok) :
-    ∃ s1 state js, (seenBy d).rest.foldlM ((walk len chk dec comp words).lookOne (tableOf d))
-        ((walk len chk dec comp words).start (byteArrayReadU64 (tableOf d) Rec.Portfolio.capitalOff.toNat) d.c.slot) =
+    ∃ s1 state js, (seenBy d).rest.foldlM ((walk len chk dec comp words cap (markIf marks)).lookOne (tableOf d))
+        ((walk len chk dec comp words cap (markIf marks)).start (byteArrayReadU64 (tableOf d)
+            Rec.Portfolio.capitalOff.toNat) d.c.slot) =
           .ok s1 ∧ (dec s1).eval = .ok (state 0) ∧
-      After comp (d.passed Rec.Market.readBytes) (tableOf d) (d.after.acctOrEmpty (d.key 1)).data state js := by
+      After comp cap marks (d.passed Rec.Market.readBytes) (tableOf d) (d.after.acctOrEmpty (d.key 1)).data state js :=
+          by
   obtain ⟨facts, -⟩ := facts wf d ran
-  obtain ⟨out, saw, -, evaluated, wrote, keys, olds, once, -⟩ := (walk len chk dec comp words).attempt wf d ran
+  obtain ⟨out, saw, -, evaluated, wrote, keys, olds, once, -⟩ := (walk len chk dec comp words cap (markIf
+      marks)).attempt wf d ran
   have size : (tableOf d).size = 904 := facts.pfl.2.1
   have after := eval_afterChecks evaluated
   rw [saw.acct, ← d.key_eq saw] at after
@@ -415,11 +446,14 @@ theorem table_after (wf : (walk len chk dec comp words).WellFormed) (d : Attempt
       locked.toNat = summed g.table (·.lockedMm) ∧ mm.toNat = summed g.table (·.cachedMm) ∧
       im.toNat = summed g.table (·.cachedIm) := by
     have value {off : UInt64} {f : Rec.Leg → UInt64} {v : UInt64} (same : ∀ j, byteArrayReadU64 g.table
-        ((walk len chk dec comp words).recAt j + off.toNat) = f (positionIn g.table j))
-        (h : (if ((List.range (walk len chk dec comp words).table.count.toNat).map fun j => (byteArrayReadU64 g.table
-          ((walk len chk dec comp words).recAt j + off.toNat)).toNat).sum < 2 ^ 64 then
-          .ok (UInt64.ofNat ((List.range (walk len chk dec comp words).table.count.toNat).map fun j =>
-            (byteArrayReadU64 g.table ((walk len chk dec comp words).recAt j + off.toNat)).toNat).sum)
+        ((walk len chk dec comp words cap (markIf marks)).recAt j + off.toNat) = f (positionIn g.table j))
+        (h : (if ((List.range (walk len chk dec comp words cap (markIf marks)).table.count.toNat).map fun j =>
+            (byteArrayReadU64 g.table
+          ((walk len chk dec comp words cap (markIf marks)).recAt j + off.toNat)).toNat).sum < 2 ^ 64 then
+          .ok (UInt64.ofNat ((List.range (walk len chk dec comp words cap (markIf marks)).table.count.toNat).map fun j
+              =>
+            (byteArrayReadU64 g.table ((walk len chk dec comp words cap (markIf marks)).recAt j +
+                off.toNat)).toNat).sum)
           else .error Err.arithmeticOverflow : Except UInt64 UInt64) = .ok v) : v.toNat = summed g.table f := by
       refine (sum_ok h).trans (congrArg List.sum (List.map_congr_left fun j _ => ?_))
       rw [same]
@@ -438,16 +472,29 @@ theorem table_after (wf : (walk len chk dec comp words).WellFormed) (d : Attempt
     exact ⟨a, b, c, rfl, value (fun j => by rw [positionIn_eq]; rfl) ha, value (fun j => by rw [positionIn_eq]; rfl) hb,
       value (fun j => by rw [positionIn_eq]; rfl) hc⟩
   -- what is written into the portfolio
-  have listed : (d.key 1, ws ++ [(104, g.state.c), (112, locked), (120, mm), (128, im)]) ∈ out := by
+  have listed : (d.key 1, ws ++ (markWords (marks g.state) ++
+      [(104, cap g.state), (112, locked), (120, mm), (128, im)])) ∈ out := by
     cases after
     rw [head]
+    have is : ((walk len chk dec comp words cap (markIf marks)).finish
+        (byteArrayReadU64 (tableOf d) Rec.Portfolio.capitalOff.toNat) g.state [locked, mm, im]).words =
+        markWords (marks g.state) ++ [(104, cap g.state), (112, locked), (120, mm), (128, im)] :=
+      markIf_words ..
+    rw [is]
     exact List.mem_append_right _ (List.mem_singleton.mpr rfl)
   have there := facts.pflThere
+  obtain ⟨tail, isTail⟩ : ∃ tail : Contract.Words, tail = markWords (marks g.state) ++
+      [(104, cap g.state), (112, locked), (120, mm), (128, im)] := ⟨_, rfl⟩
+  rw [← isTail] at listed
+  have offs : tail.map (·.1.toNat) = (if marks g.state then [0] else []) ++ [104, 112, 120, 128] := by
+    rw [isTail]
+    unfold markWords
+    cases marks g.state <;> rfl
   have data : (d.after.acctOrEmpty (d.key 1)).data =
-      put g.table [(104, g.state.c), (112, locked), (120, mm), (128, im)] := by
+      put g.table tail := by
     have now : d.committed.acctOrEmpty (d.key 1) = { d.c.acctOrEmpty (d.key 1) with
         data := afterWrites (d.c.acctOrEmpty (d.key 1))
-          (ws ++ [(104, g.state.c), (112, locked), (120, mm), (128, im)]) } := by
+          (ws ++ tail) } := by
       cases get : d.c.accts (d.key 1) with
       | none => exact absurd (by simp [Chain.acctOrEmpty, get]) there
       | some a =>
@@ -456,26 +503,30 @@ theorem table_after (wf : (walk len chk dec comp words).WellFormed) (d : Attempt
     rw [d.after_acct ok (.inl (by rw [now]; exact there)), now]
     dsimp only
     rw [afterWrites_eq, put_append, table]
-  have leg (j : Nat) : positionIn (put g.table [(104, g.state.c), (112, locked), (120, mm), (128, im)]) j =
+  have leg (j : Nat) : positionIn (put g.table tail) j =
       positionIn g.table j := by
     rw [positionIn_eq, positionIn_eq]
-    have offs : ([(104, g.state.c), (112, locked), (120, mm), (128, im)] : Contract.Words).map (·.1.toNat) =
-      [104, 112, 120, 128] := rfl
     refine leg_other (clear_of offs fun a m => ?_) _
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-    omega
+    split at m <;> simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at m <;>
+      omega
   have sum (f : Rec.Leg → UInt64) :
-      summed (put g.table [(104, g.state.c), (112, locked), (120, mm), (128, im)]) f = summed g.table f :=
+      summed (put g.table tail) f = summed g.table f :=
     congrArg List.sum (List.map_congr_left fun j _ => by rw [leg])
   have length := congrArg List.length (keys Rec.Market.readBytes)
   rw [List.length_map, List.length_map] at length
   refine ⟨s1, state, js, looked, first ▸ decided, ?_⟩
   rw [data]
-  have marker : byteArrayReadU32 (put g.table [(104, g.state.c), (112, locked), (120, mm), (128, im)]) 0 =
-      byteArrayReadU32 (tableOf d) 0 := by
-    have low : Clear [(104, g.state.c), (112, locked), (120, mm), (128, im)] 0 4 :=
-      clear_of (offs := [104, 112, 120, 128]) rfl (by decide)
-    rw [u32_other low, table, u32_other (clear.sub (Nat.le_refl 0) (by decide))]
+  have old : byteArrayReadU32 (tableOf d) 0 = Rec.Portfolio.marker := facts.pfl.2.2.1
+  have marker : byteArrayReadU32 (put g.table tail) 0 = byteArrayReadU32 (tableOf d) 0 := by
+    cases marked : marks g.state
+    · have low : Clear tail 0 4 := clear_of offs (by rw [marked]; decide)
+      rw [u32_other low, table, u32_other (clear.sub (Nat.le_refl 0) (by decide))]
+    · have word : byteArrayReadU64 (put g.table tail) 0 = Rec.Portfolio.bankruptWord := by
+        refine (u64_put (apart_of offs (by rw [marked]; decide)) (by rw [size']; decide)).trans ?_
+        rw [isTail, marked]
+        rfl
+      rw [old]
+      exact (LeanSVM.Verify.ReadBytesInverse.u64Of_inj (lo' := Rec.Portfolio.marker) (hi' := 1) word).1
   refine ⟨by rw [put_size, size'], marker, fun p lt => ?_, fun k _ no => ?_, ⟨locked, mm, im, ?_, by rw [sum, isLocked],
     by rw [sum, isMm], by rw [sum, isIm]⟩, fun sameHeader sameLegs => ?_⟩
   · have ltRest : p < (seenBy d).rest.length := length ▸ lt
@@ -488,18 +539,30 @@ theorem table_after (wf : (walk len chk dec comp words).WellFormed) (d : Attempt
     obtain ⟨v, here, next, leg'⟩ := each p ltRest
     exact ⟨here.inside, here.used, here.market.trans keyIs.symm, v, oldIs ▸ here.computed, next, (leg _).trans leg'⟩
   · exact (leg k).trans (others k (length ▸ no))
-  · rw [header_words size', length, last, table, header_other clear]
+  · rw [isTail, header_marked size', length, last, table, header_other clear]
   · have now : g.table = tableOf d := still fun p lt => (leg _).symm.trans (sameLegs _ (by
       obtain ⟨_, here, -⟩ := each p lt
       exact here.inside))
-    rw [header_words size', now] at sameHeader
+    rw [isTail, header_marked size', now] at sameHeader
     rw [now]
     refine put_still fun w m => ?_
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl | rfl | rfl
-    · exact congrArg Rec.Portfolio.capital sameHeader
-    · exact congrArg Rec.Portfolio.totalLockedMm sameHeader
-    · exact congrArg Rec.Portfolio.totalMm sameHeader
-    · exact congrArg Rec.Portfolio.totalIm sameHeader
+    rw [isTail] at m
+    rcases List.mem_append.mp m with inMark | inSums
+    · cases marked : marks g.state
+      · rw [marked] at inMark
+        cases inMark
+      rw [marked] at inMark sameHeader
+      cases List.mem_singleton.mp inMark
+      have one : byteArrayReadU32 (tableOf d) 4 = 1 := (congrArg Rec.Portfolio.bankrupt sameHeader).symm
+      change Rec.Portfolio.bankruptWord = (byteArrayReadU32 (tableOf d) 0).toUInt64 |||
+        (byteArrayReadU32 (tableOf d) 4).toUInt64 <<< 32
+      rw [old, one]
+      rfl
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at inSums
+      rcases inSums with rfl | rfl | rfl | rfl
+      · exact congrArg Rec.Portfolio.capital sameHeader
+      · exact congrArg Rec.Portfolio.totalLockedMm sameHeader
+      · exact congrArg Rec.Portfolio.totalMm sameHeader
+      · exact congrArg Rec.Portfolio.totalIm sameHeader
 
 end Percolator.Core.Proofs.PortfolioTable

@@ -113,7 +113,7 @@ theorem same_market (sizeA : a.size = Rec.Market.size.toNat) (sizeB : b.size = R
   rw [sizeB]
   simp only [Rec.Market.readBytes, Rec.Market.mk.injEq] at same
   obtain ⟨h1, h2, h3, h4, k1, k2, k3, k4, k5, k6, w1, w2, w3, w4, w5, w6, w7, w8, w9, v1, v2, v3, v4, v5, v6, v7, v8,
-    v9, u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13⟩ := same
+    v9, u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15⟩ := same
   have head := (((((same32 marker).join (same8 h1)).join (same8 h2)).join (same16 h3)).join (same64 h4))
   have keys := ((((((head.join (sameKey k1)).join (sameKey k2)).join (sameKey k3)).join (sameKey k4)).join
     (sameKey k5)).join (sameKey k6))
@@ -123,7 +123,7 @@ theorem same_market (sizeA : a.size = Rec.Market.size.toNat) (sizeB : b.size = R
     (same64 v5)).join (same64 v6)).join (same64 v7)).join (same64 v8)).join (same64 v9)
   exact ((((((((sides.join (same64 u1)).join (same64 u2)).join (same64 u3)).join (same64 u4)).join
     (same64 u5)).join (same64 u6)).join (same64 u7)).join (same64 u8)).join (same64 u9) |>.join (same64 u10)
-    |>.join (same64 u11) |>.join (same64 u12) |>.join (same64 u13)
+    |>.join (same64 u11) |>.join (same64 u12) |>.join (same64 u13) |>.join (same64 u14) |>.join (same64 u15)
 
 theorem same_place (j : Nat) (same : positionIn a j = positionIn b j) : SameAt a b (136 + j * 96) 96 := by
   rw [Words.positionIn_eq, Words.positionIn_eq] at same

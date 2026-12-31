@@ -17,8 +17,8 @@ accounts Claim := mkt, pfl
 
 /-- What Op 17 reads. -/
 structure Seen where
-  (base gain num den pool gains capital insurance buffer rewards : UInt64)
-  (noInsuranceKey noBufferKey noRecipient : Bool)
+  (base gain num den pool gains capital crossMarginBuffer bankruptcyBuffer rewards : UInt64)
+  (noCrossMarginBufferKey noBankruptcyBufferKey noRecipient : Bool)
 
 /-- What it computes. -/
 structure Paid where
@@ -48,20 +48,21 @@ The position holds no locked margin: a flat position never does (`Audit.Position
       (← Rec.Leg.qAt.lockedMm pfl base) == 0) PErr.nonzeroState
     return ⟨base, ← Rec.Leg.qAt.posPnl pfl base, ← Rec.Market.q.resolvedNum mkt, ← Rec.Market.q.resolvedDen mkt,
       ← Rec.Market.q.realizedPool mkt, ← Rec.Market.q.totalPosPnl mkt, ← Rec.Portfolio.q.capital pfl,
-      ← Rec.Market.q.insurance mkt, ← Rec.Market.q.buffer mkt, ← Rec.Market.q.rewardAccrued mkt,
-      ← keyIsZero (Rec.Market.q.insuranceAuth mkt), ← keyIsZero (Rec.Market.q.bufferAuth mkt),
+      ← Rec.Market.q.crossMarginBuffer mkt, ← Rec.Market.q.bankruptcyBuffer mkt, ← Rec.Market.q.rewardAccrued mkt,
+      ← keyIsZero (Rec.Market.q.crossMarginBufferAuth mkt), ← keyIsZero (Rec.Market.q.bankruptcyBufferAuth mkt),
       ← keyIsZero (Rec.Market.q.rewardRecipient mkt)⟩
   compute := fun v _ => do
     let pay ← Scalar.mulDiv v.gain (if v.den == 0 then 0 else v.num) (if v.den == 0 then 1 else v.den)
     Scalar.require (pay <= v.pool) PErr.insufficientFunds
     let gains ← Scalar.sub v.gains v.gain
     let capital ← Scalar.add v.capital pay
-    let home ← handOn gains (v.pool - pay) v.insurance v.buffer v.rewards (!v.noInsuranceKey) v.noBufferKey (!v.noRecipient)
+    let home ← handOn gains (v.pool - pay) v.crossMarginBuffer v.bankruptcyBuffer v.rewards (!v.noCrossMarginBufferKey)
+        v.noBankruptcyBufferKey (!v.noRecipient)
     return ⟨gains, capital, home⟩
   fields := fun i v _ n =>
     if i = 0 then
-      Rec.Market.set [.realizedPool n.home.pool, .totalPosPnl n.gains, .insurance n.home.insurance,
-        .buffer n.home.buffer, .rewardAccrued n.home.rewards]
+      Rec.Market.set [.realizedPool n.home.pool, .totalPosPnl n.gains, .crossMarginBuffer n.home.crossMarginBuffer,
+        .bankruptcyBuffer n.home.bankruptcyBuffer, .rewardAccrued n.home.rewards]
     else Rec.Portfolio.Put.writes (.capital n.capital)
       (Rec.Leg.initAt v.base ⟨0, 0, 0, 0, 0, Pubkey.zero, 0, 0, 0, 0, 0, 0⟩)
   event := fun v slot _ => ⟨17, slot, v.gain, 0, 0⟩

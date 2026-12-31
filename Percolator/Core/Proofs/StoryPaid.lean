@@ -1,7 +1,7 @@
 import Percolator.Core.Proofs.StoryBegin
 
 /-!
-# One history of Core: the deposits, the insurance and the buffer
+# One history of Core: the deposits, the cross-margin buffer and the bankruptcy buffer
 -/
 set_option autoImplicit false
 
@@ -11,28 +11,31 @@ open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit
 open Percolator.Core.Audit.PayIn
 
 theorem paid_portfolio {n : UInt64} {o b : Body} (will : IsBody b Rec.Portfolio.accountSize Rec.Portfolio.marker)
-    (record : { Rec.Portfolio.readBytes o.data with capital := (Rec.Portfolio.readBytes o.data).capital + n } =
+    (record : { Rec.Portfolio.readBytes o.data with
+      capital := (Rec.Portfolio.readBytes o.data).capital + n, bankrupt := 0 } =
       Rec.Portfolio.readBytes b.data)
     (places : ∀ j < 8, positionIn o.data j = positionIn b.data j) (x : ChainAcct)
     (got : Goal.portfolio.Got o.data x.data n) (takes : Goal.portfolio.Takes x program dex)
     (same : Goal.portfolio = .portfolio → ∀ j < 8, positionIn x.data j = positionIn o.data j) : x.data = b.data :=
   portfolio_is takes.1 will (got.trans record) fun j low => (same rfl j low).trans (places j low)
 
-/-- `n` more in the insurance. -/
-def moreInsurance (n : UInt64) (m : Rec.Market) : Rec.Market := { m with insurance := m.insurance + n }
-/-- `n` more in the buffer. -/
-def moreBuffer (n : UInt64) (m : Rec.Market) : Rec.Market := { m with buffer := m.buffer + n }
+/-- `n` more in the cross-margin buffer. -/
+def moreCrossMarginBuffer (n : UInt64) (m : Rec.Market) : Rec.Market := { m with crossMarginBuffer :=
+    m.crossMarginBuffer + n }
+/-- `n` more in the bankruptcy buffer. -/
+def moreBankruptcyBuffer (n : UInt64) (m : Rec.Market) : Rec.Market := { m with bankruptcyBuffer :=
+    m.bankruptcyBuffer + n }
 
-theorem paid_insurance {n : UInt64} {o b : Body} (will : IsBody b Rec.Market.size Rec.Market.marker)
-    (record : moreInsurance n (Rec.Market.readBytes o.data) = Rec.Market.readBytes b.data) (x : ChainAcct)
-    (got : Goal.insurance.Got o.data x.data n) (takes : Goal.insurance.Takes x program dex)
-    (_ : Goal.insurance = .portfolio → ∀ j < 8, positionIn x.data j = positionIn o.data j) : x.data = b.data :=
+theorem paid_crossMarginBuffer {n : UInt64} {o b : Body} (will : IsBody b Rec.Market.size Rec.Market.marker)
+    (record : moreCrossMarginBuffer n (Rec.Market.readBytes o.data) = Rec.Market.readBytes b.data) (x : ChainAcct)
+    (got : Goal.crossMarginBuffer.Got o.data x.data n) (takes : Goal.crossMarginBuffer.Takes x program dex)
+    (_ : Goal.crossMarginBuffer = .portfolio → ∀ j < 8, positionIn x.data j = positionIn o.data j) : x.data = b.data :=
   market_is takes.1 will (got.trans record)
 
-theorem paid_buffer {n : UInt64} {o b : Body} (will : IsBody b Rec.Market.size Rec.Market.marker)
-    (record : moreBuffer n (Rec.Market.readBytes o.data) = Rec.Market.readBytes b.data) (x : ChainAcct)
-    (got : Goal.buffer.Got o.data x.data n) (takes : Goal.buffer.Takes x program dex)
-    (_ : Goal.buffer = .portfolio → ∀ j < 8, positionIn x.data j = positionIn o.data j) : x.data = b.data :=
+theorem paid_bankruptcyBuffer {n : UInt64} {o b : Body} (will : IsBody b Rec.Market.size Rec.Market.marker)
+    (record : moreBankruptcyBuffer n (Rec.Market.readBytes o.data) = Rec.Market.readBytes b.data) (x : ChainAcct)
+    (got : Goal.bankruptcyBuffer.Got o.data x.data n) (takes : Goal.bankruptcyBuffer.Takes x program dex)
+    (_ : Goal.bankruptcyBuffer = .portfolio → ∀ j < 8, positionIn x.data j = positionIn o.data j) : x.data = b.data :=
   market_is takes.1 will (got.trans record)
 
 /-- The payment is allowed. -/
@@ -82,46 +85,52 @@ theorem to_cleoPaid : Leads bobPaid (payMetas cleo cleoKey cleoTokens) [cleoKey]
 
 theorem small_cleoPaid : Small cleoPaid := small_of (by decide +kernel)
 
-theorem small_insuranceShared : Small insuranceShared := small_of (by decide +kernel)
+theorem small_crossMarginBufferShared : Small crossMarginBufferShared := small_of (by decide +kernel)
 
-theorem insured_record : moreInsurance 1600000000 (Rec.Market.readBytes insuranceShared.market.data) =
-    Rec.Market.readBytes insured.market.data := by market_record
+theorem crossMarginBacked_record : moreCrossMarginBuffer 1600000000 (Rec.Market.readBytes
+    crossMarginBufferShared.market.data) =
+    Rec.Market.readBytes crossMarginBacked.market.data := by market_record
 
-theorem insured_allowed : (payCall small_insuranceShared .insurance market saver poolTokens 1600000000
+theorem crossMarginBacked_allowed : (payCall small_crossMarginBufferShared .crossMarginBuffer market saver poolTokens
+    1600000000
     (by decide +kernel)).Allowed := by may_pay
 
-theorem to_insured : Leads insuranceShared (payMetas market saver poolTokens) [saver]
-    (amountData Goal.insurance.op 1600000000)
-    insured := by
-  have p := put_market insuranceShared insured.market insured.vault 3400000000
-  refine pay_step small_insuranceShared .insurance market saver poolTokens 1600000000 (by decide +kernel)
-    insuranceShared.market
-    insured.market 5000000000 3400000000 3610000000 5210000000 market_in
-    poolTokens_in vault_in insured_allowed (by has_tokens) ⟨rfl, rfl, by decide⟩
-    (paid_insurance ⟨by decide +kernel, by decide +kernel⟩ insured_record)
+theorem to_crossMarginBacked : Leads crossMarginBufferShared (payMetas market saver poolTokens) [saver]
+    (amountData Goal.crossMarginBuffer.op 1600000000)
+    crossMarginBacked := by
+  have p := put_market crossMarginBufferShared crossMarginBacked.market crossMarginBacked.vault 3400000000
+  refine pay_step small_crossMarginBufferShared .crossMarginBuffer market saver poolTokens 1600000000
+      (by decide +kernel)
+    crossMarginBufferShared.market
+    crossMarginBacked.market 5000000000 3400000000 3610000000 5210000000 market_in
+    poolTokens_in vault_in crossMarginBacked_allowed (by has_tokens) ⟨rfl, rfl, by decide⟩
+    (paid_crossMarginBuffer ⟨by decide +kernel, by decide +kernel⟩ crossMarginBacked_record)
     (by decide) rfl (by decide +kernel) (by decide +kernel) p.1 p.2
 
-theorem small_insured : Small insured := small_of (by decide +kernel)
+theorem small_crossMarginBacked : Small crossMarginBacked := small_of (by decide +kernel)
 
-theorem small_bufferShared : Small bufferShared := small_of (by decide +kernel)
+theorem small_bankruptcyBufferShared : Small bankruptcyBufferShared := small_of (by decide +kernel)
 
-theorem buffered_record : moreBuffer 100000000 (Rec.Market.readBytes bufferShared.market.data) =
-    Rec.Market.readBytes buffered.market.data := by market_record
+theorem bankruptcyBacked_record : moreBankruptcyBuffer 100000000 (Rec.Market.readBytes
+    bankruptcyBufferShared.market.data) =
+    Rec.Market.readBytes bankruptcyBacked.market.data := by market_record
 
-theorem buffered_allowed : (payCall small_bufferShared .buffer market saver poolTokens 100000000
+theorem bankruptcyBacked_allowed : (payCall small_bankruptcyBufferShared .bankruptcyBuffer market saver poolTokens
+    100000000
     (by decide +kernel)).Allowed := by may_pay
 
-theorem to_buffered : Leads bufferShared (payMetas market saver poolTokens) [saver]
-    (amountData Goal.buffer.op 100000000)
-    buffered := by
-  have p := put_market bufferShared buffered.market buffered.vault 3300000000
-  refine pay_step small_bufferShared .buffer market saver poolTokens 100000000 (by decide +kernel) bufferShared.market
-    buffered.market 3400000000 3300000000 5210000000 5310000000 market_in
-    poolTokens_in vault_in buffered_allowed (by has_tokens) ⟨rfl, rfl, by decide⟩
-    (paid_buffer ⟨by decide +kernel, by decide +kernel⟩ buffered_record)
+theorem to_bankruptcyBacked : Leads bankruptcyBufferShared (payMetas market saver poolTokens) [saver]
+    (amountData Goal.bankruptcyBuffer.op 100000000)
+    bankruptcyBacked := by
+  have p := put_market bankruptcyBufferShared bankruptcyBacked.market bankruptcyBacked.vault 3300000000
+  refine pay_step small_bankruptcyBufferShared .bankruptcyBuffer market saver poolTokens 100000000 (by decide +kernel)
+      bankruptcyBufferShared.market
+    bankruptcyBacked.market 3400000000 3300000000 5210000000 5310000000 market_in
+    poolTokens_in vault_in bankruptcyBacked_allowed (by has_tokens) ⟨rfl, rfl, by decide⟩
+    (paid_bankruptcyBuffer ⟨by decide +kernel, by decide +kernel⟩ bankruptcyBacked_record)
     (by decide) rfl (by decide +kernel) (by decide +kernel) p.1 p.2
 
-theorem small_buffered : Small buffered := small_of (by decide +kernel)
+theorem small_bankruptcyBacked : Small bankruptcyBacked := small_of (by decide +kernel)
 
 end Percolator.Core.Proofs.Story
 

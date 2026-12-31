@@ -176,7 +176,7 @@ def Affords (c : Chain) (a b p : Pubkey) (fills : List Fill) : Prop :=
 def CanTrade (c : Chain) (a b : Pubkey) (fills : List Fill) : Prop :=
   (∀ f ∈ fills, f.Fits c) ∧
   -- one sum for the whole call fits in 64 bits: the money of both and of the traded markets, price differences, fees
-  cash c a + cash c b + (fills.map fun f => ((f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+  cash c a + cash c b + (fills.map fun f => ((f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
     (f.m c).rewardAccrued.toNat + (f.priceDiff c).natAbs + f.fee c f.buyer + f.fee c f.seller : Int)).sum < 2 ^ 64 ∧
   -- no market's count of positions is near 64 bits (never the case in practice)
   (∀ f ∈ fills, (f.m c).activeLegs.toNat ≤ 2 ^ 62) ∧

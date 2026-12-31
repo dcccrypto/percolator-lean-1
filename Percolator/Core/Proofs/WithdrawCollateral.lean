@@ -1,6 +1,7 @@
 import Percolator.Core.Proofs.WithdrawRan
 import Percolator.Core.Proofs.PassedMarket
 import Percolator.Core.Proofs.MarketWrites
+import Percolator.Core.Proofs.CleanWord
 
 /-! Proofs of the promises in `Audit/WithdrawCollateral.lean` that say what a successful withdrawal did. -/
 namespace Percolator.Core.Proofs.Withdraw
@@ -11,28 +12,29 @@ open Percolator.Core.Impl Percolator.Core.Impl.Withdraw Percolator.Core.Impl.Wit
 
 /-- The portfolio after its free money was written. -/
 theorem capital_written {a : ByteArray} {v : UInt64} (size : a.size = Rec.Portfolio.accountSize.toNat) :
-    Rec.Portfolio.readBytes (Words.put a [(104, v)]) = { Rec.Portfolio.readBytes a with capital := v } := by
-  rw [Words.put_eq]
-  exact Rec.Portfolio.readBytes_set a [.capital v] (by
-    rw [size]
-    decide)
+    Rec.Portfolio.readBytes (Words.put a [(104, v), (0, Rec.Portfolio.cleanWord)]) =
+      { Rec.Portfolio.readBytes a with capital := v, bankrupt := 0 } :=
+  (CleanWord.clean (size ▸ (by decide)) v).1
 
-theorem capital_marker {a b : ChainAcct} {v : UInt64} (new : b = { a with data := Words.put a.data [(104, v)] })
-    (marker : byteArrayReadU32 a.data 0 = Rec.Portfolio.marker) :
+theorem capital_marker {a b : ChainAcct} {v : UInt64}
+    (new : b = { a with data := Words.put a.data [(104, v), (0, Rec.Portfolio.cleanWord)] })
+    (size : a.data.size = Rec.Portfolio.accountSize.toNat) :
     byteArrayReadU32 b.data 0 = Rec.Portfolio.marker := by
   rw [new]
-  refine (Words.u32_other (fun w hw => ?_) a.data).trans marker
-  rcases List.mem_singleton.mp hw with rfl
-  exact .inl (show 0 + 4 ≤ (104 : UInt64).toNat by decide)
+  exact (CleanWord.clean (size ▸ (by decide)) v).2
 
 theorem capital_legs {a : ByteArray} {v : UInt64} (j : Nat) :
-    Audit.positionIn (Words.put a [(104, v)]) j = Audit.positionIn a j := by
+    Audit.positionIn (Words.put a [(104, v), (0, Rec.Portfolio.cleanWord)]) j = Audit.positionIn a j := by
   rw [Words.positionIn_eq, Words.positionIn_eq]
   refine Words.leg_other (fun w hw => ?_) a
-  rcases List.mem_singleton.mp hw with rfl
-  refine .inr ?_
-  change 104 + 8 ≤ 136 + j * 96
-  omega
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+  rcases hw with rfl | rfl
+  · refine .inr ?_
+    change 104 + 8 ≤ 136 + j * 96
+    omega
+  · refine .inr ?_
+    change 0 + 8 ≤ 136 + j * 96
+    omega
 
 theorem key_mem (d : Call) (i : Fin 7) : d.metas[i.val]'(Nat.lt_of_lt_of_le i.isLt d.enough) ∈ d.metas :=
   List.getElem_mem _
@@ -135,8 +137,9 @@ theorem notPaid : d.pfl.key ∉ [d.vault.key, d.dest.key] := by
     exact absurd ((show (d.c.acctOrEmpty d.dest.key).data.size = 165 from p.destSize).symm.trans size) (by decide)
 
 theorem pflAfter (ok : d.ok) : d.pfl.new = { d.pfl.old with
-    data := Words.put d.pfl.old.data [(104, d.pfl.before.capital - d.amount)] } := by
-  refine (d.newData ok p.wrote (i := pfl) (words := [(104, d.pfl.before.capital - d.amount)]) (.head _) p.notPaid
+    data := Words.put d.pfl.old.data [(104, d.pfl.before.capital - d.amount), (0, Rec.Portfolio.cleanWord)] } := by
+  refine (d.newData ok p.wrote (i := pfl)
+    (words := [(104, d.pfl.before.capital - d.amount), (0, Rec.Portfolio.cleanWord)]) (.head _) p.notPaid
     p.isPortfolio.1 Rec.Portfolio.readBytes).trans ?_
   rw [Words.afterWrites_eq]
 
@@ -200,7 +203,7 @@ theorem yourFreeMoneyPays : YourFreeMoneyPays := by
     rw [new]
     exact Words.put_size ..
   refine ⟨?_, ⟨p.isPortfolio.1, by rw [new], size⟩, fun j _ => ?_, ?_, ?_, size.trans p.isPortfolio.2.2.1,
-    capital_marker new p.isPortfolio.2.2.2⟩
+    capital_marker new p.isPortfolio.2.2.1⟩
   · change Rec.Portfolio.readBytes d.pfl.new.data = _
     rw [new]
     exact capital_written p.isPortfolio.2.2.1

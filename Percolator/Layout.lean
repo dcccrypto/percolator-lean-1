@@ -10,10 +10,6 @@ namespace Percolator
 /-! ### Protocol Scales & Hard Bounds -/
 
 def POS_SCALE        : UInt64 := 1_000_000          -- 10^6 (size & price fixed-point scale)
-def ADL_ONE          : UInt64 := 1_000_000_000      -- 10^9 (derived side ADL index scale)
-/-- Minimum live derived ADL index (0.1% remaining scale ⇒ `rawSide ≤ 1000 · oiSide` on every live side;
-    matches `MAX_RAW = 1000 · MAX_OI`). Wipeouts deeper than this snap the dust OI to 0. -/
-def ADL_MIN          : UInt64 := 1_000_000          -- 10^6 (99.9% ADL wipeout floor)
 /-- Extra 4 decimal digits in `kLong`/`kShort` accumulators: cuts post-ADL reduced-side
     rounding bleed by 10,000× while preserving ~42 yr of max-cap funding room at $100k BTC
     (~4.2 yr at $1M `MAX_PRICE`). -/
@@ -97,8 +93,8 @@ namespace IxOp
   def initPortfolio       : UInt8 := 5
   def depositCollateral   : UInt8 := 6
   def withdrawCollateral  : UInt8 := 7
-  def depositInsurance    : UInt8 := 8
-  def withdrawInsurance   : UInt8 := 9
+  def depositCrossMarginBuffer    : UInt8 := 8
+  def withdrawCrossMarginBuffer   : UInt8 := 9
   def refreshLeg          : UInt8 := 10
   def trade               : UInt8 := 11
   def liquidate           : UInt8 := 12
@@ -113,8 +109,9 @@ namespace IxOp
   def claimReward         : UInt8 := 21
   def setPortfolioMatcher : UInt8 := 22
   def tradeWithMatcher    : UInt8 := 23
-  def depositBuffer       : UInt8 := 24
-  def withdrawBuffer      : UInt8 := 25
+  def depositBankruptcyBuffer       : UInt8 := 24
+  def withdrawBankruptcyBuffer      : UInt8 := 25
+  def closeEmptied        : UInt8 := 27
 end IxOp
 
 end Percolator

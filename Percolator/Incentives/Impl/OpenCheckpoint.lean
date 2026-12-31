@@ -1,5 +1,5 @@
 import Percolator.Incentives.VaultReceipt
-import Percolator.Insurance.Impl.Records
+import Percolator.BufferPools.Impl.Records
 import LeanSVM.Verify.CreateHandlerForm
 import LeanSVM.Verify.DslPubkeyQuery
 import LeanSVM.Verify.TypedRecordForm
@@ -9,8 +9,8 @@ import Percolator.Incentives.Impl.Errors
 # Percolator.Incentives.Impl.OpenCheckpoint
 
 Op 13 opens the checkpoint of a receipt. Accounts `cfg, target, chk (W), receipt, owner (S, W), sys`, data `[13]`.
-The receipt belongs to another program: its layout is the one of a vault receipt (kind 0) or of an insurance or buffer
-receipt (1, 2).
+The receipt belongs to another program: its layout is the one of a vault receipt (kind 0) or of a cross-margin buffer or
+bankruptcy buffer receipt (1, 2).
 -/
 set_option autoImplicit false
 
@@ -46,14 +46,14 @@ structure OpenChkView where
   check (← same (.owner receipt) (IncentiveTarget.q.receiptProgram target)) notOwner
   check ((← lamports receipt) != 0) notOwner
   let len ← size receipt
-  check (len == (if kind == 0 then VaultReceipt.size else InsuranceModule.Rec.Receipt.size)) badMagic
+  check (len == (if kind == 0 then VaultReceipt.size else BufferPoolsModule.Rec.Receipt.size)) badMagic
   let magic ← tag receipt 0
-  check (magic == (if kind == 0 then VaultReceipt.marker else InsuranceModule.Rec.Receipt.marker)) badMagic
+  check (magic == (if kind == 0 then VaultReceipt.marker else BufferPoolsModule.Rec.Receipt.marker)) badMagic
   let vaultTarget ← same (.field receipt VaultReceipt.vaultOff) (IncentiveTarget.q.targetKey target)
-  let otherTarget ← same (.field receipt InsuranceModule.Rec.Receipt.poolOff) (IncentiveTarget.q.targetKey target)
+  let otherTarget ← same (.field receipt BufferPoolsModule.Rec.Receipt.poolOff) (IncentiveTarget.q.targetKey target)
   check (if kind == 0 then vaultTarget else otherTarget) refused
   let vaultOwner ← same (.field receipt VaultReceipt.ownerOff) (.account signer)
-  let otherOwner ← same (.field receipt InsuranceModule.Rec.Receipt.ownerOff) (.account signer)
+  let otherOwner ← same (.field receipt BufferPoolsModule.Rec.Receipt.ownerOff) (.account signer)
   check (if kind == 0 then vaultOwner else otherOwner) notOwner
 
 open OpenChkAcc in

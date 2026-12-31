@@ -2,7 +2,7 @@ import Percolator.Core.Proofs.SaneLimits
 import Percolator.Core.Proofs.TradeSentence11
 
 /-!
-# A trade keeps `Sane` in every DEX, and the rules of lent insurance
+# A trade keeps `Sane` in every DEX, and the rules of lent cross-margin buffer
 -/
 set_option autoImplicit false
 
@@ -102,7 +102,7 @@ theorem sane_other {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {d
     rw [keep k (is0.elim (fun h => .inr (.inl h)) (fun h => .inr (.inr (.inr h))))]
     exact sane.2.2.2 k (.inr is0)
 
-/-- Lent insurance in a traded market: the pool stays empty or nothing is lent, and limit 0 lends nothing. -/
+/-- Lent cross-margin buffer in a traded market: the pool stays empty or nothing is lent, and limit 0 lends nothing. -/
 theorem lending_after_fill {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
     (sane : Sane d.before d.pid d.dex) {f : Fill} (mem : f ∈ d.fills) (old : Lending (f.m d.before)) :
     Lending (f.m d.after) := by
@@ -116,14 +116,14 @@ theorem lending_after_fill {d : Deal} {matcher : List Pubkey} (done : Done d mat
   rw [now]
   refine ⟨empty, fun none_ => ?_, ratio⟩
   have bps : (f.m d.before).maxFrontBps = 0 := none_
-  have zero : (f.m d.before).insFronted.toNat = 0 := by rw [limit bps]; rfl
+  have zero : (f.m d.before).crossMarginLent.toNat = 0 := by rw [limit bps]; rfl
   refine UInt64.toNat_inj.mp ?_
   change m'.pool.lent.toNat = 0
   have z : (f.m d.before).maxFrontBps.toNat = 0 := by rw [bps]; rfl
   rw [zero, z, Nat.mul_zero, Nat.zero_div] at most
   exact Nat.le_zero.mp most
 
-/-- **A trade keeps what is always true**, in every DEX, and the rules of lent insurance. -/
+/-- **A trade keeps what is always true**, in every DEX, and the rules of lent cross-margin buffer. -/
 theorem keepsSane {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
     (sane : Sane d.before d.pid d.dex) :
     (∀ dex, Sane d.before d.pid dex → Sane d.after d.pid dex) ∧

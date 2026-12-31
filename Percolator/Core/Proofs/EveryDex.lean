@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.HistoryOps
 
 /-!
@@ -81,6 +82,8 @@ theorem setMatcher : Keeps IxOp.setPortfolioMatcher := fun d ok =>
   OwnerSane.matcher_sane { d with enough := enough (by decide) Audit.OwnerOps.routes_matcher d ok } ok
 theorem closePortfolio : Keeps IxOp.closeAccount := fun d ok =>
   OwnerSane.portfolio_sane { d with enough := enough (by decide) Audit.OwnerOps.routes_portfolio d ok } ok
+theorem closeEmptied : Keeps IxOp.closeEmptied := fun d ok =>
+  Audit.CloseEmptiedText.staysSane { d with enough := enough (by decide) Audit.CloseEmptiedText.routes d ok } ok
 theorem closeMarket : Keeps IxOp.closeMarket := fun d ok =>
   OwnerSane.market_sane { d with enough := enough (by decide) Audit.OwnerOps.routes_market d ok } ok
 theorem resolve : Keeps IxOp.resolveMarket := fun d ok =>
@@ -98,7 +101,8 @@ theorem potPayout (pot : Audit.PotPayout.Pot) : Keeps pot.op := fun d ok dex =>
 theorem each {op : UInt8} {run : Ptr → SolanaM Unit} (member : (op, run) ∈ Percolator.Core.rows)
     (other : op ≠ IxOp.clearDeadLeg) : Keeps op := by
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-  rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+  rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
@@ -108,8 +112,8 @@ theorem each {op : UInt8} {run : Ptr → SolanaM Unit} (member : (op, run) ∈ P
     | exact newPortfolio
     | exact payIn .portfolio
     | exact withdraw
-    | exact payIn .insurance
-    | exact potPayout .insurance
+    | exact payIn .crossMarginBuffer
+    | exact potPayout .crossMarginBuffer
     | exact refresh
     | exact trades TradeSignedAttempts.trades
     | exact closeBroken
@@ -118,11 +122,12 @@ theorem each {op : UInt8} {run : Ptr → SolanaM Unit} (member : (op, run) ∈ P
     | exact resolve
     | exact claim
     | exact closePortfolio
+    | exact closeEmptied
     | exact potPayout .reward
     | exact setMatcher
     | exact trades TradeWithMatcherAttempts.trades
-    | exact payIn .buffer
-    | exact potPayout .buffer
+    | exact payIn .bankruptcyBuffer
+    | exact potPayout .bankruptcyBuffer
     | exact closeMarket
     | exact absurd rfl other
 

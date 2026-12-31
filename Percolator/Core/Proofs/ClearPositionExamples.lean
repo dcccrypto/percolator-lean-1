@@ -16,7 +16,7 @@ def bytes (size : Nat) (at_ : List (Nat × UInt8)) : ByteArray :=
 /-- A market with one contract on each side. The long side has `units` units and owes `gain`. -/
 def market (status units gain : UInt8) : ChainAcct :=
   ⟨key 11, key 1, 1, bytes Rec.Market.size.toNat [(0, 0x4D), (1, 0x4B), (2, 0x54), (3, 0x50), (4, status), (8, 7),
-      (16, 10), (112, 9), (280, 100),
+      (16, 10), (112, 9), (256, 1), (280, 100),
     (303, 0x40), (455, 0x40), (320, 1), (328, 1), (336, units), (344, 1), (352, 1), (376, gain)], false⟩
 
 /-- A portfolio with 3 free, and one long position of 1 unit in that market with 5 locked and `gain` unpaid. -/

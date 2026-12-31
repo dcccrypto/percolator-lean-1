@@ -66,7 +66,7 @@ open Withdraw
     return ⟨amount, ← Portfolio.q.capital pfl, ← Portfolio.q.totalLockedMm pfl, ← Portfolio.q.totalIm pfl,
       ← Dex.q.decimals dex, ← Dex.q.vaultBump dex⟩
   compute  := fun v _ => left v
-  fields   := fun _ _ _ free => Portfolio.set [.capital free]
+  fields   := fun _ _ _ free => Portfolio.Put.writes (.capital free) (.put 0 Rec.Portfolio.cleanWord .nil)
   event    := fun v _ _ => ⟨IxOp.withdrawCollateral.toUInt64, v.amount, 0, 0, 0⟩
   after    := splAfter payment
 

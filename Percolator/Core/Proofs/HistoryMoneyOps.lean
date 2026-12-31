@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.HistoryMoney
 import Percolator.Core.Proofs.OwnerStep
 import Percolator.Core.Proofs.ResolveStep
@@ -289,6 +290,19 @@ theorem closeAccount : OpMoney IxOp.closeAccount := by
   obtain ⟨closed, paid, sum, only⟩ := portfolio_closed call done
   refine close_step call done step numbered pid only (closePortfolio_noRemains call done) paid (by omega)
     (was.2.2.1 ▸ sizes.2.1) closed.2.1 (fun x vault apart => portfolio_money call done x vault apart)
+
+open Percolator.Core.Audit in
+theorem closeEmptied : OpMoney IxOp.closeEmptied := by
+  refine opMoney_of_handler Percolator.Core.itself ?_
+  intro dep d ok pid _ numbered _ _ _ step
+  obtain ⟨st, post, same, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+  have count := (exactly_ok d.fits same ran).1
+  let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+  have done : call.ok := ok
+  have was := (CloseEmptiedText.onlyIf call done).2.2.2.2.2.1
+  obtain ⟨shut, paid, sum, only⟩ := CloseEmptiedText.closed call done
+  refine close_step call done step numbered pid only (closeEmptied_noRemains call done) paid (by omega)
+    (was.2.2.1 ▸ sizes.2.1) shut.2.1 (fun x vault apart => CloseEmptiedText.money call done x vault apart)
 
 theorem closeMarket : OpMoney IxOp.closeMarket := by
   refine opMoney_of_handler Percolator.Core.itself ?_

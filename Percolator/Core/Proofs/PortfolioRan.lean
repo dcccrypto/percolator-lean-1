@@ -61,7 +61,8 @@ theorem bytes_eq {a b : ByteArray} (size : a.size = b.size)
 
 /-- A successful call of byte 12 to this handler is `[12]`. -/
 theorem close_data {r : Call IxOp.liquidate} (ok : r.ok) : r.ix = ⟨#[IxOp.liquidate]⟩ := by
-  obtain ⟨-, data⟩ := facts closeBroken.wellFormed r (close_ran ok)
+  obtain ⟨-, data⟩ := facts (cap := fun _ => 0) (mk := Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0))
+      closeBroken.wellFormed r (close_ran ok)
   have size : UInt64.ofNat r.ix.size = 1 := by
     by_cases one : UInt64.ofNat r.ix.size = 1
     · exact one
@@ -75,7 +76,7 @@ theorem onlyTheseCalls : OnlyTheseCalls := by
   intro op r ok
   refine ⟨fun h => ?_, fun h => ?_⟩
   · cases h
-    obtain ⟨-, data⟩ := facts refresh.wellFormed r (refresh_ran ok)
+    obtain ⟨-, data⟩ := facts (cap := (·.c)) (mk := fun _ next => next) refresh.wellFormed r (refresh_ran ok)
     have size : UInt64.ofNat r.ix.size = 1 := by
       by_cases one : UInt64.ofNat r.ix.size = 1
       · exact one
@@ -92,28 +93,34 @@ theorem wholePortfolio : WholePortfolio := by
   obtain ⟨ok, sane⟩ := happened
   rcases which with h | h
   · cases h
-    obtain ⟨f, -⟩ := facts refresh.wellFormed r (refresh_ran ok)
-    exact ⟨f.dex, f.pfl, markets_perm refresh.wellFormed r (refresh_ran ok) sane, f.rising,
+    obtain ⟨f, -⟩ := facts (cap := (·.c)) (mk := fun _ next => next) refresh.wellFormed r (refresh_ran ok)
+    exact ⟨f.dex, f.pfl, markets_perm (cap := (·.c)) (mk := fun _ next => next) refresh.wellFormed r (refresh_ran ok)
+        sane, f.rising,
       fun a m => ⟨(f.market a m).1.1, (f.market a m).1.2.2.2⟩⟩
   · cases h
-    obtain ⟨f, -⟩ := facts closeBroken.wellFormed r (close_ran ok)
-    exact ⟨f.dex, f.pfl, markets_perm closeBroken.wellFormed r (close_ran ok) sane, f.rising,
+    obtain ⟨f, -⟩ := facts (cap := fun _ => 0) (mk := Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0))
+        closeBroken.wellFormed r (close_ran ok)
+    exact ⟨f.dex, f.pfl, markets_perm (cap := fun _ => 0) (mk := Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c !=
+        0)) closeBroken.wellFormed r (close_ran ok) sane, f.rising,
       fun a m => ⟨(f.market a m).1.1, (f.market a m).1.2.2.2⟩⟩
 
 theorem onlyTheseAccounts : OnlyTheseAccounts := by
   intro op r which ok
   rcases which with h | h
   · cases h
-    exact only_these refresh.wellFormed r (refresh_ran ok) ok
+    exact only_these (cap := (·.c)) (mk := fun _ next => next) refresh.wellFormed r (refresh_ran ok) ok
   · cases h
-    exact only_these closeBroken.wellFormed r (close_ran ok) ok
+    exact only_these (cap := fun _ => 0) (mk := Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0))
+        closeBroken.wellFormed r (close_ran ok) ok
 
 theorem onlyTheStateDecides : OnlyTheStateDecides := by
   intro op r s which hr hs _ pfl _ chain
   rcases which with h | h
   · cases h
-    exact state_decides refresh.wellFormed r s (refresh_ran hr.1) (refresh_ran hs.1) hr.2 hs.2 chain pfl hr.1 hs.1
+    exact state_decides (cap := (·.c)) (mk := fun _ next => next) refresh.wellFormed r s (refresh_ran hr.1) (refresh_ran
+        hs.1) hr.2 hs.2 chain pfl hr.1 hs.1
   · cases h
-    exact state_decides closeBroken.wellFormed r s (close_ran hr.1) (close_ran hs.1) hr.2 hs.2 chain pfl hr.1 hs.1
+    exact state_decides (cap := fun _ => 0) (mk := Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0))
+        closeBroken.wellFormed r s (close_ran hr.1) (close_ran hs.1) hr.2 hs.2 chain pfl hr.1 hs.1
 
 end Percolator.Core.Proofs.PortfolioRan

@@ -1,11 +1,13 @@
 import Percolator.Core.Proofs.ApartTrade
-import Percolator.Core.Proofs.BufferStep
+import Percolator.Core.Proofs.BankruptcyBufferStep
 import Percolator.Core.Proofs.CoveredTrade
-import Percolator.Core.Proofs.InsurersStep
+import Percolator.Core.Proofs.GainsTrade
+import Percolator.Core.Proofs.CrossMarginTotalStep
 import Percolator.Core.Proofs.LendTrade
 import Percolator.Core.Proofs.LentTrade
 import Percolator.Core.Proofs.MarketTrade
 import Percolator.Core.Proofs.OwnerOnlyStep
+import Percolator.Core.Proofs.SettlesStep
 import Percolator.Core.Proofs.TakeoverHeadline
 import Percolator.Core.Proofs.TakeoverLent
 import Percolator.Core.Proofs.TradeLock
@@ -25,6 +27,7 @@ namespace Percolator.Core.Proofs.TradeAttempts
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.Headline (LossesFit)
+open Percolator.Core.Audit.NoRugText (backed paid lost)
 open Percolator.Core.Proofs.Never (GrowthAllowed GrowthOpStep Statuses)
 open Percolator.Core.Proofs.OtherDexes (OthersStay)
 
@@ -50,12 +53,16 @@ private theorem not_trader {d : Attempt run op 0} {p q : Pubkey} (unsigned : (po
 
 /-- What such a call does to the records of one DEX. -/
 structure Inside (d : Attempt run op 0) (dex : Pubkey) : Prop where
-  buffer : ∀ k metas, MarketOf d.c d.pid dex k → Buffer.Falls d.c d.committed d.pid dex k metas
-  insurers : ∀ k, MarketOf d.c d.pid dex k → Insurers.Stays d.sg d.c d.committed k
+  bankruptcyBuffer : ∀ k metas, MarketOf d.c d.pid dex k → BankruptcyBuffer.Falls d.c d.committed d.pid dex k metas
+  crossMarginTotal : ∀ k, MarketOf d.c d.pid dex k → CrossMarginTotal.Stays d.sg d.c d.committed k
   pays : ∀ k, MarketOf d.c d.pid dex k → owedBy d.committed d.pid dex k < owedBy d.c d.pid dex k →
     Pays.Payee d.c d.pid dex k d.metas d.sg
   mine : ∀ p, PortfolioOf d.c d.pid dex p → OwnerOnly.Mine d.pid dex p d.c d.committed
   lock : ∀ p, PortfolioOf d.c d.pid dex p → Lock.Holds d.c d.committed p
+  settles : ∀ p, PortfolioOf d.c d.pid dex p → NoRug.Settles d.c d.committed p
+  gains : ∀ k ps, MarketOf d.c d.pid dex k → ps.Nodup → (∀ p ∈ ps, PortfolioOf d.c d.pid dex p) →
+    Audit.NoRugText.backed d.c k ps ≤ Audit.NoRugText.backed d.committed k ps +
+      (ps.map fun p => Audit.NoRugText.paid d.c d.committed k p + Audit.NoRugText.lost d.c d.committed k p).sum
   left : ∀ p, PortfolioOf d.c d.pid dex p → Untouch.Stranger op d.c p d.metas d.sg → Untouch.Left d.c d.committed p
 
 /-- In every other DEX nothing changes. -/
@@ -71,7 +78,8 @@ private theorem other {d : Attempt run op 0} (ok : d.ok) {home dex : Pubkey} (ot
       decide
     · rw [h.2.1]
       decide
-  refine ⟨fun k _ is => ?_, fun k is => ?_, fun k is falls => ?_, fun p is => ?_, fun p is => ?_, fun p is _ => ?_⟩
+  refine ⟨fun k _ is => ?_, fun k is => ?_, fun k is falls => ?_, fun p is => ?_, fun p is => ?_, fun p is => ?_,
+    fun k ps market once are => ?_, fun p is _ => ?_⟩
   · exact .data (congrArg (·.data) (same k (.inl is)))
   · exact .data (congrArg (·.data) (same k (.inl is)))
   · have eq := same k (.inl is)
@@ -81,6 +89,13 @@ private theorem other {d : Attempt run op 0} (ok : d.ok) {home dex : Pubkey} (ot
   · refine Lock.of_positions sane is ?_
     unfold positions
     rw [same p (.inr is)]
+  · refine NoRug.settles_of_positions sane is ?_
+    unfold positions
+    rw [same p (.inr is)]
+  · refine NoRug.backed_of_funds sane market once are ?_
+    unfold marketAt
+    rw [same k (.inl market)]
+    exact Nat.min_le_right _ _
   · exact Untouch.same_data (congrArg (·.data) (same p (.inr is)))
 
 theorem Trades.inside {d : Attempt run op 0} (shows : Trades d) (ok : d.ok)
@@ -97,8 +112,10 @@ theorem Trades.inside {d : Attempt run op 0} (shows : Trades d) (ok : d.ok)
   have strange : ∀ p, Untouch.Stranger op d.c p d.metas d.sg → p ≠ t.a ∧ p ≠ t.b := fun p stranger =>
     ⟨not_trader stranger.1 stranger.2.1 silent signed.consent.1,
       not_trader stranger.1 stranger.2.1 silent signed.consent.2⟩
-  refine ⟨fun k _ is => Buffer.trade done is, fun k is => Insurers.trade done is, fun k is falls => ?_,
-    fun p is => OwnerOnly.trade done is, fun p is => ?_, fun p is stranger => ?_⟩
+  refine ⟨fun k _ is => BankruptcyBuffer.trade done is, fun k is => CrossMarginTotal.trade done is,
+      fun k is falls => ?_,
+    fun p is => OwnerOnly.trade done is, fun p is => ?_, fun p is => NoRug.trade_settles done sane is,
+    fun k ps market once are => NoRug.trade_gains done sane market once are, fun p is stranger => ?_⟩
   · obtain ⟨p, one, isP, held⟩ := TradeDone.paysOnlyItsOwn done is falls
     obtain ⟨metas, sg, data, calls, entry, a, b⟩ := signed.named
     cases entry
@@ -127,11 +144,13 @@ theorem Takes.inside {d : Attempt run op 0} (shows : Takes d) (ok : d.ok) (dex :
   have lock := fun p => TakeoverDone.lockStaysWithUnits (dex := dex) (p := p) done sane
   have left := fun p => TakeoverDone.untouched_signed (dex := dex) (p := p) done signed sane
   exact {
-    buffer := fun k _ is => Buffer.takeover done is
-    insurers := fun k is => Insurers.takeover done is
+    bankruptcyBuffer := fun k _ is => BankruptcyBuffer.takeover done is
+    crossMarginTotal := fun k is => CrossMarginTotal.takeover done is
     pays := fun k is falls => (pays k is falls).elim
     mine := fun p is => OwnerOnly.takeover done is
     lock := lock
+    settles := fun p is => NoRug.takeover_settles done sane is
+    gains := fun k ps market once are => NoRug.takeover_gains done sane market once are
     left := fun p is stranger => left p is stranger.1 stranger.2.2 }
 
 /-! ### Rows that know every DEX to be sane -/
@@ -151,7 +170,7 @@ theorem Trades.whole {d : Attempt run op 0} (shows : Trades d) (ok : d.ok) (sane
   obtain ⟨t, matcher, -, is⟩ := there (sane dex)
   obtain ⟨still, done, signed⟩ := is.over ok
   exact ⟨still.1, fun x k is => Lend.trade done is, fun statuses k => MarketEach.trade done statuses k,
-    Apart.trade done, fun x k fits owes => TradeDone.lentInsuranceComesBack done (sane _) fits owes,
+    Apart.trade done, fun x k fits owes => TradeDone.lentCrossMarginBufferComesBack done (sane _) fits owes,
     TradeDone.growth done signed.consent.1 signed.consent.2⟩
 
 theorem Takes.whole {d : Attempt run op 0} (shows : Takes d) (ok : d.ok) (sane : ∀ x, Sane d.c d.pid x) :
@@ -160,7 +179,7 @@ theorem Takes.whole {d : Attempt run op 0} (shows : Takes d) (ok : d.ok) (sane :
   obtain ⟨h, -, is⟩ := there (sane dex)
   obtain ⟨still, done, signed⟩ := is.over ok
   exact ⟨still.1, fun x k is => Lend.takeover done is, fun statuses k => MarketEach.takeover done statuses k,
-    Apart.takeover done, fun x k fits owes => TakeoverDone.lentInsuranceComesBack done (sane _) fits owes,
+    Apart.takeover done, fun x k fits owes => TakeoverDone.lentCrossMarginBufferComesBack done (sane _) fits owes,
     TakeoverDone.growth done (sane _) (TakeoverDone.consented signed)⟩
 
 /-! ### Headline 1a: nobody takes what is covered -/
@@ -209,10 +228,10 @@ theorem takeover_covered (shows : ∀ d : Attempt run op 0, d.ok → Takes d) (d
     `⟨run, routed, rows.lend⟩`. -/
 structure LaterRows (run : Ptr → SolanaM Unit) (op : UInt8) : Prop where
   apart : Apart.ApartOpStep op
-  buffer : Buffer.BufferOpStep op
+  bankruptcyBuffer : BankruptcyBuffer.BankruptcyBufferOpStep op
   covered : ∀ d : Attempt run op 0, d.ok → Covered.Keeps d
   growth : GrowthOpStep op
-  insurers : Insurers.InsurersOpStep op
+  crossMarginTotal : CrossMarginTotal.CrossMarginTotalOpStep op
   lend : ∀ d : Attempt run op 0, d.ok → Lend.Keeps d
   lent : Lent.LentOpStep op
   lock : Lock.LockOpStep op
@@ -220,13 +239,16 @@ structure LaterRows (run : Ptr → SolanaM Unit) (op : UInt8) : Prop where
   ownerOnly : OwnerOnly.OwnerOnlyOpStep op
   pays : Pays.PaysOpStep op
   untouched : Untouch.UntouchedOpStep op
+  settles : NoRug.SettlesOpStep op
+  gains : NoRug.GainsOpStep op
 
 private theorem later (routed : Attempt.Routes Percolator.Core.program op run)
     (inside : ∀ d : Attempt run op 0, d.ok → ∀ dex, Sane d.c d.pid dex → Inside d dex)
     (whole : ∀ d : Attempt run op 0, d.ok → (∀ x, Sane d.c d.pid x) → Whole d)
     (covered : ∀ d : Attempt run op 0, d.ok → Covered.Keeps d) : LaterRows run op where
   apart := Apart.of_each routed fun d ok sane => (whole d ok sane).still ▸ (whole d ok sane).apart
-  buffer := Buffer.of_handler routed fun d ok dex k sane is _ => (inside d ok dex sane).buffer k _ is
+  bankruptcyBuffer := BankruptcyBuffer.of_handler routed fun d ok dex k sane is _ => (inside d ok dex
+      sane).bankruptcyBuffer k _ is
   covered := covered
   growth := fun _ _ _ _ _ _ _ reached _ sane byte step dex p =>
     Never.of_handler_calls routed (Q := fun a b => GrowthAllowed _ a b _) reached byte step
@@ -234,7 +256,8 @@ private theorem later (routed : Attempt.Routes Percolator.Core.program op run)
         have grows := (whole d ok fun x => pid ▸ same ▸ sane x).growth
         unfold entryOf at grows
         rwa [entry, pid] at grows) dex p
-  insurers := Insurers.of_handler routed fun d ok dex k sane is => (inside d ok dex sane).insurers k is
+  crossMarginTotal := CrossMarginTotal.of_handler routed fun d ok dex k sane is => (inside d ok dex
+      sane).crossMarginTotal k is
   lend := fun d ok sane dex k is => .inl ((whole d ok sane).still ▸ (whole d ok sane).lend dex k is)
   lent := Lent.of_handler routed fun d ok dex k sane _ fits owes =>
     (whole d ok sane).still ▸ (whole d ok sane).lent dex k fits owes
@@ -243,6 +266,13 @@ private theorem later (routed : Attempt.Routes Percolator.Core.program op run)
     (whole d ok sane).still ▸ (whole d ok sane).market statuses k
   ownerOnly := OwnerOnly.of_handler routed fun d ok dex p sane is _ => (inside d ok dex sane).mine p is
   pays := Pays.of_handler routed fun d ok dex k sane is falls => (inside d ok dex sane).pays k is falls
+  settles := NoRug.settles_of_handler routed fun d ok dex p sane is => (inside d ok dex sane).settles p is
+  gains := fun dep dex k ps c c' metas sg data calls entry sane byte step market open_ once are live _ => by
+    refine Pays.of_call routed (Q := fun b => backed c k ps ≤ backed b k ps +
+      (ps.map fun p => paid c b k p + lost c b k p).sum) entry byte step (fun d ok pid same _ _ => ?_)
+    subst same
+    rw [← pid] at market are sane
+    exact (inside d ok dex (sane dex)).gains k ps market once are
   untouched := Untouch.of_handler routed fun d ok dex p sane is stranger => (inside d ok dex sane).left p is stranger
 
 /-- **Op 11 and 23.** -/

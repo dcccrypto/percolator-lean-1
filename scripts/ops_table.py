@@ -21,12 +21,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / 'OPS.md'
 PROGRAMS = {
-    'Core': 'Core.Program', 'Insurance': 'InsuranceModule', 'Governance': 'GovernanceModule',
+    'Core': 'Core.Program', 'BufferPools': 'BufferPoolsModule', 'Governance': 'GovernanceModule',
     'Incentives': 'IncentivesModule', 'Reward': 'RewardModule',
     'OracleAdapter': 'OracleAdapter', 'EwmaOracle': 'EwmaOracle', 'PropAmm': 'PropAmm',
     'LimitBook': 'LimitBook'}
 FOLDERS = {
-    'Core': ['Core'], 'Insurance': ['Insurance'], 'Governance': ['Governance'], 'Incentives': ['Incentives'],
+    'Core': ['Core'], 'BufferPools': ['BufferPools'], 'Governance': ['Governance'], 'Incentives': ['Incentives'],
     'Reward': ['Reward'], 'Oracles': ['OracleAdapter', 'EwmaOracle'],
     'Matchers': ['PropAmm', 'LimitBook']}
 ENTRY = re.compile(r'\bdsl_entry\b|\.(?:entry(?:Timed|Pda)?|createEntry|createAccountEntry|signedEntry)\b')
@@ -45,9 +45,9 @@ ROWS = [
     ((2,), 'create a market', 'CreateMarket', 'CreateMarket'),
     ((4,), "give a market its price", 'Cranks', 'NewPrice'),
     ((5,), 'open a portfolio', 'Cranks', 'NewPortfolio'),
-    ((6, 8, 24), 'pay in: collateral, insurance, buffer', 'PayIn', 'Deposit'),
+    ((6, 8, 24), 'pay in: collateral, cross-margin buffer, bankruptcy buffer', 'PayIn', 'Deposit'),
     ((7,), 'withdraw collateral', 'WithdrawCollateral', 'WithdrawCollateral'),
-    ((9, 25, 21), 'take out insurance, buffer or reward', 'PotPayout', 'PotPayout ClaimReward'),
+    ((9, 25, 21), 'take out cross-margin buffer, bankruptcy buffer or reward', 'PotPayout', 'PotPayout ClaimReward'),
     ((10, 12), 'refresh a portfolio, close broke positions', 'Portfolio', 'PortfolioWalk'),
     ((11, 23), 'trade: two signers, or a matcher', 'TradeOp11 TradeOp23', 'Trade TradeWithMatcher'),
     ((15,), 'take a position over', 'Takeover', 'TakeoverProgram'),
@@ -57,6 +57,7 @@ ROWS = [
     ((19,), 'close a portfolio', 'OwnerOps', 'ClosePortfolio'),
     ((22,), 'name a matcher', 'OwnerOps', 'SetMatcher'),
     ((26,), 'close a market', 'OwnerOps', 'CloseMarket'),
+    ((27,), 'close a portfolio that a bankruptcy emptied', 'CloseThin', 'ClosePortfolio'),
 ]
 # the pages of part 1 of the guide; every other promise file is found by import from these and from the rows
 PAGES = ['Headline', 'Never', 'Exit']
@@ -91,7 +92,7 @@ def definitions(files, module):
                 stop = starts[i + 1].start() if i + 1 < len(starts) else len(text)
                 mine = '.'.join(spaces).startswith('Percolator.' + module.split('.')[0])
                 (own if mine else out).setdefault(m[1].split('.')[-1], []).append(text[m.end():stop])
-                if spaces:          # `Deposit.insuranceEntry` and `PotPayout.insuranceEntry` are two
+                if spaces:          # `Deposit.crossMarginBufferEntry` and `PotPayout.crossMarginBufferEntry` are two
                     last = '.'.join('.'.join([*spaces, m[1]]).split('.')[-2:])
                     qualified.setdefault(last, []).append(text[m.end():stop])
                 if text is files.get(module):

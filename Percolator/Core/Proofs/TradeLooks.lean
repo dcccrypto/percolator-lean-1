@@ -27,7 +27,7 @@ open Percolator.Core.Proofs.CreditSafe (fundsNat shareNat)
 
 /-- What the pool can pay can always be counted. -/
 theorem poolFunds_works {t : Impl.Settle.Terms} {p : Impl.Settle.Pool} (bps : t.lendBps.toNat ≤ 10000)
-    (money : p.insurance.toNat + p.cash.toNat < 2 ^ 64) :
+    (money : p.crossMarginBuffer.toNat + p.cash.toNat < 2 ^ 64) :
     ∃ funds, (Impl.Settle.poolFunds t p).eval = .ok funds ∧ funds.toNat = fundsNat t p := by
   have small : (TradeBook.backing p).toNat * t.lendBps.toNat / 10000 < 2 ^ 64 := by
     have := (TradeBook.backing p).toNat_lt
@@ -36,9 +36,10 @@ theorem poolFunds_works {t : Impl.Settle.Terms} {p : Impl.Settle.Pool} (bps : t.
   have hq := (bpsFloor_eval_ok_iff (TradeBook.backing p) t.lendBps _).mpr ⟨small, rfl, UInt64.toNat_ofNat_of_lt' small⟩
   have ql := UInt64.toNat_ofNat_of_lt' small
   generalize UInt64.ofNat ((TradeBook.backing p).toNat * t.lendBps.toNat / 10000) = l at hq ql
-  have i := Settle.least_toNat p.insurance (Impl.Settle.excess l p.lent)
+  have i := Settle.least_toNat p.crossMarginBuffer (Impl.Settle.excess l p.lent)
   rw [Settle.excess_toNat] at i
-  have f := Settle.add_toNat (a := p.cash) (b := Impl.Settle.least p.insurance (Impl.Settle.excess l p.lent)) (by omega)
+  have f := Settle.add_toNat (a := p.cash) (b :=
+      Impl.Settle.least p.crossMarginBuffer (Impl.Settle.excess l p.lent)) (by omega)
   refine ⟨_, ?_, f.trans ?_⟩
   · simp only [Impl.Settle.poolFunds, Scalar.eval_ok_bind]
     exact ⟨l, hq, (checkedAdd_eval_ok_iff ..).mpr ⟨by omega, rfl, f⟩⟩
@@ -56,7 +57,7 @@ theorem lends_is (d : ByteArray) : lends d =
   rfl
 
 variable {d : ByteArray} (limits : Limits (Rec.Market.readBytes d))
-  (money : (Rec.Market.readBytes d).insurance.toNat + (Rec.Market.readBytes d).realizedPool.toNat < 2 ^ 64)
+  (money : (Rec.Market.readBytes d).crossMarginBuffer.toNat + (Rec.Market.readBytes d).realizedPool.toNat < 2 ^ 64)
 include limits money
 
 theorem funds_works : ∃ funds, (Impl.Settle.poolFunds (lends d) (bookOf (Rec.Market.readBytes d)).pool).eval =

@@ -92,34 +92,61 @@ theorem broke_short {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {l : Re
   unfold Call.spare
   omega
 
-/-- What is gone held no lock and no gain. -/
+theorem forfeit_stays {r : Call op} {l : Rec.Leg} (stays : ¬ r.Goes l) : r.forfeit l = 0 :=
+  ite_eq_right fun spent => stays (.inr spent)
+
+theorem forfeit_le (r : Call op) (l : Rec.Leg) : r.forfeit l ≤ lockOf r l := by
+  unfold Call.forfeit
+  split
+  · exact Nat.le_add_right _ _
+  · exact Nat.zero_le _
+
+/-- What is gone holds no lock but what Op 12 took, and no gain. -/
 theorem gone_nothing {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {L A : List Rec.Leg}
-    (t : Table r L A) {l : Rec.Leg} (member : l ∈ r.mine) (gone : r.Broke l ∨ r.Done l) :
-    lockOf r l = 0 ∧ r.gain l - r.paid l = 0 := by
-  rcases gone with broke | done
-  · obtain ⟨gain, left⟩ := broke_empty broke
+    (t : Table r L A) {l : Rec.Leg} (member : l ∈ r.mine) (gone : r.Goes l ∨ r.Done l) :
+    lockOf r l = r.forfeit l ∧ r.gain l - r.paid l = 0 := by
+  have of_broke (broke : r.Broke l) : lockOf r l = r.forfeit l ∧ r.gain l - r.paid l = 0 := by
+    obtain ⟨gain, left⟩ := broke_empty broke
+    have none : r.forfeit l = 0 := ite_eq_right fun ⟨_, thin, _⟩ => by
+      unfold Call.Broke at broke
+      rw [thin.2.1] at broke
+      exact Nat.lt_irrefl _ broke
+    rw [none]
     unfold lockOf Call.kept
     rw [broke_short t member broke, left, gain]
     omega
+  rcases gone with (⟨-, broke⟩ | spent) | done
+  · exact of_broke broke
+  · have isC := spent.1
+    have thin := spent.2.1
+    have none : r.spare = 0 := by
+      obtain ⟨rfl, -⟩ := id isC
+      exact spare_none h isC
+    refine ⟨?_, by rw [thin.2.2.1]; exact Nat.sub_self _⟩
+    unfold lockOf Call.forfeit
+    rw [ite_eq_left spent, none, Nat.zero_sub, Nat.min_zero, Nat.add_zero]
   · have flat := ((h.2.2.1 _ (is_portfolio which h)).2.2.2 _ member).2.2.2.2.1.mp done.1
     have none : mm l (r.m l) = 0 := flat_mm flat _
+    have kept : r.forfeit l = 0 := ite_eq_right fun ⟨_, thin, _⟩ => thin.1 done.1
+    rw [kept]
     unfold lockOf Call.kept Call.lacks
     rw [none, done.2]
     omega
 
 theorem Table.sum_now {r : Call op} {L A : List Rec.Leg} (t : Table r L A) {f g : Rec.Leg → Nat} (zero : f noPosition =
     0)
-    (gone : ∀ l ∈ r.mine, r.Broke l ∨ r.Done l → g l = 0) (stay : ∀ l ∈ r.mine, ∀ l', Now r l l' → f l' = g l) :
+    (gone : ∀ l ∈ r.mine, r.Goes l ∨ r.Done l → g l = 0) (stay : ∀ l ∈ r.mine, ¬ r.Goes l → ∀ l',
+        Now r l l' → f l' = g l) :
     sum f r.mine' = sum g r.mine := by
   have each (i : Nat) (hi : i < L.length) (ha : i < A.length) :
       f A[i] = g L[i] ∧ (A[i].active = 0 → f A[i] = 0) := by
     have member := t.perm.mem_iff.mp (List.getElem_mem hi)
-    by_cases some : r.Broke L[i] ∨ r.Done L[i]
+    by_cases some : r.Goes L[i] ∨ r.Done L[i]
     · rw [t.gone i hi ha some, zero, gone _ member some]
       exact ⟨rfl, fun _ => rfl⟩
     · have ⟨a, b⟩ := not_or.mp some
       have now := t.stays i hi ha a b
-      refine ⟨stay _ member _ now, fun none => ?_⟩
+      refine ⟨stay _ member a _ now, fun none => ?_⟩
       have used := (List.mem_filter.mp member).2
       rw [now.same] at none
       exact absurd none (of_decide_eq_true used)
@@ -161,15 +188,19 @@ theorem active_sum (f : Rec.Leg → UInt64) (d : ByteArray) : sumOf f d =
 /-- All my money after the call, from the numbers before it. -/
 theorem Table.money {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {L A : List Rec.Leg}
     (t : Table r L A) :
-    r.h'.totalLockedMm.toNat = sum r.kept r.mine + min r.spare (sum r.lacks r.mine) ∧
+    r.h'.totalLockedMm.toNat + sum r.forfeit r.mine = sum r.kept r.mine + min r.spare (sum r.lacks r.mine) ∧
     sum (·.posPnl.toNat) r.mine' = sum (fun l => r.gain l - r.paid l) r.mine ∧
-    r.h'.capital.toNat + r.h'.totalLockedMm.toNat + sum r.loss r.mine =
+    r.h'.capital.toNat + r.h'.totalLockedMm.toNat + sum r.forfeit r.mine + sum r.loss r.mine =
       r.h.capital.toNat + r.h.totalLockedMm.toNat + sum r.paid r.mine + sum r.missing r.mine := by
-  have locked : r.h'.totalLockedMm.toNat = sum r.kept r.mine + min r.spare (sum r.lacks r.mine) := by
-    rw [t.sums.1, ← t.locks]
-    exact t.sum_now rfl (fun l m g => (gone_nothing which h t m g).1) fun _ _ _ n => n.lock
+  have locked : r.h'.totalLockedMm.toNat + sum r.forfeit r.mine =
+      sum r.kept r.mine + min r.spare (sum r.lacks r.mine) := by
+    have after : sum (·.lockedMm.toNat) r.mine' = sum (fun l => lockOf r l - r.forfeit l) r.mine :=
+      t.sum_now rfl (fun l m g => by rw [(gone_nothing which h t m g).1, Nat.sub_self]) fun _ _ stays _ n => by
+        rw [n.lock, forfeit_stays stays, Nat.sub_zero]
+    rw [t.sums.1, after, ← sum_add, ← t.locks]
+    exact sum_same fun l _ => Nat.sub_add_cancel (forfeit_le r l)
   have gains : sum (·.posPnl.toNat) r.mine' = sum (fun l => r.gain l - r.paid l) r.mine :=
-    t.sum_now rfl (fun l m g => (gone_nothing which h t m g).2) fun _ _ _ n => n.unpaid
+    t.sum_now rfl (fun l m g => (gone_nothing which h t m g).2) fun _ _ _ _ n => n.unpaid
   refine ⟨locked, gains, ?_⟩
   have before : r.h.totalLockedMm.toNat = sum (·.lockedMm.toNat) r.mine := by
     exact (h.2.2.1 _ (is_portfolio which h)).1.1.trans (active_sum _ _)
@@ -237,7 +268,7 @@ theorem payable_zero (m : Rec.Market) (owed : Nat) : Positions.payable m owed 0 
 
 /-- What a market could not pay of a gain, it cannot pay a second time. -/
 theorem nothing_more {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Happened) {l : Rec.Leg}
-    (member : l ∈ r.mine) (fine : ¬ r.Broke l) (waits : r.paid l < r.gain l) :
+    (member : l ∈ r.mine) (fine : ¬ r.Goes l) (waits : r.paid l < r.gain l) :
     Positions.payable (marketAt r.after l.market) (marketAt r.after l.market).totalPosPnl.toNat
       (r.gain l - r.paid l) = 0 := by
   have money := marketMoney r which h l member
@@ -247,6 +278,7 @@ theorem nothing_more {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Ha
     unfold Call.loss
     omega
   have missing : r.missing l = 0 := by
+    have fine := not_broke_of_stays which h member fine
     unfold Call.Broke at fine
     omega
   have owes := (held h.2 (is_portfolio which h) member).1
@@ -268,14 +300,14 @@ theorem nothing_more {r : Call op} (which : r.isRefresh ∨ r.isClose) (h : r.Ha
   dsimp only at money
   rw [loss, missing] at money
   simp only [Nat.zero_min, Nat.add_zero, Nat.sub_zero] at money
-  obtain ⟨pool, insurance, lent, -, owed⟩ := money
+  obtain ⟨pool, crossMarginBuffer, lent, -, owed⟩ := money
   have low : r.paid l ≤ (r.m l).realizedPool.toNat := by omega
   have none : r.paid l - (r.m l).realizedPool.toNat = 0 := by omega
-  rw [none] at insurance lent
+  rw [none] at crossMarginBuffer lent
   have same : funds (marketAt r.after l.market) + r.paid l = funds (r.m l) := by
     unfold funds
-    rw [pool, show (marketAt r.after l.market).insurance.toNat = (r.m l).insurance.toNat by omega,
-      show (marketAt r.after l.market).insFronted.toNat = (r.m l).insFronted.toNat by omega, front]
+    rw [pool, show (marketAt r.after l.market).crossMarginBuffer.toNat = (r.m l).crossMarginBuffer.toNat by omega,
+      show (marketAt r.after l.market).crossMarginLent.toNat = (r.m l).crossMarginLent.toNat by omega, front]
     omega
   unfold Positions.payable
   rw [ite_eq_right (fun c => c (status ▸ on)), ite_eq_right (by omega)]

@@ -67,7 +67,8 @@ theorem fits_one {α : Type} {l : List α} (g : α → Nat) {d : α} (h : d ∈ 
 
 /-- One fill works, if the money in its market, the price difference and the fees fit in 64 bits. -/
 theorem deal_works {f : Offer} (ok : f.Allowed)
-    (money : f.book.pool.insurance.toNat + f.book.pool.cash.toNat + f.x.lock.toNat + (f.lossOf f.x - f.x.lock.toNat) +
+    (money : f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat + f.x.lock.toNat + (f.lossOf f.x -
+        f.x.lock.toNat) +
       f.y.lock.toNat + (f.lossOf f.y - f.y.lock.toNat) < 2 ^ 64)
     (moves : f.deal.taker.gets + f.deal.lp.gets + f.fees < 2 ^ 64) : f.deal.Works := by
   obtain ⟨t, o, slot, m, buys, x, y⟩ := f
@@ -145,7 +146,7 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
     have a2 := Nat.le_trans (fits_one _ hf) t2
     have a3 := Nat.le_trans (fits_one _ hf) l1
     have a4 := Nat.le_trans (fits_one _ hf) l2
-    have a5 := fits_one ((fun d : Deal => d.offer.book.pool.insurance.toNat + d.offer.book.pool.cash.toNat) ∘
+    have a5 := fits_one ((fun d : Deal => d.offer.book.pool.crossMarginBuffer.toNat + d.offer.book.pool.cash.toNat) ∘
       fun f : Offer => f.deal) hf
     have a6 := fits_one ((fun w : Share => w.gets) ∘ fun f : Offer => f.deal.taker) hf
     have a7 := fits_one ((fun w : Share => w.gets) ∘ fun f : Offer => f.deal.lp) hf
@@ -162,7 +163,7 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
     rw [o2] at a2
     rw [o3] at a3 a4
     rw [o4] at a4
-    have a5 : f.book.pool.insurance.toNat + f.book.pool.cash.toNat ≤ _ := a5
+    have a5 : f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat ≤ _ := a5
     exact deal_works (allowed f hf) (by omega) (by omega)
   have money : allMoney p q (l.map (·.deal)) < 2 ^ 64 := by omega
   have count : (l.map (·.deal)).length ≤ 8 := by rwa [List.length_map]

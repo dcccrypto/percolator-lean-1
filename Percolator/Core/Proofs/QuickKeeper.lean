@@ -1,7 +1,7 @@
 import Percolator.Core.Proofs.QuickKeeperArith
 import Percolator.Core.Proofs.QuickKeeperLocks
 
-/-! # What a keeper that is quick enough saves the buffer (percolator-lean#450)
+/-! # What a keeper that is quick enough saves the bankruptcy buffer (percolator-lean#450)
 
 One measure carries it (`wants`): what the positions of the market lack for the price updates that are still free. It is
 0 when all locks are full. While no side is cut, a price update uses up one of the free updates and leaves the measure.
@@ -31,7 +31,7 @@ def want (c : Chain) (k : Pubkey) (N G : Nat) (p : Pubkey) : Int := ((held c p k
 /-- As `LateKeeper.Within`, with what the positions lack for the free updates in place of what they owe. -/
 def Ready (c : Chain) (pid dex k : Pubkey) (start allowed N G : Nat) : Prop :=
   ∀ ps : List Pubkey, ps.Nodup → (∀ p ∈ ps, PortfolioOf c pid dex p) →
-    (ps.map (want c k N G)).sum + ((start : Int) - (marketAt c k).buffer.toNat) * (scale * N) ≤
+    (ps.map (want c k N G)).sum + ((start : Int) - (marketAt c k).bankruptcyBuffer.toNat) * (scale * N) ≤
       (allowed : Int) * (scale * N)
 
 theorem want_nonneg (c : Chain) (k : Pubkey) (N G : Nat) (p : Pubkey) : 0 ≤ want c k N G p :=
@@ -253,7 +253,8 @@ theorem sum_two (f g : Pubkey → Int) (q : Pubkey → Bool) (extra : Int) (pos 
       · omega
 
 theorem ready_step (dep : Deployment) (dex k : Pubkey) (a b : Chain) (e : TxEntry) (s : Step dep dex k a e b)
-    (quiet : ¬ UpdatesPrice k e) (key : KeySignsNothing (marketAt a k).bufferAuth [e]) (uncut : Uncut (marketAt a k))
+    (quiet : ¬ UpdatesPrice k e) (key : KeySignsNothing (marketAt a k).bankruptcyBufferAuth [e]) (uncut : Uncut
+        (marketAt a k))
     {move N free start allowed : Nat} {G : Nat → Nat} (cover : Cover move (marketAt a k).mmBps.toNat N free G) {j : Nat}
     (le : j ≤ free) (ready : Ready a dep.progId dex k start allowed N (G j)) :
     Ready b dep.progId dex k start (allowed + 8) N (G j) := by
@@ -266,7 +267,7 @@ theorem ready_step (dep : Deployment) (dex k : Pubkey) (a b : Chain) (e : TxEntr
   have most (ps : List Pubkey) : ((if p₁ ∈ ps then 2 * (scale * (N : Int)) else 0) +
       if p₂ ∈ ps then 2 * (scale * (N : Int)) else 0) ≤ 4 * (scale * N) := by
     split <;> split <;> omega
-  have simple (buf : (marketAt a k).buffer ≤ (marketAt b k).buffer) :
+  have simple (buf : (marketAt a k).bankruptcyBuffer ≤ (marketAt b k).bankruptcyBuffer) :
       Ready b dep.progId dex k start (allowed + 8) N (G j) := by
     intro ps once all
     have sum := sum_two (want b k N (G j)) (want a k N (G j)) (fun p => decide (PortfolioOf a dep.progId dex p))
@@ -278,12 +279,12 @@ theorem ready_step (dep : Deployment) (dex k : Pubkey) (a b : Chain) (e : TxEntr
     simp only [Int.sub_mul, Int.natCast_add, Int.add_mul] at old ⊢
     omega
   cases e with
-  | other q => exact simple (by rw [g6_other_buffer dep dex k a b q s]; exact UInt64.le_refl _)
+  | other q => exact simple (by rw [g6_other_bankruptcyBuffer dep dex k a b q s]; exact UInt64.le_refl _)
   | ours metas sg data calls =>
-    have key : (marketAt a k).bufferAuth ∉ sg := key metas sg data calls List.mem_cons_self
+    have key : (marketAt a k).bankruptcyBufferAuth ∉ sg := key metas sg data calls List.mem_cons_self
     by_cases close : byteArrayRead data 0 = IxOp.liquidate
     rotate_left
-    · exact simple (buffer_stands dep dex k a b metas sg data calls s key close)
+    · exact simple (bankruptcyBuffer_stands dep dex k a b metas sg data calls s key close)
     rcases closing_pays dep dex k a b metas sg data calls s key close with buf | ⟨p₀, was, _, gone, paid⟩
     · exact simple buf
     intro ps once all
@@ -386,7 +387,7 @@ theorem ready_price (dep : Deployment) (dex k : Pubkey) (a b : Chain) (e : TxEnt
     exact sum_le _ _ _ all
   intro ps once all
   have before := ready ps once fun p here => (old p (all p here)).1
-  rw [g6_price_buffer dep dex k a b e s price]
+  rw [g6_price_bankruptcyBuffer dep dex k a b e s price]
   have sum := sum_le (want b k N G) (want a k N G') ps fun p here => less p (all p here)
   exact Int.le_trans (Int.add_le_add_right sum _) before
 
@@ -432,7 +433,7 @@ theorem good_quiet (dep : Deployment) (dex k : Pubkey) (a b : Chain) (reached : 
 theorem good_start (dep : Deployment) (dex k : Pubkey) (c : Chain) (reached : Reached Percolator.Core.program dep c)
     (market : MarketOf c dep.progId dex k) (full : LocksFull c dep.progId dex k) {move N free : Nat} {G : Nat → Nat}
     (cover : Cover move (marketAt c k).mmBps.toNat N free G) :
-    Good c dep.progId dex k (marketAt c k).buffer.toNat 0 N (G free) := by
+    Good c dep.progId dex k (marketAt c k).bankruptcyBuffer.toNat 0 N (G free) := by
   have sane := (Never.reached_sane Never.opsStep reached).2 dex
   have locks : ∀ p, PortfolioOf c dep.progId dex p → ∀ l ∈ held c p k,
       l.entryK = index (marketAt c k) l.side ∧ mm l (marketAt c k) ≤ l.lockedMm.toNat := fun p is l mem =>
@@ -466,13 +467,14 @@ theorem good_run (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (value start
     (cover : Cover (marketAt c k).maxMoveBps.toNat (marketAt c k).mmBps.toNat N free G) :
     ∀ a fs b, HistoryPath (fun a e b => StepWithin dep k value a e b ∧ Uncut (marketAt a k)) a fs b →
       ∀ gone rest, HistoryPath (EntryStep dep) c gone a → HistoryPath (EntryStep dep) b rest c' →
-      KeySignsNothing (marketAt c k).bufferAuth fs → ∀ allowed j, j ≤ free → updates k fs ≤ j →
+      KeySignsNothing (marketAt c k).bankruptcyBufferAuth fs → ∀ allowed j, j ≤ free → updates k fs ≤ j →
       Good a dep.progId dex k start allowed N (G j) →
       Good b dep.progId dex k start (allowed + 8 * fs.length) N (G (j - updates k fs)) := by
   have there : ∀ {a gone rest}, HistoryPath (EntryStep dep) c gone a → HistoryPath (EntryStep dep) a rest c' →
       Reached Percolator.Core.program dep a ∧ MarketOf a dep.progId dex k ∧
       (marketAt a k).marketId = (marketAt c k).marketId ∧ (marketAt a k).status ≠ STATUS_RESOLVED ∧
-      (marketAt a k).maxMoveBps = (marketAt c k).maxMoveBps ∧ (marketAt a k).bufferAuth = (marketAt c k).bufferAuth ∧
+      (marketAt a k).maxMoveBps = (marketAt c k).maxMoveBps ∧
+          (marketAt a k).bankruptcyBufferAuth = (marketAt c k).bankruptcyBufferAuth ∧
       (marketAt a k).mmBps = (marketAt c k).mmBps := by
     intro a gone rest before after
     have h := still_there dep dex k c a c' gone rest reached before after market end_ sameId open_yet
@@ -494,7 +496,7 @@ theorem good_run (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (value start
     have s : Step dep dex k a e mid := ⟨thereA.1, one.1.1, thereA.2.1, thereB.2.1,
       thereB.2.2.1.trans thereA.2.2.1.symm, thereB.2.2.2.1⟩
     have ready := good.ready one.2
-    have later : KeySignsNothing (marketAt c k).bufferAuth fs := fun metas sg data calls h =>
+    have later : KeySignsNothing (marketAt c k).bankruptcyBufferAuth fs := fun metas sg data calls h =>
       keys metas sg data calls (List.mem_cons_of_mem _ h)
     by_cases price : UpdatesPrice k e
     · have count : updates k (e :: fs) = updates k fs + 1 := by
@@ -537,19 +539,21 @@ theorem good_run (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (value start
     exact ih gone rest after last keys allowed j le enough
       (good_quiet dep dex k a _ thereA.1 thereA.2.1 (.inr ⟨slot, accts⟩) thereB.2.1 good)
 
-theorem aQuickKeeperSavesTheBuffer : AQuickKeeperSavesTheBuffer := by
+theorem aQuickKeeperSavesTheBankruptcyBuffer : AQuickKeeperSavesTheBankruptcyBuffer := by
   intro dep dex k c c₁ c' quick late free value reached market full m _ pays path enough path' keys end_ sameId
     open_yet
   obtain ⟨G, cover⟩ := cover_exists pays
-  have good := good_run dep dex k c c' value m.buffer.toNat reached market end_ sameId open_yet cover c quick c₁ path []
+  have good := good_run dep dex k c c' value m.bankruptcyBuffer.toNat reached market end_ sameId open_yet cover c quick
+      c₁ path []
     late (.nil _) (plain_path path') (fun metas sg data calls h => keys metas sg data calls (List.mem_append_left _ h))
     0 free (Nat.le_refl _) enough (good_start dep dex k c reached market full cover)
-  have last := within_buffer (within_run dep dex k c c' value m.buffer.toNat reached market end_ sameId open_yet c₁ late
+  have last := within_bankruptcyBuffer (within_run dep dex k c c' value m.bankruptcyBuffer.toNat reached market end_
+      sameId open_yet c₁ late
     c' path' rfl quick (plain_quick path)
     (fun metas sg data calls h => keys metas sg data calls (List.mem_append_right _ h)) _ good.within)
   rw [List.length_append]
-  change m.buffer.toNat ≤ _ + updates k late * oneStep value (marketAt c k) + _
-  change m.buffer.toNat ≤ _ + (_ + updates k late * oneStep value (marketAt c k) + _) at last
+  change m.bankruptcyBuffer.toNat ≤ _ + updates k late * oneStep value (marketAt c k) + _
+  change m.bankruptcyBuffer.toNat ≤ _ + (_ + updates k late * oneStep value (marketAt c k) + _) at last
   omega
 
 /-! ### What a keeper leaves -/

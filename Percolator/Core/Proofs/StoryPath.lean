@@ -6,7 +6,7 @@ import Percolator.Core.Proofs.StorySecond
 # One history of Core: all of it, from a chain where Core owns nothing
 
 `all` is the whole way. Before every step every loss in both markets still fits (`Headline.LossesFit`), so the way is one for the
-sentence about lent insurance too.
+sentence about lent cross-margin buffer too.
 -/
 set_option autoImplicit false
 
@@ -235,31 +235,31 @@ theorem way_cleoPaid : Way withMarket cleoPaid :=
 theorem way_receiptsBlank : Way withMarket receiptsBlank :=
   way_cleoPaid.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
     (to_receiptsBlank dep (by decide))
-theorem way_insuranceMarked : Way withMarket insuranceMarked :=
+theorem way_crossMarginBufferMarked : Way withMarket crossMarginBufferMarked :=
   way_receiptsBlank.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_insuranceMarked
-theorem way_insuranceMade : Way withMarket insuranceMade :=
-  way_insuranceMarked.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_insuranceMade
-theorem way_bufferMarked : Way withMarket bufferMarked :=
-  way_insuranceMade.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_bufferMarked
-theorem way_bufferMade : Way withMarket bufferMade :=
-  way_bufferMarked.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_bufferMade
-theorem way_insuranceShared : Way withMarket insuranceShared :=
-  way_bufferMade.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_insuranceShared
-theorem way_insured : Way withMarket insured :=
-  way_insuranceShared.step (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_insured
-theorem way_bufferShared : Way withMarket bufferShared :=
-  way_insured.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_bufferShared
-theorem way_buffered : Way withMarket buffered :=
-  way_bufferShared.step (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
-    to_buffered
-theorem way_nextSlot : Way withMarket nextSlot := way_buffered.wait (by decide) rfl
+    to_crossMarginBufferMarked
+theorem way_crossMarginBufferMade : Way withMarket crossMarginBufferMade :=
+  way_crossMarginBufferMarked.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_crossMarginBufferMade
+theorem way_bankruptcyBufferMarked : Way withMarket bankruptcyBufferMarked :=
+  way_crossMarginBufferMade.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_bankruptcyBufferMarked
+theorem way_bankruptcyBufferMade : Way withMarket bankruptcyBufferMade :=
+  way_bankruptcyBufferMarked.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_bankruptcyBufferMade
+theorem way_crossMarginBufferShared : Way withMarket crossMarginBufferShared :=
+  way_bankruptcyBufferMade.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_crossMarginBufferShared
+theorem way_crossMarginBacked : Way withMarket crossMarginBacked :=
+  way_crossMarginBufferShared.step (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_crossMarginBacked
+theorem way_bankruptcyBufferShared : Way withMarket bankruptcyBufferShared :=
+  way_crossMarginBacked.by_ (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_bankruptcyBufferShared
+theorem way_bankruptcyBacked : Way withMarket bankruptcyBacked :=
+  way_bankruptcyBufferShared.step (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid))
+    to_bankruptcyBacked
+theorem way_nextSlot : Way withMarket nextSlot := way_bankruptcyBacked.wait (by decide) rfl
 theorem way_priced : Way withMarket priced :=
   way_nextSlot.step (fits_empty (by decide +kernel) (free_all free_annPaid free_bobPaid free_cleoPaid)) to_priced
 theorem way_traded : Way withMarket traded :=

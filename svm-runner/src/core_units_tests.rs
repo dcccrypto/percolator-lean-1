@@ -5,15 +5,15 @@ use crate::core_takeover_tests::many_markets;
 use crate::new_market::{ix_new_market, Terms};
 use crate::world::*;
 
-const OPERATIONS: [(u8, &str); 23] = [
+const OPERATIONS: [(u8, &str); 24] = [
     (0, "new DEX"),
     (2, "new market"),
     (4, "price"),
     (5, "new portfolio"),
     (DEPOSIT, "pay in"),
     (WITHDRAW, "withdraw"),
-    (DEPOSIT_INSURANCE, "pay into the insurance"),
-    (WITHDRAW_INSURANCE, "take from the insurance"),
+    (DEPOSIT_CROSS_MARGIN_BUFFER, "pay into the cross-margin buffer"),
+    (WITHDRAW_CROSS_MARGIN_BUFFER, "take from the cross-margin buffer"),
     (10, "settle a portfolio"),
     (11, "trade"),
     (12, "close what is broke"),
@@ -26,24 +26,25 @@ const OPERATIONS: [(u8, &str); 23] = [
     (21, "take the fees"),
     (22, "name a matcher"),
     (23, "trade with a matcher"),
-    (DEPOSIT_BUFFER, "pay into the buffer"),
-    (WITHDRAW_BUFFER, "take from the buffer"),
+    (DEPOSIT_BANKRUPTCY_BUFFER, "pay into the bankruptcy buffer"),
+    (WITHDRAW_BANKRUPTCY_BUFFER, "take from the bankruptcy buffer"),
     (26, "close a market"),
+    (27, "close an emptied portfolio"),
 ];
 
 /// Every operation, with at most one position.
 fn one_market(w: &mut World) {
     let admin = w.admin.insecure_clone();
     let key = admin.pubkey();
-    let terms = Terms { insurance_auth: key, buffer_auth: key, trade_fee_bps: 10, ..w.terms() };
+    let terms = Terms { cross_margin_buffer_auth: key, bankruptcy_buffer_auth: key, trade_fee_bps: 10, ..w.terms() };
     let new = create_prog_acc_kp(&mut w.svm, &w.core, size("Market"));
     let btc = new.pubkey();
     w.send(ix_new_market(w.core, w.dex, btc, w.mint, key, &terms), &[&new]).unwrap();
     w.markets.push(btc);
     w.wait(1);
     w.price(btc, PRICE);
-    w.donate(DEPOSIT_INSURANCE, btc, 7 * U);
-    w.donate(DEPOSIT_BUFFER, btc, 5 * U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, btc, 7 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 5 * U);
     let (ann, bob) = (w.owner(20 * U), w.owner(100 * U));
     w.refresh(ann.pfl);
     w.withdraw(&ann, U).unwrap();
@@ -53,6 +54,7 @@ fn one_market(w: &mut World) {
     w.send(w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap(); // $6 short, so the market ends
     w.refresh(bob.pfl);
     w.send(w.clear_ix(btc, bob.pfl), &[]).unwrap();
+    w.wait(1);
     w.send(w.market_ix(RESOLVE, btc), &[]).unwrap();
     w.send(w.claim_ix(btc, bob.pfl), &[]).unwrap();
     let tok = create_tok_acc(&mut w.svm, &w.mint, &key, 0);
@@ -60,20 +62,21 @@ fn one_market(w: &mut World) {
     w.send(ix_claim_reward(w.core, w.dex, btc, key, tok, w.mint, w.vault, TOKEN_PROGRAM_ID, fees), &[&admin]).unwrap();
     // a market that nobody used: its price dies
     let old = w.market_with(&terms);
-    w.donate(DEPOSIT_INSURANCE, old, U);
-    w.donate(DEPOSIT_BUFFER, old, U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, old, U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, old, U);
     w.wait(MAX_STALENESS + 1);
     w.send(w.market_ix(START_WIND_DOWN, old), &[]).unwrap();
+    w.wait(1);
     w.send(w.market_ix(RESOLVE, old), &[]).unwrap();
-    for op in [WITHDRAW_INSURANCE, WITHDRAW_BUFFER] {
+    for op in [WITHDRAW_CROSS_MARGIN_BUFFER, WITHDRAW_BANKRUPTCY_BUFFER] {
         w.send(w.pay_ix(op, old, key, tok, U), &[&admin]).unwrap();
     }
     w.send(w.close_market_ix(old, key), &[]).unwrap();
-    let all = w.money(&ann);
-    if all > 0 {
-        w.withdraw(&ann, all).unwrap();
-    }
-    w.send(w.close_portfolio_ix(ann.pfl, ann.kp.pubkey()), &[&ann.kp]).unwrap();
+    // the bankruptcy emptied Ann's portfolio; a new one is closed by its owner
+    w.send(w.close_emptied_ix(ann.pfl, key), &[]).unwrap();
+    let cat = w.owner(U);
+    w.withdraw(&cat, U).unwrap();
+    w.send(w.close_portfolio_ix(cat.pfl, cat.kp.pubkey()), &[&cat.kp]).unwrap();
 }
 
 /// Ann and Bob have eight positions each, every market moved its own way, some up and some down, and with funding.
@@ -84,7 +87,7 @@ fn eight_positions(w: &mut World, shared: usize) {
     let terms = Terms { trade_fee_bps: 10, funding_cfg: 100 << 32, ..w.terms() };
     let markets: Vec<Address> = (0..16 - shared).map(|_| w.market_with(&terms)).collect();
     for m in &markets {
-        w.donate(DEPOSIT_INSURANCE, *m, 100 * U);
+        w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, *m, 100 * U);
     }
     let [ann, bob, cat, dan] = [2_000 * U; 4].map(|money| w.owner(money));
     let (anns, bobs) = (&markets[..8], &markets[8 - shared..]);
@@ -127,12 +130,12 @@ fn eight_positions(w: &mut World, shared: usize) {
 
 /// Ann has eight positions and is broke in the first `broke` of them. The buffers pay, or are too small and the markets
 /// end.
-fn broke_positions(w: &mut World, broke: usize, buffer: u64) {
+fn broke_positions(w: &mut World, broke: usize, bankruptcy_buffer: u64) {
     w.new_dex();
     let markets: Vec<Address> = (0..8).map(|_| w.market()).collect();
     let (ann, bob) = (w.owner(90 * U), w.owner(2_000 * U));
     for (i, m) in markets.iter().enumerate() {
-        w.donate(DEPOSIT_BUFFER, *m, buffer);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, *m, bankruptcy_buffer);
         w.trade(*m, &ann, &bob, if i == 0 { 2 * U } else { U }).unwrap();
     }
     w.prices_without_keeper(&markets[..broke].iter().map(|m| (*m, 40 * U)).collect::<Vec<_>>());
@@ -170,8 +173,8 @@ fn compute_units() {
     one_market(&mut w);
     eight_positions(&mut w, 8);
     eight_positions(&mut w, 1);
-    for (broke, buffer) in [(1, 200 * U), (8, 200 * U), (8, U)] {
-        broke_positions(&mut w, broke, buffer);
+    for (broke, bankruptcy_buffer) in [(1, 200 * U), (8, 200 * U), (8, U)] {
+        broke_positions(&mut w, broke, bankruptcy_buffer);
     }
     for (each, same) in [(1, 1), (8, 8), (8, 1)] {
         let (mkt, ann, cat) = many_markets(&mut w, each, same);
