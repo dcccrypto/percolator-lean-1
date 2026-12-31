@@ -1,0 +1,48 @@
+name: verify-lists-1231
+on:
+  push:
+    branches: ["ci/verify-lists-1231*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: d9168d58    # his newest main
+  NEW: d6580800    # the same + packing
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix: { tree: [a, b] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: main, run-id: "52868681291", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf main.tzst && rm main.tzst && nproc && mkdir -p out
+      - run: bash ci/v/dump.sh ${{ matrix.tree }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "v-dump-${{ matrix.tree }}", path: out, retention-days: 10 }
+  diff:
+    needs: [dump]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: v-dump-*, merge-multiple: true }
+      - run: |
+          set -euo pipefail
+          mkdir out; export LC_ALL=C
+          for k in all text; do
+            zstd -dq a.$k.zst -o a.$k; zstd -dq b.$k.zst -o b.$k
+          done
+          cat a.count b.count | tee out/diff.txt
+          echo "statements a=$(wc -l < a.all) b=$(wc -l < b.all) theorems=$(cut -f3 a.all | grep -cx thm) only-a=$(comm -23 a.all b.all | wc -l) only-b=$(comm -13 a.all b.all | wc -l) names-with-two-statements=$(cut -f1,2,4 b.all | uniq -d | wc -l)" | tee -a out/diff.txt
+          echo "text a=$(wc -l < a.text) b=$(wc -l < b.text) only-a=$(comm -23 a.text b.text | wc -l) only-b=$(comm -13 a.text b.text | wc -l)" | tee -a out/diff.txt
+          comm -23 a.all b.all | cut -f1,3,4 | head -10 | sed 's/^/only-a /' | tee -a out/diff.txt
+          comm -13 a.all b.all | cut -f1,3,4 | head -10 | sed 's/^/only-b /' | tee -a out/diff.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-diff, path: out, retention-days: 10 }
