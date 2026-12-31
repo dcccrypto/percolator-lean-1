@@ -1,0 +1,27 @@
+name: hunt-bankrupt-1231
+on: { push: { branches: ["ci/hunt-bankrupt-1231"] } }
+permissions: { contents: read }
+jobs:
+  so:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: percolator, mod: Percolator.Core.Program, entry: Percolator.Core.program }
+          - { name: governance_module, mod: Percolator.GovernanceModule, entry: Percolator.GovernanceModule.dispatch }
+    name: "so-${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: 4fa84501af681bbc5aa1116a145b09f96e6ecb05 }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -euo pipefail
+          lake build lean-svm:lean-svm ${{ matrix.mod }} > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build ${{ matrix.mod }} ${{ matrix.entry }} -o build/${{ matrix.name }}.so --certify
+          sha256sum build/${{ matrix.name }}.so
+          grep -q "$(sha256sum build/${{ matrix.name }}.so | cut -c1-64)" programs.json && echo MATCHES programs.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "so-${{ matrix.name }}", path: "build/${{ matrix.name }}.so" }
