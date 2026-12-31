@@ -17,7 +17,8 @@ variable {r : Call} {i : Nat} {l : Rec.Leg} {n' : Numbers}
 /-- The market keeps its name, its dex, its status and its money. -/
 theorem market_keeps (f : Facts r i l n') : r.m'.dex = r.m.dex ∧
     r.m'.marketId = r.m.marketId ∧ r.m'.status = r.m.status ∧ r.m'.realizedPool = r.m.realizedPool ∧
-    r.m'.insurance = r.m.insurance ∧ r.m'.rewardAccrued = r.m.rewardAccrued ∧ r.m'.buffer = r.m.buffer ∧
+    r.m'.crossMarginBuffer = r.m.crossMarginBuffer ∧ r.m'.rewardAccrued = r.m.rewardAccrued ∧
+        r.m'.bankruptcyBuffer = r.m.bankruptcyBuffer ∧
     r.m'.totalPosPnl = r.m.totalPosPnl := by
   rw [market_eq f]
   split

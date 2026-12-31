@@ -286,8 +286,11 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
       [.other systemProgId, .ours initCall.metas initCall.sg initCall.ix initCall.calls,
         .ours first.metas first.sg first.ix first.calls, .ours second.metas second.sg second.ix second.calls]
       second.committed :=
-    .entry assigned (.entry (stepped initCall rfl ok1) (.entry (stepped first rfl (works.2.2.2.1 _ allowed2))
-      (.entry (stepped second rfl (works.2.2.2.1 _ allowed3)) (.nil _))))
+    .entry assigned (.entry (stepped rfl initCall rfl (fun _ => ⟨trivial, id⟩)
+      ok1) (.entry (stepped rfl first rfl (fun _ => ⟨trivial, id⟩)
+      (works.2.2.2.1 _ allowed2))
+      (.entry (stepped rfl second rfl (fun _ => ⟨trivial, id⟩)
+      (works.2.2.2.1 _ allowed3)) (.nil _))))
   have reached : Reached entry dep quoteCall.c := ⟨rfl, by decide, chain systemProgId, _, starts_new, history⟩
   have ok4 : quoteCall.ok := quoteWorks dep quoteCall reached rfl band allowed4
   obtain ⟨effect4, data4, only4⟩ := effects.2.2.1 _ ok4
@@ -316,8 +319,12 @@ theorem linkedAndFired : ∃ c : Chain, Reached entry dep c ∧ IsBook (c.acctOr
   have end_ : (view (quoteCall.committed.acctOrEmpty book).data).order 0 = s' 0 := by
     rw [book5, orders4 0 (by decide)]
   refine ⟨quoteCall.committed, ⟨rfl, by decide, chain systemProgId, _, starts_new,
-    .entry assigned (.entry (stepped initCall rfl ok1) (.entry (stepped first rfl (works.2.2.2.1 _ allowed2))
-      (.entry (stepped second rfl (works.2.2.2.1 _ allowed3)) (.entry (stepped quoteCall rfl ok4) (.nil _)))))⟩,
+    .entry assigned (.entry (stepped rfl initCall rfl (fun _ => ⟨trivial, id⟩)
+      ok1) (.entry (stepped rfl first rfl (fun _ => ⟨trivial, id⟩)
+      (works.2.2.2.1 _ allowed2))
+      (.entry (stepped rfl second rfl (fun _ => ⟨trivial, id⟩)
+      (works.2.2.2.1 _ allowed3)) (.entry (stepped rfl quoteCall rfl (fun _ => ⟨trivial, id⟩)
+      ok4) (.nil _)))))⟩,
     ?_, ?_⟩
   · change IsBook (quoteCall.committed.acctOrEmpty book) pid
     rw [book5]

@@ -594,7 +594,8 @@ theorem only_reduce {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m'
 theorem book_pool {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
     (h : (TradeBook.book k p x).eval = .ok (p', x', debt)) :
     debt.toNat = lossOf k p x - x.cash.toNat ∧
-    x'.cash.toNat + p'.cash.toNat + p'.insurance.toNat = x.cash.toNat + p.cash.toNat + p.insurance.toNat + debt.toNat
+    x'.cash.toNat + p'.cash.toNat + p'.crossMarginBuffer.toNat =
+        x.cash.toNat + p.cash.toNat + p.crossMarginBuffer.toNat + debt.toNat
     := by
   have kept := (book_trader h).2
   simp only [TradeBook.book, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
@@ -610,14 +611,15 @@ theorem book_pool {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
   obtain ⟨c1, -⟩ := collect_flows h4
   obtain ⟨c2, -⟩ := collect_flows h2
   have q1 := c1.cash
-  have q2 := c1.insurance
+  have q2 := c1.crossMarginBuffer
   have q3 := c2.cash
-  have q4 := c2.insurance
+  have q4 := c2.crossMarginBuffer
   dsimp only at q1 q2 q3 q4 kept ⊢
   refine ⟨by omega, by omega⟩
 
 private theorem pay_pool {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trader} (h : (payGains inPart t p x).eval = .ok (p', x')) :
-    x'.cash.toNat + p'.cash.toNat + p'.insurance.toNat = x.cash.toNat + p.cash.toNat + p.insurance.toNat ∧
+    x'.cash.toNat + p'.cash.toNat + p'.crossMarginBuffer.toNat =
+        x.cash.toNat + p.cash.toNat + p.crossMarginBuffer.toNat ∧
     p'.owed.toNat + x.unpaid.toNat = p.owed.toNat + x'.unpaid.toNat := by
   have m := (Proofs.Settle.payGains_ok h).1
   have money := m.money
@@ -626,8 +628,8 @@ private theorem pay_pool {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trade
 /-- One booking and both payments, for both traders. -/
 private theorem book_both {t : Terms} {kA kB : UInt64} {p p' : Pool} {a b a' b' : Trader} {debtA debtB : UInt64}
     (h : (Impl.TradeBook.bookBoth t kA kB p a b).eval = .ok (p', a', b', debtA, debtB)) :
-    a'.cash.toNat + b'.cash.toNat + p'.cash.toNat + p'.insurance.toNat =
-      a.cash.toNat + b.cash.toNat + p.cash.toNat + p.insurance.toNat + debtA.toNat + debtB.toNat ∧
+    a'.cash.toNat + b'.cash.toNat + p'.cash.toNat + p'.crossMarginBuffer.toNat =
+      a.cash.toNat + b.cash.toNat + p.cash.toNat + p.crossMarginBuffer.toNat + debtA.toNat + debtB.toNat ∧
     p'.owed.toNat + a.unpaid.toNat + b.unpaid.toNat = p.owed.toNat + a'.unpaid.toNat + b'.unpaid.toNat := by
   obtain ⟨p1, p2, p3, a1, b1, h1, h2, h3, h4⟩ := bookBoth_ok h
   have m1 := (book_pool h1).2
@@ -638,13 +640,13 @@ private theorem book_both {t : Terms} {kA kB : UInt64} {p p' : Pool} {a b a' b' 
   have o2 := book_owed h2
   exact ⟨by omega, by omega⟩
 
-/-- Insurance stays with the market, only lent: insurance and lent insurance keep their sum, the pool and lent
-    insurance are never both nonzero, and no more is lent than `bps` of the sum (as far as a field holds it),
-    unless it was lent before. -/
+/-- Cross-margin buffer stays with the market, only lent: cross-margin buffer and lent cross-margin buffer keep their
+    sum, the pool and lent cross-margin buffer are never both nonzero, and no more is lent than `bps` of the sum (as far
+    as a field holds it), unless it was lent before. -/
 structure Lent (bps : Nat) (p p' : Pool) : Prop where
-  total : p'.insurance.toNat + p'.lent.toNat = p.insurance.toNat + p.lent.toNat
+  total : p'.crossMarginBuffer.toNat + p'.lent.toNat = p.crossMarginBuffer.toNat + p.lent.toNat
   one : p.cash = 0 ∨ p.lent = 0 → p'.cash = 0 ∨ p'.lent = 0
-  most : p'.lent.toNat ≤ max p.lent.toNat (min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) * bps / 10000)
+  most : p'.lent.toNat ≤ max p.lent.toNat (min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) * bps / 10000)
 
 theorem Lent.refl (bps : Nat) (p : Pool) : Lent bps p p := ⟨rfl, id, Nat.le_max_left _ _⟩
 
@@ -660,7 +662,7 @@ private theorem collect_lent {bps : Nat} {p p' : Pool} {money : UInt64} (h : (co
     Lent bps p p' := by
   have f := (collect_flows h).1
   have c := f.cash
-  have i := f.insurance
+  have i := f.crossMarginBuffer
   have l := f.lent
   refine ⟨by omega, fun one => ?_, Nat.le_trans (by omega) (Nat.le_max_left _ _)⟩
   simp only [zero_iff] at one ⊢
@@ -677,7 +679,7 @@ private theorem pay_lent {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trade
   have m := least_toNat paid p.cash
   have lend := sub_toNat (a := paid) (b := least paid p.cash) (by omega)
   have cash := sub_toNat (a := p.cash) (b := least paid p.cash) (by omega)
-  have ins := sub_toNat (a := p.insurance) (b := paid - least paid p.cash) (by omega)
+  have ins := sub_toNat (a := p.crossMarginBuffer) (b := paid - least paid p.cash) (by omega)
   have f := funds.toNat_lt
   have c0 := p.cash.toNat_lt
   have only : paid.toNat ≤ funds.toNat := by
@@ -687,7 +689,8 @@ private theorem pay_lent {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trade
     · rename_i can
       omega
     split at pays <;> omega
-  have scaled : limit.toNat ≤ min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 := by
+  have scaled : limit.toNat ≤ min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 :=
+      by
     rw [cap]
     exact Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))
   have grown := add_toNat (a := p.lent) (b := paid - least paid p.cash) (by
@@ -695,7 +698,7 @@ private theorem pay_lent {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trade
     have := p.lent.toNat_lt
     omega)
   refine ⟨?_, fun one => ?_, ?_⟩
-  · change (p.insurance - (paid - least paid p.cash)).toNat + (p.lent + (paid - least paid p.cash)).toNat = _
+  · change (p.crossMarginBuffer - (paid - least paid p.cash)).toNat + (p.lent + (paid - least paid p.cash)).toNat = _
     omega
   · change p.cash - least paid p.cash = 0 ∨ p.lent + (paid - least paid p.cash) = 0
     simp only [zero_iff] at one ⊢
@@ -713,7 +716,7 @@ private theorem book_lent {bps : Nat} {k : UInt64} {p p' : Pool} {x x' : Trader}
     exact ⟨c.total, c.one, c.most⟩
   exact first.trans (collect_lent h2)
 
-/-- A fill only lends insurance, within the market's limit. -/
+/-- A fill only lends cross-margin buffer, within the market's limit. -/
 theorem fill_lent {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' : Book} {a b a' b' : Position}
     {ta tb : Tally}
     (h : (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb))) : Lent t.lendBps.toNat m.pool m'.pool := by
@@ -827,9 +830,9 @@ theorem fill_settled {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m
 /-- The money in a fill: the market's two pots and its fees, and what the two traders have locked, freed, gained and
     owed. -/
 def Conserved (m m' : Book) (a b a' b' : Position) (ta tb : Tally) : Prop :=
-  m'.pool.cash.toNat + m'.pool.insurance.toNat + m'.fees.toNat +
+  m'.pool.cash.toNat + m'.pool.crossMarginBuffer.toNat + m'.fees.toNat +
       a'.lock.toNat + ta.freed.toNat + ta.gets.toNat + b'.lock.toNat + tb.freed.toNat + tb.gets.toNat =
-    m.pool.cash.toNat + m.pool.insurance.toNat + m.fees.toNat +
+    m.pool.cash.toNat + m.pool.crossMarginBuffer.toNat + m.fees.toNat +
       a.lock.toNat + ta.debt.toNat + ta.pays.toNat + b.lock.toNat + tb.debt.toNat + tb.pays.toNat
 
 /-- **The money is there** (9): a fill moves money between the two traders and the market and makes none. -/
@@ -861,8 +864,8 @@ theorem trade_conserves {l : List (Book × Book × (Position × Position × Tall
     (other : rb + (l.map fun f => f.2.2.2.2.2.pays.toNat + f.2.2.2.2.2.debt.toNat + f.2.2.2.1.lock.toNat).sum =
       q + (l.map fun f => f.2.2.2.2.2.freed.toNat + f.2.2.2.2.2.gets.toNat + f.2.2.2.2.1.lock.toNat).sum)
     (each : ∀ f ∈ l, Conserved f.1 f.2.1 f.2.2.1.1 f.2.2.2.1 f.2.2.1.2.1 f.2.2.2.2.1 f.2.2.1.2.2 f.2.2.2.2.2) :
-    ra + rb + (l.map fun f => f.2.1.pool.cash.toNat + f.2.1.pool.insurance.toNat + f.2.1.fees.toNat).sum =
-      p + q + (l.map fun f => f.1.pool.cash.toNat + f.1.pool.insurance.toNat + f.1.fees.toNat).sum := by
+    ra + rb + (l.map fun f => f.2.1.pool.cash.toNat + f.2.1.pool.crossMarginBuffer.toNat + f.2.1.fees.toNat).sum =
+      p + q + (l.map fun f => f.1.pool.cash.toNat + f.1.pool.crossMarginBuffer.toNat + f.1.fees.toNat).sum := by
   induction l generalizing p q ra rb with
   | nil =>
     simp only [List.map_nil, List.sum_nil, Nat.add_zero] at mine other ⊢

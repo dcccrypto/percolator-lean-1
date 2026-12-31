@@ -31,8 +31,8 @@ def claimSeen (x : Query.Inputs (Fin Claim.count)) (j : UInt8) : Claim.Seen :=
   let p := Rec.Portfolio.readBytes (x.acct Claim.pfl).data
   let leg := Rec.Leg.readBytesAt (x.acct Claim.pfl).data (Rec.Portfolio.size + Rec.Leg.size * j.toUInt64)
   ⟨Rec.Portfolio.size + Rec.Leg.size * j.toUInt64, leg.posPnl, m.resolvedNum, m.resolvedDen, m.realizedPool,
-    m.totalPosPnl, p.capital, m.insurance, m.buffer, m.rewardAccrued,
-    decide (m.insuranceAuth = Pubkey.zero), decide (m.bufferAuth = Pubkey.zero),
+    m.totalPosPnl, p.capital, m.crossMarginBuffer, m.bankruptcyBuffer, m.rewardAccrued,
+    decide (m.crossMarginBufferAuth = Pubkey.zero), decide (m.bankruptcyBufferAuth = Pubkey.zero),
     decide (m.rewardRecipient = Pubkey.zero)⟩
 
 /-- The checks of Op 17 on the place `j`. -/
@@ -50,8 +50,9 @@ private theorem claim_reads_iff (now : UInt64) (x : Query.Inputs (Fin Claim.coun
   reads_ok [Rec.Portfolio.q.dex, Rec.Market.q.dex, Rec.Market.q.status, Rec.Leg.qAt.active, Rec.Leg.qAt.market,
     Rec.Leg.qAt.side, Rec.Leg.qAt.rawBasis, Rec.Leg.qAt.lockedMm, Rec.Leg.qAt.posPnl, Rec.Market.q.resolvedNum,
     Rec.Market.q.resolvedDen, Rec.Market.q.realizedPool, Rec.Market.q.totalPosPnl, Rec.Portfolio.q.capital,
-    Rec.Market.q.insurance, Rec.Market.q.buffer, Rec.Market.q.rewardAccrued, Rec.Market.q.insuranceAuth,
-    Rec.Market.q.bufferAuth, Rec.Market.q.rewardRecipient,
+    Rec.Market.q.crossMarginBuffer, Rec.Market.q.bankruptcyBuffer, Rec.Market.q.rewardAccrued,
+        Rec.Market.q.crossMarginBufferAuth,
+    Rec.Market.q.bankruptcyBufferAuth, Rec.Market.q.rewardRecipient,
     DslPubkeyQuery.keyIsZero, Rec.Portfolio.placeOff]
   constructor
   · rintro ⟨len, bound, status, dex, active, market, ⟨⟨side, basis⟩, locked⟩, value⟩
@@ -167,7 +168,7 @@ theorem claim_bounded (now : UInt64) : (claim now).toUpdateN.Bounded := by
 /-- What Op 17 computes. -/
 def paidOut (d : ClaimCall) : Impl.Claim.Paid :=
   ⟨d.mkt.before.totalPosPnl - d.leg.posPnl, d.pfl.before.capital + UInt64.ofNat d.pay,
-    ⟨(settled d.paid).realizedPool, (settled d.paid).insurance, (settled d.paid).buffer,
+    ⟨(settled d.paid).realizedPool, (settled d.paid).crossMarginBuffer, (settled d.paid).bankruptcyBuffer,
       (settled d.paid).rewardAccrued⟩⟩
 
 theorem sub_ok (a b r : UInt64) : (Scalar.sub a b).eval = Except.ok r ↔ b ≤ a ∧ r = a - b := by
@@ -214,9 +215,10 @@ theorem claim_compute (d : ClaimCall) (n : Impl.Claim.Paid) (slot : UInt64) :
     ∃ gains, (Scalar.sub d.mkt.before.totalPosPnl (Rec.Leg.readBytesAt d.pfl.old.data
       (Rec.Portfolio.size + Rec.Leg.size * (byteArrayRead d.ix 1).toUInt64)).posPnl).eval = .ok gains ∧
     ∃ capital, (Scalar.add d.pfl.before.capital pay).eval = .ok capital ∧
-    ∃ home, (Impl.handOn gains (d.mkt.before.realizedPool - pay) d.mkt.before.insurance d.mkt.before.buffer
-      d.mkt.before.rewardAccrued (!decide (d.mkt.before.insuranceAuth = Pubkey.zero))
-      (decide (d.mkt.before.bufferAuth = Pubkey.zero))
+    ∃ home, (Impl.handOn gains (d.mkt.before.realizedPool - pay) d.mkt.before.crossMarginBuffer
+        d.mkt.before.bankruptcyBuffer
+      d.mkt.before.rewardAccrued (!decide (d.mkt.before.crossMarginBufferAuth = Pubkey.zero))
+      (decide (d.mkt.before.bankruptcyBufferAuth = Pubkey.zero))
       (!decide (d.mkt.before.rewardRecipient = Pubkey.zero))).eval = .ok home ∧
     (⟨gains, capital, home⟩ : Impl.Claim.Paid) = n) ↔ _
   rw [positionIn]
@@ -226,12 +228,13 @@ theorem claim_compute (d : ClaimCall) (n : Impl.Claim.Paid) (slot : UInt64) :
       (UInt64.ofNat d.pay ≤ d.mkt.before.realizedPool ↔ d.pay ≤ d.mkt.before.realizedPool.toNat) := fun h => by
     rw [UInt64.le_iff_toNat_le, value h]
   have paid : ∀ home, (Impl.handOn (d.mkt.before.totalPosPnl - d.leg.posPnl)
-      (d.mkt.before.realizedPool - UInt64.ofNat d.pay) d.mkt.before.insurance d.mkt.before.buffer
-      d.mkt.before.rewardAccrued (!decide (d.mkt.before.insuranceAuth = Pubkey.zero))
-      (decide (d.mkt.before.bufferAuth = Pubkey.zero))
+      (d.mkt.before.realizedPool - UInt64.ofNat d.pay) d.mkt.before.crossMarginBuffer d.mkt.before.bankruptcyBuffer
+      d.mkt.before.rewardAccrued (!decide (d.mkt.before.crossMarginBufferAuth = Pubkey.zero))
+      (decide (d.mkt.before.bankruptcyBufferAuth = Pubkey.zero))
       (!decide (d.mkt.before.rewardRecipient = Pubkey.zero))).eval = .ok home ↔
-      (d.paid.totalPosPnl = 0 → Room d.paid) ∧ home = ⟨(settled d.paid).realizedPool, (settled d.paid).insurance,
-        (settled d.paid).buffer, (settled d.paid).rewardAccrued⟩ := fun home => handOn_ok d.paid home
+      (d.paid.totalPosPnl = 0 → Room d.paid) ∧ home = ⟨(settled d.paid).realizedPool,
+          (settled d.paid).crossMarginBuffer,
+        (settled d.paid).bankruptcyBuffer, (settled d.paid).rewardAccrued⟩ := fun home => handOn_ok d.paid home
   constructor
   · rintro ⟨pay, pays, u, covered, gains, subbed, capital, added, home, homed, eq⟩
     obtain ⟨small', rfl⟩ := (pay_ok d _ _ _ pay rfl rfl rfl).mp pays
@@ -323,7 +326,7 @@ theorem claim_poolCovers : ∀ (m : Rec.Market) (gain : UInt64), Covered m → g
 /-- The market sums that Op 17 writes. -/
 theorem claim_market_written (m : Rec.Market) :
     ([Rec.Market.Put.realizedPool (settled m).realizedPool, .totalPosPnl m.totalPosPnl,
-      .insurance (settled m).insurance, .buffer (settled m).buffer,
+      .crossMarginBuffer (settled m).crossMarginBuffer, .bankruptcyBuffer (settled m).bankruptcyBuffer,
       .rewardAccrued (settled m).rewardAccrued].foldl (fun x q => Rec.Market.Put.apply q x) m) = settled m := by
   unfold settled Percolator.Core.Audit.Resolve.handOn
   cases m
@@ -411,7 +414,7 @@ theorem claim_effect : ClaimCall.Effect := by
   have newP := (congrArg ChainAcct.data pflData).trans (TypedRecord.afterWrites_eq _ _)
   replace newM : d.mkt.new.data = DslLifecycle.applyWordsBytes d.mkt.old.data (Rec.Market.set
       [.realizedPool (settled d.paid).realizedPool, .totalPosPnl d.paid.totalPosPnl,
-        .insurance (settled d.paid).insurance, .buffer (settled d.paid).buffer,
+        .crossMarginBuffer (settled d.paid).crossMarginBuffer, .bankruptcyBuffer (settled d.paid).bankruptcyBuffer,
         .rewardAccrued (settled d.paid).rewardAccrued]).words := newM
   have baseEq : (claimSeen d.inputs (byteArrayRead d.ix 1)).base =
       Rec.Portfolio.size + Rec.Leg.size * UInt64.ofNat d.index := by
@@ -565,15 +568,16 @@ theorem claim_money :
       change (d.mkt.before.realizedPool - UInt64.ofNat d.pay).toNat = _
       rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), value]
     rw [← m1] at sum
-    have same : d.paid.insurance = d.mkt.before.insurance ∧ d.paid.rewardAccrued = d.mkt.before.rewardAccrued ∧
-        d.paid.buffer = d.mkt.before.buffer := ⟨rfl, rfl, rfl⟩
+    have same : d.paid.crossMarginBuffer = d.mkt.before.crossMarginBuffer ∧
+        d.paid.rewardAccrued = d.mkt.before.rewardAccrued ∧
+        d.paid.bankruptcyBuffer = d.mkt.before.bankruptcyBuffer := ⟨rfl, rfl, rfl⟩
     rw [pool, same.1, same.2.1, same.2.2] at sum
     change (Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data).realizedPool.toNat +
-      (Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data).insurance.toNat +
+      (Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data).crossMarginBuffer.toNat +
       (Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data).rewardAccrued.toNat +
-      (Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data).buffer.toNat + d.pay =
-      d.mkt.before.realizedPool.toNat + d.mkt.before.insurance.toNat + d.mkt.before.rewardAccrued.toNat +
-        d.mkt.before.buffer.toNat
+      (Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data).bankruptcyBuffer.toNat + d.pay =
+      d.mkt.before.realizedPool.toNat + d.mkt.before.crossMarginBuffer.toNat + d.mkt.before.rewardAccrued.toNat +
+        d.mkt.before.bankruptcyBuffer.toNat
     omega
   have portfolio : owedBy d.after d.pid d.mkt.before.dex d.pfl.key =
       owedBy d.c d.pid d.mkt.before.dex d.pfl.key + d.pay := by

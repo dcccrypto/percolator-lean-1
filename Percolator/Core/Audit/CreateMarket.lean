@@ -6,7 +6,7 @@ import Percolator.Core.Program
 # Core Op 2 `CreateMarket`
 
 Anybody can create a market in a dex, with rules that then never change. Nobody has to agree.
-Accounts: dex (writable), market (writable, signs), mint, price key. Data: `Terms`, 209 bytes.
+Accounts: dex (writable), market (writable, signs), mint, price key. Data: `Terms`, 217 bytes.
 The market account exists already: it belongs to this program, has the size of a market, and its first four bytes are
 0, which no record of this program has. Whatever stood in the rest before, sentence 2 says every byte after the call. It
 signs, so nobody else can use the account that you prepared.
@@ -15,11 +15,6 @@ set_option autoImplicit false
 
 namespace Percolator.Core.Audit
 
-/-- A margin covers five price moves in a row, each by the largest step, and then the fee of a takeover (all in parts of
-    10,000, rounded up). Five moves change the value of a position by at most `swing`. Funding is part of a step. -/
-def CoversFiveMoves (step fee margin : Nat) : Prop :=
-  let swing := 5 * step + divUp (12 * step ^ 2) 10000
-  swing + fee + divUp (fee * swing) 10000 ≤ margin
 /-- What a position outlasts because of this: sentence 4d in `Audit/Headline.lean`. -/
 def MarginRule (m : Rec.Market) : Prop :=
   m.maxMoveBps.toNat ≤ 1500 ∧ CoversFiveMoves m.maxMoveBps.toNat m.liqFeeBps.toNat m.mmBps.toNat
@@ -46,9 +41,10 @@ def Call.terms (d : Call) : Terms where
   fundingCfg := byteArrayReadU64 d.ix 65
   maxFrontBps := byteArrayReadU64 d.ix 73
   rewardRecipient := byteArrayReadPubkey d.ix 81
-  insuranceAuth := byteArrayReadPubkey d.ix 113
-  bufferAuth := byteArrayReadPubkey d.ix 145
+  crossMarginBufferAuth := byteArrayReadPubkey d.ix 113
+  bankruptcyBufferAuth := byteArrayReadPubkey d.ix 145
   rentTo := byteArrayReadPubkey d.ix 177
+  minBankruptcyBufferBps := byteArrayReadU64 d.ix 209
 
 /-! ### When it works -/
 
@@ -63,17 +59,17 @@ def Sound (t : Terms) : Prop :=
   1 ≤ t.maxStaleness ∧ t.maxStaleness ≤ MAX_STALENESS ∧
   0 < t.minMm ∧ t.minMm ≤ MAX_MKT_NOTIONAL ∧
   0 < t.maxOi ∧ t.maxOi ≤ MAX_OI ∧
-  t.tradeFeeBps ≤ 1000 ∧ t.maxFrontBps ≤ 10000 ∧
+  t.tradeFeeBps ≤ 1000 ∧ t.maxFrontBps ≤ 10000 ∧ t.minBankruptcyBufferBps ≤ 10000 ∧
   -- no funding, or a cap between 0.01% and 10% in eight hours, and a fade in slots (`Audit/Funding.lean`)
   (t.fundingCfg = 0 ∨ (let most := (t.fundingCfg >>> 32) &&& 0xFFFF; 1 ≤ most ∧ most ≤ MAX_FUND_8H_BPS)) ∧
   -- somebody receives the trading fees, and somebody receives what is left when the market ends
   (t.tradeFeeBps = 0 ∨ t.rewardRecipient ≠ Pubkey.zero) ∧
-  (t.insuranceAuth ≠ Pubkey.zero ∨ t.rewardRecipient ≠ Pubkey.zero) ∧
+  (t.crossMarginBufferAuth ≠ Pubkey.zero ∨ t.rewardRecipient ≠ Pubkey.zero) ∧
   -- somebody gets the SOL of the market account back
   t.rentTo ≠ Pubkey.zero
 
 def Call.Allowed (d : Call) : Prop :=
-  d.metas.length = Create.count ∧ d.Distinct ∧ d.ix.size = 209 ∧
+  d.metas.length = Create.count ∧ d.Distinct ∧ d.ix.size = 217 ∧
   d.dex.writable ∧ d.market.writable ∧ d.market.signed ∧
   IsRecord d.dex.old d.pid Rec.Dex.size Rec.Dex.marker ∧ d.mint.key = d.dex.before.quoteMint ∧
   -- the market account is this program's and was never used: every record starts with four bytes that are not 0
@@ -99,8 +95,8 @@ def ExactlyAsAsked : Prop := ∀ d : Call, d.ok → d.market.OnlyDataChanges ∧
     imBps := d.terms.imBps, mmBps := d.terms.mmBps, liqFeeBps := d.terms.liqFeeBps
     tradeFeeBps := d.terms.tradeFeeBps, maxMoveBps := d.terms.maxMoveBps, maxOi := d.terms.maxOi
     minMm := d.terms.minMm, fundingCfg := d.terms.fundingCfg, maxFrontBps := d.terms.maxFrontBps.toUInt16
-    rewardRecipient := d.terms.rewardRecipient, insuranceAuth := d.terms.insuranceAuth
-    bufferAuth := d.terms.bufferAuth
+    rewardRecipient := d.terms.rewardRecipient, crossMarginBufferAuth := d.terms.crossMarginBufferAuth
+    bankruptcyBufferAuth := d.terms.bankruptcyBufferAuth, minBankruptcyBufferBps := d.terms.minBankruptcyBufferBps
     -- nothing has moved yet
     kLong := K_ZERO, kShort := K_ZERO, premiumEwma := PREM_ZERO, premiumSlot := 0, fundingOwed := PREM_ZERO }
 
@@ -123,11 +119,14 @@ These are choices of the creator, and the program does not judge them:
 - The price key decides the price. Nobody checks that it can work, and nothing limits its
   first price. `EwmaOracle` serves only a market with `maxMoveBps` of at least 2, funding, and a trading fee that is
   high enough for it.
-- The insurance key and the buffer key can take that money out completely at any time, also while positions are open. A
-  pool with a waiting time does not protect against a run: who asked early can leave just before a loss.
-  Without a buffer, the next bankrupt position that is closed puts the market into wind-down.
+- `minBankruptcyBufferBps`: the bankruptcy buffer key cannot take the bankruptcy buffer below this share of the open
+  positions' worth (`PotPayout`). With 0 THE BANKRUPTCY BUFFER IS NOT PROTECTED: its key can take all of it while
+  positions are open. The cross-margin buffer key can take what the market does not need for the gains it owes
+  (`PotPayout`), so all of it while no gain is owed. A pool with a waiting time does not protect against a run: who
+  asked early can leave just before a loss. Without a bankruptcy buffer, the next bankrupt position that is closed puts
+  the market into wind-down.
 - `maxStaleness`: for this long the last price counts, for trades, takeovers and withdrawals, and nobody can wind the
-  market down. A long one also lets somebody who holds both sides keep a gain at the buffer's expense.
+  market down. A long one also lets somebody who holds both sides keep a gain at the bankruptcy buffer's expense.
   After a long silence the price returns in steps of at most `maxMoveBps`. Until it has caught up, trades and takeovers
   happen at a price that is behind the real one. Funding is charged for at most 80 hours of a silence.
 - `maxMoveBps` against `mmBps`: the faster the price may move compared with the margin, the less time there is to take

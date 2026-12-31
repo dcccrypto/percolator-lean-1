@@ -22,11 +22,12 @@ open Percolator.Core.Proofs.TradeWorks Percolator.Core.Proofs.TradeFill
 /-- Booking both works, if there is so much money. -/
 theorem bookBoth_works {t : Terms} {kA kB : UInt64} {p : Pool} {a b : Impl.Settle.Trader}
     (bps : t.lendBps.toNat ≤ 10000) (owed : a.unpaid.toNat + b.unpaid.toNat ≤ p.owed.toNat)
-    (money : p.insurance.toNat + p.cash.toNat + a.cash.toNat + (lossOf kA p a - a.cash.toNat) + b.cash.toNat +
+    (money : p.crossMarginBuffer.toNat + p.cash.toNat + a.cash.toNat + (lossOf kA p a - a.cash.toNat) + b.cash.toNat +
       (lossOf kB p b - b.cash.toNat) < 2 ^ 64) :
     ∃ p' a' b' debtA debtB, (bookBoth t.toTerms kA kB p a b).eval = .ok (p', a', b', debtA, debtB) ∧
       debtA.toNat = lossOf kA p a - a.cash.toNat ∧ debtB.toNat = lossOf kB p b - b.cash.toNat ∧
-      p'.insurance.toNat + p'.cash.toNat + a'.cash.toNat + b'.cash.toNat = p.insurance.toNat + p.cash.toNat +
+      p'.crossMarginBuffer.toNat + p'.cash.toNat + a'.cash.toNat + b'.cash.toNat =
+          p.crossMarginBuffer.toNat + p.cash.toNat +
         a.cash.toNat + debtA.toNat + b.cash.toNat + debtB.toNat ∧
       a.cash.toNat ≤ a'.cash.toNat + lossOf kA p a ∧ b.cash.toNat ≤ b'.cash.toNat + lossOf kB p b := by
   obtain ⟨p1, a1, debtA, h1, dA, cA, e1, o1⟩ := book_works (k := kA) (p := p) (x := a) (by omega) (by omega)
@@ -261,7 +262,7 @@ theorem fill_reduces {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : P
     (holdA : o.qty.toNat ≤ TradeSides.worth m.short.units.toNat m.short.contracts.toNat a.short.toNat)
     (holdB : o.qty.toNat ≤ TradeSides.worth m.long.units.toNat m.long.contracts.toNat b.long.toNat)
     (owed : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat) (legs : 2 ≤ m.openLegs.toNat)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + a.lock.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + a.lock.toNat +
       (lossOf m.short.k m.pool (asTrader a) - a.lock.toNat) + b.lock.toNat +
       (lossOf m.long.k m.pool (asTrader b) - b.lock.toNat) < 2 ^ 64) :
     ∃ m' a' ta b' tb, (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb)) ∧
@@ -270,7 +271,7 @@ theorem fill_reduces {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : P
       Reduced t (decide (Proofs.TradeFill.Far t (pick o.price o.price t.mark))) m.long m.pool b b' tb
         (-priceDiff t o.qty (pick o.price o.price t.mark)) ∧
       -- no money appears from nowhere
-      ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.insurance.toNat +
+      ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.crossMarginBuffer.toNat +
         m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat + tb.debt.toNat := by
   obtain ⟨bps, order, minimum, mark, ⟨l1, l2, l3, l4⟩, ⟨s1, s2, s3, s4⟩⟩ := limits
   obtain ⟨sideA, sideB⟩ := sides
@@ -511,7 +512,7 @@ theorem reduces {t : Terms} {youngA youngB : Bool} {otherA otherB : UInt64} {o :
     -- the sums of the market and of both portfolios contain these two positions, and all money is in one vault
     (owed : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat) (legs : 2 ≤ m.openLegs.toNat)
     (partsA : Contains p a) (partsB : Contains q b)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
       q.locked.toNat < 2 ^ 64)
     -- both can pay their losses (2b)
     (canA : lossOf m.short.k m.pool (asTrader a) ≤ p.free.toNat + a.lock.toNat)

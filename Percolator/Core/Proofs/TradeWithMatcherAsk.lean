@@ -396,7 +396,7 @@ def Place (run p : Ptr) : Prop :=
 theorem askWork_works : ∀ (run legPtr data pt pm : Ptr) (o : Nat) (st : St) (a : Read) (leg : Order) (row : MarketAsk)
     (p q : Position) (s : SvmState),
     run.toNat + 880 + 944 ≤ STACK_MEM_HI.toNat → 400 ≤ o → o ≤ 784 →
-    Above legPtr 18 → Above data 456 → Place run pt → Place run pm →
+    Above legPtr 18 → Above data 472 → Place run pt → Place run pm →
     (∀ t, Touch run (fun k => 880 ≤ k ∧ k < 880 + 944) s t →
       call.reads.leg.run legPtr t = .ok leg t ∧ InMemory.read t (run + 96) = a ∧ InMemory.read t (run + 192) = st ∧
         call.reads.row.run data t = .ok row t ∧ call.reads.position.run pt t = .ok p t ∧
@@ -465,7 +465,7 @@ theorem askWork_works : ∀ (run legPtr data pt pm : Ptr) (o : Nat) (st : St) (a
     obtain ⟨w, m', rfl⟩ := List.mem_map.mp m
     exact (inside w m').2
   unfold askWork
-  obtain ⟨c1, t1⟩ := toRoom data 456 (.inl dataAbove) (by omega)
+  obtain ⟨c1, t1⟩ := toRoom data 472 (.inl dataAbove) (by omega)
     [(8, 0), (304, 8), (320, 16), (336, 24), (312, 32), (328, 40), (344, 48), (360, 56), (368, 64), (376, 72),
      (384, 80), (280, 88), (208, 96), (216, 104), (256, 112), (0, 120), (288, 128), (264, 136)] (by decide) s
     (Touch.refl s)

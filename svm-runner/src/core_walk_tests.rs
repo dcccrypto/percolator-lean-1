@@ -36,8 +36,8 @@ struct Walk {
 
 fn new_market(w: &mut World) -> Address {
     let m = w.market();
-    w.donate(DEPOSIT_BUFFER, m, 5_000 * U);
-    w.donate(DEPOSIT_INSURANCE, m, 10 * U); // so little that many gains have to wait
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, 5_000 * U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, m, 10 * U); // so little that many gains have to wait
     m
 }
 
@@ -202,6 +202,7 @@ impl Walk {
             let _ = self.w.send(self.w.whole_portfolio_ix(vec![12], pfl), &[]);
         }
         self.clear(m);
+        self.w.wait(1);
         self.w.send(self.w.market_ix(RESOLVE, m), &[]).unwrap();
         for pfl in self.w.portfolios.clone() {
             if self.w.position(pfl, m).is_some() {
@@ -230,7 +231,7 @@ impl Walk {
         others.retain(|p| *p != o.pfl && *p != taker.pfl);
         others.extend(w.markets.iter().filter(|x| **x != m));
         let state = |w: &World| -> (Vec<Vec<u8>>, u64) {
-            let pots = ["realizedPool", "insurance", "insFronted", "buffer", "rewardAccrued"];
+            let pots = ["realizedPool", "crossMarginBuffer", "crossMarginLent", "bankruptcyBuffer", "rewardAccrued"];
             let pots: Vec<u8> = pots.iter().flat_map(|p| w.of_market(m, p).to_le_bytes()).collect();
             let all = others.iter().map(|a| w.data(*a)).chain([pots]).collect();
             (all, w.money(o) + w.money(taker))

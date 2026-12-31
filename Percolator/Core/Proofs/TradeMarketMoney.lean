@@ -78,12 +78,13 @@ theorem left_for_market {old : Rec.Market} {m' : Book} {a b a' b' : Position} {t
     (keptA : Proofs.TradeEffects.Kept a a' ta gA lA) (keptB : Proofs.TradeEffects.Kept b b' tb gB lB)
     (costA : (ta.pays.toNat : Int) - ta.gets.toNat = cA) (costB : (tb.pays.toNat : Int) - tb.gets.toNat = cB)
     (fees : m'.fees.toNat = old.rewardAccrued.toNat + fA + fB) (one : cA + cB = fA + fB) :
-    ((marketWith old m').realizedPool.toNat + (marketWith old m').insurance.toNat : Int) =
-      old.realizedPool.toNat + old.insurance.toNat + lA + lB - (gA - a'.unpaid.toNat) - (gB - b'.unpaid.toNat) := by
+    ((marketWith old m').realizedPool.toNat + (marketWith old m').crossMarginBuffer.toNat : Int) =
+      old.realizedPool.toNat + old.crossMarginBuffer.toNat + lA + lB - (gA - a'.unpaid.toNat) - (gB - b'.unpaid.toNat)
+          := by
   have p1 : (marketWith old m').realizedPool = m'.pool.cash := rfl
-  have p2 : (marketWith old m').insurance = m'.pool.insurance := rfl
+  have p2 : (marketWith old m').crossMarginBuffer = m'.pool.crossMarginBuffer := rfl
   have p3 : (bookOf old).pool.cash = old.realizedPool := rfl
-  have p4 : (bookOf old).pool.insurance = old.insurance := rfl
+  have p4 : (bookOf old).pool.crossMarginBuffer = old.crossMarginBuffer := rfl
   have p5 : (bookOf old).fees = old.rewardAccrued := rfl
   unfold Proofs.TradeEffects.Kept at keptA keptB
   unfold Proofs.TradeEffects.Conserved at moved
@@ -98,12 +99,13 @@ theorem costs_are_fees (f : Fill) (c : Chain) (two : f.seller ≠ f.buyer) :
   rw [ite_eq_left rfl, ite_eq_right two]
   omega
 
-/-- 9. In each traded market, pool and insurance together get the two traders' losses in it and pay the gains in it
+/-- 9. In each traded market, pool and cross-margin buffer together get the two traders' losses in it and pay the gains
+    in it
 that are paid now. -/
 theorem market_money {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex)
     {f : Fill} (mem : f ∈ d.fills) :
-    ((f.m d.after).realizedPool.toNat + (f.m d.after).insurance.toNat : Int) =
-      (f.m d.before).realizedPool.toNat + (f.m d.before).insurance.toNat +
+    ((f.m d.after).realizedPool.toNat + (f.m d.after).crossMarginBuffer.toNat : Int) =
+      (f.m d.before).realizedPool.toNat + (f.m d.before).crossMarginBuffer.toNat +
       f.loss d.before f.buyer + f.loss d.before f.seller -
       (f.gain d.before f.buyer - unpaid d.after f.buyer f.market) -
       (f.gain d.before f.seller - unpaid d.after f.seller f.market) := by

@@ -109,9 +109,8 @@ theorem answer_total (now : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : 
 
 /-! ### The promise names one answer -/
 
-theorem answer_one (now : UInt64) (s : Audit.Orders) (a : MatcherRow) (_safe : SafeOrders s)
-    (_within : a.bandBps ≤ 10000) (p q : LimitBook.Quote) (s₁ s₂ : Audit.Orders) (one : Audit.Answer now s a p s₁)
-    (two : Audit.Answer now s a q s₂) : p = q ∧ s₁ = s₂ := by
+theorem answer_one (now : UInt64) (s : Audit.Orders) (a : MatcherRow) (p q : LimitBook.Quote)
+    (s₁ s₂ : Audit.Orders) (one : Audit.Answer now s a p s₁) (two : Audit.Answer now s a q s₂) : p = q ∧ s₁ = s₂ := by
   obtain ⟨-, -, -, i, small, can, best, qty, -, after⟩ := one
   obtain ⟨-, -, -, k, small', can', best', qty', -, after'⟩ := two
   have first := best k small' _ can'
@@ -171,7 +170,7 @@ theorem fold_total (now : UInt64) (ix : ByteArray) : ∀ (count start : Nat) (bo
     have here := band start (by rw [List.range'_succ]; exact List.mem_cons_self)
     obtain ⟨next, ran⟩ := answer_total now _ (16 + 16 * UInt64.ofNat start) book s agree safe here q mid one
     obtain ⟨q', s1, first, nextSize, orders, -⟩ := answer_quote now _ book next start (by omega) size s agree ran
-    obtain ⟨-, rfl⟩ := answer_one now s _ safe here q' q s1 mid first one
+    obtain ⟨-, rfl⟩ := answer_one now s _ q' q s1 mid first one
     have safeMid : SafeOrders s1 := by
       obtain ⟨-, -, -, i, small, -, -, -, -, rfl⟩ := one
       exact filled_safe now s i _ safe small

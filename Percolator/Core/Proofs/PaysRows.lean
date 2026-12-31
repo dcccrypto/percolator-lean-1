@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.PaysStep
 import Percolator.Core.Proofs.MarketRows
 import Percolator.Core.Proofs.PortfolioRan
@@ -15,7 +16,7 @@ open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit
 
 /-- What a market holds. -/
 def pots (m : Rec.Market) : Nat :=
-  m.realizedPool.toNat + m.insurance.toNat + m.rewardAccrued.toNat + m.buffer.toNat
+  m.realizedPool.toNat + m.crossMarginBuffer.toNat + m.rewardAccrued.toNat + m.bankruptcyBuffer.toNat
 
 theorem owed_market {c : Chain} {pid dex k : Pubkey} (is : MarketOf c pid dex k) :
     owedBy c pid dex k = pots (marketAt c k) := by
@@ -48,15 +49,6 @@ theorem owed_le {c c' : Chain} {pid dex k : Pubkey} (was : MarketOf c pid dex k)
     owedBy c pid dex k ≤ owedBy c' pid dex k := by
   rw [owed_market was, owed_market (c := c') ⟨owner, size, marker, dex'.trans was.2.2.2⟩]
   exact more
-
-/-- An account that still has data is not removed. -/
-theorem committed_after {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : Attempt entry op n} (ok : d.ok)
-    {k : Pubkey} (long : (d.after.acctOrEmpty k).data.size ≠ 0) :
-    d.committed.acctOrEmpty k = d.after.acctOrEmpty k := by
-  rw [d.after_eq ok] at long ⊢
-  rcases InitDex.emptied d.c d.committed k with same | gone
-  · exact same.symm
-  · exact absurd gone long
 
 private theorem no_market {c : Chain} {pid dex k : Pubkey} (is : MarketOf c pid dex k) {n : Nat}
     (size : (c.acctOrEmpty k).data.size = n) (other : n ≠ Rec.Market.size.toNat) : False :=
@@ -153,7 +145,7 @@ theorem resolve_pays : PaysOpStep IxOp.resolveMarket :=
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     let call : ResolveCall := { d with enough := Nat.le_of_eq count.symm }
     have done : call.ok := ok
-    have room := (resolve_onlyIf call done).2.2.2.2.2.2.2.2.2.2
+    have room := (resolve_onlyIf call done).2.2.2.2.2.2.2.2.2.2.2
     obtain ⟨now, -, after, only⟩ := resolve_effect call done
     refine of_keys (d := d) [call.mkt.key] only falls fun m => .inl ?_
     obtain rfl := List.mem_singleton.mp m
@@ -245,6 +237,27 @@ theorem closePortfolio_pays : PaysOpStep IxOp.closeAccount :=
         congrArg (·.owner) paid
       exact Nat.le_of_eq (owed_same (c := d.c) (by rw [eq, data]) (by rw [eq, owner])).symm
 
+open Percolator.Core.Audit Percolator.Core.Audit.OwnerOps in
+theorem closeEmptied_pays : PaysOpStep IxOp.closeEmptied :=
+  of_handler Percolator.Core.itself fun d ok dex k sane is falls => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+    have done : call.ok := ok
+    have old := (CloseEmptiedText.onlyIf call done).2.2.2.2.2.1
+    obtain ⟨-, paid, -, only⟩ := CloseEmptiedText.closed call done
+    refine of_keys (d := d) [call.pfl.key, call.taker.key] only falls fun m => .inl ?_
+    rcases List.mem_cons.mp m with first | m
+    · rw [first] at is
+      exact (no_market is old.2.2.1 (by decide)).elim
+    · rw [List.mem_singleton.mp m] at is ⊢
+      have data : (d.after.acctOrEmpty call.taker.key).data = (d.c.acctOrEmpty call.taker.key).data :=
+        congrArg (·.data) paid
+      have eq := committed_after ok (k := call.taker.key) (by rw [data, is.2.1]; decide)
+      have owner : (d.after.acctOrEmpty call.taker.key).owner = (d.c.acctOrEmpty call.taker.key).owner :=
+        congrArg (·.owner) paid
+      exact Nat.le_of_eq (owed_same (c := d.c) (by rw [eq, data]) (by rw [eq, owner])).symm
+
 open Percolator.Core.Audit.OwnerOps in
 /-- Only a market with nothing in it closes. -/
 theorem closeMarket_pays : PaysOpStep IxOp.closeMarket :=
@@ -260,8 +273,8 @@ theorem closeMarket_pays : PaysOpStep IxOp.closeMarket :=
     · rw [first] at is ⊢
       rw [owed_market is]
       have p : (marketAt d.c call.mkt.key).realizedPool = 0 := pool
-      have i : (marketAt d.c call.mkt.key).insurance = 0 := ins
-      have b : (marketAt d.c call.mkt.key).buffer = 0 := buf
+      have i : (marketAt d.c call.mkt.key).crossMarginBuffer = 0 := ins
+      have b : (marketAt d.c call.mkt.key).bankruptcyBuffer = 0 := buf
       have r : (marketAt d.c call.mkt.key).rewardAccrued = 0 := reward
       unfold pots
       rw [p, i, b, r]
@@ -312,20 +325,20 @@ theorem deposit_pays (kind : Audit.PayIn.Goal) : PaysOpStep kind.op :=
     · rw [first] at is ⊢
       cases kind with
       | portfolio => exact (no_market is takes.1.2.2.1 (by decide)).elim
-      | insurance =>
+      | crossMarginBuffer =>
         have gained : marketAt d.after call.goal.key = { marketAt d.c call.goal.key with
-            insurance := (marketAt d.c call.goal.key).insurance + call.amount } := got
-        have room : (marketAt d.c call.goal.key).insurance.toNat + call.amount.toNat < 2 ^ 64 := fits
+            crossMarginBuffer := (marketAt d.c call.goal.key).crossMarginBuffer + call.amount } := got
+        have room : (marketAt d.c call.goal.key).crossMarginBuffer.toNat + call.amount.toNat < 2 ^ 64 := fits
         refine kept_le ok is after.1.2.1 after.1.2.2.1 after.1.2.2.2 (by rw [gained]) ?_
         rw [gained]
         unfold pots
         dsimp only
         rw [UInt64.toNat_add, Nat.mod_eq_of_lt room]
         omega
-      | buffer =>
+      | bankruptcyBuffer =>
         have gained : marketAt d.after call.goal.key = { marketAt d.c call.goal.key with
-            buffer := (marketAt d.c call.goal.key).buffer + call.amount } := got
-        have room : (marketAt d.c call.goal.key).buffer.toNat + call.amount.toNat < 2 ^ 64 := fits
+            bankruptcyBuffer := (marketAt d.c call.goal.key).bankruptcyBuffer + call.amount } := got
+        have room : (marketAt d.c call.goal.key).bankruptcyBuffer.toNat + call.amount.toNat < 2 ^ 64 := fits
         refine kept_le ok is after.1.2.1 after.1.2.2.1 after.1.2.2.2 (by rw [gained]) ?_
         rw [gained]
         unfold pots
@@ -363,13 +376,13 @@ theorem potPayout_pays (pot : Audit.PotPayout.Pot) : PaysOpStep pot.op :=
     · refine .inr ?_
       rw [first]
       cases pot with
-      | insurance =>
-        have named : (marketAt d.c call.mkt.key).insuranceAuth = call.auth.key := key
+      | crossMarginBuffer =>
+        have named : (marketAt d.c call.mkt.key).crossMarginBufferAuth = call.auth.key := key
         refine .inr (.inl ?_)
         rw [named]
         exact signed
-      | buffer =>
-        have named : (marketAt d.c call.mkt.key).bufferAuth = call.auth.key := key
+      | bankruptcyBuffer =>
+        have named : (marketAt d.c call.mkt.key).bankruptcyBufferAuth = call.auth.key := key
         refine .inr (.inr (.inl ?_))
         rw [named]
         exact signed
@@ -394,11 +407,13 @@ theorem portfolio_payee {op : UInt8} (r : PortfolioText.Call op) (which : r.isRe
       ∀ a ∈ r.markets, (marketAt r.c a.key).dex = r.dex.key := by
     rcases which with h | h
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.refresh.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := (·.c)) (mk := fun _ next => next)
+          Impl.PortfolioProgram.refresh.wellFormed r
         (Proofs.PortfolioRan.refresh_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1.2.2.2⟩
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.closeBroken.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := fun _ => 0) (mk :=
+          Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0)) Impl.PortfolioProgram.closeBroken.wellFormed r
         (Proofs.PortfolioRan.close_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1.2.2.2⟩
   refine of_keys (d := r) (r.portfolio.key :: r.markets.map (·.key)) only falls fun m => .inr ?_

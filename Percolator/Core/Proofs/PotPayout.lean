@@ -1,4 +1,5 @@
 import Percolator.Core.Proofs.DexSol
+import Percolator.Core.Proofs.Settle
 import LeanSVM.Verify.HandlerMeets
 import LeanSVM.Verify.DslArith
 import LeanSVM.Verify.QueryUpdate
@@ -11,6 +12,7 @@ import Percolator.Core.Audit.PotPayout
 import Percolator.Core.Proofs.Records
 import Percolator.Core.Proofs.VaultPays
 import Percolator.Core.Proofs.Program
+import Percolator.Core.Proofs.BankruptcyBufferStays
 
 /-!
 # Percolator.Core.Proofs.PotPayout
@@ -30,18 +32,18 @@ open Percolator.Core.Audit.Payment
 
 /-- The handler of a pot. -/
 def Pot.handler : Pot → UInt64 → Handler 1 (Fin 7) 9 Seen UInt64
-  | .insurance => Impl.PotPayout.insurance
-  | .buffer => Impl.PotPayout.buffer
+  | .crossMarginBuffer => Impl.PotPayout.crossMarginBuffer
+  | .bankruptcyBuffer => Impl.PotPayout.bankruptcyBuffer
   | .reward => claim
 
-theorem insuranceEntry_eq : insuranceEntry =
-    exactly 7 (Handler.entry Impl.PotPayout.insurance LeanSVM.getClockSlot PErr.aliasedAccounts)
+theorem crossMarginBufferEntry_eq : crossMarginBufferEntry =
+    exactly 7 (Handler.entry Impl.PotPayout.crossMarginBuffer LeanSVM.getClockSlot PErr.aliasedAccounts)
       Err.invalidArgument :=
   funext fun input => congrFun (congrArg (fun entry => exactly 7 entry Err.invalidArgument)
     (funext fun _ => DslEvent.verifiedBody_eq ..)) input
 
-theorem bufferEntry_eq : bufferEntry =
-    exactly 7 (Handler.entry Impl.PotPayout.buffer LeanSVM.getClockSlot PErr.aliasedAccounts)
+theorem bankruptcyBufferEntry_eq : bankruptcyBufferEntry =
+    exactly 7 (Handler.entry Impl.PotPayout.bankruptcyBuffer LeanSVM.getClockSlot PErr.aliasedAccounts)
       Err.invalidArgument :=
   funext fun input => congrFun (congrArg (fun entry => exactly 7 entry Err.invalidArgument)
     (funext fun _ => DslEvent.verifiedBody_eq ..)) input
@@ -56,8 +58,8 @@ theorem Pot.routed (pot : Pot) : Attempt.Routes Percolator.Core.program pot.op (
     exactly 7 (Handler.entry pot.handler LeanSVM.getClockSlot PErr.aliasedAccounts)
       Err.invalidArgument) := by
   cases pot
-  · exact insuranceEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Pot.op])
-  · exact bufferEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Pot.op])
+  · exact crossMarginBufferEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Pot.op])
+  · exact bankruptcyBufferEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Pot.op])
   · exact claimEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Pot.op])
 
 theorem safe (pot : Pot) (now : UInt64) : (pot.handler now).toUpdateN.Safe := by
@@ -73,7 +75,8 @@ theorem bounded (pot : Pot) (now : UInt64) : (pot.handler now).toUpdateN.Bounded
   cases pot
   all_goals
     refine (Pot.handler _ now).toVerifiedHandlerN.bounded (fun p hp => ?_) (fun x _ sat _ => ?_)
-    · simp only [Pot.handler, Impl.PotPayout.insurance, Impl.PotPayout.buffer, claim, withdraw, List.mem_cons,
+    · simp only [Pot.handler, Impl.PotPayout.crossMarginBuffer, Impl.PotPayout.bankruptcyBuffer, claim, withdraw,
+        List.mem_cons,
         List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl
       · exact ⟨trivial, trivial⟩
@@ -83,7 +86,7 @@ theorem bounded (pot : Pot) (now : UInt64) : (pot.handler now).toUpdateN.Bounded
         (sat _ (.tail _ (.head _))).exactSize 80 rfl
       have mktSize : UInt64.ofNat (x.acct PotPayout.mkt).data.size = Rec.Market.size :=
         (sat _ (.tail _ (.tail _ (.head _)))).exactSize _ rfl
-      simp only [Pot.handler, Impl.PotPayout.insurance, Impl.PotPayout.buffer, claim, withdraw]
+      simp only [Pot.handler, Impl.PotPayout.crossMarginBuffer, Impl.PotPayout.bankruptcyBuffer, claim, withdraw]
       repeat' first
         | exact trivial
         | apply And.intro
@@ -99,17 +102,38 @@ theorem bounded (pot : Pot) (now : UInt64) : (pot.handler now).toUpdateN.Bounded
 
 /-! ### What the handler reads and computes -/
 
+private theorem maxFront (x : Inputs (Fin 7)) (b : UInt16) :
+    (Query.u16 (l := 9) PotPayout.mkt 6).eval x = .ok b ↔
+      (Rec.Market.readBytes (x.acct PotPayout.mkt).data).maxFrontBps = b := by
+  rw [Query.u16_eval _ _ _ (by decide)]
+  exact ⟨Except.ok.inj, congrArg _⟩
+
+private theorem nothing {a b : Backing} {x : Inputs (Fin 7)} :
+    (Query.pure a : Query (Fin 7) 9 Backing).eval x = .ok b ↔ a = b := ⟨Except.ok.inj, congrArg _⟩
+
 /-- What is taken when the data ask for `asked`. -/
 def Pot.taken : Pot → UInt64 → Rec.Market → UInt64
   | .reward, asked, m => if asked = 0 then m.rewardAccrued else asked
   | _, asked, _ => asked
+
+/-- What the pot's rule reads. -/
+def backingOf : Pot → Rec.Market → Backing
+  | .crossMarginBuffer, m =>
+    { lendBps := m.maxFrontBps.toUInt64, cash := m.realizedPool,
+      owed := if m.status == STATUS_RESOLVED then 0 else m.totalPosPnl, lent := m.crossMarginLent }
+  | .bankruptcyBuffer, m => { mark := m.markPrice, longs := m.oiLong, shorts := m.oiShort,
+                              stayBps := m.minBankruptcyBufferBps,
+                              uncleared := m.oiLong == 0 && m.rawBasisLong != 0 ||
+                                m.oiShort == 0 && m.rawBasisShort != 0 }
+  | .reward, _ => {}
 
 /-- What a successful read returns. -/
 def seen (pot : Pot) (x : Inputs (Fin 7)) : Seen :=
   ⟨pot.taken (byteArrayReadU64 x.ix 1) (Rec.Market.readBytes (x.acct PotPayout.mkt).data),
     pot.held (Rec.Market.readBytes (x.acct PotPayout.mkt).data),
     (Rec.Dex.readBytes (x.acct PotPayout.dex).data).decimals,
-    (Rec.Dex.readBytes (x.acct PotPayout.dex).data).vaultBump⟩
+    (Rec.Dex.readBytes (x.acct PotPayout.dex).data).vaultBump,
+    backingOf pot (Rec.Market.readBytes (x.acct PotPayout.mkt).data)⟩
 
 /-- What the program checks about the accounts, apart from the specs. -/
 structure Linked (pot : Pot) (x : Inputs (Fin 7)) : Prop where
@@ -136,12 +160,19 @@ theorem read_iff (pot : Pot) (now : UInt64) (x : Inputs (Fin 7)) (v : Seen) :
       0 < (seen pot x).amount ∧ seen pot x = v := by
     cases pot
     all_goals
-      simp only [Pot.handler, Impl.PotPayout.insurance, Impl.PotPayout.buffer, claim, withdraw, Query.query_bind,
+      simp only [Pot.handler, Impl.PotPayout.crossMarginBuffer, Impl.PotPayout.bankruptcyBuffer, claim, withdraw,
+          Query.query_bind,
         Query.query_pure, Query.check_ok, Query.same, Query.byte, Query.word, Query.arg, Query.lamports,
-        Query.requireLamports, Query.key_account, Query.key_field, Rec.Market.q.dex, Rec.Market.q.insuranceAuth,
-        Rec.Market.q.bufferAuth, Rec.Market.q.rewardRecipient, Rec.Market.q.insurance, Rec.Market.q.buffer,
+        Query.requireLamports, Query.key_account, Query.key_field, Rec.Market.q.dex, Rec.Market.q.crossMarginBufferAuth,
+        Rec.Market.q.bankruptcyBufferAuth, Rec.Market.q.rewardRecipient, Rec.Market.q.crossMarginBuffer,
+            Rec.Market.q.bankruptcyBuffer,
         Rec.Market.q.rewardAccrued, Rec.Dex.q.quoteMint,
         Rec.Dex.q.vaultPda, Rec.Dex.q.decimals, Rec.Dex.q.vaultBump, DslPubkeyQuery.keyIsZero, Except.ok.injEq,
+        crossMarginBacked, Rec.Market.q.status, Rec.Market.q.totalPosPnl, Rec.Market.q.maxFrontBps,
+            Rec.Market.q.realizedPool,
+        Rec.Market.q.crossMarginLent, bankruptcyBacked, Rec.Market.q.markPrice, Rec.Market.q.oiLong,
+            Rec.Market.q.oiShort,
+        Rec.Market.q.minBankruptcyBufferBps, Rec.Market.q.rawBasisLong, Rec.Market.q.rawBasisShort, backingOf, maxFront,
         exists_eq_left', exists_and_left, exists_unit_ok, decide_eq_true_eq,
         Bool.not_eq_true', decide_eq_false_iff_not, bne_iff_ne, beq_iff_eq, seen, Pot.key, Pot.held,
         Pot.taken]
@@ -153,26 +184,192 @@ theorem read_iff (pot : Pot) (now : UInt64) (x : Inputs (Fin 7)) (v : Seen) :
   · rintro ⟨rfl, ⟨a, b, c, d, e, f, g, h⟩⟩
     exact ⟨a, b, c, d, e, f, g, h, rfl⟩
 
+/-- The rule of the pot for what has to stay. -/
+def Rule : Pot → Seen → UInt64 → Prop
+  | .crossMarginBuffer, v, rest => (Impl.PotPayout.crossMarginBufferStays v rest).eval = .ok ()
+  | .bankruptcyBuffer, v, rest => (Impl.PotPayout.bankruptcyBufferStays v rest).eval = .ok ()
+  | .reward, _, _ => True
+
 theorem compute_iff (pot : Pot) (now slot : UInt64) (v : Seen) (rest : UInt64) :
-    ((pot.handler now).compute v slot).eval = .ok rest ↔ v.amount ≤ v.held ∧ rest = v.held - v.amount := by
-  cases pot
-  all_goals
-    change (Impl.PotPayout.left v).eval = .ok rest ↔ _
-    have pay {a b r : UInt64} : (Scalar.sub a b).eval = .ok r ↔ b ≤ a ∧ a - b = r := succeeds_test
-    have test {b : Bool} {e : UInt64} : (Scalar.require b e).eval = .ok () ↔ b = true :=
-      succeeds_test.trans (and_iff_left rfl)
-    have bind {α β : Type} {a : Scalar α} {f : α → Scalar β} {r : β} :
-        (a >>= f).eval = .ok r ↔ ∃ u, a.eval = .ok u ∧ (f u).eval = .ok r := succeeds_bind
+    ((pot.handler now).compute v slot).eval = .ok rest ↔
+      v.amount ≤ v.held ∧ Rule pot v (v.held - v.amount) ∧ rest = v.held - v.amount := by
+  have pay {a b r : UInt64} : (Scalar.sub a b).eval = .ok r ↔ b ≤ a ∧ a - b = r := succeeds_test
+  have test {b : Bool} {e : UInt64} : (Scalar.require b e).eval = .ok () ↔ b = true :=
+    succeeds_test.trans (and_iff_left rfl)
+  have bind {α β : Type} {a : Scalar α} {f : α → Scalar β} {r : β} :
+      (a >>= f).eval = .ok r ↔ ∃ u, a.eval = .ok u ∧ (f u).eval = .ok r := succeeds_bind
+  have rule (stays : Seen → UInt64 → Scalar Unit) : (Impl.PotPayout.left stays v).eval = .ok rest ↔
+      v.amount ≤ v.held ∧ (stays v (v.held - v.amount)).eval = .ok () ∧ rest = v.held - v.amount := by
     unfold Impl.PotPayout.left
     simp only [bind, exists_unit_ok, pay, test, decide_eq_true_eq]
-    exact ⟨fun ⟨a, _, c⟩ => ⟨a, c.symm⟩, fun ⟨a, c⟩ => ⟨a, a, c.symm⟩⟩
+    exact ⟨fun ⟨a, _, ⟨_, e⟩, _, b, c⟩ => by
+        subst e
+        exact ⟨a, b, (Except.ok.inj c).symm⟩,
+      fun ⟨a, b, c⟩ => ⟨a, _, ⟨a, rfl⟩, (), b, c ▸ rfl⟩⟩
+
+  cases pot
+  · exact rule _
+  · exact rule _
+  · refine (rule Impl.PotPayout.nothingStays).trans ⟨fun ⟨a, _, c⟩ => ⟨a, trivial, c⟩, fun ⟨a, _, c⟩ => ⟨a, rfl, c⟩⟩
+
+/-- The share that may be lent, in a number. -/
+private theorem funds_ok (v : Seen) (ins f : UInt64) : (Impl.PotPayout.funds v ins).eval = .ok f ↔
+    min (ins.toNat + v.backing.lent.toNat) most * v.backing.lendBps.toNat / 10000 ≤ most ∧
+    v.backing.cash.toNat + min ins.toNat (min (ins.toNat + v.backing.lent.toNat) most * v.backing.lendBps.toNat / 10000 - v.backing.lent.toNat)
+      ≤ most ∧
+    f.toNat = v.backing.cash.toNat +
+      min ins.toNat (min (ins.toNat + v.backing.lent.toNat) most * v.backing.lendBps.toNat / 10000 - v.backing.lent.toNat) := by
+  have top : (Impl.Settle.most).toNat = 2 ^ 64 - 1 := rfl
+  have isMost : most = 2 ^ 64 - 1 := rfl
+  have all : (ins + Impl.Settle.least v.backing.lent (Impl.Settle.most - ins)).toNat =
+      min (ins.toNat + v.backing.lent.toNat) most := by
+    have b := ins.toNat_lt
+    have m := Percolator.Core.Proofs.Settle.sub_toNat (a := Impl.Settle.most) (b := ins) (by omega)
+    have l := Percolator.Core.Proofs.Settle.least_toNat v.backing.lent (Impl.Settle.most - ins)
+    have a := Percolator.Core.Proofs.Settle.add_toNat (a := ins) (b := Impl.Settle.least v.backing.lent (Impl.Settle.most -
+        ins)) (by omega)
+    omega
+  simp only [Impl.PotPayout.funds, Impl.Settle.poolFunds, Scalar.eval_ok_bind]
+  constructor
+  · rintro ⟨limit, h1, h2⟩
+    have e1 := bpsFloor_exact h1
+    have e2 := (checkedAdd_exact h2).2.2
+    have l := e1.2.1
+    rw [all] at l
+    rw [Percolator.Core.Proofs.Settle.least_toNat, Percolator.Core.Proofs.Settle.excess_toNat, l] at e2
+    have := limit.toNat_lt
+    have := f.toNat_lt
+    exact ⟨by omega, by omega, e2⟩
+  · rintro ⟨fits, sum, value⟩
+    generalize share : min (ins.toNat + v.backing.lent.toNat) most * v.backing.lendBps.toNat / 10000 = q at fits sum value
+    have small : q < 2 ^ 64 := by omega
+    have ql : (UInt64.ofNat q).toNat = q := UInt64.toNat_ofNat_of_lt' small
+    have i := Percolator.Core.Proofs.Settle.least_toNat ins (Impl.Settle.excess (UInt64.ofNat q) v.backing.lent)
+    rw [Percolator.Core.Proofs.Settle.excess_toNat, ql] at i
+    have added := Percolator.Core.Proofs.Settle.add_toNat (a := v.backing.cash)
+      (b := Impl.Settle.least ins (Impl.Settle.excess (UInt64.ofNat q) v.backing.lent)) (by have := f.toNat_lt; omega)
+    refine ⟨UInt64.ofNat q, (bpsFloor_eval_ok_iff _ _ _).mpr ?_, (checkedAdd_eval_ok_iff ..).mpr
+      ⟨by have := f.toNat_lt; omega, UInt64.toNat_inj.mp (by omega), by omega⟩⟩
+    rw [all, share]
+    exact ⟨small, rfl, ql⟩
+
+/-- What the rule of a pot asks, in the words of the promise. -/
+private theorem rule_iff (pot : Pot) (x : Inputs (Fin 7))
+    (enough : (seen pot x).amount ≤ (seen pot x).held) (some_ : 0 < (seen pot x).amount.toNat) :
+    let m := Rec.Market.readBytes (x.acct PotPayout.mkt).data
+    Rule pot (seen pot x) ((seen pot x).held - (seen pot x).amount) ↔
+      (m.status ≠ STATUS_RESOLVED → min m.totalPosPnl.toNat (funds m) ≤ funds (pot.take m (seen pot x).amount)) ∧
+      (pot = .crossMarginBuffer → Countable m) ∧
+      (pot = .bankruptcyBuffer → bankruptcyBufferAsks m ≤ m.bankruptcyBuffer.toNat - (seen pot x).amount.toNat ∧
+          openWorth m ≤ most) := by
+  intro m
+  cases pot with
+  | crossMarginBuffer =>
+    have test {b : Bool} {e : UInt64} : (Scalar.require b e).eval = .ok () ↔ b = true :=
+      succeeds_test.trans (and_iff_left rfl)
+    have le : (seen .crossMarginBuffer x).amount.toNat ≤ m.crossMarginBuffer.toNat := UInt64.le_iff_toNat_le.mp enough
+    have rest : ((seen .crossMarginBuffer x).held - (seen .crossMarginBuffer x).amount).toNat =
+        m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat :=
+      Percolator.Core.Proofs.Settle.sub_toNat (UInt64.le_iff_toNat_le.mp enough)
+    have less : (m.crossMarginBuffer - (seen .crossMarginBuffer x).amount).toNat =
+        m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat := rest
+    have owed : (seen .crossMarginBuffer x).backing.owed.toNat = if m.status =
+        STATUS_RESOLVED then 0 else m.totalPosPnl.toNat := by
+      change (if m.status == STATUS_RESOLVED then 0 else m.totalPosPnl : UInt64).toNat = _
+      by_cases h : m.status = STATUS_RESOLVED <;> simp [h]
+    have bps : (seen .crossMarginBuffer x).backing.lendBps.toNat = m.maxFrontBps.toNat := by
+      change m.maxFrontBps.toUInt64.toNat = _
+      simp
+    have cash : (seen .crossMarginBuffer x).backing.cash = m.realizedPool := rfl
+    have lent : (seen .crossMarginBuffer x).backing.lent = m.crossMarginLent := rfl
+    have held : (seen .crossMarginBuffer x).held = m.crossMarginBuffer := rfl
+    have den : BPS_DEN.toNat = 10000 := rfl
+    -- what the market can pay, before and after
+    have mono : min ((m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat) + m.crossMarginLent.toNat)
+        most *
+          m.maxFrontBps.toNat / 10000 ≤
+        min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) most * m.maxFrontBps.toNat / 10000 :=
+      Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))
+    have now : funds m = m.realizedPool.toNat + min m.crossMarginBuffer.toNat
+        (min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) most * m.maxFrontBps.toNat / 10000 -
+            m.crossMarginLent.toNat) := rfl
+    have then_ : funds (Pot.crossMarginBuffer.take m (seen .crossMarginBuffer x).amount) = m.realizedPool.toNat +
+        min (m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat)
+          (min ((m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat) + m.crossMarginLent.toNat) most *
+            m.maxFrontBps.toNat / 10000 - m.crossMarginLent.toNat) := by
+      change m.realizedPool.toNat + min (m.crossMarginBuffer - (seen .crossMarginBuffer x).amount).toNat
+        (min ((m.crossMarginBuffer - (seen .crossMarginBuffer x).amount).toNat + m.crossMarginLent.toNat) most *
+          m.maxFrontBps.toNat / 10000 - m.crossMarginLent.toNat) = _
+      rw [less]
+    change (Impl.PotPayout.crossMarginBufferStays (seen .crossMarginBuffer x) _).eval = .ok () ↔ _
+    unfold Impl.PotPayout.crossMarginBufferStays
+    simp only [Scalar.eval_ok_bind, funds_ok, test, decide_eq_true_eq, held, bps, cash, lent, Countable, den,
+      forall_const, reduceCtorEq, false_implies, and_true]
+    constructor
+    · rintro ⟨before, ⟨fits, sum, b⟩, after, ⟨-, -, a⟩, stays⟩
+      rw [UInt64.le_iff_toNat_le, Percolator.Core.Proofs.Settle.least_toNat, a, b, owed] at stays
+      refine ⟨fun open_ => ?_, by omega, fits⟩
+      rw [ite_eq_right open_] at stays
+      simp only [less] at stays
+      rw [now, then_]
+      omega
+    · rintro ⟨stays, sum, fits⟩
+      have lower : min ((m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat) +
+          m.crossMarginLent.toNat) most *
+          m.maxFrontBps.toNat / 10000 ≤ most := Nat.le_trans mono fits
+      have sum' : m.realizedPool.toNat + min m.crossMarginBuffer.toNat
+          (min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) most * m.maxFrontBps.toNat / 10000 -
+              m.crossMarginLent.toNat)
+          ≤ most := now ▸ sum
+      have small : m.realizedPool.toNat + min (m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat)
+          (min ((m.crossMarginBuffer.toNat - (seen .crossMarginBuffer x).amount.toNat) + m.crossMarginLent.toNat) most *
+            m.maxFrontBps.toNat / 10000 - m.crossMarginLent.toNat) ≤ most := by
+        omega
+      have top : most < 2 ^ 64 := by decide
+      refine ⟨UInt64.ofNat (funds m), ⟨fits, sum', ?_⟩,
+        UInt64.ofNat (funds (Pot.crossMarginBuffer.take m (seen .crossMarginBuffer x).amount)),
+        ⟨by rw [less]; exact lower, by rw [less]; exact small, ?_⟩, ?_⟩
+      · exact UInt64.toNat_ofNat_of_lt' (show funds m < 2 ^ 64 by rw [now]; omega)
+      · simp only [less]
+        rw [then_]
+        exact UInt64.toNat_ofNat_of_lt' (show _ < 2 ^ 64 by omega)
+      · rw [UInt64.le_iff_toNat_le, Percolator.Core.Proofs.Settle.least_toNat, owed,
+          UInt64.toNat_ofNat_of_lt' (show funds m < 2 ^ 64 by rw [now]; omega),
+          UInt64.toNat_ofNat_of_lt' (show funds (Pot.crossMarginBuffer.take m (seen .crossMarginBuffer x).amount) < 2 ^
+              64 by
+            rw [then_]; omega)]
+        split
+        · omega
+        · rename_i open_
+          exact stays open_
+  | bankruptcyBuffer =>
+    have rest : ((seen .bankruptcyBuffer x).held - (seen .bankruptcyBuffer x).amount).toNat =
+        m.bankruptcyBuffer.toNat - (seen .bankruptcyBuffer x).amount.toNat :=
+      Percolator.Core.Proofs.Settle.sub_toNat (UInt64.le_iff_toNat_le.mp enough)
+    change (Impl.PotPayout.bankruptcyBufferStays (seen .bankruptcyBuffer x) _).eval = .ok () ↔ _
+    have less : ((seen .bankruptcyBuffer x).held - (seen .bankruptcyBuffer x).amount).toNat < m.bankruptcyBuffer.toNat
+        := by
+      have le : (seen .bankruptcyBuffer x).amount.toNat ≤ m.bankruptcyBuffer.toNat := UInt64.le_iff_toNat_le.mp enough
+      rw [rest]
+      omega
+    have unc : (seen .bankruptcyBuffer x).backing.uncleared = decide (Uncleared m) := by
+      change (m.oiLong == 0 && m.rawBasisLong != 0 || m.oiShort == 0 && m.rawBasisShort != 0) = _
+      unfold Uncleared
+      rw [Bool.eq_iff_iff]
+      simp
+    rw [Percolator.Core.Proofs.BankruptcyBufferStays.rule_iff (seen .bankruptcyBuffer x) m _ rfl rfl rfl rfl unc less,
+        rest]
+    exact ⟨fun h => ⟨fun _ => Nat.min_le_right _ _, nofun, fun _ => h⟩, fun h => h.2.2 rfl⟩
+  | reward =>
+    refine iff_of_true trivial ⟨fun _ => ?_, nofun, nofun⟩
+    exact Nat.min_le_right _ _
 
 /-! ### One successful call -/
 
 /-- The store that the pot's handler makes. -/
 def written : Pot → UInt64 → LeanSVM.Writes
-  | .insurance, v => Rec.Market.set [.insurance v]
-  | .buffer, v => Rec.Market.set [.buffer v]
+  | .crossMarginBuffer, v => Rec.Market.set [.crossMarginBuffer v]
+  | .bankruptcyBuffer, v => Rec.Market.set [.bankruptcyBuffer v]
   | .reward, v => Rec.Market.set [.rewardAccrued v]
 
 /-- What a successful call did. -/
@@ -185,6 +382,7 @@ structure Did (pot : Pot) (d : Call pot) (x : Inputs (Fin 7)) : Prop where
   specs : ∀ p ∈ (pot.handler d.c.slot).specs, p.2.Sat x p.1
   linked : Linked pot x
   enough : (seen pot x).amount ≤ (seen pot x).held
+  rule : Rule pot (seen pot x) ((seen pot x).held - (seen pot x).amount)
   classic : x.key PotPayout.token = splTokenProgId
   called : ∃ made, d.calls = [made] ∧ made.Is splTokenProgId
     [(x.key PotPayout.vault, true, false), (x.key PotPayout.mint, false, false), (x.key PotPayout.dest, true, false),
@@ -211,7 +409,7 @@ theorem did {pot : Pot} (d : Call pot) (ok : d.ok) : Did pot d d.inputs := by
     (by decide)
     (fun i => by cases pot <;> exact ⟨show (1 : Fin 7) ≠ _ by decide, show (1 : Fin 7) ≠ _ by decide⟩)
   obtain ⟨rfl, linked⟩ := (read_iff pot _ _ _).mp read
-  obtain ⟨enough, rfl⟩ := (compute_iff pot _ _ _ _).mp computed
+  obtain ⟨enough, rule, rfl⟩ := (compute_iff pot _ _ _ _).mp computed
   obtain ⟨allowed, ⟨made, one, is⟩, token⟩ := done
   have classic : TokenProgramAllowed (d.inputs.key PotPayout.token) := by
     cases pot
@@ -230,7 +428,7 @@ theorem did {pot : Pot} (d : Call pot) (ok : d.ok) : Did pot d d.inputs := by
     have parsed := (HandlerContract.StrictInput.Prefix.of_ok PErr.aliasedAccounts d.fits mem
       (show 7 < 2 ^ 64 by decide) (by unfold Handler.entry at inner; exact inner)).choose_spec.unique
     rwa [List.take_of_length_le (Nat.le_of_eq count)] at parsed
-  refine ⟨count, distinct, long, fun i => d.key_eq saw i, saw, sat, linked, enough, classic, called, ?_, ?_⟩
+  refine ⟨count, distinct, long, fun i => d.key_eq saw i, saw, sat, linked, enough, rule, classic, called, ?_, ?_⟩
   all_goals cases pot
   all_goals first | exact paid | exact wrote
 
@@ -269,7 +467,8 @@ private theorem records {pot : Pot} {d : Call pot} (p : Did pot d d.inputs) :
       d.mkt.writable ∧ IsRecord d.mkt.old d.pid Rec.Market.size Rec.Market.marker := by
     cases pot
     all_goals
-      spec_facts [Pot.handler, Impl.PotPayout.insurance, Impl.PotPayout.buffer, claim, withdraw, Rec.Market.account,
+      spec_facts [Pot.handler, Impl.PotPayout.crossMarginBuffer, Impl.PotPayout.bankruptcyBuffer, claim, withdraw,
+          Rec.Market.account,
         Rec.Market.accountOf, Rec.Dex.account, Rec.Dex.accountOf] at specs
       exact specs
   exact ⟨all.2.2, all.2.1, all.1⟩
@@ -301,7 +500,10 @@ theorem allowedOfOk (pot : Pot) (d : Call pot) (ok : d.ok) : d.Allowed := by
   rw [← p.same] at keyIs vaultIs mintIs dexIs token
   exact ⟨p.count, p.distinct, p.long, writable, dest, vault, dex, market, dexIs, keyIs, signed, p.linked.named,
     vaultIs.symm, mintIs.symm, token, p.linked.destLives, p.linked.vaultLives, amount_eq d ▸ p.linked.amount,
-    amount_eq d ▸ p.enough⟩
+    amount_eq d ▸ p.enough,
+    amount_eq d ▸ ((rule_iff pot d.inputs p.enough (UInt64.lt_iff_toNat_lt.mp p.linked.amount)).mp p.rule).1,
+    ((rule_iff pot d.inputs p.enough (UInt64.lt_iff_toNat_lt.mp p.linked.amount)).mp p.rule).2.1,
+    amount_eq d ▸ ((rule_iff pot d.inputs p.enough (UInt64.lt_iff_toNat_lt.mp p.linked.amount)).mp p.rule).2.2⟩
 
 theorem onlyIf : OnlyIf := ⟨allowedOfOk, exactCount⟩
 
@@ -431,7 +633,7 @@ theorem theMoneyIsThere :
   obtain ⟨vaultNow, destNow, vaultOld, destOld⟩ := tokenSizesAfter ok funded
   obtain ⟨_, now, before, same, market⟩ := marketAfter ok
   have enough : d.amount ≤ pot.held d.mkt.before := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, enough⟩ := allowedOfOk pot d ok
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, enough, _, _⟩ := allowedOfOk pot d ok
     exact enough
   have others (dx k : Pubkey) (ne : k ≠ d.mkt.key) : owedBy d.after d.pid dx k = owedBy d.c d.pid dx k := by
     have sized {c : Chain} (size : (c.acctOrEmpty k).data.size = 165) : owedBy c d.pid dx k = 0 :=
@@ -550,9 +752,10 @@ theorem staysSane (pot : Pot) (d : Call pot) (dex : Pubkey) (ok : d.ok) (sane : 
       unfold PortfolioOf portfolioAt at h ⊢
       rwa [e]
   -- Of a market only the pot changes, and no condition speaks of it.
-  have recs (k : Pubkey) (is : MarketOf d.c d.pid dex k) : ∃ insurance buffer reward,
+  have recs (k : Pubkey) (is : MarketOf d.c d.pid dex k) : ∃ crossMarginBuffer bankruptcyBuffer reward,
       marketAt d.after k =
-        { marketAt d.c k with insurance := insurance, buffer := buffer, rewardAccrued := reward } := by
+        { marketAt d.c k with crossMarginBuffer := crossMarginBuffer,
+                              bankruptcyBuffer := bankruptcyBuffer, rewardAccrued := reward } := by
     by_cases here : k = d.mkt.key
     · subst here
       rw [now, before]
@@ -560,7 +763,7 @@ theorem staysSane (pot : Pot) (d : Call pot) (dex : Pubkey) (ok : d.ok) (sane : 
       all_goals exact ⟨_, _, _, rfl⟩
     have out : k ∉ [d.dest.key, d.vault.key] := fun token =>
       (noRecord _ _ (.inl (tokenSize k token).1)).1 is
-    refine ⟨(marketAt d.c k).insurance, (marketAt d.c k).buffer, (marketAt d.c k).rewardAccrued, ?_⟩
+    refine ⟨(marketAt d.c k).crossMarginBuffer, (marketAt d.c k).bankruptcyBuffer, (marketAt d.c k).rewardAccrued, ?_⟩
     unfold marketAt
     rw [apart k here out]
   have positionsSame (p : Pubkey) (is : PortfolioOf d.c d.pid dex p) : positions d.after p = positions d.c p := by
@@ -621,7 +824,7 @@ theorem works : Works := by
   intro pot d allowed ready S
   have facts := allowed
   obtain ⟨seven, distinct, long, mktW, destW, vaultW, dex, market, dexIs, keyIs, signed, named, vaultIs, mintIs,
-    token, destLives, vaultLives, positive, enough⟩ := facts
+    token, destLives, vaultLives, positive, enough, stays, countable, floor⟩ := facts
   have seven' : d.metas.length = 7 := seven
   have count : 7 ≤ d.metas.length := Nat.le_of_eq seven'.symm
   have unique : ((d.metas.take 7).map TxAccMeta.key).Nodup := by
@@ -632,14 +835,19 @@ theorem works : Works := by
         d.mkt.writable ∧ IsRecord d.mkt.old d.pid Rec.Market.size Rec.Market.marker := ⟨signed, dex, mktW, market⟩
     cases pot
     all_goals
-      spec_facts [Pot.handler, Impl.PotPayout.insurance, Impl.PotPayout.buffer, claim, withdraw, Rec.Market.account,
+      spec_facts [Pot.handler, Impl.PotPayout.crossMarginBuffer, Impl.PotPayout.bankruptcyBuffer, claim, withdraw,
+          Rec.Market.account,
         Rec.Market.accountOf, Rec.Dex.account, Rec.Dex.accountOf]
       exact all
   have linked : Linked pot d.inputs :=
     ⟨dexIs, keyIs, named, mintIs.symm, vaultIs.symm, destLives, vaultLives, amount_eq d ▸ positive⟩
   have read := (read_iff pot d.c.slot d.inputs _).mpr ⟨rfl, linked⟩
+  have held : (seen pot d.inputs).amount ≤ (seen pot d.inputs).held := (amount_eq d).symm ▸ enough
   have computed := (compute_iff pot d.c.slot d.c.slot (seen pot d.inputs) _).mpr
-    ⟨(amount_eq d).symm ▸ enough, rfl⟩
+    ⟨held, (rule_iff pot d.inputs held (by
+      change 0 < (seen pot d.inputs).amount.toNat
+      exact (amount_eq d).symm ▸ UInt64.lt_iff_toNat_lt.mp positive)).mpr
+      ⟨(amount_eq d).symm ▸ stays, countable, (amount_eq d).symm ▸ floor⟩, rfl⟩
   obtain ⟨-, -, -, post, -, -, -, run, -, -, -, -, -, accepted⟩ :=
       Handler.works pot.handler (safe pot _) (bounded pot _)
     (dupErr := PErr.aliasedAccounts)
@@ -725,8 +933,5 @@ theorem works : Works := by
       ite_eq_right (by omega), ite_eq_right (by omega)]
     exact run
   exact ⟨post, entered, accepted⟩
-
-theorem promises : Promises :=
-  ⟨onlyIf, works, onlyThisPotPays, nothingElseChanges, tokensArrive⟩
 
 end Percolator.Core.Audit.PotPayout

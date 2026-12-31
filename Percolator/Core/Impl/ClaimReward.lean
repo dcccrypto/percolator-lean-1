@@ -34,8 +34,9 @@ open PotPayout in
     let held ← Market.q.rewardAccrued mkt
     let amount := if asked == 0 then held else asked
     Query.check (amount > 0) PErr.invalidParams
-    return ⟨amount, held, ← Dex.q.decimals dex, ← Dex.q.vaultBump dex⟩
-  compute  := fun v _ => left v
+    -- nothing has to stay of the rewards
+    return ⟨amount, held, ← Dex.q.decimals dex, ← Dex.q.vaultBump dex, {}⟩
+  compute  := fun v _ => left nothingStays v
   fields   := fun _ _ _ rest => Market.set [.rewardAccrued rest]
   event    := fun v _ _ => ⟨IxOp.claimReward.toUInt64, v.amount, 0, 0, 0⟩
   after    := splAfter payment

@@ -1,6 +1,6 @@
 import Percolator.Core.Proofs.LockStep
+import Percolator.Core.Proofs.SidedRows
 import Percolator.Core.Proofs.UntouchedRows
-import Percolator.Core.Proofs.ClearPositionPromises
 
 /-!
 # `LockStaysWithUnits`, row by row
@@ -12,228 +12,22 @@ namespace Percolator.Core.Proofs.Lock
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.Headline
 
-/-- An account that the instruction leaves with its data. -/
-private theorem positions_after {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : Attempt entry op n}
-    (ok : d.ok) {dex p : Pubkey} (is : PortfolioOf d.c d.pid dex p)
-    (data : (d.after.acctOrEmpty p).data = (d.c.acctOrEmpty p).data) : positions d.committed p = positions d.c p := by
-  have eq := Pays.committed_after ok (k := p) (by rw [data, is.2.1]; decide)
-  unfold positions
-  rw [eq, data]
-
-open Percolator.Core.Audit.OwnerOps in
-theorem matcher_lock : LockOpStep IxOp.setPortfolioMatcher :=
-  of_handler Percolator.Core.itself fun d ok dex p sane is => by
-    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed routes_matcher ok
-    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
-    let call : Matcher := { d with enough := Nat.le_of_eq count.symm }
-    have done : call.ok := ok
-    have old := (matcher_onlyIf call done).2.2.2.2.2.1
-    obtain ⟨-, places, data, -, only⟩ := matcher_effect call done
-    refine of_positions sane is ?_
-    by_cases mine : p = call.pfl.key
-    · subst mine
-      have size : (d.after.acctOrEmpty call.pfl.key).data.size = 904 := data.2.2.trans old.2.2.1
-      have eq := Pays.committed_after ok (k := call.pfl.key) (by rw [size]; decide)
-      have held : positions d.after call.pfl.key = positions d.c call.pfl.key := by
-        unfold positions
-        exact congrArg _ (List.map_congr_left fun j mem => places j (List.mem_range.mp mem))
-      unfold positions at held ⊢
-      rw [eq]
-      exact held
-    · have eq : d.committed.acctOrEmpty p = d.c.acctOrEmpty p := only p (by simpa using mine)
-      unfold positions
-      rw [eq]
-
-open Percolator.Core.Audit.Withdraw in
-theorem withdraw_lock : LockOpStep IxOp.withdrawCollateral :=
-  of_handler Percolator.Core.itself fun d ok dex p sane is => by
-    let call : Audit.Withdraw.Call := { d with enough := Proofs.Withdraw.atLeast d ok }
-    have done : call.ok := ok
-    have q := Proofs.Withdraw.did done
-    obtain ⟨-, data, legs, -⟩ := Proofs.Withdraw.yourFreeMoneyPays call done
-    refine of_positions sane is ?_
-    by_cases mine : p = call.pfl.key
-    · subst mine
-      have size : (d.after.acctOrEmpty call.pfl.key).data.size = 904 := data.2.2.trans q.isPortfolio.2.2.1
-      have eq := Pays.committed_after ok (k := call.pfl.key) (by rw [size]; decide)
-      have held : positions d.after call.pfl.key = positions d.c call.pfl.key := by
-        unfold positions
-        exact congrArg _ (List.map_congr_left fun j mem => legs j (List.mem_range.mp mem))
-      unfold positions at held ⊢
-      rw [eq]
-      exact held
-    · by_cases tokens : p = call.dest.key ∨ p = call.vault.key
-      · have size : (d.c.acctOrEmpty p).data.size = 165 := by
-          rcases tokens with same | same <;> rw [same]
-          · exact q.paid.destination.2.1
-          · exact q.paid.source.2.1
-        rw [is.2.1] at size
-        exact absurd size (by decide)
-      · have out : p ∉ [call.pfl.key, call.dest.key, call.vault.key] := by
-          simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
-          exact ⟨mine, fun e => tokens (.inl e), fun e => tokens (.inr e)⟩
-        have eq : d.committed.acctOrEmpty p = d.c.acctOrEmpty p := q.only p out
-        unfold positions
-        rw [eq]
-
-open Percolator.Core.Audit.OwnerOps in
-theorem closePortfolio_lock : LockOpStep IxOp.closeAccount :=
-  of_handler Percolator.Core.itself fun d ok dex p sane is => by
-    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed routes_portfolio ok
-    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
-    let call : ClosePfl := { d with enough := Nat.le_of_eq count.symm }
-    have done : call.ok := ok
-    obtain ⟨closed, paid, -, only⟩ := portfolio_closed call done
-    refine of_subset sane is fun l' mem => ?_
-    by_cases mine : p = call.pfl.key
-    · subst mine
-      have size : (d.committed.acctOrEmpty call.pfl.key).data.size = 0 := closed.2.1
-      have none : positions d.committed call.pfl.key = [] := by
-        unfold positions
-        refine List.filter_eq_nil_iff.mpr fun l has => ?_
-        obtain ⟨j, within, rfl⟩ := List.mem_map.mp has
-        have zero : (d.committed.acctOrEmpty call.pfl.key).data = ByteArray.empty :=
-          ByteArray.size_eq_zero_iff.mp size
-        have empty : ∀ j < 8, positionIn ByteArray.empty j = noPosition := by decide
-        rw [zero, empty j (List.mem_range.mp within)]
-        decide
-      unfold sided at mem
-      rw [none] at mem
-      exact absurd mem List.not_mem_nil
-    · have same : positions d.committed p = positions d.c p := by
-        by_cases owner : p = call.owner.key
-        · subst owner
-          exact positions_after ok is (congrArg (·.data) paid)
-        · have eq : d.committed.acctOrEmpty p = d.c.acctOrEmpty p :=
-            only p (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]; exact ⟨mine, owner⟩)
-          unfold positions
-          rw [eq]
-      unfold sided at mem ⊢
-      rwa [same] at mem
-
-open Percolator.Core.Audit.Resolve in
-theorem claim_lock : LockOpStep IxOp.claimResolved :=
-  of_handler Percolator.Core.itself fun d ok dex p sane is => by
-    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed routes_claim ok
-    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
-    let call : ClaimCall := { d with enough := Nat.le_of_eq count.symm }
-    have done : call.ok := ok
-    obtain ⟨-, -, -, -, -, -, oldP, -⟩ := claim_onlyIf call done
-    obtain ⟨-, -, taken, others, -, -, mktRec, pflRec, only⟩ := claim_effect call done
-    refine of_subset sane is fun l' mem => ?_
-    by_cases mine : p = call.pfl.key
-    · subst mine
-      have size : (d.after.acctOrEmpty call.pfl.key).data.size = 904 := pflRec.2.2.1
-      have eq := Pays.committed_after ok (k := call.pfl.key) (by rw [size]; decide)
-      unfold sided at mem ⊢
-      obtain ⟨has, side⟩ := List.mem_filter.mp mem
-      refine List.mem_filter.mpr ⟨?_, side⟩
-      have held : l' ∈ positions d.after call.pfl.key := by
-        unfold positions at has ⊢
-        rwa [eq] at has
-      unfold positions at held ⊢
-      obtain ⟨has, active⟩ := List.mem_filter.mp held
-      obtain ⟨j, within, rfl⟩ := List.mem_map.mp has
-      refine List.mem_filter.mpr ⟨List.mem_map.mpr ⟨j, within, ?_⟩, active⟩
-      by_cases claimed : j = call.index
-      · have empty : positionIn (d.after.acctOrEmpty call.pfl.key).data j = noPosition := claimed ▸ taken
-        rw [empty] at active
-        exact absurd active (by decide)
-      · exact (others j (List.mem_range.mp within) claimed).symm
-    · have other : p ≠ call.mkt.key := fun same => by
-        have size : (d.c.acctOrEmpty call.mkt.key).data.size = Rec.Market.size.toNat :=
-            (claim_onlyIf call done).2.2.2.2.2.1.2.2.1
-        rw [← same, is.2.1] at size
-        exact absurd size (by decide)
-      have eq : d.committed.acctOrEmpty p = d.c.acctOrEmpty p :=
-        only p (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]; exact ⟨other, mine⟩)
-      unfold sided positions at mem ⊢
-      rwa [eq] at mem
-
-theorem clear_lock : LockOpStep IxOp.clearDeadLeg :=
-  of_handler Percolator.Core.itself fun d ok dex p sane is => by
-    let r : Audit.ClearPosition.Call :=
-      { d with enough := Nat.le_of_eq (Proofs.ClearPosition.exactCount d ok).symm }
-    have isMkt := (Proofs.ClearPosition.onlyIf.1 r ok).2.2.2.1
-    refine of_subset sane is fun l' mem => ?_
-    by_cases mine : p = r.pfl.key
-    rotate_left
-    · have other : p ≠ r.mkt.key := fun same => by
-        have size : (d.c.acctOrEmpty r.mkt.key).data.size = Rec.Market.size.toNat := isMkt.2.2.1
-        rw [← same, is.2.1] at size
-        exact absurd size (by decide)
-      have eq : d.committed.acctOrEmpty p = d.c.acctOrEmpty p :=
-        Proofs.ClearPosition.only r ok p (by simp [other, mine])
-      unfold sided positions at mem ⊢
-      rwa [eq] at mem
-    rw [mine] at is mem ⊢
-    have sameDex : r.dex = dex := is.2.2.2
-    obtain ⟨i, l, n', f⟩ := Proofs.ClearPosition.facts r ⟨ok, sameDex ▸ sane⟩
-    have now : d.committed.acctOrEmpty r.pfl.key = r.after.acctOrEmpty r.pfl.key :=
-      Proofs.ClearPosition.committed_same r ok _
-    unfold sided at mem ⊢
-    obtain ⟨has, side⟩ := List.mem_filter.mp mem
-    refine List.mem_filter.mpr ⟨?_, side⟩
-    unfold positions at has ⊢
-    rw [now] at has
-    obtain ⟨has, active⟩ := List.mem_filter.mp has
-    obtain ⟨j', within, rfl⟩ := List.mem_map.mp has
-    refine List.mem_filter.mpr ⟨List.mem_map.mpr ⟨j', within, ?_⟩, active⟩
-    by_cases cleared : j' = i
-    · subst cleared
-      by_cases gain : l.posPnl = 0
-      · have empty : positionIn (r.after.acctOrEmpty r.pfl.key).data j' = noPosition := f.places.2.2 gain
-        rw [empty] at active
-        exact absurd active (by decide)
-      · have flat : positionIn (r.after.acctOrEmpty r.pfl.key).data j' = Proofs.ClearPosition.flatOf l :=
-          f.places.2.1 gain
-        rw [flat] at side
-        exact absurd (of_decide_eq_true side) (fun h => h rfl)
-    · exact (f.places.1 j' (List.mem_range.mp within) cleared).symm
+theorem matcher_lock : LockOpStep IxOp.setPortfolioMatcher := of_sub matcher_sub
+theorem withdraw_lock : LockOpStep IxOp.withdrawCollateral := of_sub withdraw_sub
+theorem closePortfolio_lock : LockOpStep IxOp.closeAccount := of_sub closePortfolio_sub
+theorem closeEmptied_lock : LockOpStep IxOp.closeEmptied := of_sub closeEmptied_sub
+theorem claim_lock : LockOpStep IxOp.claimResolved := of_sub claim_sub
+theorem clear_lock : LockOpStep IxOp.clearDeadLeg := of_sub clear_sub
 
 /-! ### The refresh and mode 0 -/
 
 theorem portfolio_lock {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (ok : r.ok)
     (dex p : Pubkey) (sane : Sane r.c r.pid dex) (is : PortfolioOf r.c r.pid dex p) :
     Holds r.c r.committed p := by
-  obtain ⟨only, data, -⟩ := Proofs.PortfolioRan.onlyTheseAccounts r which ok
-  have facts : PortfolioOf r.c r.pid r.dex.key r.portfolio.key ∧
-      ∀ a ∈ r.markets, (r.c.acctOrEmpty a.key).data.size = Rec.Market.size.toNat := by
-    rcases which with h | h
-    · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.refresh.wellFormed r
-        (Proofs.PortfolioRan.refresh_ran ok)
-      exact ⟨f.pfl, fun a m => (f.market a m).1.2.1⟩
-    · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.closeBroken.wellFormed r
-        (Proofs.PortfolioRan.close_ran ok)
-      exact ⟨f.pfl, fun a m => (f.market a m).1.2.1⟩
-  by_cases mine : p = r.portfolio.key
-  rotate_left
-  · have out : p ∉ r.portfolio.key :: r.markets.map (·.key) := fun m => by
-      rcases List.mem_cons.mp m with same | listed
-      · exact mine same
-      · obtain ⟨a, inside, same⟩ := List.mem_map.mp listed
-        have size := facts.2 a inside
-        rw [same, is.2.1] at size
-        exact absurd size (by decide)
-    have eq : r.committed.acctOrEmpty p = r.c.acctOrEmpty p := only p out
-    refine of_subset sane is fun l' mem => ?_
-    unfold sided positions at mem ⊢
-    rwa [eq] at mem
-  subst mine
-  have same : r.dex.key = dex := facts.1.2.2.2.symm.trans is.2.2.2
-  have happ : r.Happened := ⟨ok, same ▸ sane⟩
-  have now : (r.after.acctOrEmpty r.portfolio.key).data.size = 904 := data.2.2.trans facts.1.2.1
-  have eq := Pays.committed_after ok (k := r.portfolio.key) (by rw [now]; decide)
-  intro l first l' second market _
-  have held : l' ∈ r.mine' := by
-    have := (List.mem_filter.mp second).1
-    unfold positions at this
-    rw [eq] at this
-    exact this
-  obtain ⟨L, A, t⟩ := Proofs.PortfolioThen.table which happ
-  obtain ⟨l₀, member, -, -, n⟩ := t.back held
+  intro l first l' second market side
+  rcases portfolio_back r which ok dex p sane is (List.mem_filter.mp second).1 with held | ⟨-, l₀, -, member, n⟩
+  · exact of_subset sane is (c' := r.c) (fun _ mem => mem) l first l' (List.mem_filter.mpr
+      ⟨held, (List.mem_filter.mp second).2⟩) market side
   have before : l₀ = l := one_per_market sane is (List.mem_filter.mp first).1 member (n.id.2.1.trans market)
   subst before
   rw [show l'.rawBasis = l₀.rawBasis from n.id.2.2.2.symm, show l'.cachedMm.toNat = mm l₀ (r.m l₀) from n.mm,

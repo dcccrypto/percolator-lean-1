@@ -56,7 +56,7 @@ theorem headOffs (p : Purse) : (headWords p).words.map (fun w => w.1.toNat) = [1
 theorem market_put (d : ByteArray) (size : d.size = Rec.Market.size.toNat) (b : Impl.TradeFill.Book) :
     Rec.Market.readBytes (OfferCall.OfferCall.put d 0 (bookWords b)) =
       TradeDone.marketWith (Rec.Market.readBytes d) b := by
-  have s : d.size = 456 := size
+  have s : d.size = Rec.Market.size.toNat := size
   rw [put_zero]
   unfold Rec.Market.readBytes TradeDone.marketWith byteArrayReadU16
   simp only [Rec.Market.mk.injEq]

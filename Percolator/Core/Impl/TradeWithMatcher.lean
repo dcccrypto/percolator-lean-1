@@ -64,7 +64,7 @@ def order : View 18 Order := do
 
 /-! ### The checks on the accounts -/
 
-def reads : Reads 7 1 96 456 18 Read MarketAsk Position Order where
+def reads : Reads 7 1 96 (Rec.Market.size.toNat) 18 Read MarketAsk Position Order where
   max := MAX_PASSED_MARKETS
   takerAll := true
   makerAll := true
@@ -198,7 +198,7 @@ what the taker has on the other side. -/
 def stepCalc (s : St) (o : Order) (q : Quote) (w : Market) (x y : Position) : Scalar Stepped := do
   tally s (← fillCalc o.buys.toUInt64 o.onlyReduce.toUInt64 o.qty o.limit q.price q.size s.slot w x y)
 
-def perAnswer : PerAnswer 96 456 Market Position Order Quote Unit St Stepped where
+def perAnswer : PerAnswer 96 (Rec.Market.size.toNat) Market Position Order Quote Unit St Stepped where
   row := market
   position := position
   step s _ o q w x y := stepCalc s o q w x y
@@ -209,7 +209,8 @@ def perAnswer : PerAnswer 96 456 Market Position Order Quote Unit St Stepped whe
 
 
 /-- The whole operation. -/
-def call : OfferCall 7 1 16 96 456 18 Read MarketAsk Position Order Quote Unit St Row Stepped (Top St) Sums Held Market
+def call : OfferCall 7 1 16 96 (Rec.Market.size.toNat) 18 Read MarketAsk Position Order Quote Unit St Row Stepped
+    (Top St) Sums Held Market
     Position :=
   ⟨reads, asks, perAnswer, atEnd⟩
 

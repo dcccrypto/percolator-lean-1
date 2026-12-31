@@ -54,7 +54,7 @@ theorem row_works {d : ByteArray} (limits : Limits (Rec.Market.readBytes d)) {bu
   obtain ⟨had, contracts, sum, worth⟩ := worth_ok fresh
   have le : (marketAsk.eval d).mmBps ≤ (marketAsk.eval d).imBps := by
     rw [TradeLook.ask_eval]
-    exact limits.2.2.2.2.2.2.2.2.1.2
+    exact limits.2.2.2.2.2.2.2.2.1.2.1
   have sub := (checkedSub_eval_ok_iff (marketAsk.eval d).imBps (marketAsk.eval d).mmBps Err.arithmeticOverflow
     _).mpr ⟨UInt64.le_iff_toNat_le.mp le, rfl, Settle.sub_toNat (UInt64.le_iff_toNat_le.mp le)⟩
   simp only [offerCalc, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Scalar.eval_ok_require, bne_iff_ne]
@@ -264,9 +264,9 @@ theorem before_ok (g : Ready23 t vault) (count : 7 ≤ t.metas.length) :
     exact (each e mem).market
   rw [← keys, List.map_map] at money
   have one (e : TrailEntry) (mem : e ∈ (seen t count).rest) :
-      (marketAt t.c e.key).insurance.toNat + (marketAt t.c e.key).realizedPool.toNat < 2 ^ 64 :=
+      (marketAt t.c e.key).crossMarginBuffer.toNat + (marketAt t.c e.key).realizedPool.toNat < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (PortfolioMoney.le_sum (f := fun e : TrailEntry =>
-      (marketAt t.c e.key).insurance.toNat + (marketAt t.c e.key).realizedPool.toNat) mem) money
+      (marketAt t.c e.key).crossMarginBuffer.toNat + (marketAt t.c e.key).realizedPool.toNat) mem) money
   have fits (p : Pubkey) (isP : PortfolioOf t.c t.pid t.dex.key p)
       (L : Listed call (t.c.acctOrEmpty p).data (seen t count).rest) :
       BeforeWorks.credits call (seen t count) (t.c.acctOrEmpty p).data (seen t count).rest.zipIdx < 2 ^ 64 := by
@@ -281,13 +281,13 @@ theorem before_ok (g : Ready23 t vault) (count : 7 ≤ t.metas.length) :
         split <;> simp only [List.map_cons, List.sum_cons] <;> omega
     refine Nat.le_trans (dropped _ _ _) ?_
     refine Nat.le_trans (TradeCalls.sum_mono (g := fun p : TrailEntry × Nat =>
-      (marketAt t.c p.1.key).insurance.toNat + (marketAt t.c p.1.key).realizedPool.toNat) fun q hq => ?_) ?_
+      (marketAt t.c p.1.key).crossMarginBuffer.toNat + (marketAt t.c p.1.key).realizedPool.toNat) fun q hq => ?_) ?_
     · have mem : q.1 ∈ (seen t count).rest := firsts ▸ List.mem_map_of_mem hq
       exact BeforeWorks.credit_le g.sane isP (each _ mem).acct (each _ mem).market
         fun j lt used id => L.key mem lt used id
-    · rw [show (fun p : TrailEntry × Nat => (marketAt t.c p.1.key).insurance.toNat +
+    · rw [show (fun p : TrailEntry × Nat => (marketAt t.c p.1.key).crossMarginBuffer.toNat +
           (marketAt t.c p.1.key).realizedPool.toNat) = (fun e : TrailEntry =>
-          (marketAt t.c e.key).insurance.toNat + (marketAt t.c e.key).realizedPool.toNat) ∘ (·.1) from rfl,
+          (marketAt t.c e.key).crossMarginBuffer.toNat + (marketAt t.c e.key).realizedPool.toNat) ∘ (·.1) from rfl,
         ← List.map_map, firsts]
       exact Nat.le_refl _
   -- a market that is not traded is not in one of the orders

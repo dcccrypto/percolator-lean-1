@@ -26,13 +26,13 @@ import Percolator.Incentives.Proofs.Submit
 import Percolator.Incentives.Proofs.VetoAdd
 import Percolator.Incentives.Proofs.VetoRate
 import Percolator.Incentives.Proofs.VetoWeight
-import Percolator.Insurance.Proofs.CancelRun
-import Percolator.Insurance.Proofs.CloseRun
-import Percolator.Insurance.Proofs.DepositAllowed
-import Percolator.Insurance.Proofs.ForfeitRun
-import Percolator.Insurance.Proofs.InitPoolPromises
-import Percolator.Insurance.Proofs.RequestRun
-import Percolator.Insurance.Proofs.WithdrawAllowed
+import Percolator.BufferPools.Proofs.CancelRun
+import Percolator.BufferPools.Proofs.CloseRun
+import Percolator.BufferPools.Proofs.DepositAllowed
+import Percolator.BufferPools.Proofs.ForfeitRun
+import Percolator.BufferPools.Proofs.InitPoolPromises
+import Percolator.BufferPools.Proofs.RequestRun
+import Percolator.BufferPools.Proofs.WithdrawAllowed
 import Percolator.Matchers.Proofs.LimitQuote
 import Percolator.Matchers.Proofs.PropAmmQuoteLoop
 import Percolator.Matchers.Proofs.PropAmmSetup
@@ -73,9 +73,9 @@ structure CoreOps : Prop where
   /-- 7 -/
   withdrawCollateral (now : UInt64) : (Core.Impl.Withdraw.withdraw now).IgnoresBehind
   /-- 8 -/
-  depositInsurance (now : UInt64) : (Core.Impl.Deposit.insurance now).IgnoresBehind
+  depositCrossMarginBuffer (now : UInt64) : (Core.Impl.Deposit.crossMarginBuffer now).IgnoresBehind
   /-- 9 -/
-  withdrawInsurance (now : UInt64) : (Core.Impl.PotPayout.insurance now).IgnoresBehind
+  withdrawCrossMarginBuffer (now : UInt64) : (Core.Impl.PotPayout.crossMarginBuffer now).IgnoresBehind
   /-- 13 -/
   clearDeadLeg (now : UInt64) : (Core.Impl.ClearPosition.clear now).IgnoresBehind
   /-- 14 -/
@@ -91,9 +91,9 @@ structure CoreOps : Prop where
   /-- 22 -/
   setPortfolioMatcher (now : UInt64) : (Core.Impl.SetMatcher.setMatcher now).IgnoresBehind
   /-- 24 -/
-  depositBuffer (now : UInt64) : (Core.Impl.Deposit.buffer now).IgnoresBehind
+  depositBankruptcyBuffer (now : UInt64) : (Core.Impl.Deposit.bankruptcyBuffer now).IgnoresBehind
   /-- 25 -/
-  withdrawBuffer (now : UInt64) : (Core.Impl.PotPayout.buffer now).IgnoresBehind
+  withdrawBankruptcyBuffer (now : UInt64) : (Core.Impl.PotPayout.bankruptcyBuffer now).IgnoresBehind
   /-- 26 -/
   closeMarket (now : UInt64) : (Core.Impl.CloseMarket.closeMarket now).IgnoresBehind
 
@@ -107,10 +107,12 @@ theorem coreOps : CoreOps where
   depositCollateral :=
     fun now => (Core.Impl.Deposit.collateral now).behind_ignored (Core.Audit.PayIn.bounded .portfolio now)
   withdrawCollateral := fun now => (Core.Impl.Withdraw.withdraw now).behind_ignored (Core.Proofs.Withdraw.bounded now)
-  depositInsurance :=
-    fun now => (Core.Impl.Deposit.insurance now).behind_ignored (Core.Audit.PayIn.bounded .insurance now)
-  withdrawInsurance :=
-    fun now => (Core.Impl.PotPayout.insurance now).behind_ignored (Core.Audit.PotPayout.bounded .insurance now)
+  depositCrossMarginBuffer :=
+    fun now => (Core.Impl.Deposit.crossMarginBuffer now).behind_ignored (Core.Audit.PayIn.bounded .crossMarginBuffer
+        now)
+  withdrawCrossMarginBuffer :=
+    fun now => (Core.Impl.PotPayout.crossMarginBuffer now).behind_ignored (Core.Audit.PotPayout.bounded
+        .crossMarginBuffer now)
   clearDeadLeg := fun now => (Core.Impl.ClearPosition.clear now).behind_ignored (Core.Proofs.ClearPosition.bounded now)
   startWindDown :=
     fun now => (Core.Impl.StartWindDown.windDown now).behind_ignored (Core.Audit.Cranks.windDown_bounded now)
@@ -121,9 +123,11 @@ theorem coreOps : CoreOps where
   claimReward := fun now => (Core.Impl.ClaimReward.claim now).behind_ignored (Core.Audit.PotPayout.bounded .reward now)
   setPortfolioMatcher :=
     fun now => (Core.Impl.SetMatcher.setMatcher now).behind_ignored (Core.Audit.OwnerOps.matcher_bounded now)
-  depositBuffer := fun now => (Core.Impl.Deposit.buffer now).behind_ignored (Core.Audit.PayIn.bounded .buffer now)
-  withdrawBuffer :=
-    fun now => (Core.Impl.PotPayout.buffer now).behind_ignored (Core.Audit.PotPayout.bounded .buffer now)
+  depositBankruptcyBuffer := fun now => (Core.Impl.Deposit.bankruptcyBuffer now).behind_ignored
+      (Core.Audit.PayIn.bounded .bankruptcyBuffer now)
+  withdrawBankruptcyBuffer :=
+    fun now => (Core.Impl.PotPayout.bankruptcyBuffer now).behind_ignored (Core.Audit.PotPayout.bounded .bankruptcyBuffer
+        now)
   closeMarket :=
     fun now => (Core.Impl.CloseMarket.closeMarket now).behind_ignored (Core.Audit.OwnerOps.market_bounded now)
 
@@ -231,40 +235,41 @@ theorem incentivesOps : IncentivesOps where
   openCheckpoint :=
     fun now => (Incentives.openCheckpoint now).toVerifiedHandlerN.behind_ignored (Incentives.open_bounded now)
 
-/-- InsuranceModule -/
-structure InsuranceOps : Prop where
+/-- BufferPoolsModule -/
+structure BufferPoolsOps : Prop where
   /-- 0 and 7 -/
-  initPool (kind : InsuranceModule.PoolKind) (now : UInt64) :
-    (InsuranceModule.initPool kind now).toVerifiedHandlerN.IgnoresBehind
+  initPool (kind : BufferPoolsModule.PoolKind) (now : UInt64) :
+    (BufferPoolsModule.initPool kind now).toVerifiedHandlerN.IgnoresBehind
   /-- 1 -/
-  deposit (now : UInt64) : (InsuranceModule.deposit now).IgnoresBehind
+  deposit (now : UInt64) : (BufferPoolsModule.deposit now).IgnoresBehind
   /-- 2 and 8 -/
-  withdraw (kind : InsuranceModule.PoolKind) (signer : PdaSigner (Fin InsuranceModule.Withdraw.count)) (now : UInt64) :
-    (InsuranceModule.withdraw kind signer now).IgnoresBehind
+  withdraw (kind : BufferPoolsModule.PoolKind) (signer : PdaSigner (Fin BufferPoolsModule.Withdraw.count)) (now :
+      UInt64) :
+    (BufferPoolsModule.withdraw kind signer now).IgnoresBehind
   /-- 3 -/
-  closeReceipt (now : UInt64) : (InsuranceModule.closeReceipt now).IgnoresBehind
+  closeReceipt (now : UInt64) : (BufferPoolsModule.closeReceipt now).IgnoresBehind
   /-- 4 -/
-  request (now : UInt64) : (InsuranceModule.request now).IgnoresBehind
+  request (now : UInt64) : (BufferPoolsModule.request now).IgnoresBehind
   /-- 5 -/
-  cancel (now : UInt64) : (InsuranceModule.cancel now).IgnoresBehind
+  cancel (now : UInt64) : (BufferPoolsModule.cancel now).IgnoresBehind
   /-- 6 -/
-  forfeit (now : UInt64) : (InsuranceModule.forfeit now).IgnoresBehind
+  forfeit (now : UInt64) : (BufferPoolsModule.forfeit now).IgnoresBehind
 
-theorem insuranceOps : InsuranceOps where
+theorem bufferPoolsOps : BufferPoolsOps where
   initPool := fun kind now =>
-    (InsuranceModule.initPool kind now).toVerifiedHandlerN.behind_ignored
-      (Insurance.Proofs.InitPoolPromises.bounded kind now)
+    (BufferPoolsModule.initPool kind now).toVerifiedHandlerN.behind_ignored
+      (BufferPools.Proofs.InitPoolPromises.bounded kind now)
   deposit :=
-    fun now => (InsuranceModule.deposit now).behind_ignored (Insurance.Proofs.DepositAllowed.bounded now)
+    fun now => (BufferPoolsModule.deposit now).behind_ignored (BufferPools.Proofs.DepositAllowed.bounded now)
   withdraw := fun kind signer now =>
-    (InsuranceModule.withdraw kind signer now).behind_ignored (Insurance.Proofs.WithdrawAllowed.bounded kind now)
+    (BufferPoolsModule.withdraw kind signer now).behind_ignored (BufferPools.Proofs.WithdrawAllowed.bounded kind now)
   closeReceipt :=
-    fun now => (InsuranceModule.closeReceipt now).behind_ignored (Insurance.Proofs.CloseRun.close_bounded now)
+    fun now => (BufferPoolsModule.closeReceipt now).behind_ignored (BufferPools.Proofs.CloseRun.close_bounded now)
   request :=
-    fun now => (InsuranceModule.request now).behind_ignored (Insurance.Proofs.RequestRun.request_bounded now)
-  cancel := fun now => (InsuranceModule.cancel now).behind_ignored (Insurance.Proofs.CancelRun.cancel_bounded now)
+    fun now => (BufferPoolsModule.request now).behind_ignored (BufferPools.Proofs.RequestRun.request_bounded now)
+  cancel := fun now => (BufferPoolsModule.cancel now).behind_ignored (BufferPools.Proofs.CancelRun.cancel_bounded now)
   forfeit :=
-    fun now => (InsuranceModule.forfeit now).behind_ignored (Insurance.Proofs.ForfeitRun.forfeit_bounded now)
+    fun now => (BufferPoolsModule.forfeit now).behind_ignored (BufferPools.Proofs.ForfeitRun.forfeit_bounded now)
 
 /-- EwmaOracle: one handler for each price source. `Init` is not a `Handler` yet. -/
 structure EwmaOps : Prop where

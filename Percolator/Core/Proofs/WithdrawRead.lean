@@ -18,9 +18,13 @@ theorem safe (now : UInt64) : (withdraw now).toUpdateN.Safe := by
     (fun _ _ _ _ _ _ _ _ _ i => ?_)
   · exact .tail _ (.head _)
   · intro f hf
-    rcases List.mem_singleton.mp hf with rfl
-    change (104 : UInt64).toNat + 8 ≤ Rec.Portfolio.accountSize.toNat
-    decide
+    change f ∈ [(Rec.Portfolio.capitalOff, _), (0, Rec.Portfolio.cleanWord)] at hf
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+    rcases hf with rfl | rfl
+    · change (104 : UInt64).toNat + 8 ≤ Rec.Portfolio.accountSize.toNat
+      decide
+    · change (0 : UInt64).toNat + 8 ≤ Rec.Portfolio.accountSize.toNat
+      decide
 
 private theorem bound_bind {ι α β : Type} {l : Nat} {q : Query ι l α} {f : α → Query ι l β} {x : Inputs ι}
     (first : q.bounded x) (rest : ∀ a, (f a).bounded x) : (q >>= f).bounded x := ⟨first, fun a _ => rest a⟩

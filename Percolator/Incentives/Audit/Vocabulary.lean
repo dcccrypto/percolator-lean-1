@@ -44,7 +44,8 @@ def seedTarget : UInt32 := 0x74636E69
 /-- The seed of a checkpoint, "incc". -/
 def seedCheckpoint : UInt32 := 0x63636E69
 
-/-! The receipt belongs to another program: a vault receipt (kind 0) or an insurance or buffer receipt (1, 2). -/
+/-! The receipt belongs to another program: a vault receipt (kind 0) or a cross-margin buffer or bankruptcy buffer
+    receipt (1, 2). -/
 
 structure Receipt where
   target : Pubkey

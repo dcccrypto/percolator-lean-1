@@ -14,14 +14,15 @@ namespace Percolator.Core.Proofs.PortfolioRoom
 open LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith LeanSVM.Verify.DslArithU128 Percolator
 open Percolator.Core.Impl.Settle Percolator.Core.Impl.Portfolio Percolator.Core.Proofs.Settle
 open Percolator.Core.Proofs.Portfolio Percolator.Core.Impl.PortfolioWalk
-open Percolator.Core.Proofs.PortfolioWritten (whole settle_whole)
+open Percolator.Core.Proofs.PortfolioWritten (lastClose spent_rest whole settle_whole)
 open LeanSVM.Verify.PassedWalk (State)
 
 /-- The limits of one position and its market. -/
 structure Room (q : Position) : Prop where
   owed : q.trader.unpaid.toNat ≤ q.pool.owed.toNat
   /-- All the money that the position and its market record. -/
-  money : q.trader.cash.toNat + q.pool.cash.toNat + q.pool.insurance.toNat + q.rest.buffer.toNat < 2 ^ 64
+  money : q.trader.cash.toNat + q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat + q.rest.bankruptcyBuffer.toNat < 2 ^
+      64
   lend : q.terms.lendBps.toNat ≤ 10000
   units : q.trader.units.toNat ≤ q.side.units.toNat
   cut : q.side.contracts.toNat ≤ q.side.units.toNat
@@ -51,7 +52,7 @@ theorem shareUp_fits {a b d : UInt64} (hd : 0 < d.toNat) : ∃ v, (shareUp a b d
   exact ⟨_, q, h, rfl⟩
 
 theorem collect_fits {p : Pool} {money : UInt64}
-    (h : p.cash.toNat + p.insurance.toNat + money.toNat < 2 ^ 64) : ∃ p', (collect p money).eval = .ok p' := by
+    (h : p.cash.toNat + p.crossMarginBuffer.toNat + money.toNat < 2 ^ 64) : ∃ p', (collect p money).eval = .ok p' := by
   have m := least_toNat money p.lent
   have s := sub_toNat (a := money) (b := least money p.lent) (by omega)
   simp only [collect, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
@@ -61,7 +62,7 @@ theorem sub_ok {x y : UInt64} (h : y.toNat ≤ x.toNat) : (checkedSub x y).eval 
   (checkedSub_eval_ok_iff ..).mpr ⟨h, rfl, sub_toNat h⟩
 
 theorem settle_fits {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat ≤ p.owed.toNat)
-    (money : x.cash.toNat + p.cash.toNat + p.insurance.toNat < 2 ^ 64) : ∃ r, (settle k p x).eval = .ok r := by
+    (money : x.cash.toNat + p.cash.toNat + p.crossMarginBuffer.toNat < 2 ^ 64) : ∃ r, (settle k p x).eval = .ok r := by
   have hd : 0 < (POS_SCALE * K_SCALE).toNat := by decide
   obtain ⟨won, h1⟩ := shareDown_fits (a := x.units) (b := excess k x.entryK) hd
   obtain ⟨lost, h2⟩ := shareUp_fits (a := x.units) (b := excess x.entryK k) hd
@@ -185,25 +186,25 @@ theorem margins_small {q : Position} (room : Room q) : needOf q ≤ marginMost �
 /-! ### Paying gains -/
 
 theorem payGains_fits {inPart : Bool} {t : Terms} {p : Pool} {x : Trader} (owed : x.unpaid.toNat ≤ p.owed.toNat)
-    (lend : t.lendBps.toNat ≤ 10000) (money : x.cash.toNat + p.cash.toNat + p.insurance.toNat < 2 ^ 64) :
+    (lend : t.lendBps.toNat ≤ 10000) (money : x.cash.toNat + p.cash.toNat + p.crossMarginBuffer.toNat < 2 ^ 64) :
     ∃ r, (payGains inPart t p x).eval = .ok r := by
-  have b := p.insurance.toNat_lt
-  have m := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
+  have b := p.crossMarginBuffer.toNat_lt
+  have m := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
   rw [most_toNat] at m
-  have l := least_toNat p.lent (most - p.insurance)
-  have a := add_toNat (a := p.insurance) (b := least p.lent (most - p.insurance)) (by omega)
+  have l := least_toNat p.lent (most - p.crossMarginBuffer)
+  have a := add_toNat (a := p.crossMarginBuffer) (b := least p.lent (most - p.crossMarginBuffer)) (by omega)
   simp only [payGains, Impl.Settle.poolFunds, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-  generalize p.insurance + least p.lent (most - p.insurance) = all at *
+  generalize p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer) = all at *
   have small : all.toNat * t.lendBps.toNat / 10000 < 2 ^ 64 := by
     refine Nat.lt_of_le_of_lt (Nat.div_le_of_le_mul ?_) all.toNat_lt
     rw [Nat.mul_comm]
     exact Nat.mul_le_mul_right _ lend
   have h1 := (bpsFloor_eval_ok_iff all t.lendBps _).mpr ⟨small, rfl, UInt64.toNat_ofNat_of_lt' small⟩
   generalize UInt64.ofNat (all.toNat * t.lendBps.toNat / 10000) = limit at h1
-  have i := least_toNat p.insurance (excess limit p.lent)
-  have f := add_toNat (a := p.cash) (b := least p.insurance (excess limit p.lent)) (by omega)
-  have h2 := add_ok (x := p.cash) (y := least p.insurance (excess limit p.lent)) (by omega)
-  generalize p.cash + least p.insurance (excess limit p.lent) = funds at f h2
+  have i := least_toNat p.crossMarginBuffer (excess limit p.lent)
+  have f := add_toNat (a := p.cash) (b := least p.crossMarginBuffer (excess limit p.lent)) (by omega)
+  have h2 := add_ok (x := p.cash) (y := least p.crossMarginBuffer (excess limit p.lent)) (by omega)
+  generalize p.cash + least p.crossMarginBuffer (excess limit p.lent) = funds at f h2
   have paid : (payable inPart t.active p funds x.unpaid).toNat ≤ min p.owed.toNat funds.toNat := by
     have cashLe : p.cash.toNat ≤ funds.toNat := by omega
     rw [payable_toNat]
@@ -215,7 +216,8 @@ theorem payGains_fits {inPart : Bool} {t : Terms} {p : Pool} {x : Trader} (owed 
       omega
     · omega
   have rest (paid : UInt64) (le : paid.toNat ≤ min p.owed.toNat funds.toNat) :
-      (checkedSub p.insurance (paid - least paid p.cash)).eval = .ok (p.insurance - (paid - least paid p.cash)) ∧
+      (checkedSub p.crossMarginBuffer (paid - least paid p.cash)).eval =
+          .ok (p.crossMarginBuffer - (paid - least paid p.cash)) ∧
       (checkedSub p.owed paid).eval = .ok (p.owed - paid) ∧ (checkedAdd x.cash paid).eval = .ok (x.cash + paid) := by
     have c := least_toNat paid p.cash
     have s := sub_toNat (a := paid) (b := least paid p.cash) (by omega)
@@ -235,7 +237,7 @@ theorem settleOne_fits {w : Purse} {q : Position} (room : Room q) (free : w.free
   have sameUnpaid : x2.unpaid = x1.unpaid := by rw [x2Is]
   have z := zero_toNat
   have f1 := flows.cash
-  have f2 := flows.insurance
+  have f2 := flows.crossMarginBuffer
   have before := room.owed
   obtain ⟨⟨p2, x3⟩, h3⟩ := payGains_fits (inPart := true) (t := q.terms) (p := p1) (x := { x2 with cash := 0 })
     (by
@@ -255,7 +257,7 @@ theorem settleOne_fits {w : Purse} {q : Position} (room : Room q) (free : w.free
   extract_lets pays at gains
   obtain ⟨-, got, -, flows', -⟩ := gains
   have g1 := flows'.cash
-  have g2 := flows'.insurance
+  have g2 := flows'.crossMarginBuffer
   have l := least_toNat x2.cash x2.mm
   have s := sub_toNat (a := x2.cash) (b := least x2.cash x2.mm) (by omega)
   have sameCash : x2.cash.toNat = x1.cash.toNat := by rw [x2Is]
@@ -277,15 +279,16 @@ theorem settleOne_fits {w : Purse} {q : Position} (room : Room q) (free : w.free
 
 /-- No money is made or lost: what the position and its market record is freed, stays locked, or is in the market. -/
 theorem same_money {q q' : Position} {paidIn lock : Nat} (b : BookedTo q q' paidIn lock) :
-    q'.pool.cash.toNat + q'.pool.insurance.toNat + paidOf q = q.pool.cash.toNat + q.pool.insurance.toNat + paidIn := by
+    q'.pool.cash.toNat + q'.pool.crossMarginBuffer.toNat + paidOf q =
+        q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat + paidIn := by
   have c := b.flows.cash
-  have i := b.flows.insurance
+  have i := b.flows.crossMarginBuffer
   omega
 
 /-- Of the owedBy money, what is freed. -/
 theorem freed_le {q : Position} (room : Room q) :
-    freedOf q ≤ q.trader.cash.toNat + q.pool.cash.toNat + q.pool.insurance.toNat := by
-  have paid : paidOf q ≤ q.pool.cash.toNat + q.pool.insurance.toNat := by
+    freedOf q ≤ q.trader.cash.toNat + q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat := by
+  have paid : paidOf q ≤ q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat := by
     unfold paidOf
     split
     · next h =>
@@ -299,7 +302,7 @@ theorem freed_le {q : Position} (room : Room q) :
 
 /-- Settling and paying, when `free` pays the debts. `T` is all the money that there is. -/
 theorem payOne_fits {free spare : UInt64} {q : Position} {T : Nat} (room : Room q) (small : T < 2 ^ 64)
-    (all : free.toNat + (q.trader.cash.toNat + q.pool.cash.toNat + q.pool.insurance.toNat - freedOf q) ≤ T) :
+    (all : free.toNat + (q.trader.cash.toNat + q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat - freedOf q) ≤ T) :
     ∃ r, (settleAndPayOne free spare q).eval = .ok r := by
   have le := freed_le room
   have money := room.money
@@ -320,12 +323,11 @@ theorem payOne_fits {free spare : UInt64} {q : Position} {T : Nat} (room : Room 
 /-! ### Closing -/
 
 theorem close_fits {q : Position} (may : q.rest.mayClose = true)
-    (money : q.pool.cash.toNat + q.pool.insurance.toNat + q.rest.buffer.toNat < 2 ^ 64)
+    (money : q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat + q.rest.bankruptcyBuffer.toNat < 2 ^ 64)
     (units : q.trader.units.toNat ≤ q.side.units.toNat)
-    (open_ : 0 < q.rest.openPositions.toNat)
-    (both : q.terms.active = true → q.rest.contracts = q.side.contracts) : ∃ q', (close q).eval = .ok q' := by
-  have m := least_toNat q.debt q.rest.buffer
-  obtain ⟨p, h1⟩ := collect_fits (p := q.pool) (money := least q.debt q.rest.buffer) (by omega)
+    (open_ : 0 < q.rest.openPositions.toNat) : ∃ q', (close q).eval = .ok q' := by
+  have m := least_toNat q.debt q.rest.bankruptcyBuffer
+  obtain ⟨p, h1⟩ := collect_fits (p := q.pool) (money := least q.debt q.rest.bankruptcyBuffer) (by omega)
   obtain ⟨closed, h2, le⟩ : ∃ n, (Scalar.ite (q.side.units ≤ q.side.contracts) (Scalar.pure q.trader.units)
       (mulDivFloor q.trader.units q.side.contracts q.side.units)).eval = .ok n ∧
       n.toNat ≤ q.side.contracts.toNat := by
@@ -343,14 +345,7 @@ theorem close_fits {q : Position} (may : q.rest.mayClose = true)
         (UInt64.toNat_ofNat_of_lt' lt).symm ▸ le⟩
   simp only [close, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
   refine ⟨_, (), by rw [may]; rfl, p, h1, closed, h2, _, sub_ok le, _, sub_ok units, _,
-    sub_ok (by change 1 ≤ _; omega), _, sub_ok ?_, rfl⟩
-  split
-  · next h =>
-    unfold staysActive at h
-    simp only [Bool.and_eq_true] at h
-    rw [both h.1.1]
-    exact le
-  · exact Nat.zero_le _
+    sub_ok (by change 1 ≤ _; omega), rfl⟩
 
 /-! ### The steps of the walk -/
 
@@ -378,22 +373,32 @@ theorem pay_fits {s : State} {m : Seen} {l : Place}
   exact ⟨_, _, h, rfl⟩
 
 theorem payOrClose_fits {s : State} {m : Seen} {l : Place} {r : UInt64 × UInt64 × Position}
-    (h : (settleAndPayOne s.a s.c (whole m s.d)).eval = .ok r)
-    (closes : r.2.2.debt ≠ 0 → ∃ q', (close r.2.2).eval = .ok q') : ∃ v, (payOrClose s m l).eval = .ok v := by
+    (h : (settleAndPayOne s.a 0 (whole m s.d)).eval = .ok r)
+    (closes : ∃ v, (lastClose s m l r.2.2).eval = .ok v) : ∃ v, (payOrClose s m l).eval = .ok v := by
   obtain ⟨f, p, q, h'⟩ := of_whole ⟨r, h⟩
   obtain rfl := Except.ok.inj (h.symm.trans (settle_whole (slot := s.d) h').1)
   dsimp only at closes
+  obtain ⟨v, done⟩ := closes
+  simp only [lastClose, spent_rest, Scalar.eval_ok_bind] at done
+  obtain ⟨t, isThin, done⟩ := done
   simp only [payOrClose, Scalar.eval_ok_bind]
-  suffices rest : ∃ v, (Scalar.ite (q.debt = 0) (Scalar.pure (paid s m l f p q)) _).eval = .ok v by
+  suffices rest : ∃ v, (Scalar.ite (q.debt == 0 && !t) (Scalar.pure (paid s m l f s.c q)) _).eval = .ok v by
     obtain ⟨v, rest⟩ := rest
-    exact ⟨v, _, h', rest⟩
-  rw [Scalar.eval_ite]
-  by_cases none : q.debt = 0
-  · rw [decide_eq_true none]
+    exact ⟨v, _, h', t, isThin, rest⟩
+  rw [Scalar.eval_ite] at done ⊢
+  by_cases keep : (q.debt == 0 && !t) = true
+  · rw [ite_eq_left keep]
     exact ⟨_, rfl⟩
-  · rw [decide_eq_false none]
-    obtain ⟨c, h2⟩ := closes none
-    simp only [Bool.false_eq_true, ↓reduceIte, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-    exact ⟨_, c, h2, rfl⟩
+  rw [ite_eq_right keep] at done ⊢
+  simp only [Scalar.eval_ok_bind] at done ⊢
+  obtain ⟨bankruptcyBuffer, added, c, closed, done⟩ := done
+  suffices rest : ∃ v, (Scalar.ite (q.debt == 0 && !c.terms.active) (Scalar.pure (paid s m l f s.c q)) _).eval =
+      .ok v by
+    obtain ⟨v, rest⟩ := rest
+    exact ⟨v, bankruptcyBuffer, added, c, closed, rest⟩
+  rw [Scalar.eval_ite]
+  split
+  · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 end Percolator.Core.Proofs.PortfolioRoom

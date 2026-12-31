@@ -50,8 +50,8 @@ structure SubmitOut where
 @[inline] def earlier (a b : UInt64) : UInt64 := if a <= b then a else b
 
 -- One read serves both kinds of receipt for these two words.
-example : VaultReceipt.pendingWithdrawSharesOff = InsuranceModule.Rec.Receipt.pendingWithdrawSharesOff ∧
-    VaultReceipt.startSlotOff = InsuranceModule.Rec.Receipt.startSlotOff := by decide
+example : VaultReceipt.pendingWithdrawSharesOff = BufferPoolsModule.Rec.Receipt.pendingWithdrawSharesOff ∧
+    VaultReceipt.startSlotOff = BufferPoolsModule.Rec.Receipt.startSlotOff := by decide
 
 open SubmitAcc in
 @[inline] def submit (_ : UInt64) : Handler 2 (Fin SubmitAcc.count) 2 SubmitView SubmitOut where
@@ -75,7 +75,7 @@ open SubmitAcc in
       ← ReceiptCheckpoint.q.hasClaimed chk, sameOwner, ← ReceiptCheckpoint.q.lastEpoch chk,
       ← ReceiptCheckpoint.q.lastCountedSlot chk, ← ReceiptCheckpoint.q.epochScore chk,
       ← IncentiveTarget.q.targetKind target, ← word receipt VaultReceipt.sharesOff,
-      ← word receipt InsuranceModule.Rec.Receipt.sharesOff, ← word receipt VaultReceipt.pendingWithdrawSharesOff,
+      ← word receipt BufferPoolsModule.Rec.Receipt.sharesOff, ← word receipt VaultReceipt.pendingWithdrawSharesOff,
       ← word receipt VaultReceipt.startSlotOff, ← argByteAt 1, ← readKey owner⟩
   compute := fun v slot => do
     Scalar.require (0 < v.len && 0 < v.cap) refused

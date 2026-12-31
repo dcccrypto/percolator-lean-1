@@ -692,7 +692,8 @@ theorem windDown_effect : WindDown.Effect := by
   obtain ⟨live, owned, size, marker⟩ := record
   have big : Rec.Market.size.toNat ≤ d.mkt.old.data.size := Nat.le_of_eq size.symm
   have listed : (d.key Impl.StartWindDown.Down.mkt,
-      (Rec.Market.set [.header STATUS_WINDDOWN (seen d).reserved (seen d).maxFrontBps]).words) ∈
+      (Rec.Market.set [.header STATUS_WINDDOWN (seen d).reserved (seen d).maxFrontBps,
+        .windDownSlot d.c.slot]).words) ∈
       List.ofFn (fun i : Fin 1 =>
         ((trailingInputs d.c d.metas d.sg d.ix d.pid (prefixIndex 1 count) 1).key
           ((windDown d.c.slot).targets i), ((windDown d.c.slot).fields i (seen d) d.c.slot w).words)) := by
@@ -700,7 +701,7 @@ theorem windDown_effect : WindDown.Effect := by
     exact List.mem_cons_self
   have data := d.newData ok wrote listed (List.not_mem_nil) live Rec.Market.readBytes
   have newData := (congrArg ChainAcct.data data).trans (TypedRecord.afterWrites_eq _ _)
-  have after : d.mkt.after = { d.mkt.before with status := STATUS_WINDDOWN } := by
+  have after : d.mkt.after = { d.mkt.before with status := STATUS_WINDDOWN, windDownSlot := d.c.slot } := by
     change Rec.Market.readBytes d.mkt.new.data = _
     rw [show d.mkt.new.data = _ from newData, Rec.Market.readBytes_set d.mkt.old.data _ big,
       show (seen d).maxFrontBps = d.mkt.before.maxFrontBps from Resolve.top16 d.mkt.old.data]
@@ -726,7 +727,7 @@ theorem windDown_money (d : WindDown) (ok : d.ok) (dex vault : Pubkey) :
   obtain ⟨after, _, record, only⟩ := windDown_effect d ok
   obtain ⟨_, _, ⟨_, old⟩, _, _, _⟩ := (windDown_meets_iff d).mp (windDown_met d ok)
   have changed : Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data =
-      { d.mkt.before with status := STATUS_WINDDOWN } := after
+      { d.mkt.before with status := STATUS_WINDDOWN, windDownSlot := d.c.slot } := after
   obtain ⟨_, owned, size, marker⟩ := record
   obtain ⟨_, oldOwned, oldSize, oldMarker⟩ := old
   refine Resolve.balanced_market d only ok (owned.trans oldOwned.symm) (size.trans oldSize.symm)
@@ -745,12 +746,13 @@ theorem windDown_sane (d : WindDown) (ok : d.ok) (dex : Pubkey) (sane : Position
   have size : (d.c.acctOrEmpty d.mkt.key).data.size = Rec.Market.size.toNat := record.2.2.1
   have size' : (d.after.acctOrEmpty d.mkt.key).data.size = Rec.Market.size.toNat := record'.2.2.1
   have now : Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data =
-      { d.mkt.before with status := STATUS_WINDDOWN } := after
+      { d.mkt.before with status := STATUS_WINDDOWN, windDownSlot := d.c.slot } := after
   have marker : byteArrayReadU32 (d.after.acctOrEmpty d.mkt.key).data 0 =
       byteArrayReadU32 (d.c.acctOrEmpty d.mkt.key).data 0 := record'.2.2.2.trans record.2.2.2.symm
   have owner : (d.after.acctOrEmpty d.mkt.key).owner = (d.c.acctOrEmpty d.mkt.key).owner :=
     record'.2.1.trans record.2.1.symm
-  have new : marketAt d.after d.mkt.key = { marketAt d.c d.mkt.key with status := STATUS_WINDDOWN } := by
+  have new : marketAt d.after d.mkt.key =
+      { marketAt d.c d.mkt.key with status := STATUS_WINDDOWN, windDownSlot := d.c.slot } := by
     exact now
   have same : MarketOf d.after d.pid dex d.mkt.key ↔ MarketOf d.c d.pid dex d.mkt.key := by
     unfold MarketOf

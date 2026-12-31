@@ -117,14 +117,14 @@ theorem total_perm (c : Chain) (k : Pubkey) {S T : List Pubkey} (h : S.Perm T) (
 /-! ### The four words of a market that a refresh writes -/
 
 /-- Byte `i` of a market is none of the money words. -/
-def Off (i : Nat) : Prop := ∀ o ∈ [Rec.Market.realizedPoolOff.toNat, Rec.Market.insuranceOff.toNat,
-  Rec.Market.totalPosPnlOff.toNat, Rec.Market.insFrontedOff.toNat], i + 1 ≤ o ∨ o + 8 ≤ i
+def Off (i : Nat) : Prop := ∀ o ∈ [Rec.Market.realizedPoolOff.toNat, Rec.Market.crossMarginBufferOff.toNat,
+  Rec.Market.totalPosPnlOff.toNat, Rec.Market.crossMarginLentOff.toNat], i + 1 ≤ o ∨ o + 8 ≤ i
 
 theorem money_ext {a b : ByteArray} (size : a.size = b.size) (off : ∀ i, Off i → byteArrayRead a i = byteArrayRead b i)
     (cash : (Rec.Market.readBytes a).realizedPool = (Rec.Market.readBytes b).realizedPool)
-    (insurance : (Rec.Market.readBytes a).insurance = (Rec.Market.readBytes b).insurance)
+    (crossMarginBuffer : (Rec.Market.readBytes a).crossMarginBuffer = (Rec.Market.readBytes b).crossMarginBuffer)
     (owed : (Rec.Market.readBytes a).totalPosPnl = (Rec.Market.readBytes b).totalPosPnl)
-    (lent : (Rec.Market.readBytes a).insFronted = (Rec.Market.readBytes b).insFronted) : a = b := by
+    (lent : (Rec.Market.readBytes a).crossMarginLent = (Rec.Market.readBytes b).crossMarginLent) : a = b := by
   refine bytes_eq size fun i _ => ?_
   have word (o : Nat) (h : byteArrayReadU64 a o = byteArrayReadU64 b o) (lo : o ≤ i) (hi : i < o + 8) :
       byteArrayRead a i = byteArrayRead b i := by
@@ -136,11 +136,11 @@ theorem money_ext {a b : ByteArray} (size : a.size = b.size) (off : ∀ i, Off i
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at x
   by_cases h1 : Rec.Market.realizedPoolOff.toNat ≤ i ∧ i < Rec.Market.realizedPoolOff.toNat + 8
   · exact word _ cash h1.1 h1.2
-  by_cases h2 : Rec.Market.insuranceOff.toNat ≤ i ∧ i < Rec.Market.insuranceOff.toNat + 8
-  · exact word _ insurance h2.1 h2.2
+  by_cases h2 : Rec.Market.crossMarginBufferOff.toNat ≤ i ∧ i < Rec.Market.crossMarginBufferOff.toNat + 8
+  · exact word _ crossMarginBuffer h2.1 h2.2
   by_cases h3 : Rec.Market.totalPosPnlOff.toNat ≤ i ∧ i < Rec.Market.totalPosPnlOff.toNat + 8
   · exact word _ owed h3.1 h3.2
-  by_cases h4 : Rec.Market.insFrontedOff.toNat ≤ i ∧ i < Rec.Market.insFrontedOff.toNat + 8
+  by_cases h4 : Rec.Market.crossMarginLentOff.toNat ≤ i ∧ i < Rec.Market.crossMarginLentOff.toNat + 8
   · exact word _ lent h4.1 h4.2
   exact absurd ⟨by omega, by omega, by omega, by omega⟩ x
 
@@ -189,13 +189,13 @@ structure Refreshed (pid dex : Pubkey) (c d : Chain) (p : Pubkey) : Prop where
 /-- The money of a market that no portfolio of `S` is, after the portfolios `S` were refreshed. -/
 structure Money (pid dex : Pubkey) (c d : Chain) (S : List Pubkey) (k : Pubkey) : Prop where
   only : OnlyMoneyMoved (marketAt c k) (marketAt d k)
-  insured : (marketAt d k).insurance.toNat + (marketAt d k).insFronted.toNat =
-    (marketAt c k).insurance.toNat + (marketAt c k).insFronted.toNat
-  cash : (marketAt d k).realizedPool.toNat + (marketAt c k).insFronted.toNat + total c k S (paidSoFar c d) =
-    (marketAt c k).realizedPool.toNat + total c k S (loss c) + (marketAt d k).insFronted.toNat
+  crossMarginBacked : (marketAt d k).crossMarginBuffer.toNat + (marketAt d k).crossMarginLent.toNat =
+    (marketAt c k).crossMarginBuffer.toNat + (marketAt c k).crossMarginLent.toNat
+  cash : (marketAt d k).realizedPool.toNat + (marketAt c k).crossMarginLent.toNat + total c k S (paidSoFar c d) =
+    (marketAt c k).realizedPool.toNat + total c k S (loss c) + (marketAt d k).crossMarginLent.toNat
   owed : (marketAt d k).totalPosPnl.toNat + total c k S (unpaid c) =
     (marketAt c k).totalPosPnl.toNat + total c k S (unpaid d)
-  lending : MarketOf c pid dex k → (marketAt d k).realizedPool = 0 ∨ (marketAt d k).insFronted = 0
+  lending : MarketOf c pid dex k → (marketAt d k).realizedPool = 0 ∨ (marketAt d k).crossMarginLent = 0
 
 structure Inv (pid dex : Pubkey) (c d : Chain) (S : List Pubkey) : Prop where
   nodup : S.Nodup

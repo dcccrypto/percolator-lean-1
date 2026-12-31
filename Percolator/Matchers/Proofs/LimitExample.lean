@@ -90,8 +90,9 @@ theorem bounds_of {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {ix : Byt
     AgaveTxBounds c ms sg ix := ⟨count, sizes, total⟩
 
 /-- A successful instruction is an entry of the history. -/
-theorem stepped {op : UInt8} {n : Nat} (d : Attempt entry op n) (ours : d.pid = pid)
-    (ok : d.ok) :
+theorem stepped {dep : Deployment} {op : UInt8} {n : Nat} (runs : dep.entrypoint = entry)
+    (d : Attempt entry op n) (ours : d.pid = dep.progId)
+    (keys : ∀ k, dep.userSigns k ∧ ¬ dep.isOffCurve k) (ok : d.ok) :
     EntryStep dep d.c (.ours d.metas d.sg d.ix d.calls) d.committed := by
   obtain ⟨post, run, accepted⟩ := ok
   have committed : d.committed = commitIx d.c d.metas d.sg post := by
@@ -100,11 +101,12 @@ theorem stepped {op : UInt8} {n : Nat} (d : Attempt entry op n) (ours : d.pid = 
     unfold Attempt.calls; rw [d.result_of_run run accepted]
   rw [committed, calls]
   refine EntryStep.ours (cpi := d.cpi) (linked := d.linked) (returns := d.returns) ?_
-    (fun k _ => Or.inl ⟨trivial, id⟩) d.fits d.unlinked ?_ rfl
-    (by rw [show dep.progId = d.pid from ours.symm]; exact accepted)
-  · show CpiPolicyNested pid d.cpi
+    (fun k _ => Or.inl (keys k)) d.fits d.unlinked ?_ rfl
+    (by rw [← ours]; exact accepted)
+  · show CpiPolicyNested dep.progId d.cpi
     exact ours ▸ d.policy
-  · show entry ACC_MEM_LO { serializeTxWithCpi d.c d.metas d.sg d.ix pid d.cpi with
+  · rw [runs]
+    show entry ACC_MEM_LO { serializeTxWithCpi d.c d.metas d.sg d.ix dep.progId d.cpi with
         linkedCalleeProgs := d.linked, cpiReturnDataHandler := d.returns } = _
     rw [← ours]
     exact run
@@ -344,7 +346,8 @@ theorem someQuote : Audit.SomeQuote := by
         decide +kernel
   have reached : Reached entry dep quoteCall.c :=
     ⟨rfl, by decide, chain systemProgId, _, starts_new,
-      .entry assigned (.entry (stepped initCall rfl ok1) (.entry (stepped placeCall rfl ok2) (.nil _)))⟩
+      .entry assigned (.entry (stepped (dep := dep) rfl initCall rfl (fun _ => ⟨trivial, id⟩) ok1)
+      (.entry (stepped (dep := dep) rfl placeCall rfl (fun _ => ⟨trivial, id⟩) ok2) (.nil _)))⟩
   have ok3 : quoteCall.ok := quoteWorks dep quoteCall reached rfl band allowed3
   obtain ⟨slot_, attributed, _⟩ := limitAndSize quoteCall ok3
   exact ⟨dep, quoteCall, reached, rfl, band, allowed3, ok3, 0, by change 0 < 1; decide,

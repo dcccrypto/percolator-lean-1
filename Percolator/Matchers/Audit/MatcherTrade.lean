@@ -5,9 +5,9 @@ import Percolator.Core.Audit.TradeOp23
 /-!
 # The words for "a trade with this matcher goes through"
 
-The words that are the same for every matcher; `PropAmmTrade` says it for our PropAMM. The trade is Core's Op 23
-(`TradeWithMatcher`). What a successful one does is said for every matcher (`Core/Audit/TradeOp23`). A page of a
-matcher says that its quotes fit: the call succeeds.
+The words that are the same for every matcher; `PropAmmTrade` and `LimitBookTrade` say it for ours.
+The trade is Core's Op 23 (`TradeWithMatcher`). What a successful one does is said for every matcher
+(`Core/Audit/TradeOp23`). A page of a matcher says that its quotes fit: the call succeeds.
 
 ASSUMED about Solana: a call of the matcher that would succeed does succeed (`MatcherAnswersIfRuns`). Compute and call
 depth are not counted.

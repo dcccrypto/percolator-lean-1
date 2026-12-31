@@ -92,8 +92,8 @@ svm_struct VoteRecord marker "GVVT" error GErr.badMagic where
   yes > maxU64 snapshot live / 2
 
 /-- Strict coin-weighted veto majority: strictly `> 50%` of `max(snapshot, live)` AND strictly
-    more votes than the original proposal (`origYes`), capped at `sup - 1` so even a 100%
-    unanimous proposal can still be vetoed by a 100% unanimous veto if a bug is discovered. -/
+    more votes than `origYes` (the votes of the original proposal, fewer if coins were burned), capped at `sup - 1`
+    so even a 100% unanimous proposal can still be vetoed by a 100% unanimous veto if a bug is discovered. -/
 @[inline] def strictVetoMajority (vetoYes snapshot live origYes : UInt64) : Bool :=
   let sup := maxU64 snapshot live
   let cap := if sup > 0 then sup - 1 else 0

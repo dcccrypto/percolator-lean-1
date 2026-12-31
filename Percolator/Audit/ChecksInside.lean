@@ -2,7 +2,7 @@ import LeanSVM.Verify.ChecksInside
 import Percolator.Core.Program
 import Percolator.PropAmm
 import Percolator.LimitBook
-import Percolator.InsuranceModule
+import Percolator.BufferPoolsModule
 import Percolator.RewardModule
 import Percolator.GovernanceModule
 import Percolator.IncentivesModule
@@ -34,7 +34,7 @@ open LeanSVM LeanSVM.Verify
 def CoreChecksInside : Prop := ChecksInside Core.program
 def PropAmmChecksInside : Prop := ChecksInside PropAmm.entry
 def LimitBookChecksInside : Prop := ChecksInside LimitBook.entry
-def InsuranceChecksInside : Prop := ChecksInside InsuranceModule.dispatch
+def BufferPoolsChecksInside : Prop := ChecksInside BufferPoolsModule.dispatch
 def RewardChecksInside : Prop := ChecksInside Reward.Handlers.dispatch
 def GovernanceChecksInside : Prop := ChecksInside GovernanceModule.dispatch
 def IncentivesChecksInside : Prop := ChecksInside Incentives.entry

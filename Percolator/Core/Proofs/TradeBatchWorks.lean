@@ -72,8 +72,8 @@ structure Deal.Works (d : Deal) : Prop where
   runs : ∃ r c k, d.offer.run.eval = .ok r ∧ AsKnown d.taker r.x r.taker ∧ AsKnown d.lp r.y r.lp ∧
     ((r.credit d.offer r.x).eval = .ok c ∧ Counted d.taker d.offer.x r.x r.taker c) ∧
     ((r.credit d.offer r.y).eval = .ok k ∧ Counted d.lp d.offer.y r.y r.lp k) ∧
-    c.toNat ≤ r.book.pool.cash.toNat + r.book.pool.insurance.toNat ∧
-    k.toNat ≤ r.book.pool.cash.toNat + r.book.pool.insurance.toNat
+    c.toNat ≤ r.book.pool.cash.toNat + r.book.pool.crossMarginBuffer.toNat ∧
+    k.toNat ≤ r.book.pool.cash.toNat + r.book.pool.crossMarginBuffer.toNat
 
 /-- One number of every fill, added up. -/
 def sumOf (l : List Share) (f : Share → Nat) : Nat := (l.map f).sum
@@ -235,14 +235,14 @@ theorem counted {α : Type} {f : α → Share} {g : α → Fill} {c : α → UIn
 
 /-- What both traders and the traded markets hold together, and what the prices move between the two. -/
 def allMoney (p q : Purse) (l : List Deal) : Nat :=
-  (l.map fun d => d.offer.book.pool.insurance.toNat + d.offer.book.pool.cash.toNat).sum +
+  (l.map fun d => d.offer.book.pool.crossMarginBuffer.toNat + d.offer.book.pool.cash.toNat).sum +
     p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat +
     sumOf (l.map (·.taker)) (·.gets) + sumOf (l.map (·.lp)) (·.gets)
 
 theorem run_keeps {f : Offer} {r : Result} (h : f.run.eval = .ok r) :
     Kept (f.lossOf f.x) f.x r.x r.taker ∧ Kept (f.lossOf f.y) f.y r.y r.lp ∧
     r.taker.freed.toNat + r.x.lock.toNat + r.lp.freed.toNat + r.y.lock.toNat ≤
-      f.book.pool.insurance.toNat + f.book.pool.cash.toNat + f.x.lock.toNat + r.taker.debt.toNat +
+      f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat + f.x.lock.toNat + r.taker.debt.toNat +
         f.y.lock.toNat + r.lp.debt.toNat := by
   have done := run_ok h
   cases e : f.buys
@@ -254,9 +254,11 @@ theorem run_keeps {f : Offer} {r : Result} (h : f.run.eval = .ok r) :
 
 /-- One fill makes no money: what the market and the two traders have is what they had. -/
 theorem run_conserves {f : Offer} {r : Result} (h : f.run.eval = .ok r) :
-    r.book.pool.cash.toNat + r.book.pool.insurance.toNat + r.book.fees.toNat + r.x.lock.toNat + r.taker.freed.toNat +
+    r.book.pool.cash.toNat + r.book.pool.crossMarginBuffer.toNat + r.book.fees.toNat + r.x.lock.toNat +
+        r.taker.freed.toNat +
         r.taker.gets.toNat + r.y.lock.toNat + r.lp.freed.toNat + r.lp.gets.toNat =
-      f.book.pool.cash.toNat + f.book.pool.insurance.toNat + f.book.fees.toNat + f.x.lock.toNat + r.taker.debt.toNat +
+      f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat + f.book.fees.toNat + f.x.lock.toNat +
+          r.taker.debt.toNat +
         r.taker.pays.toNat + f.y.lock.toNat + r.lp.debt.toNat + r.lp.pays.toNat := by
   unfold Offer.run at h
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure, Proofs.TradeFill.fillTaker_eq] at h
@@ -273,15 +275,16 @@ theorem run_conserves {f : Offer} {r : Result} (h : f.run.eval = .ok r) :
 
 /-- The money of a call: that of the traded markets, with the fees waiting there, and of both traders. -/
 def held (p q : Purse) (l : List Deal) : Nat :=
-  (l.map fun d => d.offer.book.pool.cash.toNat + d.offer.book.pool.insurance.toNat + d.offer.book.fees.toNat).sum +
+  (l.map fun d => d.offer.book.pool.cash.toNat + d.offer.book.pool.crossMarginBuffer.toNat +
+      d.offer.book.fees.toNat).sum +
     p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat
 
 /-- What the markets hold after all fills comes from what they held and from what the two traders had and paid. -/
 theorem money_after : ∀ (rs : List (Offer × Result)), (∀ r ∈ rs, r.1.run.eval = .ok r.2) →
-    (rs.map fun r => r.2.book.pool.cash.toNat + r.2.book.pool.insurance.toNat).sum +
+    (rs.map fun r => r.2.book.pool.cash.toNat + r.2.book.pool.crossMarginBuffer.toNat).sum +
         total (takers rs) (·.tally.freed) + total (takers rs) (·.tally.gets) +
         total (lps rs) (·.tally.freed) + total (lps rs) (·.tally.gets) ≤
-      (rs.map fun r => r.1.book.pool.cash.toNat + r.1.book.pool.insurance.toNat + r.1.book.fees.toNat).sum +
+      (rs.map fun r => r.1.book.pool.cash.toNat + r.1.book.pool.crossMarginBuffer.toNat + r.1.book.fees.toNat).sum +
         total (takers rs) (·.old.lock) + total (takers rs) (·.tally.debt) + total (takers rs) (·.tally.pays) +
         total (lps rs) (·.old.lock) + total (lps rs) (·.tally.debt) + total (lps rs) (·.tally.pays)
   | [], _ => Nat.le_refl _
@@ -313,8 +316,8 @@ theorem batch_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
         Counted r.1.taker r.1.offer.x r.2.1.x r.2.1.taker r.2.2.1) ∧
       ((r.2.1.credit r.1.offer r.2.1.y).eval = .ok r.2.2.2 ∧
         Counted r.1.lp r.1.offer.y r.2.1.y r.2.1.lp r.2.2.2) ∧
-      r.2.2.1.toNat ≤ r.2.1.book.pool.cash.toNat + r.2.1.book.pool.insurance.toNat ∧
-      r.2.2.2.toNat ≤ r.2.1.book.pool.cash.toNat + r.2.1.book.pool.insurance.toNat) ∧ rs.map (·.1) = l := by
+      r.2.2.1.toNat ≤ r.2.1.book.pool.cash.toNat + r.2.1.book.pool.crossMarginBuffer.toNat ∧
+      r.2.2.2.toNat ≤ r.2.1.book.pool.cash.toNat + r.2.1.book.pool.crossMarginBuffer.toNat) ∧ rs.map (·.1) = l := by
     clear few taker lp fits roomT roomL
     induction l with
     | nil => exact ⟨[], fun _ h => absurd h List.not_mem_nil, rfl⟩
@@ -348,7 +351,7 @@ theorem batch_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
   -- no market pays more than it has
   have room : total (rs.map sideT) (·.tally.freed) + total (rs.map sideT) (·.new.lock) +
       total (rs.map sideL) (·.tally.freed) + total (rs.map sideL) (·.new.lock) ≤
-      ((rs.map (·.1)).map fun d => d.offer.book.pool.insurance.toNat + d.offer.book.pool.cash.toNat).sum +
+      ((rs.map (·.1)).map fun d => d.offer.book.pool.crossMarginBuffer.toNat + d.offer.book.pool.cash.toNat).sum +
         total (rs.map sideT) (·.old.lock) + total (rs.map sideT) (·.tally.debt) +
         total (rs.map sideL) (·.old.lock) + total (rs.map sideL) (·.tally.debt) := by
     clear sT sL few each taker lp fits roomT roomL
@@ -381,13 +384,13 @@ theorem batch_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
   have after := money_after (rs.map result) fun r hr => by
     obtain ⟨r', hr', rfl⟩ := List.mem_map.mp hr
     exact (all r' hr').2.1
-  have m1 : ((rs.map result).map fun r => r.2.book.pool.cash.toNat + r.2.book.pool.insurance.toNat).sum =
-      (rs.map fun r => r.2.1.book.pool.cash.toNat + r.2.1.book.pool.insurance.toNat).sum := by
+  have m1 : ((rs.map result).map fun r => r.2.book.pool.cash.toNat + r.2.book.pool.crossMarginBuffer.toNat).sum =
+      (rs.map fun r => r.2.1.book.pool.cash.toNat + r.2.1.book.pool.crossMarginBuffer.toNat).sum := by
     rw [List.map_map]
     rfl
-  have m2 : ((rs.map result).map fun r => r.1.book.pool.cash.toNat + r.1.book.pool.insurance.toNat +
+  have m2 : ((rs.map result).map fun r => r.1.book.pool.cash.toNat + r.1.book.pool.crossMarginBuffer.toNat +
         r.1.book.fees.toNat).sum = ((rs.map (·.1)).map fun d => d.offer.book.pool.cash.toNat +
-        d.offer.book.pool.insurance.toNat + d.offer.book.fees.toNat).sum := by
+        d.offer.book.pool.crossMarginBuffer.toNat + d.offer.book.fees.toNat).sum := by
     rw [List.map_map, List.map_map]
     rfl
   have m3 : takers (rs.map result) = rs.map sideT := by
@@ -399,10 +402,10 @@ theorem batch_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
   rw [m1, m2, m3, m4] at after
   -- so the credits of all fills together are at most the money of the call
   have creditsT : (rs.map fun r => r.2.2.1.toNat).sum ≤
-      (rs.map fun r => r.2.1.book.pool.cash.toNat + r.2.1.book.pool.insurance.toNat).sum :=
+      (rs.map fun r => r.2.1.book.pool.cash.toNat + r.2.1.book.pool.crossMarginBuffer.toNat).sum :=
     sum_below fun r hr => (all r hr).2.2.2.2.2.2.1
   have creditsL : (rs.map fun r => r.2.2.2.toNat).sum ≤
-      (rs.map fun r => r.2.1.book.pool.cash.toNat + r.2.1.book.pool.insurance.toNat).sum :=
+      (rs.map fun r => r.2.1.book.pool.cash.toNat + r.2.1.book.pool.crossMarginBuffer.toNat).sum :=
     sum_below fun r hr => (all r hr).2.2.2.2.2.2.2
   unfold allMoney at fits
   unfold held at roomT roomL

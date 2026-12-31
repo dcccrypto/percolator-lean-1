@@ -97,14 +97,14 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
   · obtain ⟨l, m, rfl⟩ := mineIs
     have sides := ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.1
     simp only [own_before which h m]
-    by_cases broke : r.Broke l
-    · simp only [own_gone which h t m (.inl broke)]
-      have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
-      obtain ⟨-, legs, -, -, long, short, -⟩ := othersInTheMarket r isC h l m broke
+    by_cases goes : r.Goes l
+    · simp only [own_gone which h t m (.inl goes)]
+      have isC : r.isClose := goes.elim (·.1) (·.1)
+      obtain ⟨-, legs, -, -, -, long, short, -⟩ := othersInTheMarket r isC h l m goes
       change _ + 1 = (marketAt r.c l.market).activeLegs.toNat at legs
       change _ = (marketAt r.c l.market).rawBasisLong.toNat - _ at long
       change _ = (marketAt r.c l.market).rawBasisShort.toNat - _ at short
-      have open_ := broke_open broke
+      have open_ := goes_open goes
       have differ : SIDE_SHORT ≠ SIDE_LONG := by decide
       have held (s : UInt8) (bound : Nat) (le : heldIn r.c [r.portfolio.key] l.market (units s) ≤ bound) :
           units s l ≤ bound := by
@@ -125,7 +125,7 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
         omega
       · simp only [s, differ, ↓reduceIte] at long short leShort ⊢
         omega
-    · have moved := onlyMoneyMoves which h m broke
+    · have moved := onlyMoneyMoves which h m goes
       have a : (marketAt r.after l.market).rawBasisLong = (marketAt r.c l.market).rawBasisLong := by
         rw [moved]; rfl
       have b : (marketAt r.after l.market).rawBasisShort = (marketAt r.c l.market).rawBasisShort := by
@@ -138,7 +138,7 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
         have flat := done.1
         have differ : SIDE_FLAT ≠ SIDE_LONG ∧ SIDE_FLAT ≠ SIDE_SHORT := by decide
         simp [units, flat, differ.1, differ.2]
-      · obtain ⟨l', m', n⟩ := t.forth m broke done
+      · obtain ⟨l', m', n⟩ := t.forth m goes done
         simp only [own_stays which h t m m' n]
         obtain ⟨-, -, side, raw⟩ := n.id
         unfold units
@@ -172,17 +172,17 @@ private theorem portfolio_covered {op : UInt8} (r : PortfolioText.Call op) (whic
       rw [sides]; rfl
     have den : (marketAt r.after l.market).resolvedDen = (marketAt r.c l.market).resolvedDen := by
       rw [sides]; rfl
-    have status : (marketAt r.c l.market).status = STATUS_RESOLVED ∧ ¬ r.Broke l := by
+    have status : (marketAt r.c l.market).status = STATUS_RESOLVED ∧ ¬ r.Goes l := by
       have differ : STATUS_WINDDOWN ≠ STATUS_RESOLVED := by decide
-      by_cases broke : r.Broke l
-      · have isC := which.resolve_left fun isR => brokeIsRefused r isR h l m broke
+      by_cases goes : r.Goes l
+      · have isC : r.isClose := goes.elim (·.1) (·.1)
         have open_ : (marketAt r.c l.market).status ≠ STATUS_RESOLVED :=
-          ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.2.2.1 (broke_open broke)
-        rcases (othersInTheMarket r isC h l m broke).2.2.1 with same | down
+          ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.2.2.1 (goes_open goes)
+        rcases (othersInTheMarket r isC h l m goes).2.2.1 with same | down
         · exact absurd (same.symm.trans resolved) open_
         · exact absurd (down.symm.trans resolved) differ
-      · rw [onlyMoneyMoves which h m broke] at resolved
-        exact ⟨resolved, broke⟩
+      · rw [onlyMoneyMoves which h m goes] at resolved
+        exact ⟨resolved, goes⟩
     obtain ⟨was_, fine⟩ := status
     have flat : l.side = SIDE_FLAT := Decidable.byContradiction fun not =>
       ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.2.2.1 not was_
@@ -200,11 +200,13 @@ private theorem portfolio_covered {op : UInt8} (r : PortfolioText.Call op) (whic
       rw [nothing]
       omega
     have none : r.missing l = 0 := by
-      unfold Call.Broke at fine
+      have whole : ¬ r.Broke l := fun broke =>
+        fine (.inl ⟨which.resolve_left fun isR => brokeIsRefused r isR h l m broke, broke⟩)
+      unfold Call.Broke at whole
       omega
     have money := marketMoney r which h l m
     unfold MarketMoney at money
-    obtain ⟨pool, -, -, -, owed⟩ := money
+    obtain ⟨pool, -, -, -, -, owed⟩ := money
     change _ = _ - _ at pool
     change _ + l.posPnl.toNat = (marketAt r.c l.market).totalPosPnl.toNat + _ at owed
     rw [unpaid, loss, none] at pool

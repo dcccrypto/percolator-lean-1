@@ -258,8 +258,8 @@ theorem credit_is (d : ByteArray) {u cr : UInt64}
     change Impl.Settle.credit
       { mark := 0, imBps := 0, mmBps := 0, minMargin := 0, lendBps := byteArrayReadU64 d 0 >>> 48,
         active := Impl.TradeRecords.isActive (byteArrayReadU64 d 0) }
-      ⟨(Rec.Market.readBytes d).realizedPool, (Rec.Market.readBytes d).insurance,
-        (Rec.Market.readBytes d).totalPosPnl, (Rec.Market.readBytes d).insFronted⟩ u = _
+      ⟨(Rec.Market.readBytes d).realizedPool, (Rec.Market.readBytes d).crossMarginBuffer,
+        (Rec.Market.readBytes d).totalPosPnl, (Rec.Market.readBytes d).crossMarginLent⟩ u = _
     rw [a, l]
     rfl
   rw [is] at ran

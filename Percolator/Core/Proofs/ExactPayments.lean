@@ -33,8 +33,9 @@ theorem Keeps.token {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : A
 theorem Keeps.money {c c' : Chain} {pid dex k : Pubkey} (was : ExactCounts c pid dex) {size : UInt64}
     (old : IsRecord (c.acctOrEmpty k) pid size Rec.Market.marker)
     (new : IsRecord (c'.acctOrEmpty k) pid size Rec.Market.marker) (is : size = Rec.Market.size)
-    {insurance buffer reward : UInt64}
-    (now : marketAt c' k = { marketAt c k with insurance := insurance, buffer := buffer, rewardAccrued := reward }) :
+    {crossMarginBuffer bankruptcyBuffer reward : UInt64}
+    (now : marketAt c' k = { marketAt c k with
+        crossMarginBuffer := crossMarginBuffer, bankruptcyBuffer := bankruptcyBuffer, rewardAccrued := reward }) :
     Keeps c c' pid dex k := by
   subst is
   refine .sameCounts old.2.1 old.2.2.1 old.2.2.2 new.2.2.1 (by rw [now]) (by rw [now]) (by rw [now])
@@ -57,6 +58,7 @@ theorem payIn_keeps {kind : Goal} (d : Audit.PayIn.Call kind) (ok : d.ok) (dex :
   · cases kind with
     | portfolio =>
       have gained : Rec.Portfolio.readBytes d.goal.new.data = { Rec.Portfolio.readBytes d.goal.old.data with
+          bankrupt := 0,
           capital := (Rec.Portfolio.readBytes d.goal.old.data).capital + d.amount } := got
       have places : ∀ j < 8, positionIn (d.after.acctOrEmpty d.goal.key).data j =
           positionIn (d.c.acctOrEmpty d.goal.key).data j := fun j within => legs rfl j within
@@ -72,13 +74,13 @@ theorem payIn_keeps {kind : Goal} (d : Audit.PayIn.Call kind) (ok : d.ok) (dex :
         rw [same]
       have full : positions d.after d.goal.key ≠ [] → positions d.c d.goal.key ≠ [] := fun has => same ▸ has
       exact .samePositions old.2.1 old.2.2.1 old.2.2.2 after.1.2.1 after.1.2.2.1 after.1.2.2.2 dex' shares full
-    | insurance =>
+    | crossMarginBuffer =>
       have gained : marketAt d.after d.goal.key = { marketAt d.c d.goal.key with
-          insurance := (marketAt d.c d.goal.key).insurance + d.amount } := got
+          crossMarginBuffer := (marketAt d.c d.goal.key).crossMarginBuffer + d.amount } := got
       exact .money was takes.1 after.1 rfl gained
-    | buffer =>
+    | bankruptcyBuffer =>
       have gained : marketAt d.after d.goal.key = { marketAt d.c d.goal.key with
-          buffer := (marketAt d.c d.goal.key).buffer + d.amount } := got
+          bankruptcyBuffer := (marketAt d.c d.goal.key).bankruptcyBuffer + d.amount } := got
       exact .money was takes.1 after.1 rfl gained
   · exact .token ok moves.source.2.1 (moves.sourceBytes.2.1.trans moves.source.2.1)
   · exact .token ok moves.destination.2.1 (moves.destinationBytes.2.1.trans moves.destination.2.1)
@@ -129,7 +131,7 @@ theorem withdraw_keeps (d : Audit.Withdraw.Call) (ok : d.ok) (dex : Pubkey)
       unfold share
       rw [same]
     have full : positions d.after d.pfl.key ≠ [] → positions d.c d.pfl.key ≠ [] := fun has => same ▸ has
-    exact .samePositions old.2.1 old.2.2.1 old.2.2.2 owner size (Withdraw.capital_marker new old.2.2.2) dex' shares
+    exact .samePositions old.2.1 old.2.2.1 old.2.2.2 owner size (Withdraw.capital_marker new old.2.2.1) dex' shares
       full
   · exact .token ok p.paid.destination.2.1 (p.paid.destinationBytes.2.1.trans p.paid.destination.2.1)
   · exact .token ok p.paid.source.2.1 (p.paid.sourceBytes.2.1.trans p.paid.source.2.1)

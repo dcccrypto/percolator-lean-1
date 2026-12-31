@@ -1,5 +1,6 @@
 import Percolator.Core.Proofs.EverybodyOut
 import Percolator.Core.Proofs.ExitRelease
+import Percolator.Core.Proofs.RowTables
 
 /-! # Everybody gets out of a dead market
 
@@ -18,10 +19,12 @@ open Percolator.Core.Audit.Exit (Unsigned DeadMarket Holders Released PaidOut No
 /-- The way out leaves everything that the withdrawals need. -/
 theorem release_leaves_the_rest {dep : Deployment} {c : Chain} {dex mkt : Pubkey} {holders : List Pubkey}
     (dead : DeadMarket dep c dex mkt) (all : Holders c dep.progId dex mkt holders)
-    (here : ∀ p ∈ holders, ∀ l ∈ positions c p, l.market = mkt) (order : TokenInOrder c dex) :
-    ∃ calls c₁, calls ≤ 2 + 3 * holders.length ∧ Unsigned dep.progId c calls c₁ ∧
-      Released c₁ dep.progId dex mkt ∧ (NoGainCut c mkt holders → PaidOut c c₁ mkt holders) ∧
-      Payable c₁ dep.progId dex (vaultOf c dex) ∧ c₁.slot = c.slot ∧
+    (here : ∀ p ∈ holders, ∀ l ∈ positions c p, l.market = mkt) (order : TokenInOrder c dex) {later : UInt64}
+    (le : c.slot ≤ later) (gap : c.slot < later ∨ Audit.Exit.WoundDownBefore c mkt) :
+    ∃ first calls c₀ c₁, first ≤ 1 ∧ first + calls ≤ 2 + 3 * holders.length ∧ Unsigned dep.progId c first c₀ ∧
+      Unsigned dep.progId { c₀ with slot := later } calls c₁ ∧
+      Released c₁ dep.progId dex mkt ∧ (NoGainCut c mkt holders → PaidOut c c₁ mkt holders fun _ => 0) ∧
+      Payable c₁ dep.progId dex (vaultOf c dex) ∧ c₁.slot = later ∧
       (∀ p ∈ holders, PortfolioOf c₁ dep.progId dex p ∧ positions c₁ p = [] ∧
         (portfolioAt c₁ p).owner = (portfolioAt c p).owner) ∧
       ∀ k, ¬ MarketOf c dep.progId dex k → ¬ PortfolioOf c dep.progId dex k →
@@ -29,9 +32,11 @@ theorem release_leaves_the_rest {dep : Deployment} {c : Chain} {dex mkt : Pubkey
   obtain ⟨reached, is, only, few, sizes, isMkt, state⟩ := dead
   obtain ⟨once, each, covered⟩ := all
   have ready := Exit.reachedReady Never.opsStep reached is only few sizes
-  obtain ⟨calls, c₁, small, run, ready₁, kept, isM, resolved, gone, ratio, fixed, floor⟩ :=
+  obtain ⟨first, calls, c₀, c₁, one, small, run, after, ready₁, kept, isM, resolved, gone, ratio, fixed, floor⟩ :=
     Exit.wayOut Exit.keepsCounts c dep.progId dex mkt _ holders ready.sane ready.exact ready.backed ready.token few is
-      sizes isMkt state once each covered fun p member l inside other => absurd (here p member l inside) other
+      sizes isMkt state once each covered later le gap
+      (Never.reached_notAhead MarketEach.marketOpSteps reached dex mkt isMkt)
+      fun p member l inside other => absurd (here p member l inside) other
   have was := payable reached is only order
   have same : ∀ k size, (c.acctOrEmpty k).data.size = size → size ≠ Rec.Market.size.toNat →
       size ≠ Rec.Portfolio.accountSize.toNat → c₁.acctOrEmpty k = c.acctOrEmpty k := fun k size has a b =>
@@ -44,9 +49,15 @@ theorem release_leaves_the_rest {dep : Deployment} {c : Chain} {dex mkt : Pubkey
   have vaultSame : c₁.acctOrEmpty (vaultOf c dex) = c.acctOrEmpty (vaultOf c dex) :=
     same _ 165 ready.token (by decide) (by decide)
   have mintSame := same (dexAt c dex).quoteMint 82 order.mint.2.1 (by decide) (by decide)
-  refine ⟨calls, c₁, small, run, ⟨isM, resolved, gone⟩, fun room => ?_, ?_, kept.slot, fun p member => ?_,
-    kept.others⟩
-  · exact ⟨(fixed room).1, (fixed room).2, ratio, floor room⟩
+  refine ⟨first, calls, c₀, c₁, one, small, run, after, ⟨isM, resolved, gone⟩, fun room => ?_, ?_, kept.slot,
+    fun p member => ?_, kept.others⟩
+  · refine ⟨(fixed room).1, (fixed room).2, ratio, fun p member => ?_⟩
+    have none : Exit.lockAtRisk c p = 0 := Exit.lockAtRisk_dead (here p member) fun ⟨on, young⟩ => by
+      rcases state with winding | ⟨-, stale⟩
+      · exact absurd (on.symm.trans winding) (by decide)
+      · exact absurd young.2 (Nat.not_le.mpr stale)
+    have low := floor room p member
+    omega
   · refine ⟨?_, vaultNow, ready₁.sane, ready₁.backed, ?_, ?_, ?_, ⟨?_, ?_, ?_, ready₁.sizes⟩⟩
     · unfold DexOf at is ⊢
       rwa [dexSame]
@@ -94,9 +105,9 @@ private theorem paidTo_le (c : Chain) (leavers : Leavers) (k : Pubkey) :
     split <;> omega
 
 theorem everybodyLeavesADeadMarket : EverybodyLeavesADeadMarket := by
-  intro dep c dex mkt holders into dead all here order can leavers
-  obtain ⟨calls, c₁, small, run, released, paid, ready, slot, held, same⟩ :=
-    release_leaves_the_rest dead all here order
+  intro dep c dex mkt holders into later dead all le gap here order can leavers
+  obtain ⟨first, calls, c₀, c₁, one, small, run, after, released, paid, ready, slot, held, same⟩ :=
+    release_leaves_the_rest dead all here order le gap
   have once := all.1
   have each := all.2.1
   have names : leavers.map (·.1) = holders := by simp [leavers, Function.comp_def]
@@ -155,7 +166,7 @@ theorem everybodyLeavesADeadMarket : EverybodyLeavesADeadMarket := by
           rw [token _ mem]
         have := Nat.le_trans (paidTo_le c₁ leavers (into l.1)) held_le
         omega
-  refine ⟨calls, c₁, c', small, run, released, paid, leave, slot'.trans slot, fun p mem => ?_⟩
+  refine ⟨first, calls, c₀, c₁, c', one, small, run, after, released, paid, leave, slot'.trans slot, fun p mem => ?_⟩
   have inside : (p, into p) ∈ leavers := List.mem_map_of_mem mem
   obtain ⟨money, legs, -⟩ := left _ inside
   have locked : (portfolioAt c₁ p).totalLockedMm = 0 :=

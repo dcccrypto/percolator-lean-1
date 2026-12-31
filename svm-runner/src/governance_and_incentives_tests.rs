@@ -898,3 +898,79 @@ fn a_proposal_needs_the_signature_of_its_account() {
     assert_eq!(read_u64(&svm, &prop.pubkey(), 128), 1_000);
     assert_eq!(read_u64(&svm, &realm_key, 48), 1);
 }
+
+/// Whether a veto with `veto_yes` votes cancels a proposal that passed with 501,000 of 1,000,000 coins. The veto was
+/// opened when there were `opened` coins, and `now` there are `now`. The records are written directly.
+fn veto_works(opened: u64, now: u64, veto_yes: u64) -> bool {
+    let gov_id = Keypair::new().pubkey();
+    let mut svm = mainnet_svm();
+    svm.add_program(gov_id, &elf("governance_module.so")).expect("gov ELF load");
+    let payer = Keypair::new();
+    svm.airdrop(&payer.pubkey(), 100_000_000_000).unwrap();
+    set_slot(&mut svm, 100);
+    let [realm, mint, veto, target] = std::array::from_fn(|_| Keypair::new().pubkey());
+    let mut put = |key: Address, owner: Address, data: Vec<u8>| {
+        let account = Account { lamports: 100_000_000, data, owner, executable: false, rent_epoch: 0 };
+        svm.set_account(key, account).unwrap();
+    };
+    put(mint, TOKEN_PROGRAM_ID, make_spl_mint(6, now, &payer.pubkey()));
+    let mut data = vec![0u8; 88];
+    data[0..4].copy_from_slice(&0x4C525647u32.to_le_bytes());
+    data[8..40].copy_from_slice(mint.as_ref());
+    data[40..48].copy_from_slice(&100u64.to_le_bytes());
+    put(realm, gov_id, data);
+    // magic, passed, kind, realm, number, target key, new value, last slot of the vote, supply at opening, yes votes
+    let proposal = |passed: u8, kind: u8, number: u64, aim: Address, new_value: u64, supply: u64, yes: u64| {
+        let mut data = vec![0u8; 144];
+        data[0..4].copy_from_slice(&0x50525647u32.to_le_bytes());
+        data[4] = passed;
+        data[5] = kind;
+        data[8..40].copy_from_slice(realm.as_ref());
+        data[40..48].copy_from_slice(&number.to_le_bytes());
+        data[48..80].copy_from_slice(aim.as_ref());
+        for (at, value) in [(112, new_value), (120, 150), (128, supply), (136, yes)] {
+            data[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        }
+        data
+    };
+    put(target, gov_id, proposal(1, 2, 0, mint, 0, 1_000_000, 501_000));
+    put(veto, gov_id, proposal(0, 3, 1, target, 0, opened, veto_yes));
+    let ix = Instruction::new_with_bytes(
+        gov_id,
+        &[9],
+        vec![
+            AccountMeta::new(veto, false),
+            AccountMeta::new(target, false),
+            AccountMeta::new_readonly(realm, false),
+            AccountMeta::new_readonly(mint, false),
+        ],
+    );
+    match send_ixs_try(&mut svm, &[ix], &payer, &[&payer]) {
+        Ok(_) => {
+            assert_eq!(read_u8(&svm, &target, 4), 2, "vetoed");
+            true
+        }
+        Err(error) => {
+            assert!(error.contains("Custom(706)"), "{error}");
+            false
+        }
+    }
+}
+
+#[test]
+fn coins_burned_before_a_veto_do_not_raise_the_share_it_needs() {
+    // Half of the coins burned: more than 50.1% of the 500,000 that are left.
+    assert!(veto_works(500_000, 500_000, 250_501));
+    assert!(!veto_works(500_000, 500_000, 250_500));
+    // Nothing burned: more votes than the proposal got.
+    assert!(veto_works(1_000_000, 1_000_000, 501_001));
+    assert!(!veto_works(1_000_000, 1_000_000, 501_000));
+    // Coins minted: more than half of all, as before.
+    assert!(veto_works(2_000_000, 2_000_000, 1_000_001));
+    assert!(!veto_works(2_000_000, 2_000_000, 1_000_000));
+    // One coin left.
+    assert!(veto_works(1, 1, 1));
+    assert!(!veto_works(1, 1, 0));
+    // Coins burned while the veto runs still count for it.
+    assert!(!veto_works(1_000_000, 500_000, 500_000));
+}

@@ -14,13 +14,15 @@ open Percolator.Core.Impl.PortfolioWalk (Written poolWords refresh)
 
 /-- The market `m` with the money `p`. -/
 def withPool (m : Rec.Market) (p : Pool) : Rec.Market :=
-  { m with realizedPool := p.cash, insurance := p.insurance, totalPosPnl := p.owed, insFronted := p.lent }
+  { m with realizedPool := p.cash, crossMarginBuffer := p.crossMarginBuffer,
+           totalPosPnl := p.owed, crossMarginLent := p.lent }
 
 /-- The four words of the refresh change only the market's money. -/
 theorem market_pool {d : ByteArray} (size : d.size = Rec.Market.size.toNat) (w : Written) :
     Rec.Market.readBytes (put d (poolWords w .nil).words) =
-      withPool (Rec.Market.readBytes d) ⟨w.cash, w.insurance, w.owed, w.lent⟩ :=
-  set_market size [.realizedPool w.cash, .insurance w.insurance, .totalPosPnl w.owed, .insFronted w.lent] rfl
+      withPool (Rec.Market.readBytes d) ⟨w.cash, w.crossMarginBuffer, w.owed, w.lent⟩ :=
+  set_market size [.realizedPool w.cash, .crossMarginBuffer w.crossMarginBuffer, .totalPosPnl w.owed,
+      .crossMarginLent w.lent] rfl
 
 /-- If the market reads the same afterwards, not a single byte has changed. -/
 theorem market_still {d : ByteArray} (size : d.size = Rec.Market.size.toNat) {w : Written}
@@ -28,15 +30,16 @@ theorem market_still {d : ByteArray} (size : d.size = Rec.Market.size.toNat) {w 
     put d (poolWords w .nil).words = d := by
   rw [market_pool size] at same
   refine put_still fun x m => ?_
-  change x ∈ [(Rec.Market.realizedPoolOff, w.cash), (Rec.Market.insuranceOff, w.insurance), (Rec.Market.totalPosPnlOff,
+  change x ∈ [(Rec.Market.realizedPoolOff, w.cash), (Rec.Market.crossMarginBufferOff, w.crossMarginBuffer),
+      (Rec.Market.totalPosPnlOff,
     w.owed),
-    (Rec.Market.insFrontedOff, w.lent)] at m
+    (Rec.Market.crossMarginLentOff, w.lent)] at m
   simp only [List.mem_cons, List.not_mem_nil, or_false] at m
   rcases m with rfl | rfl | rfl | rfl
   · exact congrArg Rec.Market.realizedPool same
-  · exact congrArg Rec.Market.insurance same
+  · exact congrArg Rec.Market.crossMarginBuffer same
   · exact congrArg Rec.Market.totalPosPnl same
-  · exact congrArg Rec.Market.insFronted same
+  · exact congrArg Rec.Market.crossMarginLent same
 
 variable {entry : Ptr → SolanaM Unit} {op : UInt8}
 
@@ -50,19 +53,24 @@ theorem refresh_markets (wf : refresh.WellFormed) (d : Attempt entry op 2)
       ∀ (p : Nat) (lt : p < (d.passed Rec.Market.readBytes).length) (lt' : p < r.length),
         let k := (d.passed Rec.Market.readBytes)[p].key
         marketAt d.after k = withPool (marketAt d.c k) r[p].pool := by
-  obtain ⟨s1, state, settled, free, spare, u, r, first, -, decided, before, second, -, _, length, each⟩ :=
-    booked pay_turn (fun h => by
+  obtain ⟨s1, state, settled, free, spare, u, r, first, -, decided, before, -, -, lu, length, each⟩ :=
+    booked (cap := (·.c)) (mk := fun _ next => next) pay_turn (fun h => by
       simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
       obtain ⟨_, -, rfl⟩ := h
       rfl) wf d ran ok
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at decided
   obtain ⟨_, covers, is⟩ := decided
-  rw [← is] at before second
+  rw [← is] at before
+  -- a refresh does nothing with a position after it paid its debt
+  have unchanged : r = u := by
+    refine List.ext_getElem (length.trans lu.symm) fun p hr hu => ?_
+    obtain ⟨_, ⟨-, ⟨_, _, done, -⟩, -⟩, -⟩ := each p (by omega) hu hr
+    exact (Prod.mk.inj (Except.ok.inj done)).1.symm
   refine ⟨spare, r, Portfolio.refreshWalk_iff.mp ?_, length, fun p lt lt' => ?_⟩
   · simp only [Portfolio.refreshWalk, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-    exact ⟨_, first, _, covers, _, second, rfl⟩
-  · obtain ⟨v, ⟨-, -, _, _, written⟩, -, new⟩ := each p lt (by omega) lt'
-    obtain ⟨facts, -⟩ := facts wf d ran
+    exact ⟨_, first, _, covers, _, unchanged ▸ before, rfl⟩
+  · obtain ⟨v, ⟨-, ⟨_, _, -, written⟩, -⟩, -, new⟩ := each p lt (by omega) lt'
+    obtain ⟨facts, -⟩ := facts (cap := (·.c)) (mk := fun _ next => next) wf d ran
     have member := List.getElem_mem lt
     have size := (facts.market _ member).1.2.1
     obtain ⟨m, -, -, isAt⟩ := mem_passed member

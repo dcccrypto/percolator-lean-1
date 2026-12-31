@@ -96,7 +96,7 @@ fn what_the_matcher_is_told() {
     let mut w = World::new();
     let btc = w.market_with(&Terms { im_bps: 1_050, ..w.terms() }); // the band is im - mm
     let id = w.of_market(btc, "marketId");
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     let amm = prop_amm(&mut w, 1_000 * U, &[btc]);
     let (ann, cat, dan) = (w.owner(46 * U), w.owner(300 * U), w.owner(300 * U));
     fill(&mut w, &amm, &ann, &[buy(btc, 4 * U)]).unwrap(); // at 100.9
@@ -107,7 +107,7 @@ fn what_the_matcher_is_told() {
         Told { flags: [1, 0, 2], market: id, units: 6 * U, mark: PRICE, band_bps: 550, maker_contracts: 4 * U };
     assert_eq!(told(&w), [next]);
 
-    // Ann owes $51.60 and has $46. The buffer pays the rest, and the side of the PropAmm is cut.
+    // Ann owes $51.60 and has $46. The bankruptcy buffer pays the rest, and the side of the PropAmm is cut.
     w.prices_without_keeper(&[(btc, 88 * U)]);
     w.send(w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap();
     assert_eq!(w.of_market(btc, "status"), ACTIVE);
@@ -382,7 +382,7 @@ fn a_resting_order_of_an_owner_in_trouble() {
 fn a_fill_of_the_told_contracts_closes_a_cut_position() {
     let mut w = World::new();
     let btc = w.market_with(&Terms { im_bps: 1_050, ..w.terms() });
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     let program = Address::new_unique();
     w.svm.add_program(program, &elf("test_matcher.so")).unwrap();
     let context = create_prog_acc(&mut w.svm, &program, PROP_AMM_SIZE);

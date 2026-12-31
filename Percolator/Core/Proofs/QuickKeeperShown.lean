@@ -2,7 +2,7 @@ import Percolator.Core.Proofs.QuickKeeper
 import Percolator.Core.Proofs.LateKeeperShown
 
 /-!
-# The premises of `aQuickKeeperSavesTheBuffer` hold together
+# The premises of `aQuickKeeperSavesTheBankruptcyBuffer` hold together
 
 At `idle` all three have a portfolio, and every position of the first market is settled with a full lock. A margin pays
 for five updates there. Then the price goes from 1.08 to 1.10.
@@ -34,7 +34,7 @@ theorem shown4i : ∃ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (quick 
     Reached Percolator.Core.program dep c ∧ MarketOf c dep.progId dex k ∧ LocksFull c dep.progId dex k ∧
     MarginPays (marketAt c k) 5 ∧
     HistoryPath (fun a e b => StepWithin dep k value a e b ∧ Uncut (marketAt a k)) c quick c' ∧
-    KeySignsNothing (marketAt c k).bufferAuth quick ∧
+    KeySignsNothing (marketAt c k).bankruptcyBufferAuth quick ∧
     MarketOf c' dep.progId dex k ∧ (marketAt c' k).marketId = (marketAt c k).marketId ∧
     (marketAt c' k).status ≠ STATUS_RESOLVED ∧ updates k quick = 1 := by
   obtain ⟨calls, step⟩ := to_risen

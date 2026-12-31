@@ -209,7 +209,8 @@ theorem room {c : Chain} {pid dex a b p vault : Pubkey} {fills : List Fill} (san
     (backed : VaultCovers c pid dex vault) (isP : PortfolioOf c pid dex p) (first : PortfolioOf c pid dex a)
     (second : PortfolioOf c pid dex b) (two : a ≠ b) (markets : ∀ f ∈ fills, MarketOf c pid dex f.market)
     (once : (fills.map (·.market)).Nodup) :
-    Proofs.TradeRead.otherCredit c p fills + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+    Proofs.TradeRead.otherCredit c p fills + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m
+        c).crossMarginBuffer.toNat +
       (f.m c).rewardAccrued.toNat).sum + (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat +
       (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat < 2 ^ 64 := by
   obtain ⟨-, -, ids, each⟩ := sane.2.1 p isP
@@ -261,12 +262,12 @@ theorem room {c : Chain} {pid dex a b p vault : Pubkey} {fills : List Fill} (san
     split
     · exact Nat.div_le_of_le_mul (Nat.mul_le_mul (Proofs.PortfolioMoney.held sane isP m).1 (Nat.min_le_left ..))
     · exact Nat.zero_le _
-  have traded : (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+  have traded : (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
       (f.m c).rewardAccrued.toNat).sum ≤ ((fills.map (·.market)).map (owedBy c pid dex)).sum := by
     rw [List.map_map]
     refine sum_mono fun f hf => ?_
     rw [Function.comp_apply, Proofs.Booked.owedBy_market (markets f hf), ite_eq_left rfl]
-    change (marketAt c f.market).realizedPool.toNat + (marketAt c f.market).insurance.toNat +
+    change (marketAt c f.market).realizedPool.toNat + (marketAt c f.market).crossMarginBuffer.toNat +
       (marketAt c f.market).rewardAccrued.toNat ≤ _
     omega
   omega
@@ -605,13 +606,13 @@ theorem reducing_passes {c : Chain} {pid dex a b vault : Pubkey} {fills : List F
       rw [maps (fun f => f.lossOf f.y - f.y.lock.toNat) _ lossB]
       exact debtB)
     (by
-      rw [UInt64.toNat_ofNat_of_lt' fitsA, maps (fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
-        f.book.fees.toNat) (fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+      rw [UInt64.toNat_ofNat_of_lt' fitsA, maps (fun f => f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat +
+        f.book.fees.toNat) (fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
         (f.m c).rewardAccrued.toNat) fun _ _ => rfl]
       exact room sane backed first first second two (fun f hf => (markets f hf).1) once)
     (by
-      rw [UInt64.toNat_ofNat_of_lt' fitsB, maps (fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
-        f.book.fees.toNat) (fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+      rw [UInt64.toNat_ofNat_of_lt' fitsB, maps (fun f => f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat +
+        f.book.fees.toNat) (fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
         (f.m c).rewardAccrued.toNat) fun _ _ => rfl]
       exact room sane backed second first second two (fun f hf => (markets f hf).1) once)
   obtain ⟨r, run⟩ := run
