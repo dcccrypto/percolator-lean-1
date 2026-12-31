@@ -26,7 +26,7 @@ jobs:
           p='Percolator/Governance/Impl/Decide.lean'; s=open(p).read()
           a="    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, ← Query.word proposal GovProposal.yesVotesOff,\n"
           assert s.count(a)==1
-          s=s.replace(a,"    let kind ← Query.byte proposal GovProposal.actionKindOff\n    let yes ← Query.word proposal GovProposal.yesVotesOff\n    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, if kind == ADD_TARGET then 0 else yes,\n")
+          s=s.replace(a,"    let kind ← Query.byte proposal GovProposal.actionKindOff\n    let yes ← Query.word proposal GovProposal.yesVotesOff\n    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, if kind == SET_RATE then yes else 0,\n")
           open(p,'w').write(s)
           P
           git diff | cat
