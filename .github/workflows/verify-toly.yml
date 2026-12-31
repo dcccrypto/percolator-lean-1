@@ -1,0 +1,29 @@
+name: verify-toly-485
+on: { push: { branches: ["ci/verify-toly-485-1230"] } }
+permissions: { contents: read }
+jobs:
+  so:
+    strategy:
+      fail-fast: false
+      matrix: { variant: [head, step] }
+    name: "so-${{ matrix.variant }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: 5cdb1f979246e065583afa4f29759a8cce085b41 }
+      - if: matrix.variant == 'step'
+        run: |
+          set -euo pipefail
+          sed -i 's|rate := least (← View.u64 Rec.Market.liqFeeBpsOff) (← View.u64 Rec.Market.maxMoveBpsOff)|rate := ← View.u64 Rec.Market.maxMoveBpsOff|' Percolator/Core/Impl/PortfolioWalk.lean
+          grep -q 'rate := ← View.u64 Rec.Market.maxMoveBpsOff' Percolator/Core/Impl/PortfolioWalk.lean
+          git diff
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -euo pipefail
+          lake build lean-svm:lean-svm Percolator.Core.Program > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify
+          sha256sum build/percolator.so
+      - uses: actions/upload-artifact@v4
+        with: { name: "so-${{ matrix.variant }}", path: build/percolator.so }
