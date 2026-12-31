@@ -13,9 +13,9 @@ for d in $t/.lake/build/cert-cache/*/*/; do
   [ $((n % 3)) != 0 ] || wait
 done
 wait
-[ $(ls out/parts/*.sum | wc -l) = $n ] && [ $(cat out/parts/*.sum | wc -l) = $n ] || { echo "FAIL: a dump did not finish"; exit 1; }
+[ $(ls out/parts/*.sum | wc -l) = $n ] && [ $(cat out/parts/*.sum | grep -c "mods=") = $n ] || { echo "FAIL: a dump did not finish"; exit 1; }
 cat out/parts/*.all | LC_ALL=C sort -u | zstd -3 -o out/$t.all.zst
 python3 -I ci/v/text.py $t/.lake/build/cert-cache /tmp/$t.text
 LC_ALL=C sort /tmp/$t.text | zstd -3 -o out/$t.text.zst
-awk -F'[\t=]' -v n=$n '{m+=$3; th+=$5; al+=$7} END{printf "certs=%d modules=%d thms=%d decls=%d\n", n, m, th, al}' out/parts/*.sum | tee out/$t.count
+grep -h 'mods=' out/parts/*.sum | awk -F'[\t=]' -v n=$n '{m+=$3; th+=$5; al+=$7} END{printf "certs=%d modules=%d thms=%d decls=%d\n", n, m, th, al}' | tee out/$t.count
 rm -rf out/parts

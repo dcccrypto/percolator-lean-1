@@ -86,3 +86,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: v-diff, path: out, retention-days: 10 }
+  suite:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: main }
+      - run: tar --zstd -xf main.tzst && rm main.tzst && nproc && mkdir -p out
+      - run: |
+          set -o pipefail; cd b; bash scripts/build-and-test.sh > ../out/suite.log 2>&1 || { tail -60 ../out/suite.log; exit 1; }; grep '===' ../out/suite.log | tail -30; tail -5 ../out/suite.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: suite, path: out, retention-days: 10 }

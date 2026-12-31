@@ -59,19 +59,19 @@ partial def normExprHash (pref : String) (e : Expr) : StateM (Std.HashMap Expr H
       let hf ← normExprHash pref f
       let ha ← normExprHash pref a
       pure (mix2 (tag2 6) (mix2 hf ha))
-    | .lam n t b bi =>
+    | .lam _ t b bi =>
       let ht ← normExprHash pref t
       let hb ← normExprHash pref b
-      pure (mix2 (tag2 7) (mix2 (hashName (normName pref n)) (mix2 ht (mix2 hb (tag2 (hashBI bi))))))
-    | .forallE n t b bi =>
+      pure (mix2 (tag2 7) (mix2 (tag2 77) (mix2 ht (mix2 hb (tag2 (hashBI bi))))))
+    | .forallE _ t b bi =>
       let ht ← normExprHash pref t
       let hb ← normExprHash pref b
-      pure (mix2 (tag2 8) (mix2 (hashName (normName pref n)) (mix2 ht (mix2 hb (tag2 (hashBI bi))))))
-    | .letE n t v b nd =>
+      pure (mix2 (tag2 8) (mix2 (tag2 77) (mix2 ht (mix2 hb (tag2 (hashBI bi))))))
+    | .letE _ t v b nd =>
       let ht ← normExprHash pref t
       let hv ← normExprHash pref v
       let hb ← normExprHash pref b
-      pure (mix2 (tag2 9) (mix2 (hashName (normName pref n))
+      pure (mix2 (tag2 9) (mix2 (tag2 77)
         (mix2 ht (mix2 hv (mix2 hb (tag2 (if nd then 1 else 0)))))))
     | .lit l => pure (mix2 (tag2 10) (hashLit l))
     | .mdata _ inner =>
