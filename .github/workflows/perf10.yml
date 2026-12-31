@@ -1,0 +1,46 @@
+name: perf10-measure
+on: { push: { branches: ["ci/perf10-measure"] } }
+permissions: { contents: read, actions: read }
+env: { CARGO_INCREMENTAL: 0, SRC_REF: e0653a793785 }
+jobs:
+  cu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: e0653a79b3ae0d52114651cd092257080a854b73, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
+      - uses: actions/download-artifact@v4
+        with: { name: cu, path: old, run-id: 52981606954, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: built, path: newer, run-id: 53010529719, github-token: "${{ github.token }}" }
+      - name: programs already built with the listed hashes
+        run: |
+          mkdir have
+          cp old/elfs/base/{percolator,oracle_adapter,propamm,limit_book}.so have/
+          cp newer/{reward_module,ewma_oracle,noop}.so have/
+      - run: bash kit/cu.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: cu, path: out/cu }
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: e0653a79b3ae0d52114651cd092257080a854b73, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 24G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
+      - run: bash kit/time.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: times, path: out }
+      - run: bash kit/certify.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: certify, path: "out/certify*\nout/times.txt" }
