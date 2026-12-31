@@ -649,6 +649,30 @@ fn a_veto_stops_a_pending_change() {
     assert_eq!(read_u64(&svm, &cfg_key, 200), 7000);
     assert!(svm.get_account(&target_of(inc_id, cfg_key, extra_key)).is_none());
 
+    // 3c (#492): the first weight of an added target waits untouched, so the veto of the adding proposal finds it.
+    let late_vault = Keypair::new().pubkey();
+    let late_tgt = target_of(inc_id, cfg_key, late_vault);
+    let p0 = create_prop(&mut svm, 0, 0, 0, &late_vault);
+    cast_votes(&mut svm, &p0, &[0]); // 53
+    finalize_prop(&mut svm, &p0);
+    send_ok(&mut svm, ix_add_target(inc_id, cfg_key, p0, pk, late_vault), &payer, &[&payer]);
+    let p1 = create_prop(&mut svm, 1, 0, 100, &late_tgt);
+    cast_votes(&mut svm, &p1, &[0]);
+    finalize_prop(&mut svm, &p1);
+    let before = svm.get_account(&late_tgt).unwrap().data;
+    refused(&mut svm, ix_apply_weight(inc_id, cfg_key, p1, pk, late_tgt), "InvalidArgument",
+        "a weight for a target whose first weight still waits");
+    assert_eq!(svm.get_account(&late_tgt).unwrap().data, before);
+    assert!(svm.get_account(&applied_of(inc_id, cfg_key, p1)).is_none(), "no mark is left");
+    let v0 = create_prop(&mut svm, 3, 0, 0, &p0);
+    cast_votes(&mut svm, &v0, &[0, 1]); // 55
+    // Governance's veto and the distributor's `VetoAdd` in one transaction.
+    let both = [veto_ix(&v0, &p0), ix_veto_add(inc_id, cfg_key, p0, late_tgt, pk)];
+    send_ixs_ok(&mut svm, &both, &payer, &[&payer]);
+    assert_eq!(lamports(&svm, &late_tgt), 0, "the vetoed target is closed");
+    assert_eq!(read_u64(&svm, &cfg_key, 184), 2);
+    assert_eq!(read_u64(&svm, &cfg_key, 200), 7000);
+
     // -----------------------------------------------------------------------
     // Case 4: Unanimous 100% proposal vetoed by unanimous 100% veto + post-activation rejection
     // -----------------------------------------------------------------------

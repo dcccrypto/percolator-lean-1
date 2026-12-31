@@ -250,7 +250,9 @@ theorem weightOk {c : Chain} (h : Start c)
     · rw [held, epoch, cfg, h.voting.reserve, h.voting.delay, target, h.voting.still, h.voting.active, prop]
       rw [show ∀ x, inForce 10000 x 0 0 = 10000 from fun x => by simp [inForce]]
       decide +kernel
-    · rw [target, h.voting.none]; exact UInt64.zero_le
+    · rw [target, h.voting.none]
+      refine ⟨UInt64.zero_le, fun _ => ?_⟩
+      rw [h.voting.still]; exact Nat.zero_le _
   have amount : missing d.c.rent d.applied AppliedProposal.size ≤ 10000000 := cheap rent _ _ (by decide +kernel)
   exact applyWeight_works d (by rw [markOld]; decide +kernel) (by
       obtain ⟨l, is, -⟩ := h.world.money

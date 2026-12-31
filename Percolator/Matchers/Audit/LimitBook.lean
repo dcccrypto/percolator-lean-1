@@ -21,8 +21,9 @@ Spoken of `Percolator.LimitBook.entry`, the program's six operations.
    this program directly: that Percolator's Core is the only program that can do so inside that instruction is read
    in Core's code, not proved.
 5. A quote never gives a worse price than the order's limit and never takes more than the order has, over all
-   quotes together. This holds whatever the request says. The taker's own limit is not in the request: Core refuses
-   a quote that is worse than it, and on purpose does not tell the matcher.
+   quotes together. This holds whatever the request says. The taker's own limit is not in the request: Core does not
+   pass it on, but a matcher can read it in the instructions sysvar, where the taker's instruction stands. Core still
+   refuses every quote that is worse than it.
 6. Expiry and TWAP interval are checked against Solana's clock. Trigger and the price of an order without a limit
    hold for the mark and the band IN THE REQUEST. They are as good as what Percolator's Core writes there.
 7. A TWAP order is taken only by a row that takes the whole slice, so nobody can restart its waiting time with a

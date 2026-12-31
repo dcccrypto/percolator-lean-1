@@ -169,7 +169,7 @@ theorem Trades.whole {d : Attempt run op 0} (shows : Trades d) (ok : d.ok) (sane
   obtain ⟨dex, -, there⟩ := shows
   obtain ⟨t, matcher, -, is⟩ := there (sane dex)
   obtain ⟨still, done, signed⟩ := is.over ok
-  exact ⟨still.1, fun x k is => Lend.trade done is, fun statuses k => MarketEach.trade done statuses k,
+  exact ⟨still.1, fun x k is => Lend.trade done (sane _) is, fun statuses k => MarketEach.trade done statuses k,
     Apart.trade done, fun x k fits owes => TradeDone.lentCrossMarginBufferComesBack done (sane _) fits owes,
     TradeDone.growth done signed.consent.1 signed.consent.2⟩
 

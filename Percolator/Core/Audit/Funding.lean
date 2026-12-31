@@ -21,6 +21,9 @@ A market without a funding cap, or without a trading fee, has no funding.
 
 A market that winds down gets no price update any more: what is not charged yet is dropped, for both sides.
 
+The most that funding can cost over any time, with whatever trades and updates: `Headline` 4j,
+`FundingUnderTheCap`.
+
 WARNING: the price is paid by who holds the position when the update comes, not by who held it while the premium
 stood. Who opens shortly before a late update pays for the whole wait; who closes before it pays nothing.
 
