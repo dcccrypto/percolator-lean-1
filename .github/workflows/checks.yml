@@ -1,161 +1,28 @@
 name: checks
 on: { push: { branches: ["ci/recheck2-1231"] } }
-permissions: { contents: read, actions: read }
-env: { CARGO_INCREMENTAL: 0 }
+permissions: { contents: read }
 jobs:
-  cu:
+  flag:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 22
     steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v4
-        with: { name: cu, path: prior, run-id: "52981606954", github-token: "${{ github.token }}" }
-      - name: compute units and his tests
-        run: |
-          git clone -q https://github.com/aeyakovenko/percolator-lean.git p && git -C p checkout -q c1b057463c99a0c583624079b466bfd9696281b9
-          cp -r prior/elfs elfs && mkdir -p out
-          python3 - <<'PY'
-          import hashlib, json
-          for p in json.load(open('p/programs.json')):
-              h = hashlib.sha256(open('elfs/base/' + p['file'], 'rb').read()).hexdigest()
-              print('CONTROL', p['file'], 'equal to programs.json' if h == p['sha256'] else 'DIFFERS')
-          PY
-          bash measure.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: cu2, path: out/ }
-  main:
-    needs: cu
-    if: "!cancelled()"
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash setup.sh && mkdir -p out
-      - name: build main
-        run: |
-          set +e
-          cd svm; lake build > ../out/main-build.log 2>&1 || LEAN_NUM_THREADS=2 lake build > ../out/main-build.log 2>&1
-          b=$?; tail -3 ../out/main-build.log; echo "CHECK main lake build=$b"; exit $b
-      - uses: actions/cache/save@v4
-        with: { path: svm/.lake, key: "recheck3-main-${{ github.run_id }}" }
-      - name: red checks on main
-        run: |
-          set +e
-          export OUT=$PWD/out; cd svm
-          bash ../red.sh 2>&1 | tee ../out/red.txt
-      - name: 273 branch (test only) and example sizes on main
-        run: |
-          set +e
-          export OUT=$PWD/out; cd svm
-          git checkout -q -f --detach 92f60822 && git clean -fdq && lake build > /dev/null 2>&1
-          bash ../sizes.sh main | tee ../out/sizes.txt
-          bash ../br.sh 273-stray-loads stray_loads 2>&1 | tee ../out/branch-273.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: main, path: out/ }
-  combined:
-    needs: main
-    if: "!cancelled()"
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash setup.sh && mkdir -p out
+      - run: |
+          git clone -q https://github.com/aeyakovenko/lean-svm.git svm && cd svm
+          git checkout -q --detach 655a864e
+          git fetch -q https://github.com/dcccrypto/lean-svm.git '+refs/heads/r1231/*:refs/remotes/fork/r1231/*'
       - uses: actions/cache/restore@v4
-        with: { path: svm/.lake, key: "recheck3-main-${{ github.run_id }}" }
-      - name: 272 + 280 + 282 merged into main, build and all VM tests
+        with: { path: svm/.lake, key: "recheck3-main-52995344130", fail-on-cache-miss: true }
+      - name: FlagJoin on main and with the branch
         run: |
           set +e
-          export OUT=$PWD/out; cd svm
-          git checkout -q -f --detach m/combined && { lake build > /dev/null 2>&1 || LEAN_NUM_THREADS=2 lake build > /dev/null 2>&1; }
-          bash ../br.sh combined ALL 2>&1 | tee ../out/branch.txt
-          bash ../sizes.sh combined | tee ../out/sizes.txt
-          ./scripts/check-certify-examples.sh > ../out/cert-examples.log 2>&1; rc=$?; echo "CHECK certify-examples=$rc"; tail -5 ../out/cert-examples.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: combined, path: out/ }
-  b283:
-    needs: [main, combined]
-    if: "!cancelled()"
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash setup.sh && mkdir -p out
-      - uses: actions/cache/restore@v4
-        with: { path: svm/.lake, key: "recheck3-main-${{ github.run_id }}" }
-      - name: 283 build and FlagJoin
-        run: |
-          set +e
-          export OUT=$PWD/out; cd svm
-          git checkout -q -f --detach m/283-flag-join && { lake build > /dev/null 2>&1 || LEAN_NUM_THREADS=2 lake build > /dev/null 2>&1; }
-          bash ../br.sh 283-flag-join 2>&1 | tee ../out/branch.txt
-          git checkout -q fork/r1231/283-flag-on-main -- Examples/FlagJoin.lean
-          lake env lean -Dlinter.unusedSimpArgs=false Examples/FlagJoin.lean > ../out/flag.log 2>&1; rc=$?; echo "CHECK flag(283)=$rc"; head -14 ../out/flag.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: b283, path: out/ }
-  replay:
-    needs: [main, b283]
-    if: "!cancelled()"
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash setup.sh && mkdir -p out
-      - uses: actions/cache/restore@v4
-        with: { path: svm/.lake, key: "recheck3-main-${{ github.run_id }}" }
-      - name: 289 replay, clean and with one bad proof
-        run: |
-          set +e
-          export R=$PWD OUT=$PWD/out; cd svm
-          git checkout -q -f --detach m/289-kernel-replay-once && bash ../br.sh 289-kernel-replay-once 2>&1 | tee ../out/branch.txt
-          bash ../289.sh 2>&1 | tee ../out/289.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: replay, path: out/ }
-  solo:
-    needs: [main, replay]
-    if: "!cancelled()"
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - { name: 282-hot-helpers, tests: ALL }
-          - { name: 272-colouring-allocator, tests: ALL }
-          - { name: 280-lddw-second-slot, tests: lddw_second_slot }
-    name: "${{ matrix.name }}"
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash setup.sh && mkdir -p out
-      - uses: actions/cache/restore@v4
-        with: { path: svm/.lake, key: "recheck3-main-${{ github.run_id }}" }
-      - name: build and test
-        run: |
-          set +e
-          export OUT=$PWD/out; cd svm
-          git checkout -q -f --detach m/${{ matrix.name }} && { lake build > /dev/null 2>&1 || LEAN_NUM_THREADS=2 lake build > /dev/null 2>&1; }
-          bash ../br.sh ${{ matrix.name }} ${{ matrix.tests }} 2>&1 | tee ../out/branch.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "${{ matrix.name }}", path: out/ }
+          cd svm
+          check() {
+            git checkout -q fork/r1231/283-flag-on-main -- Examples/FlagJoin.lean
+            lake build "${@:2}" > /tmp/b.log 2>&1; echo "CHECK $1 build=$?"; grep -E "^error" -A6 /tmp/b.log | head -20
+            lake env lean -Dlinter.unusedSimpArgs=false Examples/FlagJoin.lean > /tmp/f.log 2>&1; echo "CHECK $1 flag=$?"; head -12 /tmp/f.log
+            git checkout -q -f HEAD && git clean -fdq
+          }
+          check main LeanSVM.Compiler.CertKernel
+          git -c user.name=ci -c user.email=ci@invalid merge -q --no-ff -m m fork/r1231/283-flag-join && echo "CHECK merge ok"
+          check branch LeanSVM.Compiler.CertKernel LeanSVM.Verify.MeaningJoinTest
