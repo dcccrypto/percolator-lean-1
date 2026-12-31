@@ -4,7 +4,11 @@ R=$PWD; O=$R/out
 tar --zstd -xf plean-4fa84501.tzst && rm plean-4fa84501.tzst
 for t in a b c; do
   cp -a plean plean-$t; rm -rf plean-$t/.lake/packages/lean-svm; cp -a $t plean-$t/.lake/packages/lean-svm
+  # as round 8 ran: lake puts the sources of Percolator's own pin back; the built files stay those of the tree
+  git -C plean-$t/.lake/packages/lean-svm -c user.name=ci -c user.email=ci@localhost commit -qam tree --allow-empty
   ( cd plean-$t && lake build Percolator.PropAmm > $O/plean-$t-build.log 2>&1 ) || { tail -30 $O/plean-$t-build.log; exit 1; }
+  x=.lake/build/bin/lean-svm
+  echo "tree=$t built_by_percolator=$(grep -c '] Built ' $O/plean-$t-build.log) exe_same_as_tree=$(cmp -s $t/$x plean-$t/.lake/packages/lean-svm/$x && echo yes || echo no) exe=$(sha256sum plean-$t/.lake/packages/lean-svm/$x | cut -c1-12) head_after=$(git -C plean-$t/.lake/packages/lean-svm rev-parse --short HEAD)" | tee -a $O/plean-trees.txt
 done
 for d in a plean-a; do ( cd $d; for w in true lean-version; do
   cmd=true; [ $w = lean-version ] && cmd="lean --version"
