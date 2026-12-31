@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "496", ref: "1370c0483c609b9e60cc8b049c37f57b1c3414af" }
+          - { name: "488", ref: "2372be93e0c265088713822670557af1f2ce4d30" }
     name: "merge-${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
