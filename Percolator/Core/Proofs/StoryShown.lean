@@ -7,9 +7,10 @@ import Percolator.Core.Proofs.StoryPath
 # The premises of the page `Headline` hold together
 
 A sentence says nothing if its premises never hold together. Here is, for each sentence, a place in one history where
-all of them hold, and where the sentence has something to say: money moves, a position stands, insurance was lent.
+all of them hold, and where the sentence has something to say: money moves, a position stands, cross-margin buffer was
+lent.
 
-A buffer that pays (4a) is in `StoryBuffer`.
+A bankruptcy buffer that pays (4a) is in `StoryBankruptcyBuffer`.
 -/
 set_option autoImplicit false
 
@@ -107,11 +108,13 @@ theorem shown2b : Call dep dex (chain moved) (refreshMetas .one) [] (chain annFr
     unfold owedBy
     decide +kernel⟩
 
-/-! ### 4a and 4e: the same refresh. The buffer stands, and the insurance lends 80. -/
+/-! ### 4a and 4e: the same refresh. The bankruptcy buffer stands, and the cross-margin buffer lends 80. -/
 
 theorem shown4a : Call dep dex (chain moved) (refreshMetas .one) [] (chain annFresh) ∧
-    MarketOf (chain moved) program dex market ∧ (marketAt (chain moved) market).bufferAuth ∉ ([] : List Pubkey) ∧
-    (marketAt (chain annFresh) market).status ≠ STATUS_RESOLVED ∧ 0 < (marketAt (chain moved) market).buffer := by
+    MarketOf (chain moved) program dex market ∧
+        (marketAt (chain moved) market).bankruptcyBufferAuth ∉ ([] : List Pubkey) ∧
+    (marketAt (chain annFresh) market).status ≠ STATUS_RESOLVED ∧
+        0 < (marketAt (chain moved) market).bankruptcyBuffer := by
   refine ⟨shown2b.1, shown2b.2.1, List.not_mem_nil, ?_, ?_⟩
   · rw [annFresh_market]
     decide
@@ -119,29 +122,29 @@ theorem shown4a : Call dep dex (chain moved) (refreshMetas .one) [] (chain annFr
     decide
 
 theorem shown4e : Call dep dex (chain moved) (refreshMetas .one) [] (chain annFresh) ∧
-    MarketOf (chain moved) program dex market ∧ (marketAt (chain moved) market).insuranceAuth ≠ Pubkey.zero ∧
-    (marketAt (chain moved) market).insuranceAuth ∉ ([] : List Pubkey) ∧
+    MarketOf (chain moved) program dex market ∧ (marketAt (chain moved) market).crossMarginBufferAuth ≠ Pubkey.zero ∧
+    (marketAt (chain moved) market).crossMarginBufferAuth ∉ ([] : List Pubkey) ∧
     (marketAt (chain annFresh) market).status ≠ STATUS_RESOLVED ∧
-    (marketAt (chain annFresh) market).insurance < (marketAt (chain moved) market).insurance := by
+    (marketAt (chain annFresh) market).crossMarginBuffer < (marketAt (chain moved) market).crossMarginBuffer := by
   refine ⟨shown2b.1, shown2b.2.1, ?_, List.not_mem_nil, shown4a.2.2.2.1, ?_⟩
   · rw [moved_market]
     decide
   · rw [annFresh_market, moved_market]
     decide
 
-/-! ### 4b: the insurance had lent 80. Then both are settled. -/
+/-! ### 4b: the cross-margin buffer had lent 80. Then both are settled. -/
 
 theorem settled_both : ∀ who : Who, ∀ l ∈ legsOf [annSettled] [bobSettled] [] who, l.entryK =
     index (live 1080000 1010 4611686029227387904 4611686007627387904 2 1600000000 0) l.side := by
   each
 
-theorem shown4b : (marketAt (chain annFresh) market).insFronted = 80000000 ∧
+theorem shown4b : (marketAt (chain annFresh) market).crossMarginLent = 80000000 ∧
     ReachedWithLossesInFull dep dex market (chain bobFresh) ∧ MarketOf (chain bobFresh) program dex market ∧
     (marketAt (chain bobFresh) market).status = STATUS_ACTIVE ∧ sided (chain bobFresh) ann = [annSettled] ∧
     sided (chain bobFresh) bob = [bobSettled] ∧
     ∀ p, PortfolioOf (chain bobFresh) program dex p → ∀ l ∈ sided (chain bobFresh) p, l.market = market →
       l.entryK = index (marketAt (chain bobFresh) market) l.side := by
-  refine ⟨congrArg Rec.Market.insFronted annFresh_market, reached_in_full (way_withMarket.trans way_bobFresh),
+  refine ⟨congrArg Rec.Market.crossMarginLent annFresh_market, reached_in_full (way_withMarket.trans way_bobFresh),
     by decide +kernel, congrArg Rec.Market.status bobFresh_market, ?_, ?_, ?_⟩
   · unfold sided
     rw [bobFresh_ann]

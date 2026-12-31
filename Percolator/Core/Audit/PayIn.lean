@@ -6,16 +6,16 @@ import Percolator.Core.Audit.Payment
 import Percolator.Core.Program
 
 /-!
-# Core Ops 6, 8 and 24: DepositCollateral, DepositInsurance, DepositBuffer
+# Core Ops 6, 8 and 24: DepositCollateral, DepositCrossMarginBuffer, DepositBankruptcyBuffer
 
-Somebody pays tokens into the dex: into a portfolio, or into the insurance or the buffer of a market.
-Accounts, exactly these: dex, portfolio or market, payer (signs), token account that pays, mint, vault, token program.
-Data: `[op, amount : u64]`. The dex is only read, so it need not be writable.
+Somebody pays tokens into the dex: into a portfolio, or into the cross-margin buffer or the bankruptcy buffer of a
+market. Accounts, exactly these: dex, portfolio or market, payer (signs), token account that pays, mint, vault, token
+program. Data: `[op, amount : u64]`. The dex is only read, so it need not be writable.
 
 Anybody may pay into any portfolio and any market. The program does not check that a portfolio is yours, so check it
 before you sign: what you pay into a portfolio belongs to its owner, and only they can take it out. What you pay into
-the insurance or the buffer is not yours any more: the key that the market names can take it out, and if it names
-none, the money goes to another pot when the market is resolved (Op 16).
+the cross-margin buffer or the bankruptcy buffer is not yours any more: the key that the market names can take it out,
+and if it names none, the money goes to another pot when the market is resolved (Op 16).
 How to read `Allowed`: AUDIT.md, part 3.
 -/
 set_option autoImplicit false
@@ -28,12 +28,12 @@ open Percolator.Core.Impl.Deposit
 
 /-- What is paid into. -/
 inductive Goal where
-  | portfolio | insurance | buffer
+  | portfolio | crossMarginBuffer | bankruptcyBuffer
 
 def Goal.op : Goal → UInt8
   | .portfolio => IxOp.depositCollateral
-  | .insurance => IxOp.depositInsurance
-  | .buffer => IxOp.depositBuffer
+  | .crossMarginBuffer => IxOp.depositCrossMarginBuffer
+  | .bankruptcyBuffer => IxOp.depositBankruptcyBuffer
 
 /-- The account `acct` is a portfolio of this dex, or a market of this dex that is not resolved. -/
 def Goal.Takes (kind : Goal) (acct : ChainAcct) (pid dex : Pubkey) : Prop :=
@@ -43,22 +43,23 @@ def Goal.Takes (kind : Goal) (acct : ChainAcct) (pid dex : Pubkey) : Prop :=
       ((Rec.Market.readBytes acct.data).status = STATUS_ACTIVE ∨
         (Rec.Market.readBytes acct.data).status = STATUS_WINDDOWN)
 
-/-- The sum that grows: the free money of a portfolio, the insurance or the buffer of a market. -/
+/-- The sum that grows: the free money of a portfolio, the cross-margin buffer or the bankruptcy buffer of a market. -/
 def Goal.holds (kind : Goal) (data : ByteArray) : UInt64 :=
   match kind with
   | .portfolio => (Rec.Portfolio.readBytes data).capital
-  | .insurance => (Rec.Market.readBytes data).insurance
-  | .buffer => (Rec.Market.readBytes data).buffer
+  | .crossMarginBuffer => (Rec.Market.readBytes data).crossMarginBuffer
+  | .bankruptcyBuffer => (Rec.Market.readBytes data).bankruptcyBuffer
 
 /-- `new` is `old` with `amount` more in that sum, and every other field as before. -/
 def Goal.Got (kind : Goal) (old new : ByteArray) (amount : UInt64) : Prop :=
   match kind with
   | .portfolio => Rec.Portfolio.readBytes new =
-      { Rec.Portfolio.readBytes old with capital := (Rec.Portfolio.readBytes old).capital + amount }
-  | .insurance => Rec.Market.readBytes new =
-      { Rec.Market.readBytes old with insurance := (Rec.Market.readBytes old).insurance + amount }
-  | .buffer => Rec.Market.readBytes new =
-      { Rec.Market.readBytes old with buffer := (Rec.Market.readBytes old).buffer + amount }
+      { Rec.Portfolio.readBytes old with
+        capital := (Rec.Portfolio.readBytes old).capital + amount, bankrupt := 0 }
+  | .crossMarginBuffer => Rec.Market.readBytes new =
+      { Rec.Market.readBytes old with crossMarginBuffer := (Rec.Market.readBytes old).crossMarginBuffer + amount }
+  | .bankruptcyBuffer => Rec.Market.readBytes new =
+      { Rec.Market.readBytes old with bankruptcyBuffer := (Rec.Market.readBytes old).bankruptcyBuffer + amount }
 
 svm_call Call (kind : Goal) accounts Deposit entry Core.program opcode kind.op records dex : Rec.Dex
 

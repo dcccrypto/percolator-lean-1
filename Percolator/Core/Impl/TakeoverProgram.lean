@@ -31,7 +31,8 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith LeanSVM
 open LeanSVM.Verify.PassedWalk (View)
 open Percolator.Core.Impl.TradeFill (Position Book Purse pick)
 open Percolator.Core.Impl.TradeRecords (MarketAsk marketAsk Market market position holdings portfolioSpec dexSpec
-  marketSpec upToDate creditOf isActive termsOf bookOf positionWords bookWords MAX_PASSED_MARKETS Held Top held legSums headWords)
+  marketSpec upToDate creditOf isActive termsOf bookOf positionWords bookWords MAX_PASSED_MARKETS Held Top
+  held legSums headWords)
 
 /-! ### What is carried -/
 
@@ -60,13 +61,13 @@ structure Row where
   w : TradeRecords.Market
   (lastSlot maxStale liqFeeBps : UInt64)
 
-def row : View 456 Row := do
+def row : View (Rec.Market.size.toNat) Row := do
   return ⟨← market, ← View.u64 Rec.Market.lastOracleSlotOff, ← View.u64 Rec.Market.maxStalenessOff,
     ← View.u64 Rec.Market.liqFeeBpsOff⟩
 
 /-! ### The checks on the accounts -/
 
-def reads : Reads 4 1 96 456 8 Read MarketAsk Position UInt64 where
+def reads : Reads 4 1 96 (Rec.Market.size.toNat) 8 Read MarketAsk Position UInt64 where
   specs := [(0, dexSpec), (1, portfolioSpec), (2, portfolioSpec)]
   distinct := [(1, 2)]
   read := do
@@ -96,7 +97,7 @@ def reads : Reads 4 1 96 456 8 Read MarketAsk Position UInt64 where
 
 /-- A refresh would pay nothing of these two gains, the taker's and the loser's. -/
 @[inline] def noPayableGain (m : MarketAsk) (taker loser : UInt64) : Scalar Unit := do
-  let pool : Settle.Pool := ⟨m.cash, m.insurance, m.owed, m.lent⟩
+  let pool : Settle.Pool := ⟨m.cash, m.crossMarginBuffer, m.owed, m.lent⟩
   let funds ← Settle.poolFunds
     { mark := 0, imBps := 0, mmBps := 0, minMargin := 0, lendBps := m.word0 >>> 48, active := isActive m.word0 } pool
   let paid := Settle.payable true (isActive m.word0) pool funds taker |||
@@ -149,7 +150,7 @@ def stepCalc (s : St) (asks : UInt64) (r : Row) (y x : Position) : Scalar Steppe
     r.lastSlot r.maxStale r.liqFeeBps r.w y x
   return ⟨v, { s with capT := v.freeT, capL := v.freeL, flags := s.flags + 1 }⟩
 
-def perAnswer : PerAnswer 96 456 Row Position UInt64 Unit Unit St Stepped where
+def perAnswer : PerAnswer 96 (Rec.Market.size.toNat) Row Position UInt64 Unit Unit St Stepped where
   row := row
   position := position
   step s _ asks _ r y x := stepCalc s asks r y x
@@ -186,7 +187,8 @@ def atEnd : AtEnd 96 Read Held Unit St (Top St) Sums where
   makerHead c := headWords c.capL c.lockL c.mmL c.imL
 
 /-- The whole operation. -/
-def call : OfferCall 4 1 0 96 456 8 Read MarketAsk Position UInt64 Unit Unit St Unit Stepped (Top St) Sums Held Row
+def call : OfferCall 4 1 0 96 (Rec.Market.size.toNat) 8 Read MarketAsk Position UInt64 Unit Unit St Unit Stepped
+    (Top St) Sums Held Row
     Position :=
   ⟨reads, asks, perAnswer, atEnd⟩
 

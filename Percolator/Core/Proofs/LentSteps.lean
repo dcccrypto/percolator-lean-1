@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.TakeoverRow
 import Percolator.Core.Proofs.TradeSignedRow
 import Percolator.Core.Proofs.TradeWithMatcherRow
@@ -5,7 +6,7 @@ import Percolator.Core.Proofs.LentPrice
 import Percolator.Core.Proofs.LentPortfolio
 
 /-!
-# `LentInsuranceComesBack` (4b of the headline page): every row of the table keeps the balance
+# `LentCrossMarginBufferComesBack` (4b of the headline page): every row of the table keeps the balance
 -/
 set_option autoImplicit false
 
@@ -73,6 +74,13 @@ theorem closePortfolio_lent : LentOpStep IxOp.closeAccount :=
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     exact closePortfolio_owes { d with enough := Nat.le_of_eq count.symm } ok dex k owes
 
+open Percolator.Core.Audit in
+theorem closeEmptied_lent : LentOpStep IxOp.closeEmptied :=
+  of_handler Percolator.Core.itself fun d ok dex k _ _ _ owes => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    exact closeEmptied_owes { d with enough := Nat.le_of_eq count.symm } ok dex k owes
+
 open Percolator.Core.Audit.Cranks Percolator.Core.Audit.OwnerOps Percolator.Core.Audit.Resolve in
 theorem closeMarket_lent : LentOpStep IxOp.closeMarket :=
   of_handler Percolator.Core.itself fun d ok dex k _ _ _ owes => by
@@ -112,7 +120,8 @@ theorem liquidate_lent : LentOpStep IxOp.liquidate :=
 theorem lentOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LentOpStep op := by
   intro op listed
   simp only [Percolator.Core.rows, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases listed with rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact initDex_lent
   · exact createMarket_lent
@@ -120,8 +129,8 @@ theorem lentOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LentOpStep o
   · exact newPfl_lent
   · exact deposit_lent .portfolio
   · exact withdraw_lent
-  · exact deposit_lent .insurance
-  · exact potPayout_lent .insurance
+  · exact deposit_lent .crossMarginBuffer
+  · exact potPayout_lent .crossMarginBuffer
   · exact refresh_lent
   · exact TradeSignedAttempts.laterRows.lent
   · exact liquidate_lent
@@ -134,11 +143,13 @@ theorem lentOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LentOpStep o
   · exact potPayout_lent .reward
   · exact matcher_lent
   · exact TradeWithMatcherAttempts.laterRows.lent
-  · exact deposit_lent .buffer
-  · exact potPayout_lent .buffer
+  · exact deposit_lent .bankruptcyBuffer
+  · exact potPayout_lent .bankruptcyBuffer
   · exact closeMarket_lent
+  · exact closeEmptied_lent
 
 /-- **4b of the headline page.** -/
-theorem lentInsuranceComesBack_holds : LentInsuranceComesBack := lentInsuranceComesBack lentOpSteps
+theorem lentCrossMarginBufferComesBack_holds : LentCrossMarginBufferComesBack :=
+    lentCrossMarginBufferComesBack lentOpSteps
 
 end Percolator.Core.Proofs.Lent

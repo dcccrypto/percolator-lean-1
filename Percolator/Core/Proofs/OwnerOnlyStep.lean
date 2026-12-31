@@ -22,17 +22,31 @@ open Percolator.Core.Proofs.Never (removed)
 /-- No account has fewer tokens. -/
 def NoFall (c c' : Chain) : Prop := ∀ v, tokens c v ≤ tokens c' v
 
+/-- `h'` is `h`, except for the sums and the mark of a bankruptcy. -/
+def Sums (h h' : Rec.Portfolio) : Prop := OnlySums h { h' with bankrupt := h.bankrupt }
+
+theorem Sums.of {h h' : Rec.Portfolio} (only : OnlySums h h') : Sums h h' := by
+  unfold Sums OnlySums at *
+  revert only
+  cases h
+  cases h'
+  intro only
+  simp_all
+
+/-- A bankruptcy emptied the portfolio `p`, and the step closed it. -/
+def Gone (c c' : Chain) (p : Pubkey) : Prop := Audit.Never.Emptied c p ∧ (c'.acctOrEmpty p).data.size = 0
+
 /-- What a step leaves of the portfolio `p` when its owner did not sign. -/
 structure Mine (pid dex p : Pubkey) (c c' : Chain) : Prop where
   still : PortfolioOf c' pid dex p
-  only : OnlySums (portfolioAt c p) (portfolioAt c' p)
+  only : Sums (portfolioAt c p) (portfolioAt c' p)
   money : NoFall c c' ∨ owedBy c pid dex p ≤ owedBy c' pid dex p
 
 /-- One for each `IxOp`. -/
 def OwnerOnlyOpStep (op : UInt8) : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (c c' : Chain) metas sg data calls,
   dep.entrypoint = Percolator.Core.program → Sane c dep.progId dex → byteArrayRead data 0 = op →
   EntryStep dep c (.ours metas sg data calls) c' → PortfolioOf c dep.progId dex p → (portfolioAt c p).owner ∉ sg →
-  Mine dep.progId dex p c c'
+  Gone c c' p ∨ Mine dep.progId dex p c c'
 
 theorem portfolio_same {pid dex p : Pubkey} {c c' : Chain} (is : PortfolioOf c pid dex p)
     (data : (c'.acctOrEmpty p).data = (c.acctOrEmpty p).data)
@@ -76,11 +90,11 @@ theorem fall_account {c c' : Chain} {v : Pubkey} (same : c'.acctOrEmpty v = c.ac
     tokens c v ≤ tokens c' v := fall_none (congrArg (·.owner) same) (congrArg (·.splAmount) same)
 
 theorem fall_portfolio {c c' : Chain} {pid x v : Pubkey} (was : PortfolioOf c pid x v) (is : PortfolioOf c' pid x v)
-    (only : OnlySums (portfolioAt c v) (portfolioAt c' v)) : tokens c v ≤ tokens c' v := by
+    (only : Sums (portfolioAt c v) (portfolioAt c' v)) : tokens c v ≤ tokens c' v := by
   refine fall_none (is.1.trans was.1.symm) ?_
   have owner : (portfolioAt c' v).owner = (portfolioAt c v).owner := by
-    unfold OnlySums at only
-    rw [only]
+    unfold Sums OnlySums at only
+    exact (congrArg Rec.Portfolio.owner only :)
   exact congrArg Pubkey.w3 owner
 
 theorem fall_market {c c' : Chain} {v : Pubkey}
@@ -131,7 +145,8 @@ theorem of_handler {op : UInt8} {run : Ptr → SolanaM Unit}
       (portfolioAt d.c p).owner ∉ d.sg → Mine d.pid dex p d.c d.committed) :
     OwnerOnlyOpStep op := by
   intro dep dex p c c' metas sg data calls entry sane byte step is unsigned
-  refine Pays.of_call routed (Q := fun b => Mine dep.progId dex p c b) entry byte step (fun d ok pid same _ sgs => ?_)
+  refine .inr (Pays.of_call routed (Q := fun b => Mine dep.progId dex p c b) entry byte step
+    (fun d ok pid same _ sgs => ?_))
   have := each d ok dex p (by rwa [pid, same]) (by rwa [pid, same]) (by rwa [same, sgs])
   rwa [pid, same] at this
 
@@ -139,8 +154,8 @@ theorem of_handler {op : UInt8} {run : Ptr → SolanaM Unit}
 theorem onlyMe (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, OwnerOnlyOpStep op) :
     OnlyMeTakesOutAndNamesAMatcher := by
   intro dep dex p c c' e ⟨reached, _, one⟩ is unsigned
-  suffices mine : Mine dep.progId dex p c c' from
-    ⟨mine.still, mine.only, fun falls => mine.money.resolve_left fun none_ =>
+  suffices out : Gone c c' p ∨ Mine dep.progId dex p c c' from
+    out.imp id fun mine => ⟨mine.still, mine.only, fun falls => mine.money.resolve_left fun none_ =>
       absurd falls (Nat.not_lt.mpr (none_ _))⟩
   cases e with
   | ours metas sg data calls =>
@@ -151,7 +166,7 @@ theorem onlyMe (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, OwnerOnlyOp
       ((Never.reached_sane Never.opsStep reached).2 dex) rfl one is (unsigned metas sg data calls rfl)
   | other q =>
     obtain ⟨data, owner⟩ := Apart.other_still reached one dex p (.inl (.inr (.inr is)))
-    exact .same is data owner
+    exact .inr (.same is data owner)
 
 /-! ### A trade and a takeover move no tokens -/
 
@@ -163,7 +178,7 @@ theorem trade_noFall {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
   intro v
   by_cases one : v = d.a ∨ v = d.b
   · obtain ⟨was, is, -⟩ := trader done one
-    exact fall_portfolio was is (trader_of done one).2.1
+    exact fall_portfolio was is (.of (trader_of done one).2.1)
   by_cases traded : v ∈ d.fills.map (·.market)
   · obtain ⟨f, mem, rfl⟩ := List.mem_map.mp traded
     obtain ⟨account, m, now⟩ := market_after done mem
@@ -181,7 +196,7 @@ theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {dex p 
   by_cases one : p = d.a ∨ p = d.b
   · obtain ⟨was, now, -⟩ := trader done one
     obtain rfl : d.dex = dex := was.2.2.2.symm.trans is.2.2.2
-    exact ⟨now, (trader_of done one).2.1, .inl (trade_noFall done)⟩
+    exact ⟨now, .of (trader_of done one).2.1, .inl (trade_noFall done)⟩
   · refine .account is (kept done (.inl is.1) (fun e => one (.inl e)) (fun e => one (.inr e)) fun traded => ?_)
     obtain ⟨f, mem, same⟩ := List.mem_map.mp traded
     exact not_market is (done.markets f mem).1 same.symm
@@ -192,14 +207,14 @@ theorem takeover {h : TakeoverText.Hit} (done : Done h) {dex p : Pubkey} (is : P
     Mine h.pid dex p h.before h.after := by
   obtain ⟨_, _, _, _, _, _, _, -, -, -, account, market, loser, taker, rest⟩ := done.calculation
   have one : ∀ {q w y}, Side h q w y → PortfolioOf h.before h.pid h.dex q →
-      PortfolioOf h.after h.pid h.dex q ∧ OnlySums (portfolioAt h.before q) (portfolioAt h.after q) := by
+      PortfolioOf h.after h.pid h.dex q ∧ Sums (portfolioAt h.before q) (portfolioAt h.after q) := by
     intro q w y side was
     have only : OnlySums (portfolioAt h.before q) (portfolioAt h.after q) := by
       have header : portfolioAt h.after q = _ := side.header
       unfold OnlySums
       rw [header]
     refine ⟨⟨side.account.1.trans was.1, side.account.2.2.1.trans was.2.1, side.account.2.2.2.trans was.2.2.1, ?_⟩,
-      only⟩
+      .of only⟩
     rw [side.header]
     exact was.2.2.2
   have none_ : NoFall h.before h.after := by

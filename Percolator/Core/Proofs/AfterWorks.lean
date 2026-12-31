@@ -214,7 +214,7 @@ theorem after_works (is : IsTrade h a b Good) (atEnd : h.atEnd = Impl.TradeRecor
         (held (x.acct a).data (idAt z.1.1)) (held (x.acct b).data (idAt z.1.1)) v)
     (money : (((tradedOf h x).zipIdx.map (offerFor h (offer asked.state.slot) x y (x.acct a).data
         (x.acct b).data)).map fun f =>
-      f.book.pool.cash.toNat + f.book.pool.insurance.toNat + f.book.fees.toNat).sum +
+      f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat + f.book.fees.toNat).sum +
       p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64)
     (calculation : ∃ r, (whole (!oldT) (!oldM) asked.state.credT asked.state.credM p q
       ((tradedOf h x).zipIdx.map (offerFor h (offer asked.state.slot) x y (x.acct a).data (x.acct b).data))).eval =

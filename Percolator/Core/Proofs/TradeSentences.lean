@@ -489,7 +489,7 @@ theorem onlyWhatFits {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
     obtain ⟨-, -, -, -, -, -, -, -, bands, -⟩ := limits
     have width : ((termsOf (f.m d.before)).imBps - (termsOf (f.m d.before)).mmBps).toNat =
         (f.m d.before).imBps.toNat - (f.m d.before).mmBps.toNat :=
-      Settle.sub_toNat (UInt64.le_iff_toNat_le.mp bands.2)
+      Settle.sub_toNat (UInt64.le_iff_toNat_le.mp bands.2.1)
     rw [width] at h
     exact h
   · have some : (Impl.TradeMoney.split (UInt64.ofNat f.qty) short long).opens ≠ 0 := fun z => by
@@ -1485,7 +1485,7 @@ theorem cost_in_words {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
       (pick (UInt64.ofNat f.price) (UInt64.ofNat f.price) (termsOf (f.m d.before)).mark) ↔ f.Outside d.before := by
     have width : ((termsOf (f.m d.before)).imBps - (termsOf (f.m d.before)).mmBps).toNat =
         (f.m d.before).imBps.toNat - (f.m d.before).mmBps.toNat :=
-      Settle.sub_toNat (UInt64.le_iff_toNat_le.mp bands.2)
+      Settle.sub_toNat (UInt64.le_iff_toNat_le.mp bands.2.1)
     have mark : (termsOf (f.m d.before)).mark.toNat = f.mark d.before := rfl
     unfold Proofs.TradeFill.Far Fill.Outside Fill.far pick
     rw [width]
@@ -1905,18 +1905,19 @@ theorem poolFunds_toNat {t : Impl.Settle.Terms} {p : Impl.Settle.Pool} {money : 
   obtain ⟨limit, hl, h⟩ := h
   obtain ⟨-, limit_, -, -⟩ := bpsFloor_exact hl
   obtain ⟨-, rfl, sum⟩ := checkedAdd_exact h
-  have a := p.insurance.toNat_lt
-  have s1 := Settle.sub_toNat (a := Impl.Settle.most) (b := p.insurance) (by
+  have a := p.crossMarginBuffer.toNat_lt
+  have s1 := Settle.sub_toNat (a := Impl.Settle.most) (b := p.crossMarginBuffer) (by
     rw [show Impl.Settle.most.toNat = 2 ^ 64 - 1 from rfl]
     omega)
-  have l1 := Settle.least_toNat p.lent (Impl.Settle.most - p.insurance)
+  have l1 := Settle.least_toNat p.lent (Impl.Settle.most - p.crossMarginBuffer)
   rw [show Impl.Settle.most.toNat = 2 ^ 64 - 1 from rfl] at s1
-  have a1 := Settle.add_toNat (a := p.insurance) (b := Impl.Settle.least p.lent (Impl.Settle.most - p.insurance))
+  have a1 := Settle.add_toNat (a := p.crossMarginBuffer) (b :=
+      Impl.Settle.least p.lent (Impl.Settle.most - p.crossMarginBuffer))
     (by omega)
-  have l2 := Settle.least_toNat p.insurance (Impl.Settle.excess limit p.lent)
+  have l2 := Settle.least_toNat p.crossMarginBuffer (Impl.Settle.excess limit p.lent)
   have e := Settle.excess_toNat limit p.lent
-  have all : (p.insurance + Impl.Settle.least p.lent (Impl.Settle.most - p.insurance)).toNat =
-      min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
+  have all : (p.crossMarginBuffer + Impl.Settle.least p.lent (Impl.Settle.most - p.crossMarginBuffer)).toNat =
+      min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
   rw [all] at limit_
   unfold Proofs.CreditSafe.fundsNat
   omega

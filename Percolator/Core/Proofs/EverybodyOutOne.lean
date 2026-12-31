@@ -184,7 +184,8 @@ theorem one_leaves {c : Chain} {pid dex vault p to : Pubkey} (ready : Payable c 
       d.sg = [(portfolioAt c p).owner] ∧ d.amount = (portfolioAt c p).capital ∧ d.ok ∧
       Payable d.after pid dex vault ∧ d.after.slot = c.slot ∧
       tokens d.after to = tokens c to + free c p ∧ tokens d.after vault + free c p = tokens c vault ∧
-      portfolioAt d.after p = { portfolioAt c p with capital := 0 } ∧ positions d.after p = positions c p ∧
+      portfolioAt d.after p = { portfolioAt c p with capital := 0, bankrupt := 0 } ∧ positions d.after p = positions c
+          p ∧
       ∀ k, k ≠ p → k ≠ to → k ≠ vault → d.after.acctOrEmpty k = c.acctOrEmpty k := by
   have ok := works ready is closed some_ can room
   have amount := amount_is (pid := pid) ready.order can
@@ -259,7 +260,7 @@ theorem one_leaves {c : Chain} {pid dex vault p to : Pubkey} (ready : Payable c 
   · refine Eq.trans (show portfolioAt d.after d.pfl.key = _ from paid) ?_
     rw [amount]
     change { portfolioAt d.c d.pfl.key with
-      capital := (portfolioAt d.c d.pfl.key).capital - (portfolioAt d.c d.pfl.key).capital } = _
+      capital := (portfolioAt d.c d.pfl.key).capital - (portfolioAt d.c d.pfl.key).capital, bankrupt := 0 } = _
     rw [UInt64.sub_self]
   · unfold positions
     exact congrArg _ (List.map_congr_left fun j small => legs j (List.mem_range.mp small))

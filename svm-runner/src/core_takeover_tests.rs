@@ -63,6 +63,7 @@ fn a_part_and_then_the_rest() {
     assert!(rest < 10 && rest == w.of_market(btc, "realizedPool"), "only roundings are left: {rest}");
     w.wait(MAX_STALENESS + 1);
     w.send(w.market_ix(START_WIND_DOWN, btc), &[]).unwrap();
+    w.wait(1);
     w.send(w.market_ix(RESOLVE, btc), &[]).unwrap();
     let admin = w.admin.insecure_clone();
     let (key, prog) = (admin.pubkey(), TOKEN_PROGRAM_ID);
@@ -110,8 +111,8 @@ fn the_fee_of_a_piece() {
 #[test]
 fn after_five_moves_without_a_keeper() {
     let (mut w, btc, ann, bob, cat) = ten_long();
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
-    w.donate(DEPOSIT_INSURANCE, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, btc, 50 * U);
     w.prices(&[(btc, 95 * U)]);
     let mut price = 95 * U;
     for _ in 0..5 {
@@ -123,7 +124,8 @@ fn after_five_moves_without_a_keeper() {
     w.refresh(ann.pfl);
     w.takeover(btc, &ann, &cat).unwrap();
     w.refresh(bob.pfl);
-    assert_eq!(["buffer", "insurance", "insFronted"].map(|p| w.of_market(btc, p)), [50 * U, 50 * U, 0]);
+    assert_eq!(["bankruptcyBuffer", "crossMarginBuffer", "crossMarginLent"].map(|p| w.of_market(btc, p)), [50 * U,
+        50 * U, 0]);
     w.check();
 }
 
@@ -184,14 +186,14 @@ fn the_losing_side_of_a_hedge() {
     w.check();
 }
 
-/// Ann is long in two markets, and one of them falls by 30%. Somebody takes pieces in time: the buffer pays nothing,
-/// and the lock of the other position stays whole (#336).
+/// Ann is long in two markets, and one of them falls by 30%. Somebody takes pieces in time: the bankruptcy buffer pays
+/// nothing, and the lock of the other position stays whole (#336).
 #[test]
 fn taken_over_in_time() {
     let mut w = World::new();
     let (btc, eth) = (w.market(), w.market());
     for m in [btc, eth] {
-        w.donate(DEPOSIT_BUFFER, m, 50 * U);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, 50 * U);
     }
     let (ann, bob, cat) = (w.owner(200 * U), w.owner(1_000 * U), w.owner(1_000 * U));
     w.trade(btc, &ann, &bob, 10 * U).unwrap();
@@ -209,7 +211,7 @@ fn taken_over_in_time() {
     println!("       [core] {taken} takeovers in time, {} contracts left", w.units(&ann, btc));
     assert!(taken > 1);
     for m in [btc, eth] {
-        assert_eq!((w.of_market(m, "status"), w.of_market(m, "buffer")), (ACTIVE, 50 * U));
+        assert_eq!((w.of_market(m, "status"), w.of_market(m, "bankruptcyBuffer")), (ACTIVE, 50 * U));
     }
     w.check();
 }
@@ -220,7 +222,7 @@ fn taken_over_in_time() {
 fn after_a_loss_in_another_market() {
     let mut w = World::new();
     let (btc, eth) = (w.market(), w.market());
-    let pots = [(DEPOSIT_BUFFER, "buffer"), (DEPOSIT_INSURANCE, "insurance")];
+    let pots = [(DEPOSIT_BANKRUPTCY_BUFFER, "bankruptcyBuffer"), (DEPOSIT_CROSS_MARGIN_BUFFER, "crossMarginBuffer")];
     for m in [btc, eth] {
         for (op, _) in pots {
             w.donate(op, m, 50 * U);
@@ -243,11 +245,12 @@ fn after_a_loss_in_another_market() {
     w.check();
 }
 
-/// Who is broke cannot be taken over, and the attempt changes nothing. Closing is the way, and the buffer pays.
+/// Who is broke cannot be taken over, and the attempt changes nothing. Closing is the way, and the bankruptcy buffer
+/// pays.
 #[test]
 fn a_broke_position_is_not_taken() {
     let (mut w, btc, ann, _bob, cat) = ten_long();
-    w.donate(DEPOSIT_BUFFER, btc, 100 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 100 * U);
     w.prices_without_keeper(&[(btc, 85 * U)]);
     let before = [ann.pfl, cat.pfl, btc].map(|a| w.data(a));
     let ix = w.takeover_ix(btc, ann.pfl, &cat, u64::MAX);
@@ -256,7 +259,7 @@ fn a_broke_position_is_not_taken() {
     w.send_all(&[settle, ix], &[&cat.kp]).expect_err("nobody can settle it either");
     assert!([ann.pfl, cat.pfl, btc].map(|a| w.data(a)) == before);
     w.send(close_broken(&w, &ann), &[]).unwrap();
-    assert_eq!(w.of_market(btc, "buffer"), 50 * U);
+    assert_eq!(w.of_market(btc, "bankruptcyBuffer"), 50 * U);
     w.check();
 }
 
@@ -329,7 +332,7 @@ fn fifteen_markets_in_a_takeover() {
 fn down_and_up_on_a_cut_side() {
     let mut w = World::new();
     let btc = w.market();
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     let (ann, bob, dan) = (w.owner(100 * U), w.owner(1_000 * U), w.owner(1_000 * U));
     w.trade(btc, &ann, &bob, 10 * U).unwrap();
     w.trade(btc, &dan, &bob, 3 * U).unwrap();

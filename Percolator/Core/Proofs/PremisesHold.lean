@@ -7,8 +7,8 @@ import Percolator.Core.Proofs.StoryWorld
 # Two sentences whose premises hold together
 
 `OthersInTheMarket` (page `Portfolio`, 13) where the broke position is short: the market stays active, or winds down.
-`BufferPaysOnlyPriceRisk` (page `Headline`, 4a) in a resolved market whose buffer has a key: a gain is paid
-there, and nobody signs.
+`BankruptcyBufferPaysOnlyPriceRisk` (page `Headline`, 4a) in a resolved market whose bankruptcy buffer has a key: a gain
+is paid there, and nobody signs.
 -/
 set_option autoImplicit false
 
@@ -35,40 +35,43 @@ theorem closes {s : Spec} (h : Holds ⟨0, [s]⟩) (active : s.status = STATUS_A
     rw [missing_eq h mem]
     exact broke
 
-/-- The buffer pays, and the market goes on. -/
+/-- The bankruptcy buffer pays, and the market goes on. -/
 theorem short_stays_active : ∃ r : Call IxOp.liquidate, r.isClose ∧ r.Happened ∧ ∃ l ∈ r.mine, r.Broke l ∧
     l.side = SIDE_SHORT ∧ (marketAt r.after l.market).status = STATUS_ACTIVE := by
   obtain ⟨r, close, happened, mine, broke, m, missing⟩ := closes shortSide_ rfl (by decide)
     (by decide +kernel) (by decide +kernel)
   have lost : r.missing (legOf shortSide) = 4 := missing.trans (by decide +kernel)
-  have buffer := (PortfolioMoney.marketMoney r (.inr close) happened _ mine).2.2.2.1
-  obtain ⟨-, -, status, ends, -, own, -⟩ := PortfolioMoney.othersInTheMarket r close happened _ mine broke
-  rw [m, lost] at buffer
-  rw [m] at status ends own
+  have bankruptcyBuffer := (PortfolioMoney.marketMoney r (.inr close) happened _ mine).2.2.2.1 fun spent => by
+    have none := spent.2.1.2.1
+    unfold Call.Broke at broke
+    omega
+  obtain ⟨-, -, status, -, ends, -⟩ := PortfolioMoney.othersInTheMarket r close happened _ mine (.inl ⟨close,
+      broke⟩)
+  rw [m, lost] at bankruptcyBuffer
+  rw [m] at status ends
   refine ⟨r, close, happened, _, mine, broke, rfl, status.resolve_right fun down => ?_⟩
-  have gone : (marketAt r.after (legOf shortSide).market).rawBasisShort.toNat = 0 := own
-  rcases ends.mp down with was | empty | ⟨-, cut⟩
+  rcases ends.mp down with was | empty
   · exact absurd was (by decide)
-  · rw [empty] at buffer
-    exact absurd buffer (by decide)
-  · rcases cut with ⟨-, some⟩ | ⟨some, -⟩
-    · exact Nat.ne_of_gt some gone
-    · exact absurd some (by decide)
+  · rw [empty] at bankruptcyBuffer
+    exact absurd bankruptcyBuffer (by decide)
 
-/-- There is no buffer, and the market winds down. -/
+/-- There is no bankruptcy buffer, and the market winds down. -/
 theorem short_winds_down : ∃ r : Call IxOp.liquidate, r.isClose ∧ r.Happened ∧ ∃ l ∈ r.mine, r.Broke l ∧
     l.side = SIDE_SHORT ∧ (r.m l).status = STATUS_ACTIVE ∧
     (marketAt r.after l.market).status = STATUS_WINDDOWN := by
-  obtain ⟨r, close, happened, mine, broke, m, -⟩ := closes shortNoBuffer_ rfl (by decide)
+  obtain ⟨r, close, happened, mine, broke, m, -⟩ := closes shortNoBankruptcyBuffer_ rfl (by decide)
     (by decide +kernel) (by decide +kernel)
-  have buffer := (PortfolioMoney.marketMoney r (.inr close) happened _ mine).2.2.2.1
-  have ends := (PortfolioMoney.othersInTheMarket r close happened _ mine broke).2.2.2.1
-  rw [m] at buffer
+  have bankruptcyBuffer := (PortfolioMoney.marketMoney r (.inr close) happened _ mine).2.2.2.1 fun spent => by
+    have none := spent.2.1.2.1
+    unfold Call.Broke at broke
+    omega
+  have ends := (PortfolioMoney.othersInTheMarket r close happened _ mine (.inl ⟨close, broke⟩)).2.2.2.2.1
+  rw [m] at bankruptcyBuffer
   refine ⟨r, close, happened, _, mine, broke, rfl, (congrArg Rec.Market.status m).trans rfl,
-    ends.mpr (.inr (.inl (UInt64.toNat_inj.mp ?_)))⟩
-  exact (Nat.add_eq_zero_iff.mp (buffer.trans rfl)).1
+    ends.mpr (.inr (UInt64.toNat_inj.mp ?_))⟩
+  exact (Nat.add_eq_zero_iff.mp (bankruptcyBuffer.trans rfl)).1
 
-/-! ### A claim in a resolved market whose buffer has a key -/
+/-! ### A claim in a resolved market whose bankruptcy buffer has a key -/
 
 def world : World := ⟨0, [keyed]⟩
 def claimed : Resolve.ClaimCall where
@@ -122,12 +125,13 @@ theorem claimed_ok : claimed.ok ∧ claimed.pay = 4 := by
     rw [m, l, pays]
     decide +kernel
 
-/-- **4a**, last part. Nobody signs. A gain of 4 is paid in a resolved market that has 10 in its buffer and a key for
+/-- **4a**, last part. Nobody signs. A gain of 4 is paid in a resolved market that has 10 in its bankruptcy buffer and a
+    key for
 it. The DEX is `Sane` and holds a portfolio and a market, so this also meets what `Headline.KeepsSane` assumes. -/
 theorem resolved_with_a_key : ∃ dep dex k c c' metas, Headline.Call dep dex c metas [] c' ∧
-    MarketOf c dep.progId dex k ∧ (marketAt c k).bufferAuth ∉ ([] : List Pubkey) ∧
-    (marketAt c k).status = STATUS_RESOLVED ∧ (marketAt c k).bufferAuth ≠ Pubkey.zero ∧
-    0 < (marketAt c k).buffer ∧ ∃ d : Resolve.ClaimCall, d.ok ∧ d.c = c ∧ d.committed = c' ∧ 0 < d.pay := by
+    MarketOf c dep.progId dex k ∧ (marketAt c k).bankruptcyBufferAuth ∉ ([] : List Pubkey) ∧
+    (marketAt c k).status = STATUS_RESOLVED ∧ (marketAt c k).bankruptcyBufferAuth ≠ Pubkey.zero ∧
+    0 < (marketAt c k).bankruptcyBuffer ∧ ∃ d : Resolve.ClaimCall, d.ok ∧ d.c = c ∧ d.committed = c' ∧ 0 < d.pay := by
   have mem : keyed ∈ world.specs := List.mem_cons_self
   have m : marketAt claimed.c (place keyed) = marketOf keyed := market_rec holds mem
   refine ⟨.anyone (key 1) Percolator.Core.program (fun _ => False) fun _ => False, key 10, place keyed,

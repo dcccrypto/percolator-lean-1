@@ -52,7 +52,8 @@ theorem everybodyCanLeave_of_payable {pid dex vault : Pubkey} (leavers : Leavers
       (∀ l ∈ asking c leavers, tokens c' l.2 = tokens c l.2 + paidTo c (asking c leavers) l.2) ∧
       tokens c' vault + (leavers.map fun l => free c l.1).sum = tokens c vault ∧
       (∀ l ∈ leavers, Headline.money c' l.1 = 0 ∧ positions c' l.1 = positions c l.1 ∧
-        portfolioAt c' l.1 = { portfolioAt c l.1 with capital := 0 }) ∧
+        portfolioAt c' l.1 = { portfolioAt c l.1 with
+        capital := 0, bankrupt := if free c l.1 = 0 then (portfolioAt c l.1).bankrupt else 0 }) ∧
       ∀ k, k ∉ leavers.map (·.1) → k ∉ (asking c leavers).map (·.2) → k ≠ vault →
         c'.acctOrEmpty k = c.acctOrEmpty k := by
   induction leavers with
@@ -91,7 +92,7 @@ theorem everybodyCanLeave_of_payable {pid dex vault : Pubkey} (leavers : Leavers
             rfl
           · unfold positions
             rw [kept]
-          · rw [record, ← zero]
+          · rw [record, ite_eq_left empty, ← zero]
         · exact left l member
     · have asks : asking c ((p, to) :: rest) = (p, to) :: asking c rest :=
         List.filter_cons_of_pos (decide_eq_true empty)
@@ -216,11 +217,11 @@ theorem everybodyCanLeave_of_payable {pid dex vault : Pubkey} (leavers : Leavers
         omega
       · intro l member
         rcases List.mem_cons.mp member with rfl | member
-        · have now : portfolioAt c' d.pfl.key = { portfolioAt d.c d.pfl.key with capital := 0 } := by
+        · have now : portfolioAt c' d.pfl.key = { portfolioAt d.c d.pfl.key with capital := 0, bankrupt := 0 } := by
             rw [← record]
             unfold portfolioAt
             rw [pflKept]
-          refine ⟨?_, ?_, now⟩
+          refine ⟨?_, ?_, by rw [ite_eq_right empty]; exact now⟩
           · unfold Headline.money
             rw [now, locked]
             rfl
@@ -229,7 +230,7 @@ theorem everybodyCanLeave_of_payable {pid dex vault : Pubkey} (leavers : Leavers
             rw [pflKept]
         · obtain ⟨money, legs, record⟩ := left l member
           unfold positions at legs ⊢
-          unfold portfolioAt at record ⊢
+          unfold free portfolioAt at record ⊢
           rw [next l member] at legs record
           exact ⟨money, legs, record⟩
       · intro k noPfl noTo noVault

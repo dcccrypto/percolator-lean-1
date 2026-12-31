@@ -26,7 +26,8 @@ theorem marketOpStep_all (op : UInt8) : MarketOpStep op := by
   by_cases listed : ∃ run, (op, run) ∈ Percolator.Core.rows
   · obtain ⟨run, member⟩ := listed
     simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-    rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+    rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
       ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
       ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
     all_goals first
@@ -36,8 +37,8 @@ theorem marketOpStep_all (op : UInt8) : MarketOpStep op := by
       | exact newPfl_market
       | exact deposit_market .portfolio
       | exact withdraw_market
-      | exact deposit_market .insurance
-      | exact potPayout_market .insurance
+      | exact deposit_market .crossMarginBuffer
+      | exact potPayout_market .crossMarginBuffer
       | exact refresh_market
       | exact TradeSignedAttempts.laterRows.market
       | exact liquidate_market
@@ -47,11 +48,12 @@ theorem marketOpStep_all (op : UInt8) : MarketOpStep op := by
       | exact resolve_market
       | exact claim_market
       | exact closePortfolio_market
+      | exact closeEmptied_market
       | exact potPayout_market .reward
       | exact matcher_market
       | exact TradeWithMatcherAttempts.laterRows.market
-      | exact deposit_market .buffer
-      | exact potPayout_market .buffer
+      | exact deposit_market .bankruptcyBuffer
+      | exact potPayout_market .bankruptcyBuffer
       | exact closeMarket_market
   -- no call with another first byte succeeds
   · intro dep c c' metas sg data calls reached _ _ _ byte one
@@ -68,17 +70,9 @@ theorem marketOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, MarketOpSt
   fun op _ => marketOpStep_all op
 
 /-- The exit page: nobody's money gets stuck. -/
-theorem nobodyStuckEver : Audit.Exit.NobodyStuckEver := by
-  intro dep c dex mkt holders ⟨reached, is, signs, few, sizes, there, dead⟩ ⟨once, each, covered⟩ others
-  have released := Proofs.Exit.nobodyStuckEver opsStep fun _ _ reached => reached_statuses marketOpSteps reached
-  by_cases room : Audit.Exit.NoGainCut c mkt holders
-  · have keeps := Proofs.Exit.keepsTheirMoneyEver opsStep fun _ _ reached => reached_statuses marketOpSteps reached
-    obtain ⟨calls, c', small, run, isM, resolved, gone, paid⟩ :=
-      keeps dep c dex mkt holders reached is signs few sizes there dead once each covered others room
-    exact ⟨calls, c', small, run, ⟨isM, resolved, gone⟩, fun _ => paid⟩
-  · obtain ⟨calls, c', small, run, isM, resolved, gone⟩ :=
-      released dep c dex mkt holders reached is signs few sizes there dead once each covered others
-    exact ⟨calls, c', small, run, ⟨isM, resolved, gone⟩, fun fits => absurd fits room⟩
+theorem nobodyStuckEver : Audit.Exit.NobodyStuckEver :=
+  Proofs.Exit.nobodyStuckEver opsStep (fun _ _ reached => reached_statuses marketOpSteps reached)
+    fun _ _ reached => reached_notAhead marketOpSteps reached
 
 /-- The exit page: my own way out. -/
 theorem ownExitEver : Audit.Exit.OwnExitEver := by
@@ -89,6 +83,10 @@ theorem ownExitEver : Audit.Exit.OwnExitEver := by
 /-- **Sentence 2d of the never page.** -/
 theorem aMarketStaysUntilItHasEnded : Audit.Never.AMarketStaysUntilItHasEnded :=
   Never.aMarketStaysUntilItHasEnded marketOpSteps
+
+/-- **Sentence 2e of the never page.** -/
+theorem aMarketDoesNotEndInAMoment : Audit.Never.AMarketDoesNotEndInAMoment :=
+  Never.aMarketDoesNotEndInAMoment marketOpSteps
 
 end Percolator.Core.Proofs.MarketEach
 
@@ -102,7 +100,8 @@ theorem paysOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, PaysOpStep o
   intro op listed
   obtain ⟨⟨_, run⟩, member, rfl⟩ := List.mem_map.mp listed
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-  rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+  rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
@@ -112,8 +111,8 @@ theorem paysOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, PaysOpStep o
     | exact newPfl_pays
     | exact deposit_pays .portfolio
     | exact withdraw_pays
-    | exact deposit_pays .insurance
-    | exact potPayout_pays .insurance
+    | exact deposit_pays .crossMarginBuffer
+    | exact potPayout_pays .crossMarginBuffer
     | exact refresh_pays
     | exact TradeSignedAttempts.laterRows.pays
     | exact liquidate_pays
@@ -123,11 +122,12 @@ theorem paysOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, PaysOpStep o
     | exact resolve_pays
     | exact claim_pays
     | exact closePortfolio_pays
+    | exact closeEmptied_pays
     | exact potPayout_pays .reward
     | exact matcher_pays
     | exact TradeWithMatcherAttempts.laterRows.pays
-    | exact deposit_pays .buffer
-    | exact potPayout_pays .buffer
+    | exact deposit_pays .bankruptcyBuffer
+    | exact potPayout_pays .bankruptcyBuffer
     | exact closeMarket_pays
 
 /-- 2b of the headline page, for the table as it is. -/
@@ -145,7 +145,8 @@ theorem untouchedOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, Untouch
   intro op listed
   obtain ⟨⟨_, run⟩, member, rfl⟩ := List.mem_map.mp listed
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-  rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+  rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
@@ -155,8 +156,8 @@ theorem untouchedOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, Untouch
     | exact newPfl_same.untouched
     | exact (deposit_same .portfolio).untouched
     | exact withdraw_left
-    | exact (deposit_same .insurance).untouched
-    | exact (potPayout_same .insurance).untouched
+    | exact (deposit_same .crossMarginBuffer).untouched
+    | exact (potPayout_same .crossMarginBuffer).untouched
     | exact refresh_left
     | exact TradeSignedAttempts.laterRows.untouched
     | exact liquidate_left
@@ -166,11 +167,12 @@ theorem untouchedOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, Untouch
     | exact resolve_same.untouched
     | exact claim_left
     | exact closePortfolio_left
+    | exact closeEmptied_left
     | exact (potPayout_same .reward).untouched
     | exact matcher_left
     | exact TradeWithMatcherAttempts.laterRows.untouched
-    | exact (deposit_same .buffer).untouched
-    | exact (potPayout_same .buffer).untouched
+    | exact (deposit_same .bankruptcyBuffer).untouched
+    | exact (potPayout_same .bankruptcyBuffer).untouched
     | exact closeMarket_same.untouched
 
 /-- 2a of the headline page, for the table as it is. -/
@@ -188,7 +190,8 @@ theorem lockOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LockOpStep o
   intro op listed
   obtain ⟨⟨_, run⟩, member, rfl⟩ := List.mem_map.mp listed
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-  rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+  rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
@@ -198,8 +201,8 @@ theorem lockOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LockOpStep o
     | exact of_same Untouch.newPfl_same
     | exact of_same (Untouch.deposit_same .portfolio)
     | exact withdraw_lock
-    | exact of_same (Untouch.deposit_same .insurance)
-    | exact of_same (Untouch.potPayout_same .insurance)
+    | exact of_same (Untouch.deposit_same .crossMarginBuffer)
+    | exact of_same (Untouch.potPayout_same .crossMarginBuffer)
     | exact refresh_lock
     | exact TradeSignedAttempts.laterRows.lock
     | exact liquidate_lock
@@ -209,11 +212,12 @@ theorem lockOpSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LockOpStep o
     | exact of_same Untouch.resolve_same
     | exact claim_lock
     | exact closePortfolio_lock
+    | exact closeEmptied_lock
     | exact of_same (Untouch.potPayout_same .reward)
     | exact matcher_lock
     | exact TradeWithMatcherAttempts.laterRows.lock
-    | exact of_same (Untouch.deposit_same .buffer)
-    | exact of_same (Untouch.potPayout_same .buffer)
+    | exact of_same (Untouch.deposit_same .bankruptcyBuffer)
+    | exact of_same (Untouch.potPayout_same .bankruptcyBuffer)
     | exact of_same Untouch.closeMarket_same
 
 /-- 4c of the headline page, for the table as it is. -/
@@ -232,7 +236,8 @@ theorem lendSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LendStep op :=
   intro op listed
   obtain ⟨⟨_, run⟩, member, rfl⟩ := List.mem_map.mp listed
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-  rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+  rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
@@ -242,8 +247,8 @@ theorem lendSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LendStep op :=
     | exact newPfl_lend
     | exact deposit_lend .portfolio
     | exact withdraw_lend
-    | exact deposit_lend .insurance
-    | exact potPayout_lend .insurance
+    | exact deposit_lend .crossMarginBuffer
+    | exact potPayout_lend .crossMarginBuffer
     | exact refresh_lend
     | exact ⟨_, Percolator.Core.itself, TradeSignedAttempts.laterRows.lend⟩
     | exact liquidate_lend
@@ -253,11 +258,12 @@ theorem lendSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LendStep op :=
     | exact resolve_lend
     | exact claim_lend
     | exact closePortfolio_lend
+    | exact closeEmptied_lend
     | exact potPayout_lend .reward
     | exact matcher_lend
     | exact ⟨_, Percolator.Core.itself, TradeWithMatcherAttempts.laterRows.lend⟩
-    | exact deposit_lend .buffer
-    | exact potPayout_lend .buffer
+    | exact deposit_lend .bankruptcyBuffer
+    | exact potPayout_lend .bankruptcyBuffer
     | exact closeMarket_lend
 
 /-- Both sentences about one step. -/
@@ -310,6 +316,7 @@ end Percolator.Core.Proofs.Lend
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.MarketEach.nobodyStuckEver"
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.MarketEach.ownExitEver"
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.MarketEach.aMarketStaysUntilItHasEnded"
+#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.MarketEach.aMarketDoesNotEndInAMoment"
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.Pays.paysOnlyItsOwn_holds"
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.Untouch.untouched_holds"
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.Lock.lockStaysWithUnits_holds"

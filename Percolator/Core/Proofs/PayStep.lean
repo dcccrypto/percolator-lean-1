@@ -26,14 +26,14 @@ private theorem payIn_step {kind : Audit.PayIn.Goal} (d : Audit.PayIn.Call kind)
     rw [there]
     change (Rec.Portfolio.readBytes d.goal.new.data).dex = (Rec.Portfolio.readBytes d.goal.old.data).dex
     rw [show Rec.Portfolio.readBytes d.goal.new.data = _ from got]
-  | insurance =>
+  | crossMarginBuffer =>
     refine sameRecord_market takes.1 (there ▸ after.1.2.2.1) ?_
     unfold marketAt
     rw [there]
     change OnlyMarketCounters (Rec.Market.readBytes d.goal.old.data) _
     rw [show Rec.Market.readBytes d.goal.new.data = _ from got]
     rfl
-  | buffer =>
+  | bankruptcyBuffer =>
     refine sameRecord_market takes.1 (there ▸ after.1.2.2.1) ?_
     unfold marketAt
     rw [there]
@@ -55,18 +55,18 @@ theorem saneOpStep_depositCollateral : SaneOpStep IxOp.depositCollateral :=
         { run with enough := Nat.le_of_eq (Audit.PayIn.onlyIf.2 .portfolio run ran).symm }
       ⟨payIn_step d ran, fun dex => payIn_sane d ran dex (sane dex)⟩
 
-theorem saneOpStep_depositInsurance : SaneOpStep IxOp.depositInsurance :=
+theorem saneOpStep_depositCrossMarginBuffer : SaneOpStep IxOp.depositCrossMarginBuffer :=
   saneOpStep_of_handler Percolator.Core.itself
     fun _ run ran _ _ _ sane =>
-      let d : Audit.PayIn.Call .insurance :=
-        { run with enough := Nat.le_of_eq (Audit.PayIn.onlyIf.2 .insurance run ran).symm }
+      let d : Audit.PayIn.Call .crossMarginBuffer :=
+        { run with enough := Nat.le_of_eq (Audit.PayIn.onlyIf.2 .crossMarginBuffer run ran).symm }
       ⟨payIn_step d ran, fun dex => payIn_sane d ran dex (sane dex)⟩
 
-theorem saneOpStep_depositBuffer : SaneOpStep IxOp.depositBuffer :=
+theorem saneOpStep_depositBankruptcyBuffer : SaneOpStep IxOp.depositBankruptcyBuffer :=
   saneOpStep_of_handler Percolator.Core.itself
     fun _ run ran _ _ _ sane =>
-      let d : Audit.PayIn.Call .buffer :=
-        { run with enough := Nat.le_of_eq (Audit.PayIn.onlyIf.2 .buffer run ran).symm }
+      let d : Audit.PayIn.Call .bankruptcyBuffer :=
+        { run with enough := Nat.le_of_eq (Audit.PayIn.onlyIf.2 .bankruptcyBuffer run ran).symm }
       ⟨payIn_step d ran, fun dex => payIn_sane d ran dex (sane dex)⟩
 
 end Percolator.Core.Proofs.Never

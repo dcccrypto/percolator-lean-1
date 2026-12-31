@@ -7,8 +7,8 @@ import Percolator.Core.Proofs.PortfolioFresh
 import Percolator.Core.Proofs.Program
 import Percolator.TestMatcher
 import Percolator.Oracle.Impl.Formats
-import Percolator.InsuranceModule
-import Percolator.Insurance.Impl.Deposit
+import Percolator.BufferPoolsModule
+import Percolator.BufferPools.Impl.Deposit
 import Percolator.EwmaOracle
 import Percolator.Oracle.Impl.Ewma
 import Percolator.GovernanceModule
@@ -112,7 +112,7 @@ import Percolator.Verify.ImplCheck.Core
 import Percolator.Verify.ImplCheck.EwmaOracle
 import Percolator.Verify.ImplCheck.Governance
 import Percolator.Verify.ImplCheck.Incentives
-import Percolator.Verify.ImplCheck.Insurance
+import Percolator.Verify.ImplCheck.BufferPools
 import Percolator.Verify.ImplCheck.LimitBook
 import Percolator.Verify.ImplCheck.OracleAdapter
 import Percolator.Verify.ImplCheck.PropAmm
@@ -192,12 +192,12 @@ import Percolator.Governance.Audit.Governance
 import Percolator.Governance.Abi.Governance
 import Percolator.Governance.Proofs.Audit
 import Percolator.Governance.Proofs.ExamplePremises
-import Percolator.Insurance.Audit.InsuranceAll
-import Percolator.Insurance.Proofs.InsuranceAll
-import Percolator.Insurance.Proofs.ExitRow
-import Percolator.Insurance.Proofs.EverybodyOutExample
-import Percolator.Insurance.Proofs.ShareStoryEnd
-import Percolator.Insurance.Abi.Insurance
+import Percolator.BufferPools.Audit.BufferPoolsAll
+import Percolator.BufferPools.Proofs.BufferPoolsAll
+import Percolator.BufferPools.Proofs.ExitRow
+import Percolator.BufferPools.Proofs.EverybodyOutExample
+import Percolator.BufferPools.Proofs.ShareStoryEnd
+import Percolator.BufferPools.Abi.BufferPools
 import Percolator.Oracles.Abi.EwmaOracle
 import Percolator.Oracles.Proofs.EwmaCrankReal
 import Percolator.Oracles.Proofs.EwmaHistory
@@ -305,6 +305,7 @@ import Percolator.Core.Proofs.Exit
 import Percolator.Core.Proofs.ExitForms
 import Percolator.Core.Proofs.ExactHistory
 import Percolator.Core.Proofs.ExactEach
+import Percolator.Core.Proofs.Holder
 import Percolator.Core.Proofs.ExitRelease
 import Percolator.Core.Proofs.OwnerStep
 import Percolator.Core.Impl.ClearPosition
@@ -348,6 +349,7 @@ import Percolator.Core.Proofs.FundingArith
 import Percolator.Core.Proofs.SaneLimits
 import Percolator.Core.Proofs.TradeStep
 import Percolator.Core.Audit.Headline
+import Percolator.Core.Audit.NoRug
 import Percolator.Core.Proofs.Headline
 import Percolator.Core.Proofs.Margin
 import Percolator.Core.Proofs.CrossMargin
@@ -409,6 +411,12 @@ import Percolator.Core.Proofs.TradeSignedRow
 import Percolator.Core.Proofs.TradeWithMatcherRow
 import Percolator.Core.Proofs.TradeKeys
 import Percolator.Core.Proofs.LendRows
+import Percolator.Core.Proofs.GainsTable
+import Percolator.Core.Proofs.ThinLock
+import Percolator.Core.Audit.CloseThin
+import Percolator.Core.Proofs.CleanWord
+import Percolator.Core.Proofs.CloseEmptied
+import Percolator.Core.Proofs.NoFreeRide
 import Percolator.Core.Proofs.LendTrade
 import Percolator.Core.Proofs.MarketTrade
 import Percolator.Core.Proofs.InTime
@@ -419,8 +427,8 @@ import Percolator.Core.Proofs.MarketRows
 import Percolator.Core.Proofs.ApartStep
 import Percolator.Core.Proofs.ApartRows
 import Percolator.Core.Proofs.ApartTrade
-import Percolator.Core.Proofs.InsurersRows
-import Percolator.Core.Proofs.BufferRows
+import Percolator.Core.Proofs.CrossMarginTotalRows
+import Percolator.Core.Proofs.BankruptcyBufferRows
 import Percolator.Core.Proofs.OwnerOnlyRows
 import Percolator.Core.Proofs.GrowthStep
 import Percolator.Core.Proofs.GrowthRows
@@ -524,7 +532,7 @@ import Percolator.Core.Proofs.StoryUse
 import Percolator.Proofs.ChecksInsideCore
 import Percolator.Proofs.ChecksInsidePropAmm
 import Percolator.Proofs.ChecksInsideLimitBook
-import Percolator.Proofs.ChecksInsideInsurance
+import Percolator.Proofs.ChecksInsideBufferPools
 import Percolator.Proofs.ChecksInsideReward
 import Percolator.Proofs.ChecksInsideGovernance
 import Percolator.Proofs.ChecksInsideIncentives

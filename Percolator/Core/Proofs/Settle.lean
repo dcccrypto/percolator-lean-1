@@ -166,16 +166,17 @@ theorem booked_eq {k : UInt64} {p : Pool} {x : Trader}
 
 /-! ### The parts -/
 
-/-- Money and claims are only moved between the market and this trader, and lent insurance is remembered.
+/-- Money and claims are only moved between the market and this trader, and lent cross-margin buffer is remembered.
     `gain` is what the trader's worth changes by. -/
 structure Moves (lendBps : UInt64) (p p' : Pool) (x x' : Trader) (gain : Int) : Prop where
   units : x'.units = x.units
   worth : worth x' = worth x + gain
   claims : x'.unpaid.toNat ≤ (x.unpaid.toNat + gain).toNat
-  money : p'.cash.toNat + p'.insurance.toNat + x'.cash.toNat = p.cash.toNat + p.insurance.toNat + x.cash.toNat
+  money : p'.cash.toNat + p'.crossMarginBuffer.toNat + x'.cash.toNat =
+      p.cash.toNat + p.crossMarginBuffer.toNat + x.cash.toNat
   owed : p'.owed.toNat + x.unpaid.toNat = p.owed.toNat + x'.unpaid.toNat
-  lent : p'.insurance.toNat + p'.lent.toNat = p.insurance.toNat + p.lent.toNat
-  limit : p'.lent.toNat ≤ max p.lent.toNat ((p.insurance.toNat + p.lent.toNat) * lendBps.toNat / BPS_DEN.toNat)
+  lent : p'.crossMarginBuffer.toNat + p'.lent.toNat = p.crossMarginBuffer.toNat + p.lent.toNat
+  limit : p'.lent.toNat ≤ max p.lent.toNat ((p.crossMarginBuffer.toNat + p.lent.toNat) * lendBps.toNat / BPS_DEN.toNat)
 
 /-- What is won (`got`) or lost, and how it is booked. -/
 theorem settle_split {k : UInt64} {p p' : Pool} {x x' : Trader} {unpayable : UInt64}
@@ -253,7 +254,7 @@ theorem settle_ok {k : UInt64} {p p' : Pool} {x x' : Trader} {unpayable : UInt64
     dsimp only
     omega
 
-/-- Settling alone never raises cash or lent insurance. -/
+/-- Settling alone never raises cash or lent cross-margin buffer. -/
 theorem cash_le {k : UInt64} {p p' : Pool} {x x' : Trader} {unpayable : UInt64}
     (h : (settle k p x).eval = .ok (p', x', unpayable)) :
     x'.cash.toNat ≤ x.cash.toNat ∧ p'.lent.toNat ≤ p.lent.toNat := by
@@ -298,22 +299,23 @@ theorem payGains_ok {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trader}
   obtain ⟨funds, ⟨limit, h2, h3⟩, ins, h4, owed, h5, cash, h6, h⟩ := h
   simp only [Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
-  have b1 := p.insurance.toNat_lt
+  have b1 := p.crossMarginBuffer.toNat_lt
   have b2 := p.lent.toNat_lt
-  have r1 := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
+  have r1 := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
   rw [most_toNat] at r1
-  have r2 := least_toNat p.lent (most - p.insurance)
-  have e1 := add_toNat (a := p.insurance) (b := least p.lent (most - p.insurance)) (by omega)
+  have r2 := least_toNat p.lent (most - p.crossMarginBuffer)
+  have e1 := add_toNat (a := p.crossMarginBuffer) (b := least p.lent (most - p.crossMarginBuffer)) (by omega)
   have e2 := (mulDivFloor_exact h2).2.2.1
-  have hAll : (p.insurance + least p.lent (most - p.insurance)).toNat ≤ p.insurance.toNat + p.lent.toNat := by omega
-  have hLim : limit.toNat ≤ (p.insurance.toNat + p.lent.toNat) * t.lendBps.toNat / BPS_DEN.toNat := by
+  have hAll : (p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)).toNat ≤ p.crossMarginBuffer.toNat +
+      p.lent.toNat := by omega
+  have hLim : limit.toNat ≤ (p.crossMarginBuffer.toNat + p.lent.toNat) * t.lendBps.toNat / BPS_DEN.toNat := by
     rw [e2, scale]
     exact Nat.div_le_div_right (Nat.mul_le_mul_right _ hAll)
   have e3 := (checkedAdd_exact h3).2.2
   obtain ⟨l4, -, e4⟩ := checkedSub_exact h4
   obtain ⟨l5, -, e5⟩ := checkedSub_exact h5
   have e6 := (checkedAdd_exact h6).2.2
-  have m1 := least_toNat p.insurance (excess limit p.lent)
+  have m1 := least_toNat p.crossMarginBuffer (excess limit p.lent)
   rw [excess_toNat] at m1
   have hf : p.cash.toNat ≤ funds.toNat := by omega
   have part : (excess p.cash (excess p.owed x.unpaid)).toNat = p.cash.toNat - (p.owed.toNat - x.unpaid.toNat) := by
@@ -359,7 +361,7 @@ theorem payGains_ok {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trader}
     have h0 := hNone hh
     subst h0
     have z : least 0 p.cash = 0 := least_zero p.cash
-    obtain rfl : ins = p.insurance := by rw [(checkedSub_exact h4).2.1, z]; simp
+    obtain rfl : ins = p.crossMarginBuffer := by rw [(checkedSub_exact h4).2.1, z]; simp
     obtain rfl : owed = p.owed := by rw [(checkedSub_exact h5).2.1]; simp
     obtain rfl : cash = x.cash := by rw [(checkedAdd_exact h6).2.1]; simp
     simp [z]
@@ -441,7 +443,7 @@ structure Refreshed (t : Terms) (s : Side) (p p' : Pool) (x x' : Trader) (unpaya
   settled : x'.entryK = s.k ∧ accrued s.k x' = 0
   /-- Cash falls only by a loss, and never while the position gained. -/
   cash : x.cash.toNat ≤ x'.cash.toNat + (-booked s.k p x).toNat
-  /-- While the market winds down no gain is paid and no insurance is lent. -/
+  /-- While the market winds down no gain is paid and no cross-margin buffer is lent. -/
   windDown : t.active = false → x'.cash.toNat ≤ x.cash.toNat ∧ p'.lent.toNat ≤ p.lent.toNat
   margins : x'.mm.toNat = marginNat t s x.units t.mmBps ∧ x'.im.toNat = marginNat t s x.units t.imBps
 

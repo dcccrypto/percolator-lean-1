@@ -576,13 +576,26 @@ theorem table_pair (r : Call IxOp.refreshLeg) (h : r.Happened) :
   have h_use := Proofs.PortfolioThen.table (.inl rfl) h
   simp_all only [Prod.exists]
 
+/-- A refresh closes nothing. -/
+theorem refresh_not_goes (r : Call IxOp.refreshLeg) {l : Rec.Leg} (fine : ¬ r.Broke l) : ¬ r.Goes l :=
+  fun goes => goes.elim (fun broke => fine broke.2)
+    (fun spent => absurd spent.1 (show IxOp.refreshLeg ≠ IxOp.liquidate by decide))
+
 theorem table_money_of (r : Call IxOp.refreshLeg) (h : r.Happened) {L A : List Rec.Leg}
     (t : Proofs.PortfolioThen.Table r L A) :
     Call.sum (·.posPnl.toNat) r.mine' = Call.sum (fun l => r.gain l - r.paid l) r.mine ∧
     r.h'.capital.toNat + r.h'.totalLockedMm.toNat + Call.sum r.loss r.mine =
       r.h.capital.toNat + r.h.totalLockedMm.toNat + Call.sum r.paid r.mine + Call.sum r.missing r.mine := by
   have h_use := (Proofs.PortfolioThen.Table.money (.inl rfl) h t).2
-  simp_all only [and_self]
+  have none : ∀ l, r.forfeit l = 0 := fun l => by
+    unfold Call.forfeit
+    exact ite_eq_right fun spent => absurd spent.1 (show IxOp.refreshLeg ≠ IxOp.liquidate by decide)
+  have zero : Call.sum r.forfeit r.mine = 0 := by
+    unfold Call.sum
+    induction r.mine <;> simp_all
+  refine ⟨h_use.1, ?_⟩
+  have := h_use.2
+  omega
 
 theorem call_table_money (r : Call IxOp.refreshLeg) (h : r.Happened) :
     Call.sum (·.posPnl.toNat) r.mine' = Call.sum (fun l => r.gain l - r.paid l) r.mine ∧
@@ -745,7 +758,7 @@ theorem call_onlyMoneyMoved_of_mem (r : Call IxOp.refreshLeg) (happ : r.Happened
   have mem : l ∈ r.mine := by
     have h_use := call_mine r
     simp_all only
-  have h_use := Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ mem (none l mem)
+  have h_use := Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ mem (refresh_not_goes r (none l mem))
   have fwd : ¬r.Broke l := none l mem
   simp_all only [Call.m, not_false_eq_true]
 
@@ -844,7 +857,7 @@ theorem call_positions_stay_fwd_of (r : Call IxOp.refreshLeg) (none : ∀ l ∈ 
       decide_eq_false_iff_not, not_false_eq_true, Call.Done, false_and]
   have ex : ∃ l' ∈ r.mine', Proofs.PortfolioThen.Now r l l' :=
     by
-    have h_use := Proofs.PortfolioThen.Table.forth t mem fine notDone
+    have h_use := Proofs.PortfolioThen.Table.forth t mem (refresh_not_goes r fine) notDone
     simp_all only [not_false_eq_true]
   have h_use := call_mine_after r
   set_option tactic.hygienic false in cases h_case_32 : ex
@@ -869,7 +882,7 @@ theorem call_positions_stay_bwd_of (r : Call IxOp.refreshLeg)
   have mem' : l' ∈ r.mine' := by
     have h_use := call_mine_after r
     simp_all only
-  have ex : ∃ l ∈ r.mine, ¬r.Broke l ∧ ¬r.Done l ∧ Proofs.PortfolioThen.Now r l l' :=
+  have ex : ∃ l ∈ r.mine, ¬r.Goes l ∧ ¬r.Done l ∧ Proofs.PortfolioThen.Now r l l' :=
     by
     have h_use := Proofs.PortfolioThen.Table.back t mem'
     simp_all only
@@ -991,11 +1004,12 @@ theorem paid_of_canPay {op : UInt8} (r : Call op) {l : Rec.Leg}
 theorem funds_after_paid {m m' : Rec.Market} {paid : Nat}
     (le : paid ≤ funds m)
     (hpool : m'.realizedPool.toNat = m.realizedPool.toNat - paid)
-    (hins : m'.insurance.toNat + (paid - m.realizedPool.toNat) = m.insurance.toNat)
-    (hfront : m'.insFronted.toNat = m.insFronted.toNat + (paid - m.realizedPool.toNat))
+    (hins : m'.crossMarginBuffer.toNat + (paid - m.realizedPool.toNat) = m.crossMarginBuffer.toNat)
+    (hfront : m'.crossMarginLent.toNat = m.crossMarginLent.toNat + (paid - m.realizedPool.toNat))
     (hbps : m'.maxFrontBps = m.maxFrontBps) :
     funds m' = funds m - paid := by
-  have hsum : m'.insurance.toNat + m'.insFronted.toNat = m.insurance.toNat + m.insFronted.toNat :=
+  have hsum : m'.crossMarginBuffer.toNat + m'.crossMarginLent.toNat =
+      m.crossMarginBuffer.toNat + m.crossMarginLent.toNat :=
     by
     simp_all only [funds]
     (omega)
@@ -1028,14 +1042,14 @@ theorem refresh_paid_eq {op : UInt8} (r : Call op) (which : r.isRefresh ∨ r.is
 
 theorem withPool_fields (m : Rec.Market) (p : Impl.Settle.Pool) :
     (Proofs.PortfolioMarkets.withPool m p).realizedPool = p.cash ∧
-    (Proofs.PortfolioMarkets.withPool m p).insurance = p.insurance ∧
-    (Proofs.PortfolioMarkets.withPool m p).insFronted = p.lent ∧
+    (Proofs.PortfolioMarkets.withPool m p).crossMarginBuffer = p.crossMarginBuffer ∧
+    (Proofs.PortfolioMarkets.withPool m p).crossMarginLent = p.lent ∧
     (Proofs.PortfolioMarkets.withPool m p).totalPosPnl = p.owed := by
   simp_all only [PortfolioMarkets.withPool, and_self]
 
 theorem at_pool (r : Call IxOp.refreshLeg) (l : Rec.Leg) :
     (Proofs.PortfolioMoney.at_ r l).pool =
-      ⟨(r.m l).realizedPool, (r.m l).insurance, (r.m l).totalPosPnl, (r.m l).insFronted⟩ := by
+      ⟨(r.m l).realizedPool, (r.m l).crossMarginBuffer, (r.m l).totalPosPnl, (r.m l).crossMarginLent⟩ := by
   by_cases h_case_8 : l.side = SIDE_FLAT
   · by_cases h_case_9 : l.side = SIDE_LONG;
     · simp_all only [PortfolioMoney.at_, PortfolioLegs.positionOf, ↓reduceIte];
@@ -1057,15 +1071,15 @@ theorem at_unpaid (r : Call IxOp.refreshLeg) (l : Rec.Leg) :
 theorem bookedTo_pool {q q' : Impl.Portfolio.Position} {paidIn lock : Nat}
     (b : Proofs.Portfolio.BookedTo q q' paidIn lock) :
     q'.pool.cash.toNat = q.pool.cash.toNat + (paidIn - min paidIn q.pool.lent.toNat) - Proofs.Portfolio.paidOf q ∧
-    q'.pool.insurance.toNat + (Proofs.Portfolio.paidOf q - (q.pool.cash.toNat + (paidIn -
+    q'.pool.crossMarginBuffer.toNat + (Proofs.Portfolio.paidOf q - (q.pool.cash.toNat + (paidIn -
       min paidIn q.pool.lent.toNat))) =
-      q.pool.insurance.toNat + min paidIn q.pool.lent.toNat ∧
+      q.pool.crossMarginBuffer.toNat + min paidIn q.pool.lent.toNat ∧
     q'.pool.lent.toNat + min paidIn q.pool.lent.toNat =
       q.pool.lent.toNat + (Proofs.Portfolio.paidOf q - (q.pool.cash.toNat + (paidIn - min paidIn q.pool.lent.toNat))) ∧
     q'.pool.owed.toNat + q.trader.unpaid.toNat + Proofs.Portfolio.paidOf q =
       q.pool.owed.toNat + Proofs.Portfolio.gainOf q := by
   have h_use := b.flows.cash
-  have h_use_1 := b.flows.insurance
+  have h_use_1 := b.flows.crossMarginBuffer
   have h_use_2 := b.flows.lent
   have h_use_3 := b.owed
   simp_all only [and_self]
@@ -1074,11 +1088,11 @@ theorem refresh_each_pool (r : Call IxOp.refreshLeg) (happ : r.Happened) {l : Re
     (loss0 : r.loss l = 0) :
     (marketAt r.after l.market).realizedPool.toNat =
       (r.m l).realizedPool.toNat - Proofs.Portfolio.paidOf (Proofs.PortfolioMoney.at_ r l) ∧
-    (marketAt r.after l.market).insurance.toNat +
+    (marketAt r.after l.market).crossMarginBuffer.toNat +
       (Proofs.Portfolio.paidOf (Proofs.PortfolioMoney.at_ r l) - (r.m l).realizedPool.toNat) =
-      (r.m l).insurance.toNat ∧
-    (marketAt r.after l.market).insFronted.toNat =
-      (r.m l).insFronted.toNat + (Proofs.Portfolio.paidOf (Proofs.PortfolioMoney.at_ r l) -
+      (r.m l).crossMarginBuffer.toNat ∧
+    (marketAt r.after l.market).crossMarginLent.toNat =
+      (r.m l).crossMarginLent.toNat + (Proofs.Portfolio.paidOf (Proofs.PortfolioMoney.at_ r l) -
         (r.m l).realizedPool.toNat) ∧
     (marketAt r.after l.market).totalPosPnl.toNat + l.posPnl.toNat +
       Proofs.Portfolio.paidOf (Proofs.PortfolioMoney.at_ r l) =
@@ -1100,11 +1114,11 @@ theorem refresh_each_pool (r : Call IxOp.refreshLeg) (happ : r.Happened) {l : Re
         (PortfolioMoney.at_ r l).pool.cash.toNat +
             (0 - min 0 (PortfolioMoney.at_ r l).pool.lent.toNat) -
           Portfolio.paidOf (PortfolioMoney.at_ r l) ∧
-      w.pool.insurance.toNat +
+      w.pool.crossMarginBuffer.toNat +
             (Portfolio.paidOf (PortfolioMoney.at_ r l) -
               ((PortfolioMoney.at_ r l).pool.cash.toNat +
                 (0 - min 0 (PortfolioMoney.at_ r l).pool.lent.toNat))) =
-          (PortfolioMoney.at_ r l).pool.insurance.toNat +
+          (PortfolioMoney.at_ r l).pool.crossMarginBuffer.toNat +
             min 0 (PortfolioMoney.at_ r l).pool.lent.toNat ∧
         w.pool.lent.toNat + min 0 (PortfolioMoney.at_ r l).pool.lent.toNat =
             (PortfolioMoney.at_ r l).pool.lent.toNat +
@@ -1150,10 +1164,10 @@ theorem refresh_canPay (r : Call IxOp.refreshLeg) (happ : r.Happened)
     simp_all only
   have pool_eq :
     (marketAt r.after l.market).realizedPool.toNat = (r.m l).realizedPool.toNat - r.paid l ∧
-      (marketAt r.after l.market).insurance.toNat + (r.paid l - (r.m l).realizedPool.toNat) =
-          (r.m l).insurance.toNat ∧
-        (marketAt r.after l.market).insFronted.toNat =
-            (r.m l).insFronted.toNat + (r.paid l - (r.m l).realizedPool.toNat) ∧
+      (marketAt r.after l.market).crossMarginBuffer.toNat + (r.paid l - (r.m l).realizedPool.toNat) =
+          (r.m l).crossMarginBuffer.toNat ∧
+        (marketAt r.after l.market).crossMarginLent.toNat =
+            (r.m l).crossMarginLent.toNat + (r.paid l - (r.m l).realizedPool.toNat) ∧
           (marketAt r.after l.market).totalPosPnl.toNat + l.posPnl.toNat + r.paid l =
             (r.m l).totalPosPnl.toNat + r.gain l :=
     by
@@ -1164,7 +1178,7 @@ theorem refresh_canPay (r : Call IxOp.refreshLeg) (happ : r.Happened)
       (marketAt r.after l.market).maxFrontBps = (r.m l).maxFrontBps :=
     by
     have h_use :=
-      onlyMoneyMoved_status_bps (Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ member fine)
+      onlyMoneyMoved_status_bps (Proofs.PortfolioMoney.onlyMoneyMoves (.inl rfl) happ member (refresh_not_goes r fine))
     simp_all only [Nat.add_right_cancel_iff, and_self]
   have owed : l.posPnl.toNat ≤ (r.m l).totalPosPnl.toNat :=
     by

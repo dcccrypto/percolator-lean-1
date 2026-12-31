@@ -5,7 +5,7 @@ import Percolator.Core.Proofs.TradeKeeps
 import Percolator.Core.Proofs.TradeSentences
 
 /-!
-# `LentInsuranceComesBack` for the trades, from `TradeDone.Done`
+# `LentCrossMarginBufferComesBack` for the trades, from `TradeDone.Done`
 
 A fill books for each trader at most what had accrued, and the market's room changes by exactly what is booked. Both
 traders are settled everywhere afterwards.
@@ -27,33 +27,33 @@ open Percolator.Core.Proofs.TradeEffects (Conserved indexOf)
 
 private theorem book_pots {k : UInt64} {p p' : Pool} {x x' : Impl.Settle.Trader} {debt : UInt64}
     (h : (Impl.TradeBook.book k p x).eval = .ok (p', x', debt)) :
-    p'.insurance.toNat + p'.lent.toNat = p.insurance.toNat + p.lent.toNat := by
+    p'.crossMarginBuffer.toNat + p'.lent.toNat = p.crossMarginBuffer.toNat + p.lent.toNat := by
   simp only [Impl.TradeBook.book, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨⟨p1, x1, d⟩, h1, p2, h2, rfl, rfl, rfl⟩ := h
   obtain ⟨got, lost, owed, -, -, -, -, -, h4, rfl, rfl⟩ := Proofs.Settle.settle_split h1
   obtain ⟨c1, -⟩ := Proofs.Portfolio.collect_flows h4
   obtain ⟨c2, -⟩ := Proofs.Portfolio.collect_flows h2
-  have q1 := c1.insurance
+  have q1 := c1.crossMarginBuffer
   have q2 := c1.lent
-  have q3 := c2.insurance
+  have q3 := c2.crossMarginBuffer
   have q4 := c2.lent
   dsimp only at q1 q2 q3 q4 ⊢
   omega
 
 private theorem pay_pots {inPart : Bool} {t : Impl.Settle.Terms} {p p' : Pool} {x x' : Impl.Settle.Trader}
     (h : (payGains inPart t p x).eval = .ok (p', x')) :
-    p'.insurance.toNat + p'.lent.toNat = p.insurance.toNat + p.lent.toNat := by
+    p'.crossMarginBuffer.toNat + p'.lent.toNat = p.crossMarginBuffer.toNat + p.lent.toNat := by
   have e := Proofs.Portfolio.payGains_exact h
   dsimp only at e
   obtain ⟨-, -, -, flows, -⟩ := e
-  have ins := flows.insurance
+  have ins := flows.crossMarginBuffer
   have front := flows.lent
   omega
 
-/-- Lent insurance only moves between the two pots that it names. -/
+/-- Lent cross-margin buffer only moves between the two pots that it names. -/
 private theorem pots_kept {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' : Book} {a b a' b' : Position}
     {ta tb : Tally} (h : (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb))) :
-    m'.pool.insurance.toNat + m'.pool.lent.toNat = m.pool.insurance.toNat + m.pool.lent.toNat := by
+    m'.pool.crossMarginBuffer.toNat + m'.pool.lent.toNat = m.pool.crossMarginBuffer.toNat + m.pool.lent.toNat := by
   obtain ⟨heldShort, heldLong, x, y, z, sold, bought, covered, shorted, -, -, -, -, -, -, h10, -⟩ :=
     (Proofs.TradeFill.fill_ok h).parts
   change (Impl.TradeBook.bookBoth t.toTerms (indexOf m a) (indexOf m b) m.pool (asTrader a) (asTrader b)).eval =
@@ -168,7 +168,7 @@ theorem read_due {c : Chain} {pid dex p k : Pubkey} (sane : Sane c pid dex) (is 
     exact fit
 
 /-- **4b for a trade.** -/
-theorem lentInsuranceComesBack {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
+theorem lentCrossMarginBufferComesBack {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
     (sane : Sane d.before d.pid d.dex) {dex k : Pubkey} (fits : LossesFit d.before d.pid dex k)
     (owes : Owes d.before d.pid dex k) : Owes d.after d.pid dex k := by
   intro is active

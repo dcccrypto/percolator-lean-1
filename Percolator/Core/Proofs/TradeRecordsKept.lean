@@ -13,8 +13,8 @@ open Percolator.Core.Impl.TradeFill
 open Percolator.Core.Proofs.TradeBatch (Offer Result whole takers lps)
 open Percolator.Core.Proofs.TradePurse (total total_cons topAll)
 
-/-- The money of a market in the calculation: pool, insurance and fees. -/
-def pots (b : Book) : Nat := b.pool.cash.toNat + b.pool.insurance.toNat + b.fees.toNat
+/-- The money of a market in the calculation: pool, cross-margin buffer and fees. -/
+def pots (b : Book) : Nat := b.pool.cash.toNat + b.pool.crossMarginBuffer.toNat + b.fees.toNat
 
 /-- A trader's cash: what was locked, owed and paid is what is now locked, freed and received. -/
 theorem cash_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex)
@@ -226,8 +226,8 @@ theorem records_kept {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
     dsimp only
     rw [ite_eq_right no, ite_eq_left is]
   have market (c : Chain) (k : Pubkey) (is : MarketOf c d.pid d.dex k) :
-      owedBy c d.pid d.dex k = (marketAt c k).realizedPool.toNat + (marketAt c k).insurance.toNat +
-        (marketAt c k).rewardAccrued.toNat + (marketAt c k).buffer.toNat := by
+      owedBy c d.pid d.dex k = (marketAt c k).realizedPool.toNat + (marketAt c k).crossMarginBuffer.toNat +
+        (marketAt c k).rewardAccrued.toNat + (marketAt c k).bankruptcyBuffer.toNat := by
     unfold owedBy
     dsimp only
     rw [ite_eq_left is]
@@ -251,10 +251,10 @@ theorem records_kept {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
       have now := (written.markets x hx).2
       have k := (conserve x hx).1
       have fields : ∀ (m : Rec.Market) (b : Book), (marketWith m b).realizedPool = b.pool.cash ∧
-          (marketWith m b).insurance = b.pool.insurance ∧ (marketWith m b).rewardAccrued = b.fees ∧
-          (marketWith m b).buffer = m.buffer := fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
+          (marketWith m b).crossMarginBuffer = b.pool.crossMarginBuffer ∧ (marketWith m b).rewardAccrued = b.fees ∧
+          (marketWith m b).bankruptcyBuffer = m.bankruptcyBuffer := fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
       have e : pots (bookOf (x.1.m d.before)) = (x.1.m d.before).realizedPool.toNat +
-          (x.1.m d.before).insurance.toNat + (x.1.m d.before).rewardAccrued.toNat := by
+          (x.1.m d.before).crossMarginBuffer.toNat + (x.1.m d.before).rewardAccrued.toNat := by
         unfold bookOf pots
         dsimp only
       rw [market _ _ isM, market _ _ isM', now, (fields _ _).1, (fields _ _).2.1, (fields _ _).2.2.1,

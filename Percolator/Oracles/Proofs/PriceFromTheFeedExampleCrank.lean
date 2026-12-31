@@ -16,7 +16,7 @@ open Percolator.Core.Audit Percolator.Oracles.Audit Percolator.Oracles.Audit.Ada
 open Percolator.Oracles.Audit.PriceFromTheFeed
 open Percolator.Oracles.Audit.AdapterCrank (Crank)
 open Percolator.Core.Audit.Cranks (Price)
-open Percolator.Insurance.Audit.ShareValue (Step)
+open Percolator.BufferPools.Audit.ShareValue (Step)
 open Percolator.Core.Proofs.Story (World chain dex market mint payer vault nothingYet blank withDex keys)
 open Percolator.Oracles.Proofs.AdapterRuns (pid adapter authority bump feed source)
 open Percolator.Oracles.Proofs.AdapterCrankReal (update)

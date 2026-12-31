@@ -219,6 +219,7 @@ fn a_cleared_position_that_waits_for_its_gain() {
     w.trade(btc, &cat, &ann, U).unwrap();
     w.refresh(bob.pfl);
     w.send(w.clear_ix(eth, bob.pfl), &[]).unwrap();
+    w.wait(1);
     w.send(w.market_ix(RESOLVE, eth), &[]).unwrap();
     w.send(w.claim_ix(eth, ann.pfl), &[]).unwrap();
     assert_eq!((w.money(&ann), w.markets_of(ann.pfl).len()), (120 * U, 0));
@@ -377,7 +378,7 @@ fn a_far_price_moves_no_margin() {
 fn a_bad_market_stays_alone() {
     let mut w = World::new();
     let (good, bad) = (w.market(), w.market());
-    w.donate(DEPOSIT_BUFFER, bad, U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, bad, U);
     let (ann, bob) = (w.owner(120 * U), w.owner(1_000 * U));
     let (cat, dan) = (w.owner(100 * U), w.owner(100 * U));
     w.trade(good, &ann, &bob, 2 * U).unwrap();
@@ -390,7 +391,7 @@ fn a_bad_market_stays_alone() {
     w.refused(refresh, &[], "something is broke, so it has to be closed");
     let close = close_broken(&w, &ann);
     w.send(close, &[]).unwrap();
-    assert_eq!((w.of_market(bad, "status"), w.of_market(bad, "buffer")), (WINDING_DOWN, 0));
+    assert_eq!((w.of_market(bad, "status"), w.of_market(bad, "bankruptcyBuffer")), (WINDING_DOWN, 0));
     assert_eq!(w.units(&ann, bad), 0);
     assert!(good_things(&w) == before, "the good market and its positions");
     w.check();
@@ -402,12 +403,12 @@ fn a_bad_market_stays_alone() {
     w.check();
 }
 
-/// The buffer pays what a loser cannot. The market stays open, and the winner gets everything.
+/// The bankruptcy buffer pays what a loser cannot. The market stays open, and the winner gets everything.
 #[test]
-fn the_buffer_pays() {
+fn the_bankruptcy_buffer_pays() {
     let mut w = World::new();
     let btc = w.market();
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     let (ann, bob, cat) = (w.owner(40 * U), w.owner(500 * U), w.owner(300 * U));
     w.trade(btc, &ann, &bob, 4 * U).unwrap();
     w.trade(btc, &cat, &bob, 6 * U).unwrap();
@@ -415,7 +416,7 @@ fn the_buffer_pays() {
     w.prices_without_keeper(&[(btc, 88 * U)]);
     let close = close_broken(&w, &ann);
     w.send(close, &[]).unwrap();
-    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "buffer")), (ACTIVE, 42 * U));
+    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "bankruptcyBuffer")), (ACTIVE, 42 * U));
     w.keeper();
     assert_eq!([&ann, &bob, &cat].map(|o| w.money(o)), [0, 620 * U, 228 * U]);
     // and somebody new can still trade
@@ -445,6 +446,7 @@ fn a_dead_price_ends_the_market() {
         w.send(w.clear_ix(btc, o.pfl), &[]).unwrap();
         w.check();
     }
+    w.wait(1);
     w.send(w.market_ix(RESOLVE, btc), &[]).unwrap();
     for o in [&cat, &ann] {
         w.send(w.claim_ix(btc, o.pfl), &[]).unwrap();
@@ -493,8 +495,8 @@ fn one_side_of_a_hedge() {
 
 /// The same hedge, but the loser of the other market has not paid yet. This records what happens today, it is no
 /// promise: Ann's gain does not count, so anybody can close the side that loses, although both together are healthy.
-/// It pays all but the $16 that the other side has locked. $1 is missing, and with an empty buffer that market ends.
-/// See #265, #336 and #366.
+/// It pays all but the $16 that the other side has locked. $1 is missing, and with an empty bankruptcy buffer that
+/// market ends. See #265, #336 and #366.
 #[test]
 fn one_side_of_a_hedge_before_the_loser_pays() {
     let mut w = World::new();
@@ -539,7 +541,7 @@ fn two_broke_positions_in_one_call() {
     let markets = [w.market(), w.market(), w.market()];
     let [btc, eth, good] = markets;
     for m in [btc, eth] {
-        w.donate(DEPOSIT_BUFFER, m, 100 * U);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, 100 * U);
     }
     let (ann, bob) = (w.owner(100 * U), w.owner(2_000 * U));
     w.trade(good, &ann, &bob, U).unwrap();
@@ -555,7 +557,7 @@ fn two_broke_positions_in_one_call() {
     assert_eq!(markets.map(|m| w.units(&ann, m)), [0, 0, U]);
     // She owes $160 and has $100, of which $5 stay locked in the good market. The buffers pay the other $65.
     assert_eq!(w.money(&ann), 5 * U);
-    assert_eq!(w.of_market(btc, "buffer") + w.of_market(eth, "buffer"), 135 * U);
+    assert_eq!(w.of_market(btc, "bankruptcyBuffer") + w.of_market(eth, "bankruptcyBuffer"), 135 * U);
     assert_eq!(markets.map(|m| w.of_market(m, "status")), [WINDING_DOWN, ACTIVE, ACTIVE]);
     w.check();
 }

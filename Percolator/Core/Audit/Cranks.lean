@@ -186,7 +186,7 @@ def WindDown.Allowed (d : WindDown) : Prop :=
   m.lastOracleSlot.toNat + m.maxStaleness.toNat < d.c.slot.toNat
 def WindDown.Works : Prop := ∀ d : WindDown, d.ok ↔ d.Allowed
 def WindDown.Effect : Prop := ∀ d : WindDown, d.ok →
-  d.mkt.after = { d.mkt.before with status := STATUS_WINDDOWN } ∧
+  d.mkt.after = { d.mkt.before with status := STATUS_WINDDOWN, windDownSlot := d.c.slot } ∧
   d.mkt.OnlyDataChanges ∧ MarketAt d.mkt.new d.pid ∧ d.OnlyChanges [d.mkt.key]
 
 def WindDown.Example : Prop := ∃ d : WindDown, d.ok

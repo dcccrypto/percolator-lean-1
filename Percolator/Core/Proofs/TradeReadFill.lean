@@ -195,7 +195,7 @@ theorem Real.cost (r : Real c pid dex f) :
 
 theorem Real.outside (r : Real c pid dex f) : Far (termsOf (f.m c)) (priceOf c f) ↔ f.Outside c := by
   have limits := r.sane.limits _ r.market
-  have order := UInt64.le_iff_toNat_le.mp limits.2.2.2.2.2.2.2.2.1.2
+  have order := UInt64.le_iff_toNat_le.mp limits.2.2.2.2.2.2.2.2.1.2.1
   have d : ((termsOf (f.m c)).imBps - (termsOf (f.m c)).mmBps).toNat = (f.m c).imBps.toNat - (f.m c).mmBps.toNat :=
     sub_toNat order
   have e : (termsOf (f.m c)).mark.toNat = f.mark c := rfl

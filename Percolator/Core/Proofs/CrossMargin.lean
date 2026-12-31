@@ -5,8 +5,8 @@ import Percolator.Core.Proofs.PortfolioUpToDate
 
 /-! # Cross margin: paid money is shared by all positions
 
-"Covered" means: with all results booked, the free money and all locks together pay all maintenance margins. Then
-closing broke positions is refused, a refresh fills every lock, and a takeover is refused.
+"Covered" means: with all results booked, the free money and all locks together pay all maintenance margins. Then a
+refresh fills every lock, and a takeover is refused.
 `covered_up_to_date_is_not_taken` says the last part about the accounts, for the handler proof: the takeover asks both
 portfolios to be up to date before, and an up to date portfolio has every result booked. -/
 set_option autoImplicit false
@@ -53,26 +53,6 @@ theorem covered_fills_every_lock {free free' : UInt64} {l r : List Position}
   · subst none
     exact full_of_covered (fun q hq => (current q hq).lock) (by simpa using c)
   · exact full
-
-/-- **No position of a covered portfolio is closed as broke.** `s` are the positions with their results booked and
-    `w` the free money and the losses that no lock paid. -/
-theorem covered_closes_nothing {free : UInt64} {l s : List Position} {w : Purse}
-    (owed : ∀ q ∈ l, q.trader.unpaid.toNat ≤ q.pool.owed.toNat)
-    (booked : (settleAll ⟨free, 0⟩ l).eval = .ok (w, s))
-    (c : margins s + debts s ≤ w.free.toNat + locked s) (r : UInt64 × List Position) :
-    (closeAll free l).eval ≠ .ok r := by
-  intro h
-  simp only [closeAll, Scalar.eval_ok_bind, Scalar.eval_ok_require] at h
-  obtain ⟨⟨w', s'⟩, h1, _, broke, -⟩ := h
-  rw [booked] at h1
-  cases h1
-  have few := locked_le_margins fun q hq => (settleAll_settled owed booked q hq).lock
-  have sum := settleAll_debts booked
-  have z := zero_toNat
-  replace broke := of_decide_eq_true broke
-  rw [UInt64.lt_iff_toNat_lt] at broke
-  dsimp only at *
-  omega
 
 /-- **A covered portfolio cannot be taken over**, whatever gains count. The second premise says that no other position
     holds more than its margin, which is so after every refresh, and stays so while margins rise. -/

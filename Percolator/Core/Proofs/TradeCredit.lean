@@ -48,7 +48,7 @@ theorem fill_credit {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m'
     {ta tb : Tally}
     (h : (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb)))
     (owed : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat +
       tb.debt.toNat < 2 ^ 64) : ∃ gainA gainB ca cb,
     let kA := pick a.long m.long.k m.short.k
     let kB := pick b.long m.long.k m.short.k
@@ -113,10 +113,10 @@ theorem credit_le {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' :
     {ta tb : Tally}
     (h : (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb)))
     (owed : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat +
       tb.debt.toNat < 2 ^ 64) {u c : UInt64} (of_ : u = a'.unpaid ∨ u = b'.unpaid)
     (hc : (credit t.toTerms m'.pool u).eval = .ok c) :
-    c.toNat ≤ m'.pool.cash.toNat + m'.pool.insurance.toNat := by
+    c.toNat ≤ m'.pool.cash.toNat + m'.pool.crossMarginBuffer.toNat := by
   obtain ⟨_, _, x, y, _, _, _, _, _, -, -, -, -, -, -, book, -, -, -, -, -, -, pa, pb, -⟩ :=
     (Proofs.TradeFill.fill_ok h).parts
   have within : u.toNat ≤ m'.pool.owed.toNat := by

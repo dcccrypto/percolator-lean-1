@@ -22,7 +22,8 @@ private theorem resolve_list {c : Chain} {pid dex vault : Pubkey} {markets holde
     (ready : Proofs.Exit.Ready c pid dex vault) (there : DexOf c pid dex) (once : markets.Nodup)
     (over : ∀ m ∈ markets, MarketOf c pid dex m ∧
       ((marketAt c m).status = STATUS_WINDDOWN ∨ (marketAt c m).status = STATUS_RESOLVED))
-    (flat : ∀ p, PortfolioOf c pid dex p → ∀ l ∈ positions c p, l.market ∈ markets → l.side = SIDE_FLAT) :
+    (flat : ∀ p, PortfolioOf c pid dex p → ∀ l ∈ positions c p, l.market ∈ markets → l.side = SIDE_FLAT)
+    (dated : ∀ m ∈ markets, (marketAt c m).status = STATUS_WINDDOWN → (marketAt c m).windDownSlot < c.slot) :
     ∃ n c', n ≤ markets.length ∧ Unsigned pid c n c' ∧ Proofs.Exit.Ready c' pid dex vault ∧
       Way c c' pid dex holders ∧ (∀ k, PortfolioOf c pid dex k → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       (∀ k, k ∉ markets → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
@@ -55,7 +56,7 @@ private theorem resolve_list {c : Chain} {pid dex vault : Pubkey} {markets holde
         have all : ∀ p, PortfolioOf c pid dex p → (∃ l ∈ positions c p, l.market = m) → p ∈ ps :=
           fun p isP ⟨l, has, _⟩ => every p isP (List.ne_nil_of_mem has)
         obtain ⟨d, rfl, rfl, nobody, ok, ready', is', resolved, -, ⟨num, den⟩, others⟩ :=
-          Proofs.Exit.resolve ready isM winding ps
+          Proofs.Exit.resolve ready isM winding (dated m List.mem_cons_self winding) ps
             all
             (fun p isP l has here => flat p isP l has (here ▸ List.mem_cons_self))
         refine ⟨1, d.after, Nat.le_refl _, unsigned_one_resolve d rfl rfl nobody ok, ready',
@@ -114,6 +115,10 @@ private theorem resolve_list {c : Chain} {pid dex vault : Pubkey} {markets holde
             unfold positions
             rw [pfl p old]
           exact flat p old l (legs ▸ has) (List.mem_cons_of_mem _ inside))
+        (fun x member winding => by
+          rw [market₁ x member] at winding ⊢
+          rw [slot₁]
+          exact dated x (List.mem_cons_of_mem _ member) winding)
     have first₂ : marketAt c₂ m = marketAt c₁ m := by
       unfold marketAt
       rw [others₂ m out]
@@ -133,7 +138,8 @@ theorem resolve_all {c : Chain} {pid dex vault : Pubkey} {markets holders : List
     (ready : Proofs.Exit.Ready c pid dex vault) (there : DexOf c pid dex) (once : markets.Nodup)
     (over : ∀ m ∈ markets, MarketOf c pid dex m ∧
       ((marketAt c m).status = STATUS_WINDDOWN ∨ (marketAt c m).status = STATUS_RESOLVED))
-    (flat : ∀ p, PortfolioOf c pid dex p → ∀ l ∈ positions c p, l.market ∈ markets → l.side = SIDE_FLAT) :
+    (flat : ∀ p, PortfolioOf c pid dex p → ∀ l ∈ positions c p, l.market ∈ markets → l.side = SIDE_FLAT)
+    (dated : ∀ m ∈ markets, (marketAt c m).status = STATUS_WINDDOWN → (marketAt c m).windDownSlot < c.slot) :
     ∃ n c', n ≤ markets.length ∧ Unsigned pid c n c' ∧ Proofs.Exit.Ready c' pid dex vault ∧
       Way c c' pid dex holders ∧ (∀ k, PortfolioOf c pid dex k → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       ∀ m ∈ markets, (marketAt c' m).status = STATUS_RESOLVED ∧
@@ -141,7 +147,8 @@ theorem resolve_all {c : Chain} {pid dex vault : Pubkey} {markets holders : List
         ((marketAt c m).status = STATUS_WINDDOWN →
           (marketAt c' m).resolvedDen = (marketAt c m).totalPosPnl ∧
           (marketAt c' m).resolvedNum = min (marketAt c m).realizedPool (marketAt c m).totalPosPnl) := by
-  obtain ⟨n, c', few, path, ready', way, pfl, -, each⟩ := resolve_list (holders := holders) ready there once over flat
+  obtain ⟨n, c', few, path, ready', way, pfl, -, each⟩ :=
+    resolve_list (holders := holders) ready there once over flat dated
   exact ⟨n, c', few, path, ready', way, pfl, each⟩
 
 /-! ### Step 4: every gain is claimed

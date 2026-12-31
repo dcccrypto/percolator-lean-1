@@ -18,7 +18,7 @@ structure Seen where
   (reserved : UInt8) (maxFrontBps : UInt16) (last maxAge : UInt64)
 
 open Down in
-/-- Op 14. Only the status changes. -/
+/-- Op 14. The status changes, and the market remembers the slot. -/
 @[inline] def windDown (_ : UInt64) : Handler 1 (Fin Down.count) 1 Seen Unit where
   targets := fun _ => mkt
   specs := [(mkt, Market.account { writable := true })]
@@ -31,7 +31,7 @@ open Down in
     return ⟨← Market.q.reserved mkt, (first >>> 48).toUInt16, ← Market.q.lastOracleSlot mkt,
       ← Market.q.maxStaleness mkt⟩
   compute := fun v slot => Scalar.require (v.last <= slot && v.maxAge < slot - v.last) PErr.oracleNotStale
-  fields := fun _ v _ _ => Market.set [.header STATUS_WINDDOWN v.reserved v.maxFrontBps]
+  fields := fun _ v slot _ => Market.set [.header STATUS_WINDDOWN v.reserved v.maxFrontBps, .windDownSlot slot]
   event := fun v slot _ => ⟨14, slot, v.last, 0, 0⟩
 
 end Percolator.Core.Impl.StartWindDown

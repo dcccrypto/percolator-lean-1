@@ -120,7 +120,7 @@ theorem within_of {c : Chain} {pid dex k : Pubkey} (sane : Sane c pid dex) (isM 
   have s := UInt64.le_iff_toNat_le.mp oiS
   have mm := UInt64.le_iff_toNat_le.mp minm
   have i := UInt64.le_iff_toNat_le.mp imb
-  have m := UInt64.le_iff_toNat_le.mp mmim.2
+  have m := UInt64.le_iff_toNat_le.mp mmim.2.1
   rw [most, pos] at notional
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact ⟨by change (marketAt c k).oiLong.toNat ≤ _; omega, by change (marketAt c k).oiShort.toNat ≤ _; omega⟩

@@ -216,8 +216,8 @@ theorem paidMeansSameResult : PaidMeansSameResult := by
     have la := a.lending isM
     have lb := b.lending isM
     rw [z, z] at la lb
-    have ci := a.insured
-    have di := b.insured
+    have ci := a.crossMarginBacked
+    have di := b.crossMarginBacked
     have cc := a.cash
     have dc := b.cash
     have co := a.owed
@@ -228,9 +228,9 @@ theorem paidMeansSameResult : PaidMeansSameResult := by
       (one.size k isP).trans (two.size k notT).symm
     refine money_ext sizes (fun i o => (one.off k isP i o).trans (two.off k notT i o).symm)
       (?_ : (marketAt c₁ k).realizedPool = (marketAt c₂ k).realizedPool)
-      (?_ : (marketAt c₁ k).insurance = (marketAt c₂ k).insurance)
+      (?_ : (marketAt c₁ k).crossMarginBuffer = (marketAt c₂ k).crossMarginBuffer)
       (?_ : (marketAt c₁ k).totalPosPnl = (marketAt c₂ k).totalPosPnl)
-      (?_ : (marketAt c₁ k).insFronted = (marketAt c₂ k).insFronted) <;>
+      (?_ : (marketAt c₁ k).crossMarginLent = (marketAt c₂ k).crossMarginLent) <;>
     · refine UInt64.toNat_inj.mp ?_
       omega
   intro k

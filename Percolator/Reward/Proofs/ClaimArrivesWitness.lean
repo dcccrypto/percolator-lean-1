@@ -40,7 +40,7 @@ def configData : ByteArray :=
 def market : ChainAcct :=
   ⟨abiWMktKey, abiVaultPid, 1, ⟨⟨[0x4D, 0x4B, 0x54, 0x50] ++ List.replicate 12 0 ++ pubkeyToBytes abiDexKey ++
     List.replicate 32 0 ++ pubkeyToBytes wAuthority ++ List.replicate 288 0 ++ u64ToLeBytes 500000 ++
-    List.replicate 32 0 ++ u64ToLeBytes 0 ++ u64ToLeBytes PREM_ZERO⟩⟩, false⟩
+    List.replicate 32 0 ++ u64ToLeBytes 0 ++ u64ToLeBytes PREM_ZERO ++ List.replicate 16 0⟩⟩, false⟩
 
 def chain : Chain :=
   WitnessAuto.mkChain 60
@@ -73,12 +73,14 @@ def coreCall : Percolator.Core.Audit.PotPayout.Call .reward where
 
 private theorem coreAllowed : coreCall.Allowed := by
   unfold Percolator.Core.Audit.PotPayout.Call.Allowed Attempt.Distinct IsRecord
+      Percolator.Core.Audit.PotPayout.Countable
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_⟩
+    ?_, ?_, ?_, ?_⟩
   all_goals
     first
       | decide +kernel
       | exact List.mem_singleton_self _
+      | (intro h; cases h; done)
       | (change metaIsWritable _ _ = true
          decide +kernel)
 

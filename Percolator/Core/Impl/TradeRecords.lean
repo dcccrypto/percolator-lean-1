@@ -20,7 +20,7 @@ open LeanSVM.Verify.PassedWalk (View Table)
 open LeanSVM.Verify.VerifiedHandler (AccountSpec)
 open Percolator.Core.Impl.TradeFill (Position Book Tally pick)
 
-/-- Where a market's first word starts: the marker, the status and the share of insurance that may be lent. -/
+/-- Where a market's first word starts: the marker, the status and the share of cross-margin buffer that may be lent. -/
 def MARKET_HEAD : UInt64 := 0
 
 /-- How many markets one trade may be passed: taker and maker hold up to `MAX_LEGS` positions each, and the market of
@@ -70,30 +70,30 @@ def holdings {n : Nat} (account : Fin n) : Table n :=
 structure MarketAsk where
   (id : UInt64)
   (long short : Settle.Side)
-  (cash insurance owed lent mark imBps mmBps minMargin word0 lastSlot maxStale : UInt64)
+  (cash crossMarginBuffer owed lent mark imBps mmBps minMargin word0 lastSlot maxStale : UInt64)
 
-def marketAsk : View 456 MarketAsk := do
+def marketAsk : View (Rec.Market.size.toNat) MarketAsk := do
   let long : Settle.Side := ⟨← View.u64 Rec.Market.kLongOff, ← View.u64 Rec.Market.oiLongOff,
     ← View.u64 Rec.Market.rawBasisLongOff⟩
   let short : Settle.Side := ⟨← View.u64 Rec.Market.kShortOff, ← View.u64 Rec.Market.oiShortOff,
     ← View.u64 Rec.Market.rawBasisShortOff⟩
   return ⟨← View.u64 Rec.Market.marketIdOff, long, short, ← View.u64 Rec.Market.realizedPoolOff,
-    ← View.u64 Rec.Market.insuranceOff, ← View.u64 Rec.Market.totalPosPnlOff,
-    ← View.u64 Rec.Market.insFrontedOff, ← View.u64 Rec.Market.markPriceOff,
+    ← View.u64 Rec.Market.crossMarginBufferOff, ← View.u64 Rec.Market.totalPosPnlOff,
+    ← View.u64 Rec.Market.crossMarginLentOff, ← View.u64 Rec.Market.markPriceOff,
     ← View.u64 Rec.Market.imBpsOff, ← View.u64 Rec.Market.mmBpsOff, ← View.u64 Rec.Market.minMmOff,
     ← View.u64 MARKET_HEAD, ← View.u64 Rec.Market.lastOracleSlotOff, ← View.u64 Rec.Market.maxStalenessOff⟩
 
 /-- What a fill reads of a market. -/
 structure Market where
   (kL cL uL kS cS uS : UInt64)
-  (cash insurance owed lent openLegs fees premium : UInt64)
+  (cash crossMarginBuffer owed lent openLegs fees premium : UInt64)
   (mark imBps mmBps minMargin word0 feeBps maxContracts maxMoveBps fundingCfg lastSlot premiumSlot fundingOwed : UInt64)
 
-def market : View 456 Market := do
+def market : View (Rec.Market.size.toNat) Market := do
   return ⟨← View.u64 Rec.Market.kLongOff, ← View.u64 Rec.Market.oiLongOff, ← View.u64 Rec.Market.rawBasisLongOff,
     ← View.u64 Rec.Market.kShortOff, ← View.u64 Rec.Market.oiShortOff, ← View.u64 Rec.Market.rawBasisShortOff,
-    ← View.u64 Rec.Market.realizedPoolOff, ← View.u64 Rec.Market.insuranceOff,
-    ← View.u64 Rec.Market.totalPosPnlOff, ← View.u64 Rec.Market.insFrontedOff,
+    ← View.u64 Rec.Market.realizedPoolOff, ← View.u64 Rec.Market.crossMarginBufferOff,
+    ← View.u64 Rec.Market.totalPosPnlOff, ← View.u64 Rec.Market.crossMarginLentOff,
     ← View.u64 Rec.Market.activeLegsOff, ← View.u64 Rec.Market.rewardAccruedOff,
     ← View.u64 Rec.Market.premiumEwmaOff,
     ← View.u64 Rec.Market.markPriceOff, ← View.u64 Rec.Market.imBpsOff, ← View.u64 Rec.Market.mmBpsOff,
@@ -158,7 +158,7 @@ record with a gain that is still to be paid must not stop the trader from tradin
 @[inline] def creditOf (m : MarketAsk) (unpaid : UInt64) : Scalar UInt64 :=
   Settle.credit { mark := 0, imBps := 0, mmBps := 0, minMargin := 0, lendBps := m.word0 >>> 48,
                   active := isActive m.word0 }
-    ⟨m.cash, m.insurance, m.owed, m.lent⟩ unpaid
+    ⟨m.cash, m.crossMarginBuffer, m.owed, m.lent⟩ unpaid
 
 /-- 1 if the market is active and has no young price. -/
 @[inline] def staleOf (m : MarketAsk) (slot : UInt64) : UInt64 :=
@@ -176,7 +176,7 @@ record with a gain that is still to be paid must not stop the trader from tradin
 
 /-- The numbers of a market that a fill changes. -/
 @[inline] def bookOf (w : Market) : Book :=
-  ⟨⟨w.kL, w.cL, w.uL⟩, ⟨w.kS, w.cS, w.uS⟩, ⟨w.cash, w.insurance, w.owed, w.lent⟩, w.openLegs, w.fees, w.premium,
+  ⟨⟨w.kL, w.cL, w.uL⟩, ⟨w.kS, w.cS, w.uS⟩, ⟨w.cash, w.crossMarginBuffer, w.owed, w.lent⟩, w.openLegs, w.fees, w.premium,
     w.premiumSlot, w.fundingOwed⟩
 
 /-- What a fill gives: the market, both positions, both tallies and the two credits. -/
@@ -214,8 +214,8 @@ def tally (s : St) (v : Filled) : Scalar Stepped := do
 @[inline] def bookWords (m : Book) : LeanSVM.Writes :=
   .put Rec.Market.oiLongOff m.long.contracts <| .put Rec.Market.rawBasisLongOff m.long.units <|
     .put Rec.Market.oiShortOff m.short.contracts <| .put Rec.Market.rawBasisShortOff m.short.units <|
-  .put Rec.Market.realizedPoolOff m.pool.cash <| .put Rec.Market.insuranceOff m.pool.insurance <|
-    .put Rec.Market.totalPosPnlOff m.pool.owed <| .put Rec.Market.insFrontedOff m.pool.lent <|
+  .put Rec.Market.realizedPoolOff m.pool.cash <| .put Rec.Market.crossMarginBufferOff m.pool.crossMarginBuffer <|
+    .put Rec.Market.totalPosPnlOff m.pool.owed <| .put Rec.Market.crossMarginLentOff m.pool.lent <|
   .put Rec.Market.activeLegsOff m.openLegs <| .put Rec.Market.rewardAccruedOff m.fees <|
     .put Rec.Market.premiumEwmaOff m.premium <| .put Rec.Market.premiumSlotOff m.premiumSlot <|
     .put Rec.Market.fundingOwedOff m.fundingOwed .nil

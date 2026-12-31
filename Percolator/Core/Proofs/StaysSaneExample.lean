@@ -4,9 +4,9 @@ import Percolator.Core.Proofs.ClearPositionExamples
 /-!
 # The first sentence of the headline page says something
 
-One chain with real bytes and money in every place that records some: a market's pool, insurance, trading fees and
-buffer (1 each), and a portfolio's free money (3) and locks (5). With the 12 tokens in the vault it is `Sane` and
-`VaultCovers` holds. With 11 it is still `Sane` and `VaultCovers` fails.
+One chain with real bytes and money in every place that records some: a market's pool, cross-margin buffer, trading fees
+and bankruptcy buffer (1 each), and a portfolio's free money (3) and locks (5). With the 12 tokens in the vault it is
+`Sane` and `VaultCovers` holds. With 11 it is still `Sane` and `VaultCovers` fails.
 -/
 set_option autoImplicit false
 
@@ -18,7 +18,7 @@ open Percolator.Core.Proofs.ClearPosition.Examples (key bytes portfolio fast)
 
 def market : ChainAcct :=
   ⟨key 11, key 1, 1, bytes Rec.Market.size.toNat [(0, 0x4D), (1, 0x4B), (2, 0x54), (3, 0x50), (4, STATUS_WINDDOWN),
-      (8, 7), (16, 10), (112, 9),
+      (8, 7), (16, 10), (112, 9), (256, 1),
     (280, 100), (303, 0x40), (455, 0x40), (320, 1), (328, 1), (336, 1), (344, 1), (352, 1),
     (360, 1), (368, 1), (392, 1), (400, 1)], false⟩
 

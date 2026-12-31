@@ -54,7 +54,7 @@ theorem wind_call {c : Chain} {pid dex vault m : Pubkey} (ready : Proofs.Exit.Re
     (is : MarketOf c pid dex m) (active : (marketAt c m).status = STATUS_ACTIVE)
     (stale : (marketAt c m).lastOracleSlot.toNat + (marketAt c m).maxStaleness.toNat < c.slot.toNat) :
     ∃ c', Unsigned pid c 1 c' ∧ Proofs.Exit.Ready c' pid dex vault ∧ c'.slot = c.slot ∧ MarketOf c' pid dex m ∧
-      marketAt c' m = { marketAt c m with status := STATUS_WINDDOWN } ∧
+      marketAt c' m = { marketAt c m with status := STATUS_WINDDOWN, windDownSlot := c.slot } ∧
       ∀ k, k ≠ m → c'.acctOrEmpty k = c.acctOrEmpty k := by
   obtain ⟨d, rfl, rfl, nobody, ok, ready', slot, is', now, only⟩ := Proofs.Exit.windDown ready is active stale
   exact ⟨d.after, Proofs.Exit.of_call Percolator.Core.itself d nobody ok (.done _), ready', slot, is', now, only⟩
@@ -136,21 +136,24 @@ theorem wind_active {c : Chain} {pid dex vault m : Pubkey} {holders : List Pubke
       (∀ k, PortfolioOf c pid dex k → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       (∀ k, k ≠ m → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       marketAt c' m = { marketAt c m with
-        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN } := by
-  simp_all only [ne_eq, exists_and_left]
-  split
-  next h =>
-    simp_all only
-    exact absurd h (by decide)
-  next h => (grind [wind_call, way_one])
+        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN
+        windDownSlot := if (marketAt c m).status = STATUS_ACTIVE then c.slot else (marketAt c m).windDownSlot } := by
+  obtain ⟨c', run, ready', slot, is', now, only⟩ := wind_call ready over hs.1 hs.2
+  obtain ⟨way, ports⟩ := way_one (holders := holders) slot over is' only
+  refine ⟨1, c', Nat.le_refl _, run, ready', way, ports, only, now.trans ?_⟩
+  rw [hs.1, ite_eq_right (by decide : STATUS_ACTIVE ≠ STATUS_RESOLVED), ite_eq_left rfl]
 
 /-- A market that is resolved or winding down already needs no call. -/
-theorem status_kept (m : Rec.Market) (h : m.status = STATUS_RESOLVED ∨ m.status = STATUS_WINDDOWN) :
-    m = { m with status := if m.status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN } := by
+theorem status_kept (m : Rec.Market) (h : m.status = STATUS_RESOLVED ∨ m.status = STATUS_WINDDOWN)
+    (now : UInt64) :
+    m = { m with status := if m.status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN
+                 windDownSlot := if m.status = STATUS_ACTIVE then now else m.windDownSlot } := by
   have differ : STATUS_WINDDOWN ≠ STATUS_RESOLVED := by decide
+  have idle : STATUS_RESOLVED ≠ STATUS_ACTIVE := by decide
+  have down : STATUS_WINDDOWN ≠ STATUS_ACTIVE := by decide
   obtain h | h := h
-  · rw [ite_eq_left h, ← h]
-  · rw [ite_eq_right (h ▸ differ), ← h]
+  · rw [ite_eq_left h, ite_eq_right (h ▸ idle), ← h]
+  · rw [ite_eq_right (h ▸ differ), ite_eq_right (h ▸ down), ← h]
 
 /-- One market, at most one call. -/
 theorem wind_mkt {c : Chain} {pid dex vault m : Pubkey} {holders : List Pubkey}
@@ -162,10 +165,11 @@ theorem wind_mkt {c : Chain} {pid dex vault m : Pubkey} {holders : List Pubkey}
       (∀ k, PortfolioOf c pid dex k → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       (∀ k, k ≠ m → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       marketAt c' m = { marketAt c m with
-        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN } := by
+        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN
+        windDownSlot := if (marketAt c m).status = STATUS_ACTIVE then c.slot else (marketAt c m).windDownSlot } := by
   obtain ⟨is, st | st | st⟩ := over
-  · exact ⟨0, c, Nat.zero_le _, .done _, ready, way_refl, fun _ _ => rfl, fun _ _ => rfl, status_kept _ (.inl st)⟩
-  · exact ⟨0, c, Nat.zero_le _, .done _, ready, way_refl, fun _ _ => rfl, fun _ _ => rfl, status_kept _ (.inr st)⟩
+  · exact ⟨0, c, Nat.zero_le _, .done _, ready, way_refl, fun _ _ => rfl, fun _ _ => rfl, status_kept _ (.inl st) _⟩
+  · exact ⟨0, c, Nat.zero_le _, .done _, ready, way_refl, fun _ _ => rfl, fun _ _ => rfl, status_kept _ (.inr st) _⟩
   · exact wind_active ready is st
 
 theorem mkt_eq {c d : Chain} {m : Pubkey} (h : d.acctOrEmpty m = c.acctOrEmpty m) : marketAt d m = marketAt c m := by
@@ -189,7 +193,8 @@ theorem wind_list {pid dex vault : Pubkey} {holders : List Pubkey} : ∀ (l : Li
       (∀ k, PortfolioOf c pid dex k → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       (∀ k, k ∉ l → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       ∀ m ∈ l, marketAt c' m = { marketAt c m with
-        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN } := by
+        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN
+        windDownSlot := if (marketAt c m).status = STATUS_ACTIVE then c.slot else (marketAt c m).windDownSlot } := by
   intro l
   induction l with
   | nil =>
@@ -211,7 +216,7 @@ theorem wind_list {pid dex vault : Pubkey} {holders : List Pubkey} : ∀ (l : Li
     · rcases List.mem_cons.mp member with rfl | there
       · rw [mkt_eq (o2 _ hd), mh]
       · have other : m ≠ head := fun same => hd (same ▸ there)
-        rw [m2 m there, mkt_eq (o1 m other)]
+        rw [m2 m there, mkt_eq (o1 m other), w1.slot]
 
 theorem wind_all {c : Chain} {pid dex : Pubkey} {dep : Deployment} {markets holders : List Pubkey}
     (ready : Proofs.Exit.Ready c pid dex (vaultOf c dex)) (there : DexOf c pid dex) (same : pid = dep.progId)
@@ -219,7 +224,8 @@ theorem wind_all {c : Chain} {pid dex : Pubkey} {dep : Deployment} {markets hold
     ∃ n c', n ≤ markets.length ∧ Unsigned pid c n c' ∧ Proofs.Exit.Ready c' pid dex (vaultOf c dex) ∧
       Way c c' pid dex holders ∧ (∀ k, PortfolioOf c pid dex k → c'.acctOrEmpty k = c.acctOrEmpty k) ∧
       ∀ m ∈ markets, marketAt c' m = { marketAt c m with
-        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN } := by
+        status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN
+        windDownSlot := if (marketAt c m).status = STATUS_ACTIVE then c.slot else (marketAt c m).windDownSlot } := by
   subst same
   have each : ∀ m ∈ markets, MarketOf c dep.progId dex m ∧
       ((marketAt c m).status = STATUS_RESOLVED ∨ (marketAt c m).status = STATUS_WINDDOWN ∨

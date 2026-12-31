@@ -3,7 +3,7 @@ import Percolator.Core.Proofs.LentArith
 import Percolator.Core.Proofs.Price
 
 /-!
-# A price step keeps the balance of `LentInsuranceComesBack`
+# A price step keeps the balance of `LentCrossMarginBufferComesBack`
 
 The long side holds exactly `rawBasisLong` units and the short side `rawBasisShort`, both sides have the same number
 of open contracts, so the step raises what the positions have not booked, with the two remainders, by at most 0.
@@ -247,9 +247,9 @@ theorem price_owes (d : Price) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.p
     unfold room
     rw [remL, remS, eq, before, now]
     change ((POS_SCALE.toNat * K_SCALE.toNat : Nat) : Int) * ((d.mkt.before.realizedPool.toNat : Int) -
-          d.mkt.before.insFronted.toNat - d.mkt.before.totalPosPnl.toNat) - (d.remLong + d.remShort) =
+          d.mkt.before.crossMarginLent.toNat - d.mkt.before.totalPosPnl.toNat) - (d.remLong + d.remShort) =
       ((POS_SCALE.toNat * K_SCALE.toNat : Nat) : Int) * ((d.mkt.before.realizedPool.toNat : Int) -
-          d.mkt.before.insFronted.toNat - d.mkt.before.totalPosPnl.toNat) -
+          d.mkt.before.crossMarginLent.toNat - d.mkt.before.totalPosPnl.toNat) -
         ((d.mkt.before.remLong.toNat : Int) + d.mkt.before.remShort.toNat) +
         ((d.mkt.before.remLong.toNat : Int) - d.remLong) + ((d.mkt.before.remShort.toNat : Int) - d.remShort)
     omega

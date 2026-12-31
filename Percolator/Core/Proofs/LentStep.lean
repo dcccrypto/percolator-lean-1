@@ -4,7 +4,7 @@ import Percolator.Core.Proofs.HistoryOps
 import Percolator.Core.Proofs.PaysStep
 
 /-!
-# `LentInsuranceComesBack` (4b of the headline page) over the rows of the table
+# `LentCrossMarginBufferComesBack` (4b of the headline page) over the rows of the table
 
 In an active market `S * (pool - lent - owed)` is at least what the open positions have not booked:
 `units * (index - entryK)`, summed, plus the remainders of the price steps. Each operation owes that it keeps this (`Balanced`). With every position settled
@@ -33,7 +33,7 @@ def dues (c : Chain) (ps : List Pubkey) (k : Pubkey) : Int := (ps.map fun p => d
 have left over. -/
 def room (m : Rec.Market) : Int :=
   (POS_SCALE.toNat * K_SCALE.toNat : Nat) *
-    ((m.realizedPool.toNat : Int) - m.insFronted.toNat - m.totalPosPnl.toNat) -
+    ((m.realizedPool.toNat : Int) - m.crossMarginLent.toNat - m.totalPosPnl.toNat) -
     ((m.remLong.toNat : Int) + m.remShort.toNat)
 
 /-- The invariant of one market. `ps` holds every portfolio that has something unbooked there. -/
@@ -325,7 +325,7 @@ theorem due_settled {c : Chain} {p k : Pubkey}
 /-- When nothing is left to book, the pool holds what the market has lent and every gain that it owes. -/
 theorem Balanced.covers {c : Chain} {pid dex k : Pubkey} (bal : Balanced c pid dex k)
     (none : ∀ p, PortfolioOf c pid dex p → due c p k = 0) :
-    (marketAt c k).insFronted.toNat + (marketAt c k).totalPosPnl.toNat ≤ (marketAt c k).realizedPool.toNat := by
+    (marketAt c k).crossMarginLent.toNat + (marketAt c k).totalPosPnl.toNat ≤ (marketAt c k).realizedPool.toNat := by
   obtain ⟨ps, -, all, -, le⟩ := bal
   have zero : dues c ps k = 0 := sum_zero _ _ fun p m => none p (all p m)
   rw [zero] at le
@@ -334,17 +334,17 @@ theorem Balanced.covers {c : Chain} {pid dex k : Pubkey} (bal : Balanced c pid d
   omega
 
 /-- **4b of the headline page.** -/
-theorem lentInsuranceComesBack (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LentOpStep op) :
-    LentInsuranceComesBack := by
+theorem lentCrossMarginBufferComesBack (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, LentOpStep op) :
+    LentCrossMarginBufferComesBack := by
   intro dep dex k c way is active settled
   obtain ⟨reached, owes⟩ := owes_reached each way
   have held := (owes is active).covers fun p isP => due_settled (settled p isP)
   have lending := (((Never.reached_sane Never.opsStep reached).2 dex).2.2.1 k is).1
-  have nothing : (marketAt c k).realizedPool = 0 ∨ (marketAt c k).insFronted = 0 :=
+  have nothing : (marketAt c k).realizedPool = 0 ∨ (marketAt c k).crossMarginLent = 0 :=
     lending.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   rcases nothing with empty | done
   · rw [empty, UInt64.toNat_zero] at held
-    exact UInt64.toNat_inj.mp (show (marketAt c k).insFronted.toNat = 0 by omega)
+    exact UInt64.toNat_inj.mp (show (marketAt c k).crossMarginLent.toNat = 0 by omega)
   · exact done
 
 end Percolator.Core.Proofs.Lent

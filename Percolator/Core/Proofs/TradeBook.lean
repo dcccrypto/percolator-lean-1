@@ -7,15 +7,15 @@ namespace Percolator.Core.Proofs.TradeBook
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith Percolator
 open Percolator.Core.Impl.Settle Percolator.Core.Impl.TradeBook Percolator.Core.Proofs.Settle
 
-/-- What the market may use for the limit of lent insurance. -/
-def backing (p : Pool) : UInt64 := p.insurance + least p.lent (most - p.insurance)
+/-- What the market may use for the limit of lent cross-margin buffer. -/
+def backing (p : Pool) : UInt64 := p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)
 
-theorem backing_toNat (p : Pool) : (backing p).toNat = min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) := by
-  have b1 := p.insurance.toNat_lt
+theorem backing_toNat (p : Pool) : (backing p).toNat = min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) := by
+  have b1 := p.crossMarginBuffer.toNat_lt
   have b2 := p.lent.toNat_lt
-  have r1 := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
+  have r1 := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
   rw [most_toNat] at r1
-  have r2 := least_toNat p.lent (most - p.insurance)
+  have r2 := least_toNat p.lent (most - p.crossMarginBuffer)
   unfold backing
   rw [add_toNat (by omega)]
   omega
@@ -24,24 +24,24 @@ theorem backing_toNat (p : Pool) : (backing p).toNat = min (p.insurance.toNat + 
 def pays (p : Pool) (paid : UInt64) : Pool :=
   let lend := paid - least paid p.cash
   { p with
-    owed := p.owed - paid, cash := p.cash - least paid p.cash, insurance := p.insurance - lend
+    owed := p.owed - paid, cash := p.cash - least paid p.cash, crossMarginBuffer := p.crossMarginBuffer - lend
     lent := p.lent + lend }
 
 /-- `payGains` pays `paid` exactly under these conditions. -/
 theorem payGains_iff {inPart : Bool} (t : Terms) (p : Pool) (x : Trader) (r : Pool × Trader) :
     (payGains inPart t p x).eval = .ok r ↔ ∃ limit funds paid : UInt64,
       (bpsFloor (backing p) t.lendBps).eval = .ok limit ∧
-      funds.toNat = p.cash.toNat + min p.insurance.toNat (limit.toNat - p.lent.toNat) ∧
+      funds.toNat = p.cash.toNat + min p.crossMarginBuffer.toNat (limit.toNat - p.lent.toNat) ∧
       paid = payable inPart t.active p funds x.unpaid ∧
-      paid.toNat - p.cash.toNat ≤ p.insurance.toNat ∧ paid.toNat ≤ p.owed.toNat ∧
+      paid.toNat - p.cash.toNat ≤ p.crossMarginBuffer.toNat ∧ paid.toNat ≤ p.owed.toNat ∧
       x.cash.toNat + paid.toNat < 2 ^ 64 ∧
       r = (pays p paid, { x with cash := x.cash + paid, unpaid := x.unpaid - paid }) := by
   have rest (paid : UInt64) : (paid - least paid p.cash).toNat = paid.toNat - p.cash.toNat := by
     have := least_toNat paid p.cash
     rw [sub_toNat (by omega)]
     omega
-  have usable (limit : UInt64) : (least p.insurance (excess limit p.lent)).toNat =
-      min p.insurance.toNat (limit.toNat - p.lent.toNat) := by rw [least_toNat, excess_toNat]
+  have usable (limit : UInt64) : (least p.crossMarginBuffer (excess limit p.lent)).toNat =
+      min p.crossMarginBuffer.toNat (limit.toNat - p.lent.toNat) := by rw [least_toNat, excess_toNat]
   simp only [payGains, Impl.Settle.poolFunds, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
   constructor
   · rintro ⟨funds, ⟨limit, h2, h3⟩, ins, h4, owed, h5, cash, h6, h⟩
@@ -120,7 +120,7 @@ theorem payBoth_eq {t : Terms} {p p' : Pool} {a b a' b' : Trader} (h : (payBoth 
     have m1 := least_toNat a.unpaid p.cash
     have s1 := sub_toNat (a := a.unpaid) (b := least a.unpaid p.cash) (by omega)
     have s2 := sub_toNat (a := p.cash) (b := least a.unpaid p.cash) (by omega)
-    have s3 := sub_toNat (a := p.insurance) (b := a.unpaid - least a.unpaid p.cash) (by omega)
+    have s3 := sub_toNat (a := p.crossMarginBuffer) (b := a.unpaid - least a.unpaid p.cash) (by omega)
     have b0 := limit.toNat_lt
     have b1 := p.lent.toNat_lt
     have s4 := add_toNat (a := p.lent) (b := a.unpaid - least a.unpaid p.cash) (by omega)

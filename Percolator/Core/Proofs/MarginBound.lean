@@ -81,7 +81,7 @@ theorem needed_le (l : Rec.Leg) (m : Rec.Market) (bps : UInt64) (limits : Limits
 theorem margins_le (l : Rec.Leg) (m : Rec.Market) (limits : Limits m)
     (inside : l.rawBasis.toNat ≤ (sideUnits l m).toNat) : mm l m ≤ 2 ^ 57 ∧ im l m ≤ 2 ^ 57 := by
   have h := limits
-  obtain ⟨-, -, -, -, -, -, -, -, ⟨-, mmim⟩, imb, -⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, ⟨-, mmim, -⟩, imb, -⟩ := h
   exact ⟨needed_le l m _ limits (UInt64.le_trans mmim imb) inside, needed_le l m _ limits imb inside⟩
 
 /-- A position holds at most the units of its side, if the market counts its holder's units. -/

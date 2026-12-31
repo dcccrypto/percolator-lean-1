@@ -4,6 +4,7 @@ import Percolator.Core.Proofs.CrossMarginRefresh
 import Percolator.Core.Proofs.TakeoverSentences
 import Percolator.Core.Proofs.PortfolioThen
 import Percolator.Core.Proofs.StoryShown
+import Percolator.Core.Proofs.ThinLock
 
 /-! # Headline 1b: unpaid gains protect my positions too
 
@@ -80,6 +81,36 @@ private theorem broke_has_nothing {op : UInt8} (r : PortfolioText.Call op) (l : 
     PortfolioMoney.le_sum (f := shortBy r.c) member
   rw [same] at positive over both
   have own := booked_of_short r.c l positive
+  unfold ownMoney
+  omega
+
+/-- A spent position has less than three fifths of its margin: what Op 12 finds left of its lock is below one price
+step, and nothing else of mine can pay for it. -/
+private theorem spent_below {op : UInt8} (r : PortfolioText.Call op) (h : r.Happened)
+    (isP : PortfolioOf r.c r.pid r.dex.key r.portfolio.key) (l : Rec.Leg) (member : l ∈ r.mine) (spent : r.Spent l) :
+    ownMoney r.c r.portfolio.key l * 5 < mm l (marketAt r.c l.market) * 3 := by
+  obtain ⟨close, ⟨live, -, gainPaid, thin, -, -⟩, -⟩ := spent
+  have short : r.free ≤ PortfolioText.Call.sum r.debt r.mine := by
+    have is : op = IxOp.liquidate := close
+    subst is
+    exact (Proofs.PortfolioMoney.close_each h close).1
+  have facts := (h.2.2.1 _ isP).2.2.2 l member
+  obtain ⟨-, -, -, -, -, -, -, -, ⟨-, -, least, rule⟩, -⟩ := (h.2.2.2.1 l.market facts.1).1
+  have low := Proofs.Thin.thin_is_below_three_fifths (marketAt r.c l.market) l (r.kept l) rule
+    (UInt64.lt_iff_toNat_lt.mp least) (fun none => live (facts.2.2.2.2.1.mpr none)) thin
+  change r.kept l * 5 < mm l (marketAt r.c l.market) * 3 at low
+  have kept : r.kept l ≤ r.left l := Nat.min_le_left _ _
+  have mine : r.left l - r.kept l + r.paid l ≤
+      PortfolioText.Call.sum (fun x => r.left x - r.kept x + r.paid x) r.mine :=
+    PortfolioMoney.le_sum (f := fun x => r.left x - r.kept x + r.paid x) member
+  have one : shortBy r.c l ≤ ((positions r.c r.portfolio.key).map (shortBy r.c)).sum :=
+    PortfolioMoney.le_sum (f := shortBy r.c) member
+  have all : PortfolioText.Call.sum r.debt r.mine = ((positions r.c r.portfolio.key).map (shortBy r.c)).sum := rfl
+  have free : r.free = (portfolioAt r.c r.portfolio.key).capital.toNat +
+      PortfolioText.Call.sum (fun x => r.left x - r.kept x + r.paid x) r.mine := rfl
+  have debt : shortBy r.c l = (-(booked r.c l)).toNat - l.lockedMm.toNat := rfl
+  have left : r.left l = l.lockedMm.toNat - (-(booked r.c l)).toNat := rfl
+  have gain : r.gain l = (booked r.c l).toNat := rfl
   unfold ownMoney
   omega
 
@@ -200,11 +231,13 @@ private theorem portfolio_keeps {op : UInt8} (r : PortfolioText.Call op) (which 
       ∀ a ∈ r.markets, MarketOf r.c r.pid r.dex.key a.key := by
     rcases which with h | h
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.refresh.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := (·.c)) (mk := fun _ next => next)
+          Impl.PortfolioProgram.refresh.wellFormed r
         (Proofs.PortfolioRan.refresh_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1⟩
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.closeBroken.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := fun _ => 0) (mk :=
+          Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0)) Impl.PortfolioProgram.closeBroken.wellFormed r
         (Proofs.PortfolioRan.close_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1⟩
   by_cases mine : p = r.portfolio.key
@@ -221,7 +254,9 @@ private theorem portfolio_keeps {op : UInt8} (r : PortfolioText.Call op) (which 
       have nonneg : (0 : Int) ≤ (mm l (marketAt r.c l.market) : Int) * 3 :=
         Int.mul_nonneg (Int.natCast_nonneg _) (by decide)
       omega
-    · have stays := (Proofs.PortfolioThen.positionsStay r which h).1 l member broke
+    by_cases spent : r.Spent l
+    · exact .inr (spent_below r h checked.1 l member spent)
+    · have stays := (Proofs.PortfolioThen.positionsStay r which h).1 l member broke spent
       obtain ⟨l', now, eq⟩ := stays.2 fun done => by
         simp only [done.1, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true] at side
       refine .inl ⟨l', now, ?_, ?_, ?_⟩ <;> rw [eq]

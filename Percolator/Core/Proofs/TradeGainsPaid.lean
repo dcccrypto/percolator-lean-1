@@ -25,10 +25,10 @@ theorem still_cannot {t : Terms} {p p' : Pool} {x x' : Impl.Settle.Trader} (h : 
     ite_eq_right (show ¬ (t.active = true ∧ false = true) from fun c => Bool.false_ne_true c.2)] at exact_
   obtain ⟨-, -, -, flows, owed⟩ := exact_
   have c := flows.cash
-  have i := flows.insurance
+  have i := flows.crossMarginBuffer
   have l := flows.lent
   have c' : p'.cash.toNat = p.cash.toNat := by omega
-  have i' : p'.insurance.toNat = p.insurance.toNat := by omega
+  have i' : p'.crossMarginBuffer.toNat = p.crossMarginBuffer.toNat := by omega
   have l' : p'.lent.toNat = p.lent.toNat := by omega
   unfold Portfolio.CanPay at cannot ⊢
   rw [c', i', l', show p'.owed.toNat = p.owed.toNat by omega]

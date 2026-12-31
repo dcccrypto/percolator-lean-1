@@ -141,7 +141,7 @@ theorem credits_exist {side : Result → Position} : ∀ {rs : List (Offer × Re
 theorem money_after : ∀ (rs : List (Offer × Result)), (∀ r ∈ rs, r.1.run.eval = .ok r.2) →
     total (takers rs) (·.new.lock) + total (takers rs) (·.tally.freed) + total (takers rs) (·.tally.gets) +
         total (lps rs) (·.new.lock) + total (lps rs) (·.tally.freed) + total (lps rs) (·.tally.gets) ≤
-      (rs.map fun r => r.1.book.pool.cash.toNat + r.1.book.pool.insurance.toNat + r.1.book.fees.toNat).sum +
+      (rs.map fun r => r.1.book.pool.cash.toNat + r.1.book.pool.crossMarginBuffer.toNat + r.1.book.fees.toNat).sum +
         total (takers rs) (·.old.lock) + total (takers rs) (·.tally.debt) + total (takers rs) (·.tally.pays) +
         total (lps rs) (·.old.lock) + total (lps rs) (·.tally.debt) + total (lps rs) (·.tally.pays)
   | [], _ => Nat.le_refl _
@@ -161,7 +161,7 @@ theorem whole_works {p q : Purse} {l : List Offer} {youngT youngM : Bool} {other
     (ok : (whole youngT youngM otherT otherM p q l).eval = .ok (rs, x, y))
     (startT : p.sum = ⟨0, 0, 0, 0, false⟩) (startM : q.sum = ⟨0, 0, 0, 0, false⟩)
     (inT : Within p (takers rs)) (inM : Within q (lps rs))
-    (held : (l.map fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat + f.book.fees.toNat).sum +
+    (held : (l.map fun f => f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat + f.book.fees.toNat).sum +
       p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64) :
     ∃ (vs : List (Offer × Filled)) (creditT creditM t u : UInt64), vs.map (·.1) = l ∧ results vs = rs ∧
       (∀ v ∈ vs, v.1.run.eval = .ok (resultOf v.2) ∧

@@ -2,7 +2,7 @@ import Percolator.Core.Proofs.SaneLimits
 import Percolator.Core.Proofs.TakeoverKeeps
 
 /-!
-# A takeover keeps `Sane` in every DEX and the rules of lent insurance
+# A takeover keeps `Sane` in every DEX and the rules of lent cross-margin buffer
 -/
 set_option autoImplicit false
 
@@ -329,7 +329,7 @@ theorem premiumSlot_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid 
   rw [f.market.2, marketWith_kept (market_kept done sane f)]
   rfl
 
-/-- Lent insurance: the takeover moves no money of the market. -/
+/-- Lent cross-margin buffer: the takeover moves no money of the market. -/
 theorem lending_after {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) (old : Lending h.m) :
     Lending (marketAt h.after h.market) := by
   obtain ⟨-, rl, rs, legs, now⟩ := market_after done sane

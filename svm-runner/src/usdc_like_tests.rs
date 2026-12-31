@@ -2,7 +2,7 @@
 //! only with `allowFreeze = 1`.
 use super::*;
 use crate::core_reward_tests::Reward;
-use crate::insurance_tests::{Kind, Pool};
+use crate::buffer_pools_tests::{Kind, Pool};
 use crate::world::*;
 
 /// A world in which the mint has a freeze authority. The DEX is made with `allowFreeze = 1`, after the same call with 0
@@ -37,7 +37,7 @@ fn money_goes_in_and_out() {
 
 #[test]
 fn a_pool_takes_it() {
-    for kind in [Kind::Insurance, Kind::Buffer] {
+    for kind in [Kind::CrossMarginBuffer, Kind::BankruptcyBuffer] {
         // `InitPool` and two deposits of 100.
         let p = Pool::new_in(usdc_like(), kind, 0);
         assert_eq!(token_amount(&p.w.svm, &p.tok), 0);
