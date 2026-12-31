@@ -4,8 +4,8 @@ import Percolator.Oracles.Proofs.AdapterHistory
 import Percolator.Core.Proofs.RowTables
 import Percolator.Core.Proofs.Price
 import Percolator.Core.Proofs.HistoryOps
-import Percolator.Insurance.Proofs.ShareCore
-import Percolator.Insurance.Proofs.WithdrawArrives
+import Percolator.BufferPools.Proofs.ShareCore
+import Percolator.BufferPools.Proofs.WithdrawArrives
 
 /-! # A market with the oracle adapter gets its price from the feed only
 
@@ -16,7 +16,7 @@ namespace Percolator.Oracles.Proofs.PriceFromTheFeed
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.DslPdaExt Percolator Percolator.Oracles.Audit
 open Percolator.Core.Audit Percolator.Oracles.Audit.AdapterHistory Percolator.Oracles.Audit.AdapterCrank
 open Percolator.Oracles.Audit.PriceFromTheFeed
-open Percolator.Insurance.Audit.ShareValue (Step CoreRun CoreRuns)
+open Percolator.BufferPools.Audit.ShareValue (Step CoreRun CoreRuns)
 open LeanSVM.Verify.Query LeanSVM.Verify.HandlerContract LeanSVM.Verify.DslBoundCpiExt
 open LeanSVM.Verify.ConstructiveChainAuto
 open LeanSVM.Verify.VerifiedHandler
@@ -127,7 +127,7 @@ theorem core_runs_price {core : Deployment} {c c' : Chain} {runs : List CoreRun}
   | nil => exact ⟨reached, rfl, .inl ⟨rfl, rfl, rfl, rfl⟩⟩
   | @core a b z metas sg data calls runs run rest ih =>
     have next : Reached Percolator.Core.program core b :=
-      Insurance.Proofs.ShareCore.reached_then reached (.entry run (.nil _))
+      BufferPools.Proofs.ShareCore.reached_then reached (.entry run (.nil _))
     obtain ⟨live, below, -⟩ :=
       (Core.Proofs.Never.reached_numbered Core.Proofs.Never.opsStep reached).markets dex mkt was
     have dexIs := Core.Proofs.Never.everyRecordNamesARealDex core dex mkt a reached (.inl was)
@@ -156,7 +156,7 @@ theorem core_runs_price {core : Deployment} {c c' : Chain} {runs : List CoreRun}
       exact absurd same (gone_stays next rest step.1 step.2 gone is)
   | @other a b z p runs run rest ih =>
     have next : Reached Percolator.Core.program core b :=
-      Insurance.Proofs.ShareCore.reached_then reached (.entry run (.nil _))
+      BufferPools.Proofs.ShareCore.reached_then reached (.entry run (.nil _))
     obtain ⟨stays, eq⟩ := other_market reached run was
     have done := ih next stays is (by rw [eq]; exact same)
     rw [eq, entry_slot run] at done
@@ -170,7 +170,7 @@ theorem adapter_stays {ada core : Deployment} {c c' : Chain} {e : TxEntry} {runs
       AdapterHistory.settings (adapterAt c' a) = AdapterHistory.settings (adapterAt c a) := by
   have path : ∃ seen, HistoryPath (EntryStep ada) c seen c' := by
     cases step with
-    | insurance run _ _ => exact ⟨_, .entry run.step (.nil _)⟩
+    | crossMarginBuffer run _ _ => exact ⟨_, .entry run.step (.nil _)⟩
     | core _ _ forUs _ => exact ⟨_, forUs⟩
     | third forUs _ => exact ⟨_, .entry forUs (.nil _)⟩
   obtain ⟨seen, path⟩ := path
@@ -308,7 +308,7 @@ theorem core_takes_price {core mkt authority : Pubkey} {u : UInt64} {c c' : Chai
     (ran : CalleeRan core Percolator.Core.program (request u) [(mkt, true, false), (authority, false, true)] c c') :
     (marketAt c' mkt).markPrice = u ∧ (c'.acctOrEmpty mkt).data.size = (c.acctOrEmpty mkt).data.size := by
   obtain ⟨inner, linked, returns, signers, ix, post, policy, unlinked, data, -, bounds, run, accepted, rfl⟩ := ran
-  obtain ⟨priceIs, long, byte⟩ := Insurance.Proofs.WithdrawArrives.askedIs data
+  obtain ⟨priceIs, long, byte⟩ := BufferPools.Proofs.WithdrawArrives.askedIs data
   let d : Core.Audit.Cranks.Price :=
     ⟨c, core, signers, ix, metasOf [(mkt, true, false), (authority, false, true)], inner, linked, returns,
       (by decide : 2 ≤ 2), bounds, ⟨long, byte⟩, policy, unlinked⟩
@@ -337,7 +337,7 @@ theorem core_takes_price {core mkt authority : Pubkey} {u : UInt64} {c c' : Chai
 theorem core_view {ada core : Deployment} {c c' : Chain} {e : TxEntry} {runs : List CoreRun}
     (step : Step ada core c e runs c') : CoreRuns core c runs c' := by
   cases step with
-  | insurance _ forCore _ => exact forCore
+  | crossMarginBuffer _ forCore _ => exact forCore
   | core run _ _ _ => exact .core run (.nil _)
   | third _ forCore => exact .other forCore (.nil _)
 
@@ -352,7 +352,7 @@ theorem thePriceIsTheFeeds : ThePriceIsTheFeeds := by
     subst member
     exact absurd fed.alone.2.1 (unsigned _ signer)
   | third _ _ => exact absurd member List.not_mem_nil
-  | insurance run _ signed =>
+  | crossMarginBuffer run _ signed =>
     refine .inr ?_
     obtain ⟨d, ran, isA, isM, isCore, deployed⟩ :=
       only_its_crank fed run (signed r member _ signer fed.alone.2.1)

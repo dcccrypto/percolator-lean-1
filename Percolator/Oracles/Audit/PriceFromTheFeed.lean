@@ -1,4 +1,4 @@
-import Percolator.Insurance.Audit.ShareValue
+import Percolator.BufferPools.Audit.ShareValue
 import Percolator.Oracles.Audit.AdapterHistory
 
 /-!
@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace Percolator.Oracles.Audit.PriceFromTheFeed
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.DslPdaExt Percolator Percolator.Oracles.Audit
 open Percolator.Core.Audit Percolator.Oracles.Audit.AdapterHistory Percolator.Oracles.Audit.AdapterCrank
-open Percolator.Insurance.Audit.ShareValue (Step)
+open Percolator.BufferPools.Audit.ShareValue (Step)
 
 /-- The market `mkt` of the real Core gets its price from the adapter `a`: they name each other, and the market's price
 key is the address that only the adapter signs for. -/

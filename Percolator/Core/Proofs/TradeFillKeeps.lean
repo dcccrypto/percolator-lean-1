@@ -24,7 +24,7 @@ structure Kept (loss : Nat) (x y : Position) (n : Tally) : Prop where
   lock : y.lock.toNat ≤ x.lock.toNat ∧ y.lock.toNat ≤ y.mm.toNat
 
 theorem collect_ok {p p' : Pool} {money : UInt64} (h : (collect p money).eval = .ok p') :
-    p'.insurance.toNat + p'.cash.toNat = p.insurance.toNat + p.cash.toNat + money.toNat := by
+    p'.crossMarginBuffer.toNat + p'.cash.toNat = p.crossMarginBuffer.toNat + p.cash.toNat + money.toNat := by
   simp only [collect, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
   obtain ⟨_, h1, _, h2, rfl⟩ := h
   have e1 := (checkedAdd_exact h1).2.2
@@ -37,8 +37,8 @@ theorem collect_ok {p p' : Pool} {money : UInt64} (h : (collect p money).eval = 
 theorem book_ok {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
     (h : (TradeBook.book k p x).eval = .ok (p', x', debt)) :
     debt.toNat = lossOf k p x - x.cash.toNat ∧ x.cash.toNat ≤ x'.cash.toNat + lossOf k p x ∧
-    p'.insurance.toNat + p'.cash.toNat + x'.cash.toNat =
-      p.insurance.toNat + p.cash.toNat + x.cash.toNat + debt.toNat := by
+    p'.crossMarginBuffer.toNat + p'.cash.toNat + x'.cash.toNat =
+      p.crossMarginBuffer.toNat + p.cash.toNat + x.cash.toNat + debt.toNat := by
   simp only [TradeBook.book, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨⟨p1, x1, d⟩, h1, p2, h2, rfl, rfl, rfl⟩ := h
   obtain ⟨m, -, broke⟩ := settle_ok 0 h1
@@ -56,7 +56,8 @@ theorem book_ok {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
 
 theorem payGains_ok {t : Impl.Settle.Terms} {p p' : Pool} {x x' : Trader}
     (h : (payGains inPart t p x).eval = .ok (p', x')) : x.cash.toNat ≤ x'.cash.toNat ∧
-    p'.insurance.toNat + p'.cash.toNat + x'.cash.toNat = p.insurance.toNat + p.cash.toNat + x.cash.toNat := by
+    p'.crossMarginBuffer.toNat + p'.cash.toNat + x'.cash.toNat =
+        p.crossMarginBuffer.toNat + p.cash.toNat + x.cash.toNat := by
   obtain ⟨_, _, paid, -, -, -, l1, -, l3, e⟩ := (payGains_iff ..).mp h
   simp only [Prod.mk.injEq] at e
   obtain ⟨rfl, rfl⟩ := e
@@ -64,7 +65,7 @@ theorem payGains_ok {t : Impl.Settle.Terms} {p p' : Pool} {x x' : Trader}
   have m := least_toNat paid p.cash
   have s1 := sub_toNat (a := paid) (b := least paid p.cash) (by omega)
   have s2 := sub_toNat (a := p.cash) (b := least paid p.cash) (by omega)
-  have s3 := sub_toNat (a := p.insurance) (b := paid - least paid p.cash) (by omega)
+  have s3 := sub_toNat (a := p.crossMarginBuffer) (b := paid - least paid p.cash) (by omega)
   dsimp only [TradeBook.pays]
   omega
 
@@ -75,7 +76,7 @@ theorem fill_keeps {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' 
     Kept (lossOf (pick a.long m.long.k m.short.k) m.pool (asTrader a)) a a' ta ∧
     Kept (lossOf (pick b.long m.long.k m.short.k) m.pool (asTrader b)) b b' tb ∧
     -- no money appears from nowhere
-    ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.insurance.toNat +
+    ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.crossMarginBuffer.toNat +
       m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat + tb.debt.toNat := by
   obtain ⟨_, _, x, y, _, _, _, _, _, -, -, -, -, -, -, book, -, -, -, -, -, -, pa, pb, -⟩ := h.parts
   obtain ⟨p1, p2, p3, a1, b1, h1, h2, h3, h4⟩ := bookBoth_ok book

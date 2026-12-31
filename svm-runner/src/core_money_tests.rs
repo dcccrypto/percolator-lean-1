@@ -31,12 +31,13 @@ fn money_in_and_out() {
 fn an_empty_market_ends() {
     let mut w = World::new();
     let admin = w.admin.insecure_clone();
-    let (insurer, backer, rent_to) = (Keypair::new(), Keypair::new(), Address::new_unique());
+    let (cross_margin_funder, backer, rent_to) = (Keypair::new(), Keypair::new(), Address::new_unique());
     let terms =
-        Terms { insurance_auth: insurer.pubkey(), buffer_auth: backer.pubkey(), rent_to, ..w.terms() };
+        Terms { cross_margin_buffer_auth: cross_margin_funder.pubkey(), bankruptcy_buffer_auth: backer.pubkey(),
+            rent_to, ..w.terms() };
     let mkt = w.market_with(&terms);
-    w.donate(DEPOSIT_INSURANCE, mkt, 7 * U);
-    w.donate(DEPOSIT_BUFFER, mkt, 5 * U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, mkt, 7 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * U);
     w.check();
     let (start, resolve, close) =
         (w.market_ix(START_WIND_DOWN, mkt), w.market_ix(RESOLVE, mkt), w.close_market_ix(mkt, rent_to));
@@ -48,9 +49,12 @@ fn an_empty_market_ends() {
     assert_eq!(w.of_market(mkt, "status"), WINDING_DOWN);
     let price = ix_update_oracle(w.core, mkt, admin.pubkey(), PRICE);
     w.refused(price, &[&admin], "no price after the end");
+    w.refused(resolve.clone(), &[], "in the slot of the wind-down");
+    w.wait(1);
     w.send(resolve, &[]).unwrap();
     assert_eq!(w.of_market(mkt, "status"), RESOLVED);
-    for (op, who, amount) in [(WITHDRAW_INSURANCE, &insurer, 7 * U), (WITHDRAW_BUFFER, &backer, 5 * U)] {
+    for (op, who, amount) in [(WITHDRAW_CROSS_MARGIN_BUFFER, &cross_margin_funder, 7 * U), (WITHDRAW_BANKRUPTCY_BUFFER,
+        &backer, 5 * U)] {
         w.refused(close.clone(), &[], "there is still money in it");
         let tok = create_tok_acc(&mut w.svm, &w.mint, &who.pubkey(), 0);
         let theft = w.pay_ix(op, mkt, admin.pubkey(), tok, amount);

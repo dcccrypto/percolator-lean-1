@@ -8,6 +8,7 @@ import LeanSVM.Verify.ExactAccounts
 import Percolator.Core.Proofs.Committed
 import Percolator.Core.Proofs.Booked
 import Percolator.Core.Proofs.Words
+import Percolator.Core.Proofs.CleanWord
 import Percolator.Core.Audit.PayIn
 import Percolator.Core.Proofs.Records
 import Percolator.Core.Proofs.Program
@@ -31,8 +32,8 @@ open Percolator.Core.Audit.Payment
 /-- The handler of a goal. -/
 def Goal.handler : Goal → UInt64 → Handler 1 (Fin Deposit.count) 9 Seen UInt64
   | .portfolio => Impl.Deposit.collateral
-  | .insurance => Impl.Deposit.insurance
-  | .buffer => Impl.Deposit.buffer
+  | .crossMarginBuffer => Impl.Deposit.crossMarginBuffer
+  | .bankruptcyBuffer => Impl.Deposit.bankruptcyBuffer
 
 private theorem collateralEntry_eq : collateralEntry =
     exactly Deposit.count (Handler.entry Impl.Deposit.collateral LeanSVM.getClockSlot PErr.aliasedAccounts)
@@ -40,14 +41,14 @@ private theorem collateralEntry_eq : collateralEntry =
   funext fun input => congrFun (congrArg (fun entry => exactly 7 entry Err.invalidArgument)
     (funext fun _ => DslEvent.verifiedBody_eq ..)) input
 
-private theorem insuranceEntry_eq : insuranceEntry =
-    exactly Deposit.count (Handler.entry Impl.Deposit.insurance LeanSVM.getClockSlot PErr.aliasedAccounts)
+private theorem crossMarginBufferEntry_eq : crossMarginBufferEntry =
+    exactly Deposit.count (Handler.entry Impl.Deposit.crossMarginBuffer LeanSVM.getClockSlot PErr.aliasedAccounts)
       Err.invalidArgument :=
   funext fun input => congrFun (congrArg (fun entry => exactly 7 entry Err.invalidArgument)
     (funext fun _ => DslEvent.verifiedBody_eq ..)) input
 
-private theorem bufferEntry_eq : bufferEntry =
-    exactly Deposit.count (Handler.entry Impl.Deposit.buffer LeanSVM.getClockSlot PErr.aliasedAccounts)
+private theorem bankruptcyBufferEntry_eq : bankruptcyBufferEntry =
+    exactly Deposit.count (Handler.entry Impl.Deposit.bankruptcyBuffer LeanSVM.getClockSlot PErr.aliasedAccounts)
       Err.invalidArgument :=
   funext fun input => congrFun (congrArg (fun entry => exactly 7 entry Err.invalidArgument)
     (funext fun _ => DslEvent.verifiedBody_eq ..)) input
@@ -58,8 +59,8 @@ theorem Goal.routed (kind : Goal) : Attempt.Routes Percolator.Core.program kind.
       Err.invalidArgument) := by
   cases kind
   · exact collateralEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Goal.op])
-  · exact insuranceEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Goal.op])
-  · exact bufferEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Goal.op])
+  · exact crossMarginBufferEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Goal.op])
+  · exact bankruptcyBufferEntry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows, Goal.op])
 
 /-! ### What differs between the three goals -/
 
@@ -92,9 +93,9 @@ theorem takes_iff (kind : Goal) (a : ChainAcct) (pid dex : Pubkey) :
 
 /-- The one word that a payment writes into the goal. -/
 def written : Goal → UInt64 → LeanSVM.Writes
-  | .portfolio, v => Rec.Portfolio.set [.capital v]
-  | .insurance, v => Rec.Market.set [.insurance v]
-  | .buffer, v => Rec.Market.set [.buffer v]
+  | .portfolio, v => Rec.Portfolio.Put.writes (.capital v) (.put 0 Rec.Portfolio.cleanWord .nil)
+  | .crossMarginBuffer, v => Rec.Market.set [.crossMarginBuffer v]
+  | .bankruptcyBuffer, v => Rec.Market.set [.bankruptcyBuffer v]
 
 theorem safe (kind : Goal) (now : UInt64) : (kind.handler now).toUpdateN.Safe := by
   cases kind
@@ -102,7 +103,14 @@ theorem safe (kind : Goal) (now : UInt64) : (kind.handler now).toUpdateN.Safe :=
       (tSpecs := fun _ => Rec.Portfolio.accountOf Rec.Portfolio.accountSize { writable := true })
       (fun i j ne => absurd (Subsingleton.elim (α := Fin 1) i j) ne) (fun _ => .tail _ (.tail _ (.head _)))
       (fun _ => rfl) (fun _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ => ?_)
-    exact Rec.Portfolio.set_fits _ _ (by decide)
+    intro f hf
+    change f ∈ [(Rec.Portfolio.capitalOff, _), (0, Rec.Portfolio.cleanWord)] at hf
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+    rcases hf with rfl | rfl
+    · change (104 : UInt64).toNat + 8 ≤ Rec.Portfolio.accountSize.toNat
+      decide
+    · change (0 : UInt64).toNat + 8 ≤ Rec.Portfolio.accountSize.toNat
+      decide
   all_goals
     refine (Goal.handler _ now).toVerifiedHandlerN.safe
       (tSpecs := fun _ => Rec.Market.account { writable := true })
@@ -114,7 +122,8 @@ theorem bounded (kind : Goal) (now : UInt64) : (kind.handler now).toUpdateN.Boun
   cases kind
   all_goals
     refine (Goal.handler _ now).toVerifiedHandlerN.bounded (fun p hp => ?_) (fun x _ sat _ => ?_)
-    · simp only [Goal.handler, collateral, insurance, buffer, pay, List.mem_cons, List.not_mem_nil, or_false] at hp
+    · simp only [Goal.handler, collateral, crossMarginBuffer, bankruptcyBuffer, pay, List.mem_cons, List.not_mem_nil,
+        or_false] at hp
       rcases hp with rfl | rfl | rfl
       · exact ⟨trivial, trivial⟩
       · exact ⟨trivial, show 0 + 4 ≤ 80 by decide⟩
@@ -124,7 +133,7 @@ theorem bounded (kind : Goal) (now : UInt64) : (kind.handler now).toUpdateN.Boun
     · have dexSize : UInt64.ofNat (x.acct Deposit.dex).data.size = 80 :=
         (sat _ (.tail _ (.head _))).exactSize 80 rfl
       have goalSize := (sat _ (.tail _ (.tail _ (.head _)))).exactSize _ rfl
-      simp only [Goal.handler, collateral, insurance, buffer, pay, notResolved]
+      simp only [Goal.handler, collateral, crossMarginBuffer, bankruptcyBuffer, pay, notResolved]
       repeat' first
         | exact trivial
         | apply And.intro
@@ -167,10 +176,12 @@ theorem read_iff (kind : Goal) (now : UInt64) (x : Inputs (Fin Deposit.count)) (
       0 < byteArrayReadU64 x.ix 1 ∧ seen kind x = v := by
     cases kind
     all_goals
-      simp only [Goal.handler, collateral, insurance, buffer, pay, notResolved, Query.query_bind, Query.query_pure,
+      simp only [Goal.handler, collateral, crossMarginBuffer, bankruptcyBuffer, pay, notResolved, Query.query_bind,
+          Query.query_pure,
         Query.check_ok, Query.same, Query.byte, Query.word, Query.arg, Query.lamports, Query.requireLamports,
-        Query.key_account, Query.key_field, Rec.Market.q.dex, Rec.Market.q.status, Rec.Market.q.insurance,
-        Rec.Market.q.buffer, Rec.Portfolio.q.dex, Rec.Portfolio.q.capital, Rec.Dex.q.quoteMint, Rec.Dex.q.vaultPda,
+        Query.key_account, Query.key_field, Rec.Market.q.dex, Rec.Market.q.status, Rec.Market.q.crossMarginBuffer,
+        Rec.Market.q.bankruptcyBuffer, Rec.Portfolio.q.dex, Rec.Portfolio.q.capital, Rec.Dex.q.quoteMint,
+            Rec.Dex.q.vaultPda,
         Rec.Dex.q.decimals, Except.ok.injEq, exists_eq_left', exists_and_left, exists_unit_ok, decide_eq_true_eq,
         Bool.or_eq_true, beq_iff_eq, bne_iff_ne, seen, Goal.dexOf, Goal.IsOpen, Goal.holds, true_and]
       exact Iff.rfl
@@ -278,7 +289,8 @@ private theorem records {kind : Goal} {d : Call kind} (p : Did kind d d.inputs) 
       d.goal.writable ∧ IsRecord d.goal.old d.pid kind.size kind.marker := by
     cases kind
     all_goals
-      spec_facts [Goal.handler, collateral, insurance, buffer, pay, Rec.Market.account, Rec.Market.accountOf,
+      spec_facts [Goal.handler, collateral, crossMarginBuffer, bankruptcyBuffer, pay, Rec.Market.account,
+          Rec.Market.accountOf,
         Rec.Portfolio.accountOf, Rec.Dex.account, Rec.Dex.accountOf] at specs
       exact specs
   exact ⟨all.2.2, all.2.1, all.1⟩
@@ -350,26 +362,28 @@ private theorem got (kind : Goal) (data : ByteArray) (amount : UInt64) (size : k
     kind.Got data new amount ∧ byteArrayReadU32 new 0 = kind.marker ∧ kind.dexOf new = kind.dexOf data ∧
       (kind.IsOpen data → kind.IsOpen new) := by
   cases kind
-  · have fit : Rec.Portfolio.size.toNat ≤ data.size := Nat.le_trans (by decide) size
-    have now : Rec.Portfolio.readBytes (Proofs.Words.put data
-        (written .portfolio (Goal.holds .portfolio data + amount)).words) =
-        { Rec.Portfolio.readBytes data with capital := (Rec.Portfolio.readBytes data).capital + amount } :=
-      (congrArg Rec.Portfolio.readBytes (put_eq ..)).trans (Rec.Portfolio.readBytes_set data _ fit)
-    exact ⟨now, put_eq .. ▸ Rec.Portfolio.set_marker data _ fit marker, congrArg (·.dex) now, fun _ => trivial⟩
+  · have fit : 136 ≤ data.size := Nat.le_trans (by decide) size
+    have clean := Percolator.Core.Proofs.CleanWord.clean fit ((Rec.Portfolio.readBytes data).capital + amount)
+    rw [show Proofs.Words.put data (written .portfolio (Goal.holds .portfolio data + amount)).words =
+      Proofs.Words.put data [(104, (Rec.Portfolio.readBytes data).capital + amount), (0, Rec.Portfolio.cleanWord)] from
+      rfl]
+    exact ⟨clean.1, clean.2, congrArg (·.dex) clean.1, fun _ => trivial⟩
   all_goals
     have fit : Rec.Market.size.toNat ≤ data.size := size
     first
       | have now : Rec.Market.readBytes (Proofs.Words.put data
-            (written .insurance (Goal.holds .insurance data + amount)).words) =
-            { Rec.Market.readBytes data with insurance := (Rec.Market.readBytes data).insurance + amount } :=
+            (written .crossMarginBuffer (Goal.holds .crossMarginBuffer data + amount)).words) =
+            { Rec.Market.readBytes data with crossMarginBuffer :=
+                (Rec.Market.readBytes data).crossMarginBuffer + amount } :=
           (congrArg Rec.Market.readBytes (put_eq ..)).trans (Rec.Market.readBytes_set data _ fit)
         refine ⟨now, put_eq .. ▸ Rec.Market.set_marker data _ fit marker, congrArg (·.dex) now, fun isOpen => ?_⟩
         unfold Goal.IsOpen at isOpen ⊢
         rw [now]
         exact isOpen
       | have now : Rec.Market.readBytes (Proofs.Words.put data
-            (written .buffer (Goal.holds .buffer data + amount)).words) =
-            { Rec.Market.readBytes data with buffer := (Rec.Market.readBytes data).buffer + amount } :=
+            (written .bankruptcyBuffer (Goal.holds .bankruptcyBuffer data + amount)).words) =
+            { Rec.Market.readBytes data with bankruptcyBuffer :=
+                (Rec.Market.readBytes data).bankruptcyBuffer + amount } :=
           (congrArg Rec.Market.readBytes (put_eq ..)).trans (Rec.Market.readBytes_set data _ fit)
         refine ⟨now, put_eq .. ▸ Rec.Market.set_marker data _ fit marker, congrArg (·.dex) now, fun isOpen => ?_⟩
         unfold Goal.IsOpen at isOpen ⊢
@@ -381,9 +395,11 @@ private theorem legs_same (data : ByteArray) (v : UInt64) :
     positionIn (Proofs.Words.put data (written .portfolio v).words) = positionIn data := by
   funext j
   have clear : Proofs.Words.Clear (written .portfolio v).words (136 + j * 96) 96 := fun w hw => by
-    have : w = (104, v) := List.mem_singleton.mp hw
-    subst this
-    exact .inr (by change 104 + 8 ≤ _; omega)
+    change w ∈ [(Rec.Portfolio.capitalOff, v), (0, Rec.Portfolio.cleanWord)] at hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl
+    · exact .inr (by change 104 + 8 ≤ _; omega)
+    · exact .inr (by change 0 + 8 ≤ _; omega)
   rw [Proofs.Words.positionIn_eq, Proofs.Words.positionIn_eq]
   exact Proofs.Words.leg_other clear data
 
@@ -544,10 +560,10 @@ theorem books (kind : Goal) (d : Call kind) (ok : d.ok)
         ite_eq_left rfl, viewNew, viewOld]
       change Rec.Market.readBytes d.goal.new.data = _ at sum
       rw [sum]
-    · have more := added (Rec.Market.readBytes d.goal.old.data).insurance d.amount room
+    · have more := added (Rec.Market.readBytes d.goal.old.data).crossMarginBuffer d.amount room
       simp only 
       omega
-    · have more := added (Rec.Market.readBytes d.goal.old.data).buffer d.amount room
+    · have more := added (Rec.Market.readBytes d.goal.old.data).bankruptcyBuffer d.amount room
       simp only 
       omega
   have vaultToken : tokens d.after d.vault.key = tokens d.c d.vault.key + d.amount.toNat := by
@@ -678,8 +694,8 @@ theorem staysSane (kind : Goal) (d : Call kind) (dex : Pubkey) (ok : d.ok) (sane
   -- What the two kinds of record at the goal keep.
   have keeps : (MarketOf d.after d.pid dex d.goal.key ↔ MarketOf d.c d.pid dex d.goal.key) ∧
       (PortfolioOf d.after d.pid dex d.goal.key ↔ PortfolioOf d.c d.pid dex d.goal.key) ∧
-      (MarketOf d.c d.pid dex d.goal.key → ∃ insurance buffer, marketAt d.after d.goal.key =
-        { marketAt d.c d.goal.key with insurance := insurance, buffer := buffer }) ∧
+      (MarketOf d.c d.pid dex d.goal.key → ∃ crossMarginBuffer bankruptcyBuffer, marketAt d.after d.goal.key =
+        { marketAt d.c d.goal.key with crossMarginBuffer := crossMarginBuffer, bankruptcyBuffer := bankruptcyBuffer }) ∧
       (PortfolioOf d.c d.pid dex d.goal.key → positions d.after d.goal.key = positions d.c d.goal.key ∧
         positionIn (d.after.acctOrEmpty d.goal.key).data = positionIn (d.c.acctOrEmpty d.goal.key).data ∧
         (SumsExact (d.c.acctOrEmpty d.goal.key).data →
@@ -739,13 +755,14 @@ theorem staysSane (kind : Goal) (d : Call kind) (dex : Pubkey) (ok : d.ok) (sane
       exact ⟨fun m => absurd m (noRecord _ _ new).2, fun m => absurd m (noRecord _ _ (.inl old)).2⟩
     unfold PortfolioOf portfolioAt
     rw [apart k here token]
-  have recs (k : Pubkey) (is : MarketOf d.c d.pid dex k) : ∃ insurance buffer,
-      marketAt d.after k = { marketAt d.c k with insurance := insurance, buffer := buffer } := by
+  have recs (k : Pubkey) (is : MarketOf d.c d.pid dex k) : ∃ crossMarginBuffer bankruptcyBuffer,
+      marketAt d.after k = { marketAt d.c k with crossMarginBuffer := crossMarginBuffer,
+                                                 bankruptcyBuffer := bankruptcyBuffer } := by
     by_cases here : k = d.goal.key
     · subst here
       exact keeps.2.2.1 is
     have out : k ∉ [d.source.key, d.vault.key] := fun token => (noRecord _ _ (.inl (tokenSize k token).1)).1 is
-    refine ⟨(marketAt d.c k).insurance, (marketAt d.c k).buffer, ?_⟩
+    refine ⟨(marketAt d.c k).crossMarginBuffer, (marketAt d.c k).bankruptcyBuffer, ?_⟩
     unfold marketAt
     rw [apart k here out]
   have pfls (q : Pubkey) (is : PortfolioOf d.c d.pid dex q) : positions d.after q = positions d.c q ∧
@@ -821,7 +838,8 @@ theorem works : Works := by
         d.goal.writable ∧ IsRecord d.goal.old d.pid kind.size kind.marker := ⟨signed, dex, goalW, record⟩
     cases kind
     all_goals
-      spec_facts [Goal.handler, collateral, insurance, buffer, pay, Rec.Market.account, Rec.Market.accountOf,
+      spec_facts [Goal.handler, collateral, crossMarginBuffer, bankruptcyBuffer, pay, Rec.Market.account,
+          Rec.Market.accountOf,
         Rec.Portfolio.accountOf, Rec.Dex.account, Rec.Dex.accountOf]
       exact all
   have linked : Linked kind d.inputs :=

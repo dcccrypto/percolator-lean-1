@@ -23,7 +23,7 @@ variable {n : Nat} {len : UInt64} {la ll : Nat} {α M P L A γ σ o ρ τ φ π 
 
 /-- What the three have in common: the numbers of a market, of a position, and of a portfolio's header are written, and
     nothing else. -/
-structure Plain (h : OfferCall n len la 96 456 ll α M P L A γ σ o ρ τ φ π μ κ) (a b : Fin n) : Prop where
+structure Plain (h : OfferCall n len la 96 (Rec.Market.size.toNat) ll α M P L A γ σ o ρ τ φ π μ κ) (a b : Fin n) : Prop where
   taker : h.reads.taker = holdings a
   maker : h.reads.maker = holdings b
   market : ∀ r, ∃ m, h.perAnswer.marketWords r = bookWords m
@@ -31,7 +31,7 @@ structure Plain (h : OfferCall n len la 96 456 ll α M P L A γ σ o ρ τ φ π
   top : ∀ u, h.atEnd.topUp = some u → ∀ v, (∃ l, u.words v = .put Rec.Leg.lockedMmOff l .nil) ∨ u.words v = .nil
   head : ∀ v, (∃ p, h.atEnd.takerHead v = headWords p) ∧ ∃ p, h.atEnd.makerHead v = headWords p
 
-variable {h : OfferCall n len la 96 456 ll α M P L A γ σ o ρ τ φ π μ κ} {a b : Fin n}
+variable {h : OfferCall n len la 96 (Rec.Market.size.toNat) ll α M P L A γ σ o ρ τ φ π μ κ} {a b : Fin n}
 
 /-- The table `t` as the program changes it: the header stays. -/
 def Low (d d' : ByteArray) : Prop := d'.size = d.size ∧ ∀ i < 136, byteArrayRead d' i = byteArrayRead d i
@@ -44,7 +44,7 @@ private theorem low_of {d d' : ByteArray} {j : Nat} {l : Rec.Leg} (upd : Upd d d
 private theorem Low.refl (d : ByteArray) : Low d d := ⟨rfl, fun _ _ => rfl⟩
 
 /-- A passed market that is traded, and what is written into it. -/
-def Market (h : OfferCall n len la 96 456 ll α M P L A γ σ o ρ τ φ π μ κ) (x : Query.Inputs (Fin n))
+def Market (h : OfferCall n len la 96 (Rec.Market.size.toNat) ll α M P L A γ σ o ρ τ φ π μ κ) (x : Query.Inputs (Fin n))
     (p : Pubkey × ByteArray) : Prop :=
   ∃ q ∈ x.rest.zipIdx, h.traded x q.2 = true ∧ q.1.key = p.1 ∧ SameNames q.1.acct.data p.2
 

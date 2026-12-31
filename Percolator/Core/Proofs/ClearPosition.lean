@@ -356,7 +356,6 @@ theorem closeOne_works {s : Seen} (settled : s.entryK = (if s.side == SIDE_LONG 
   generalize hx : mineSeen s = x at *
   generalize hn : numbersSeen s = n at *
   have hc := n.contracts.toNat_lt
-  have ha : ADL_ONE.toNat = 1000000000 := rfl
   have word {a : Nat} (h : a < 2 ^ 64) : (UInt64.ofNat a).toNat = a := by
     rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
   have fits : held x n ≤ n.contracts.toNat := by

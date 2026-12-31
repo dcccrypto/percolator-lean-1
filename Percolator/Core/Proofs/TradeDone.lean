@@ -45,7 +45,7 @@ def termsOf (m : Rec.Market) : TradeStep.Terms where
 def bookOf (m : Rec.Market) : Book where
   long := ⟨m.kLong, m.oiLong, m.rawBasisLong⟩
   short := ⟨m.kShort, m.oiShort, m.rawBasisShort⟩
-  pool := ⟨m.realizedPool, m.insurance, m.totalPosPnl, m.insFronted⟩
+  pool := ⟨m.realizedPool, m.crossMarginBuffer, m.totalPosPnl, m.crossMarginLent⟩
   openLegs := m.activeLegs
   fees := m.rewardAccrued
   premium := m.premiumEwma
@@ -56,8 +56,8 @@ def bookOf (m : Rec.Market) : Book where
 def marketWith (m : Rec.Market) (b : Book) : Rec.Market :=
   { m with
     oiLong := b.long.contracts, rawBasisLong := b.long.units, oiShort := b.short.contracts
-    rawBasisShort := b.short.units, realizedPool := b.pool.cash, insurance := b.pool.insurance
-    totalPosPnl := b.pool.owed, insFronted := b.pool.lent, activeLegs := b.openLegs, rewardAccrued := b.fees
+    rawBasisShort := b.short.units, realizedPool := b.pool.cash, crossMarginBuffer := b.pool.crossMarginBuffer
+    totalPosPnl := b.pool.owed, crossMarginLent := b.pool.lent, activeLegs := b.openLegs, rewardAccrued := b.fees
     premiumEwma := b.premium, premiumSlot := b.premiumSlot, fundingOwed := b.fundingOwed }
 
 /-- The position that a record holds. -/

@@ -61,7 +61,7 @@ theorem Real.credit_eq (r : Real c pid dex f) (gain : Nat) :
   · rw [ite_eq_right (fun e => h (on.mp e)), ite_eq_right h]
 
 theorem inLimits_of {m : Rec.Market} (limits : Limits m) : InLimits (termsOf m) (bookOf m) := by
-  obtain ⟨-, l1, l2, l3, l4, l5, l6, value, ⟨-, order⟩, im, -, lend, floor, -, mark, -⟩ := limits
+  obtain ⟨-, l1, l2, l3, l4, l5, l6, value, ⟨-, order, -⟩, im, -, lend, floor, -, mark, -⟩ := limits
   have o := UInt64.le_iff_toNat_le.mp order
   have i : m.imBps.toNat ≤ 10000 := UInt64.le_iff_toNat_le.mp im
   have top : max m.oiLong.toNat m.oiShort.toNat * m.markPrice.toNat ≤ 10 ^ 23 :=

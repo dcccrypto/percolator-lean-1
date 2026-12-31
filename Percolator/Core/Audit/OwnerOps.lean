@@ -54,7 +54,7 @@ def CloseMkt.Allowed (d : CloseMkt) : Prop :=
   let m := d.mkt.before
   d.metas.length = 2 ∧ d.Distinct ∧ d.ix.size = 1 ∧ d.mkt.writable ∧ d.dest.writable ∧ MarketAt d.mkt.old d.pid ∧
   m.status = STATUS_RESOLVED ∧ m.rentTo = d.dest.key ∧ m.activeLegs = 0 ∧ m.totalPosPnl = 0 ∧
-  m.realizedPool = 0 ∧ m.insurance = 0 ∧ m.buffer = 0 ∧ m.rewardAccrued = 0 ∧
+  m.realizedPool = 0 ∧ m.crossMarginBuffer = 0 ∧ m.bankruptcyBuffer = 0 ∧ m.rewardAccrued = 0 ∧
   Fits (d.dest.old.lamports.toNat + d.mkt.old.lamports.toNat)
 def CloseMkt.OnlyIf : Prop := ∀ d : CloseMkt, d.ok → d.Allowed
 def CloseMkt.Works : Prop := ∀ d : CloseMkt, d.Allowed → d.ok

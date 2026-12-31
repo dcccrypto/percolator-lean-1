@@ -11,7 +11,7 @@ import Percolator.Core.Abi.Fixtures
 
 What `Headline.KeepsSane` assumes of a payout of a pot and of a claim on a resolved market, met together
 for the DEX of the call. The three pots are paid out of the history after Ann has taken out money. The
-signature of a pot's key is given here by hand: it is an address of the Insurance program, which signs by calling.
+signature of a pot's key is given here by hand: it is an address of the BufferPools program, which signs by calling.
 The claim is on a market made by hand, with a gain of 5 and a pool of 4.
 -/
 set_option autoImplicit false
@@ -38,13 +38,18 @@ def reward : PotPayout.Call .reward :=
 theorem reward_allowed : reward.Allowed := by
   unfold PotPayout.Call.Allowed Attempt.Distinct IsRecord
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_⟩
+    ?_, ?_, ?_, ?_⟩
   all_goals
     first
       | decide +kernel
       | exact List.mem_singleton_self _
       | (change metaIsWritable _ _ = true
          decide +kernel)
+      | (intro h
+         first
+         | (cases h; done)
+         | (unfold PotPayout.Countable; decide +kernel)
+         | exact ⟨by decide +kernel, by decide +kernel⟩)
 
 theorem reward_ready : reward.TokensReady := by
   refine ⟨?_, show ed25519IsOffCurve vault = true by decide +kernel, by decide +kernel⟩
@@ -60,8 +65,8 @@ theorem reward_paid : reward.ok ∧ Sane reward.c reward.pid reward.dex.key ∧ 
 /-! ### A part of each pot -/
 
 def potKey : PotPayout.Pot → Pubkey
-  | .insurance => insuranceKey
-  | .buffer => bufferKey
+  | .crossMarginBuffer => crossMarginBufferKey
+  | .bankruptcyBuffer => bankruptcyBufferKey
   | .reward => rewardKey
 
 def payout (pot : PotPayout.Pot) : PotPayout.Call pot :=
@@ -74,13 +79,18 @@ theorem payout_allowed (pot : PotPayout.Pot) : (payout pot).Allowed := by
   all_goals
     unfold PotPayout.Call.Allowed Attempt.Distinct IsRecord
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_⟩
+      ?_, ?_, ?_, ?_⟩
     all_goals
       first
         | decide +kernel
         | exact List.mem_singleton_self _
         | (change metaIsWritable _ _ = true
            decide +kernel)
+        | (intro h
+           first
+           | (cases h; done)
+           | (unfold PotPayout.Countable; decide +kernel)
+           | exact ⟨by decide +kernel, by decide +kernel⟩)
 
 theorem payout_ready (pot : PotPayout.Pot) : (payout pot).TokensReady := by
   cases pot
@@ -109,7 +119,7 @@ open Percolator.Core.Proofs.ClearPosition.Examples (key bytes fast)
 def resolved : ChainAcct :=
   ⟨key 11, key 1, 1, bytes Rec.Market.size.toNat [(0, 0x4D), (1, 0x4B), (2, 0x54), (3, 0x50), (4, STATUS_RESOLVED),
       (8, 7), (16, 10),
-    (112, 9), (280, 100), (303, 0x40), (455, 0x40), (360, 4), (376, 5), (408, 4), (416, 5)], false⟩
+    (112, 9), (280, 100), (303, 0x40), (455, 0x40), (360, 4), (376, 5), (408, 4), (416, 5), (256, 1)], false⟩
 
 /-- A closed position in that market, with a gain of 5 that is not paid yet. -/
 def owed : ChainAcct :=
@@ -211,7 +221,7 @@ theorem sane_resolved : Sane resolvedChain (key 1) (key 10) := by
     exact ⟨limits, by decide +kernel⟩
   · rcases hk with ⟨-, hk⟩ | hk | hk
     · exact rich (n := 79) hk.2.1
-    · exact rich (n := 455) hk.2.1
+    · exact rich (n := 471) hk.2.1
     · exact rich (n := 903) hk.2.1
 
 def claim : Resolve.ClaimCall where

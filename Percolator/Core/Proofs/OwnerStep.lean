@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.NeverStep
 import Percolator.Core.Proofs.Price
 import Percolator.Core.Proofs.Cranks
@@ -28,11 +29,11 @@ theorem price_kept (d : Price) (ok : d.ok) : Kept d.pid d.mkt.before.dex d.sg d.
       unfold OnlyMarketCounters
       rw [now]
       rfl
-    have kept : d.mkt.after.insurance = d.mkt.before.insurance ∧
-        d.mkt.after.insFronted = d.mkt.before.insFronted := by
+    have kept : d.mkt.after.crossMarginBuffer = d.mkt.before.crossMarginBuffer ∧
+        d.mkt.after.crossMarginLent = d.mkt.before.crossMarginLent := by
       rw [now]
       exact ⟨rfl, rfl⟩
-    exact .market was is rfl rules (insurance_more (Nat.le_of_eq (congrArg UInt64.toNat kept.1.symm)) kept.2)
+    exact .market was is rfl rules (crossMarginBuffer_more (Nat.le_of_eq (congrArg UInt64.toNat kept.1.symm)) kept.2)
   · exact .same (d.after_of_onlyChanges ok only (by simpa using mine))
 
 theorem price_opStep : SaneOpStep IxOp.updateOracle := by
@@ -107,6 +108,19 @@ theorem closePortfolio_opStep : SaneOpStep IxOp.closeAccount := by
   exact sane_step_of_call call done (closePortfolio_kept call done) (closePortfolio_noRemains call done) named
     fun dex => OwnerSane.portfolio_sane call done dex (sane dex)
 
+open Percolator.Core.Audit in
+theorem closeEmptied_opStep : SaneOpStep IxOp.closeEmptied := by
+  refine saneOpStep_of_handler Percolator.Core.itself ?_
+  intro dep d ok _ _ numbered sane
+  obtain ⟨st, post, same, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+  have count := (exactly_ok d.fits same ran).1
+  let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+  have done : call.ok := ok
+  have was := (CloseEmptiedText.onlyIf call done).2.2.2.2.2.1
+  have named := numbered.portfolios call.pfl.before.dex call.pfl.key ⟨was.2.1, was.2.2.1, was.2.2.2, rfl⟩
+  exact sane_step_of_call call done (closeEmptied_kept call done) (closeEmptied_noRemains call done) named
+    fun dex => CloseEmptiedText.staysSane call done dex (sane dex)
+
 /-- Closing a market needs `Sane` before it: a resolved market has lent nothing. -/
 theorem closeMarket_opStep : SaneOpStep IxOp.closeMarket := by
   refine saneOpStep_of_handler Percolator.Core.itself ?_
@@ -119,7 +133,7 @@ theorem closeMarket_opStep : SaneOpStep IxOp.closeMarket := by
   have was := allowed.2.2.2.2.2.1
   have is : MarketOf call.c call.pid call.mkt.before.dex call.mkt.key := ⟨was.2.1, was.2.2.1, was.2.2.2, rfl⟩
   have limits := ((sane call.mkt.before.dex).2.2.1 _ is).1
-  have lent : call.mkt.before.insFronted = 0 := limits.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 allowed.2.2.2.2.2.2.1
+  have lent : call.mkt.before.crossMarginLent = 0 := limits.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 allowed.2.2.2.2.2.2.1
   have named := (numbered.markets _ _ is).1
   exact sane_step_of_call call done (closeMarket_kept call done lent) (closeMarket_noRemains call done) named
     fun dex => OwnerSane.market_sane call done dex (sane dex)

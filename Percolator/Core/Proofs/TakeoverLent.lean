@@ -3,7 +3,7 @@ import Percolator.Core.Proofs.TakeoverTable
 import Percolator.Core.Proofs.TakeoverTaker
 
 /-!
-# `LentInsuranceComesBack` for a takeover, from `TakeoverDone.Done`
+# `LentCrossMarginBufferComesBack` for a takeover, from `TakeoverDone.Done`
 
 The fill inside books for each of the two at most what had accrued, the market's room changes by exactly what is
 booked, and both are settled in this market afterwards. Positions in other markets stay.
@@ -51,7 +51,7 @@ private theorem settled {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
   rw [now, Int.sub_self, Int.mul_zero]
 
 /-- **4b for a takeover.** -/
-theorem lentInsuranceComesBack {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {dex k : Pubkey}
+theorem lentCrossMarginBufferComesBack {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {dex k : Pubkey}
     (fits : LossesFit h.before h.pid dex k) (owes : Owes h.before h.pid dex k) : Owes h.after h.pid dex k := by
   intro is active
   have was := was_market done sane is

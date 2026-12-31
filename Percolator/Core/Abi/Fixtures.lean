@@ -42,7 +42,7 @@ abbrev abiWMktKey : Pubkey := ⟨10, 10, 10, 10⟩
 def mkMarketAcct (status : UInt8) (lastSlot maxStale : UInt64) : ChainAcct :=
   ⟨abiMktKey, abiPid, 1, ⟨⟨[0x4D, 0x4B, 0x54, 0x50, status] ++ List.replicate 83 0 ++
     u64ToLeBytes lastSlot ++ List.replicate 16 0 ++ u64ToLeBytes maxStale ++
-    List.replicate 344 0⟩⟩, false⟩
+    List.replicate 352 0⟩⟩, false⟩
 
 def mkPortfolioAcct (owner matcher : Pubkey) : ChainAcct :=
   ⟨abiPflKey, abiPid, 1, ⟨⟨[0x50, 0x46, 0x4C, 0x4F] ++ List.replicate 52 0 ++
@@ -75,7 +75,7 @@ def mkOpenMktAcct : ChainAcct :=
     u64ToLeBytes 5000 ++ u64ToLeBytes 2800 ++ List.replicate 64 0 ++
     u64ToLeBytes 1_000_000 ++ List.replicate 8 0 ++ u64ToLeBytes 1_000_000 ++
     List.replicate 24 0 ++ u64ToLeBytes 1_000_000 ++ List.replicate 32 0 ++
-    u64ToLeBytes 100 ++ List.replicate 160 0⟩⟩, false⟩
+    u64ToLeBytes 100 ++ List.replicate 168 0⟩⟩, false⟩
 
 def mkTokAcct (key owner : Pubkey) (amt : UInt64) : ChainAcct :=
   ⟨key, splTokenProgId, 1, ⟨⟨pubkeyToBytes abiWMintKey ++ pubkeyToBytes owner ++
@@ -84,10 +84,10 @@ def mkTokAcct (key owner : Pubkey) (amt : UInt64) : ChainAcct :=
 def abiMintAcct : ChainAcct :=
   ⟨abiWMintKey, splTokenProgId, 1, ⟨⟨List.replicate 44 0 ++ [6, 1] ++ List.replicate 36 0⟩⟩, false⟩
 
-def mkDexMktAcct (status : UInt8) (ins : UInt64) : ChainAcct :=
+def mkDexMktAcct (status : UInt8) (crossMarginBuffer : UInt64) : ChainAcct :=
   ⟨abiWMktKey, abiVaultPid, 1, ⟨⟨[0x4D, 0x4B, 0x54, 0x50, status] ++ List.replicate 11 0 ++
-    pubkeyToBytes abiDexKey ++ List.replicate 136 0 ++ u64ToLeBytes ins ++
-    List.replicate 272 0⟩⟩, false⟩
+    pubkeyToBytes abiDexKey ++ List.replicate 136 0 ++ u64ToLeBytes crossMarginBuffer ++
+    List.replicate 280 0⟩⟩, false⟩
 
 abbrev openDexAcct : ChainAcct := mkDexAcct 1_000_000 1_000_000
 abbrev openPflAcct : ChainAcct := mkOpenPflAcct 300_000 280_000 500_000 1 500_000
@@ -105,7 +105,7 @@ abbrev depColAccts : List ChainAcct :=
   [openDexAcct, mkFlatPflAcct 300_000 0 0,
    openVaultAcct, openUserTokAcct, abiMintAcct]
 
-abbrev depInsAccts : List ChainAcct :=
+abbrev depPoolsAccts : List ChainAcct :=
   [openDexAcct, mkDexMktAcct 0 0,
    openVaultAcct, openUserTokAcct, abiMintAcct]
 

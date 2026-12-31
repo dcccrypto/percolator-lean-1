@@ -91,11 +91,13 @@ def SumsExact (data : ByteArray) : Prop :=
 
 /-! ### Money -/
 
-/-- The money that one account records for this DEX. A market: pool, insurance, trading fees and buffer. A portfolio:
-    free and locked money. Anything else records none. Unpaid gains are not money yet, so they do not count. -/
+/-- The money that one account records for this DEX. A market: pool, cross-margin buffer, trading fees and bankruptcy
+    buffer. A portfolio: free and locked money. Anything else records none. Unpaid gains are not money yet, so they do
+    not count. -/
 def owedBy (c : Chain) (pid dex k : Pubkey) : Nat :=
   let m := marketAt c k; let p := portfolioAt c k
-  if MarketOf c pid dex k then m.realizedPool.toNat + m.insurance.toNat + m.rewardAccrued.toNat + m.buffer.toNat
+  if MarketOf c pid dex k then m.realizedPool.toNat + m.crossMarginBuffer.toNat + m.rewardAccrued.toNat +
+      m.bankruptcyBuffer.toNat
   else if PortfolioOf c pid dex k then p.capital.toNat + p.totalLockedMm.toNat else 0
 
 def owedByAll (c : Chain) (pid dex : Pubkey) (ks : List Pubkey) : Nat := (ks.map (owedBy c pid dex)).sum

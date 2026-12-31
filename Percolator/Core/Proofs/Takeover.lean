@@ -13,7 +13,8 @@ open Percolator.Core.Proofs.TradeBook
 
 /-- The market cannot pay the gains it owes. -/
 def CannotPay (t : Terms) (p : Pool) : Prop := t.active = false ∨
-  p.cash.toNat + min p.insurance.toNat ((backing p).toNat * t.lendBps.toNat / 10000 - p.lent.toNat) < p.owed.toNat
+  p.cash.toNat + min p.crossMarginBuffer.toNat ((backing p).toNat * t.lendBps.toNat / 10000 - p.lent.toNat) <
+      p.owed.toNat
 
 /-- Nothing is left to do for this trader: his result is booked, and he has no gain that could be paid. -/
 structure Quiet (t : Terms) (k : UInt64) (p : Pool) (x : Trader) : Prop where

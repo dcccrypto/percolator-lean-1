@@ -60,6 +60,39 @@ theorem veto_majority (yes recorded current other : UInt64) : strictVetoMajority
     LeanSVM.Verify.maxU64_toNat, LeanSVM.Verify.minU64_toNat, UInt64.toNat_div, UInt64.reduceToNat]
   grind [LeanSVM.Verify.maxU64_toNat, UInt64.toNat_sub_of_le, UInt64.le_iff_toNat_le]
 
+/-- The yes votes of the target on the coins of today, `a * min c d / d`. It exists for every `d` above 0. -/
+theorem barred {a c d bar : UInt64} : (Scalar.mulDiv a (LeanSVM.Verify.minU64 c d) d).eval = .ok bar ↔
+    0 < d.toNat ∧ bar.toNat = a.toNat * min c.toNat d.toNat / d.toNat := by
+  change (if d ≠ 0 ∧ a.toNat * (LeanSVM.Verify.minU64 c d).toNat / d.toNat < 2 ^ 64 then
+      Except.ok (UInt64.ofNat (a.toNat * (LeanSVM.Verify.minU64 c d).toNat / d.toNat))
+    else .error Err.arithmeticOverflow) = .ok bar ↔ _
+  rw [LeanSVM.Verify.minU64_toNat]
+  have positive : d ≠ 0 ↔ 0 < d.toNat := by
+    rw [ne_eq, ← UInt64.toNat_inj]
+    exact Nat.pos_iff_ne_zero.symm
+  have fits : a.toNat * min c.toNat d.toNat / d.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt
+      (Nat.div_le_of_le_mul (Nat.mul_comm d.toNat a.toNat ▸ Nat.mul_le_mul_left _ (Nat.min_le_right _ _)))
+      a.toNat_lt
+  have value := UInt64.toNat_ofNat_of_lt' fits
+  by_cases nonzero : 0 < d.toNat
+  · rw [ite_eq_left ⟨positive.mpr nonzero, fits⟩]
+    constructor
+    · intro same
+      cases same
+      exact ⟨nonzero, value⟩
+    · rintro ⟨-, is⟩
+      exact congrArg _ (UInt64.toNat_inj.mp (value.trans is.symm))
+  · rw [ite_eq_right (fun h => nonzero (positive.mp h.1))]
+    exact ⟨nofun, fun h => absurd h.1 nonzero⟩
+
+/-- A veto has more votes than that exactly if it has a larger share of those coins. -/
+theorem barred_lt {a c d bar yes : UInt64} (some_ : 0 < d.toNat)
+    (is : bar.toNat = a.toNat * min c.toNat d.toNat / d.toNat) :
+    bar < yes ↔ a.toNat * min c.toNat d.toNat < yes.toNat * d.toNat := by
+  rw [UInt64.lt_iff_toNat_lt, is]
+  exact Nat.div_lt_iff_lt_mul some_
+
 /-- `dsl_unpack` for the two handlers and what they share. -/
 local macro "open_decide" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| (
   svm_query_ok [finalizeHandler, vetoHandler, ballot, Ballot.inTime] $[$loc]?
@@ -222,7 +255,8 @@ theorem veto_member : ((9 : UInt8), exactly 4 (Handler.entry vetoHandler getCloc
 /-- What the handler reads. -/
 abbrev VetoRead : Vetoed :=
   ⟨ballotOf d.veto.before d.realm.before d.mint.old (byteArrayReadU64 d.veto.old.data 0),
-    byteArrayReadU64 d.proposal.old.data 0, d.proposal.before.proposalId, d.proposal.before.yesVotes⟩
+    byteArrayReadU64 d.proposal.old.data 0, d.proposal.before.proposalId, d.proposal.before.yesVotes,
+    d.proposal.before.snapshotSupply⟩
 
 theorem veto_read (v : Vetoed) : (vetoHandler d.c.slot).read.eval d.inputs = .ok v ↔
     d.veto.before.actionKind = VETO ∧ d.veto.before.realm = d.realm.key ∧ d.realm.before.mint = d.mint.key ∧
@@ -236,15 +270,31 @@ theorem veto_read (v : Vetoed) : (vetoHandler d.c.slot).read.eval d.inputs = .ok
   · rintro ⟨kind, vetoRealm, mint, undecided, rest⟩
     exact ⟨kind, _, ⟨vetoRealm, mint, undecided, rfl⟩, rest⟩
 
-theorem veto_compute (now slot : UInt64) (p : GovProposal) (r : GovRealm) (mint : ChainAcct)
-    (first other number yes : UInt64) :
-    ((vetoHandler now).compute ⟨ballotOf p r mint first, other, number, yes⟩ slot).eval = .ok () ↔
-      InTime p r slot ∧ 0 < coins p mint ∧ coins p mint < 2 * p.yesVotes.toNat ∧
-        (yes < p.yesVotes ∨ coins p mint ≤ p.yesVotes.toNat) := by
+theorem veto_compute (now slot : UInt64) (p q : GovProposal) (r : GovRealm) (mint : ChainAcct)
+    (first other number : UInt64) :
+    ((vetoHandler now).compute ⟨ballotOf p r mint first, other, number, q.yesVotes, q.snapshotSupply⟩ slot).eval =
+      .ok () ↔ InTime p r slot ∧ Veto.Enough q p mint := by
   rw [← inTime_iff p r mint first slot]
   open_decide
-  rw [veto_majority]
-  exact Iff.rfl
+  have coinsIs : (LeanSVM.Verify.maxU64 p.snapshotSupply mint.splSupply).toNat = coins p mint :=
+    LeanSVM.Verify.maxU64_toNat _ _
+  have positive : 0 < q.snapshotSupply ↔ 0 < q.snapshotSupply.toNat := UInt64.lt_iff_toNat_lt
+  constructor
+  · rintro ⟨time, bar, divided, enough⟩
+    obtain ⟨opened, is⟩ := barred.mp divided
+    obtain ⟨some_, half, more⟩ := (veto_majority _ _ _ _).mp enough
+    exact ⟨time, some_, half, positive.mpr opened, more.imp (fun m => coinsIs ▸ (barred_lt opened is).mp m) id⟩
+  · rintro ⟨time, some_, half, opened, more⟩
+    have opened' := positive.mp opened
+    have below : q.yesVotes.toNat *
+        min (LeanSVM.Verify.maxU64 p.snapshotSupply mint.splSupply).toNat q.snapshotSupply.toNat ≤
+        q.snapshotSupply.toNat * q.yesVotes.toNat := by
+      rw [Nat.mul_comm q.yesVotes.toNat]
+      exact Nat.mul_le_mul_right _ (Nat.min_le_right _ _)
+    have fits := Nat.lt_of_le_of_lt (Nat.div_le_of_le_mul below) q.yesVotes.toNat_lt
+    have is := UInt64.toNat_ofNat_of_lt' fits
+    exact ⟨time, _, barred.mpr ⟨opened', is⟩, (veto_majority _ _ _ _).mpr
+      ⟨some_, half, more.imp (fun m => (barred_lt opened' is).mpr (coinsIs ▸ m)) id⟩⟩
 
 theorem veto_specs : (∀ p ∈ (vetoHandler d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
     (d.veto.writable ∧ IsRecord d.veto.old d.pid GovProposal.size GOV_PROP_MAGIC) ∧
@@ -299,6 +349,14 @@ theorem veto_wrote (ok : d.ok) : WroteBut d.c d.committed d.pid
   obtain ⟨-, -, -, -, -, -, -, -, -, rfl⟩ := (veto_read d v).mp read
   rw [← after] at wrote
   exact ⟨.of_agree wrote (fun _ _ => rfl) wrote.slot, calls.symm.trans silent⟩
+
+theorem veto_largerShare : Veto.LargerShareIsEnough := by
+  intro p v mint some_ half share
+  refine ⟨some_, half, ?_, Or.inl (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.min_le_left _ _)) share)⟩
+  refine UInt64.lt_iff_toNat_lt.mpr (Nat.pos_of_ne_zero fun none => ?_)
+  have zero : p.snapshotSupply.toNat = 0 := none
+  rw [zero, Nat.mul_zero] at share
+  exact absurd share (Nat.not_lt_zero _)
 
 theorem veto_effect : Veto.Effect := by
   intro d ok
