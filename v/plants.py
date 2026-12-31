@@ -13,19 +13,19 @@ code = r'''  let has (t : String) : Bool := (t.splitOn "by decide +kernel").leng
   let helper := "theorem plant_nb : ∀ p : Prop, p := by\n  intro p\n  sorry\n\n"
   let poison (t : String) := helper ++ t.replace "by decide +kernel" "by exact plant_nb _"
   let onNth (i : Nat) (f : String → String) (l : List String) := l.zipIdx.map fun (t, k) => if k == i then f t else t
-  let first (l : List String) := (l.findIdx? has).getD l.length
+  let findAt (l : List String) := (l.findIdx? has).getD l.length
   let add (x : String) (t : String) := t ++ "\n" ++ x
   let bad := "theorem plant_false : (2 : _root_.Nat) + 2 = 5 := by decide +kernel\n"
   let stepTexts := parts.steps.map fun u => "\n".intercalate u.theorems
-  if plant == "sorry_side" && first parts.side == parts.side.length then throw "PLANT NOT APPLIED"
-  if plant == "sorry_chunk" && first parts.chunks == parts.chunks.length then throw "PLANT NOT APPLIED"
-  if plant == "sorry_step" && first stepTexts == stepTexts.length then throw "PLANT NOT APPLIED"
+  if plant == "sorry_side" && findAt parts.side == parts.side.length then throw "PLANT NOT APPLIED"
+  if plant == "sorry_chunk" && findAt parts.chunks == parts.chunks.length then throw "PLANT NOT APPLIED"
+  if plant == "sorry_step" && findAt stepTexts == stepTexts.length then throw "PLANT NOT APPLIED"
   let parts : CertDump.CertParts := match plant with
-    | "sorry_side" => { parts with side := onNth (first parts.side) poison parts.side }
-    | "sorry_chunk" => { parts with chunks := onNth (first parts.chunks) poison parts.chunks }
+    | "sorry_side" => { parts with side := onNth (findAt parts.side) poison parts.side }
+    | "sorry_chunk" => { parts with chunks := onNth (findAt parts.chunks) poison parts.chunks }
     | "sorry_step" =>
       { parts with steps := parts.steps.zipIdx.map fun (u, k) =>
-          if k == first stepTexts then
+          if k == findAt stepTexts then
             { u with theorems := helper :: u.theorems.map (·.replace "by decide +kernel" "by exact plant_nb _") }
           else u }
     | "sorry_late" =>
