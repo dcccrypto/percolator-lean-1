@@ -7,6 +7,7 @@ import Percolator.Incentives.Audit.Claim
 import Percolator.Incentives.Audit.ApplyRate
 import Percolator.Incentives.Audit.ApplyWeight
 import Percolator.Incentives.Audit.Submit
+import Percolator.Incentives.Audit.Veto
 
 /-!
 # Percolator.Incentives.Audit.History
@@ -201,11 +202,85 @@ The number is enough to name a proposal: the config names one realm, and Governa
 
 A target that was added is taken back like this. While its weight has not started, the realm vetoes the proposal that
 added it (Governance's `VetoProposal` marks that same proposal as vetoed). Then anyone sends `VetoAdd` with that
-proposal: the target account closes and its rent goes back to who paid. A new proposal can add the same key again. -/
+proposal: the target account closes and its rent goes back to who paid. A new proposal can add the same key again.
+No other proposal changes the target while its weight waits (`VetoStopsAdd` below). -/
 def ProposalUsedOnce : Prop := ∀ (inc gov : Deployment) (cfg : Pubkey) (number : UInt64) (c₁ c₁' c₂ c₂' : Chain)
   (between : List TxEntry), Reached entry inc c₁ → Percolator.Governance.Audit.OnChain gov c₁ →
   Uses inc gov cfg number c₁ c₁' → Uses inc gov cfg number c₂ c₂' →
   HistoryPath (JoinedStep inc gov) c₁' between c₂ → False
+
+/-! ### What was vetoed never takes effect
+
+A change waits until the start of an epoch. Governance's `VetoProposal` only marks the proposal. The distributor cancels
+the change when it gets `VetoRate`, `VetoWeight` or `VetoAdd` (ops 8, 10, 11) for it before that start. Anyone may send
+these, and both instructions fit into one transaction. A veto of Governance that nobody brings to the distributor before
+the start does not stop the change.
+
+So: a veto sent before the change starts always stops it (the three `VetoStops` sentences), and what was stopped never
+takes effect (`VetoedNeverApplied`: no vetoed proposal is applied, again or for the first time).
+
+These are for Percolator's Governance. "Before the start" means in an epoch before the one that the apply wrote down.
+With `activationDelayEpochs = 1` and an apply in the last slot of an epoch there is no later slot before it. -/
+
+/-- The record no longer names the proposal `number`: it names another one, or nothing is planned. (The realm's first
+proposal has the number 0, which is also what a record names when nothing is planned.) A change that has taken force
+keeps its number, so this does not count it. -/
+def Dropped (number id start : UInt64) : Prop := id ≠ number ∨ (id = 0 ∧ start = 0)
+
+/-- A proposal that was vetoed is never applied from then on: no rate, weight or new target of it. -/
+def VetoedNeverApplied : Prop := ∀ (inc gov : Deployment) (cfg k : Pubkey) (c c' c'' : Chain) (between : List TxEntry),
+  Reached entry inc c → Percolator.Governance.Audit.OnChain gov c →
+  IsRecord (c.acctOrEmpty cfg) inc.progId IncentiveConfig.size CONFIG → (configAt c cfg).govProgram = gov.progId →
+  Percolator.Governance.Audit.IsProposal c gov.progId k →
+  (Percolator.Governance.Audit.proposalAt c k).realm = (configAt c cfg).govRealm →
+  (Percolator.Governance.Audit.proposalAt c k).passed = 2 →
+  (Percolator.Governance.Audit.proposalAt c k).actionKind ≠ Percolator.GovernanceModule.VETO →
+  HistoryPath (JoinedStep inc gov) c between c' →
+  ¬Uses inc gov cfg (Percolator.Governance.Audit.proposalAt c k).proposalId c' c''
+
+/-- What each veto sentence starts from: `d₁` applied a proposal on a reached chain where both programs run, anything
+ran after it, and `d` is sent to the same distributor. -/
+def VetoedLater {op op' : UInt8} {n n' : Nat} (inc gov : Deployment) (d₁ : Attempt entry op n)
+    (between : List TxEntry) (d : Attempt entry op' n') : Prop :=
+  Reached entry inc d₁.c ∧ Percolator.Governance.Audit.OnChain gov d₁.c ∧ JoinedRun inc gov d₁ ∧
+  HistoryPath (JoinedStep inc gov) d₁.committed between d.c ∧ d.pid = inc.progId
+
+/-- A veto in time stops a new rate. `VetoRate` succeeds, unless the config no longer names the proposal: then an
+earlier `VetoRate` took it out, or a later proposal replaced it, and there is nothing left to stop. -/
+def VetoStopsRate : Prop := ∀ (inc gov : Deployment) (d₁ : ApplyRate) (between : List TxEntry) (d : VetoRate),
+  VetoedLater inc gov d₁ between d → d₁.cfg.before.govProgram = gov.progId →
+  d.cfg.key = d₁.cfg.key → d.prop.key = d₁.prop.key →
+  (Percolator.Governance.Audit.proposalAt d.c d.prop.key).passed = 2 →
+  epochAt d₁.cfg.before d.c.slot < (configAt d₁.committed d₁.cfg.key).pendingMintActivateEpoch.toNat →
+  d.metas.length = 2 → d.ix.size = 1 → d.Distinct → d.cfg.writable →
+  d.ok ∨ Dropped d₁.prop.before.proposalId (configAt d.c d₁.cfg.key).pendingMintPropId
+    (configAt d.c d₁.cfg.key).pendingMintActivateEpoch
+
+/-- The target record at the address `k`. -/
+def targetNow (c : Chain) (k : Pubkey) : IncentiveTarget := IncentiveTarget.readBytes (c.acctOrEmpty k).data
+
+/-- The same for a new weight of a target. -/
+def VetoStopsWeight : Prop := ∀ (inc gov : Deployment) (d₁ : ApplyWeight) (between : List TxEntry) (d : VetoWeight),
+  VetoedLater inc gov d₁ between d → d₁.cfg.before.govProgram = gov.progId →
+  d.cfg.key = d₁.cfg.key → d.prop.key = d₁.prop.key →
+  (Percolator.Governance.Audit.proposalAt d.c d.prop.key).passed = 2 →
+  d.target.key = d₁.target.key →
+  epochAt d₁.cfg.before d.c.slot < (targetNow d₁.committed d₁.target.key).pendingActivateEpoch.toNat →
+  d.metas.length = 3 → d.ix.size = 1 → d.Distinct → d.cfg.writable → d.target.writable →
+  d.ok ∨ Dropped d₁.prop.before.proposalId (targetNow d.c d₁.target.key).pendingPropId
+    (targetNow d.c d₁.target.key).pendingActivateEpoch
+
+/-- A veto in time stops a new target, whatever ran in between: nothing changes the target while its first weight
+waits. The one exception is that it was already closed by `VetoAdd`. The rent goes to the one who paid for it. -/
+def VetoStopsAdd : Prop := ∀ (inc gov : Deployment) (d₁ : AddTarget) (between : List TxEntry) (d : VetoAdd),
+  VetoedLater inc gov d₁ between d → d₁.cfg.before.govProgram = gov.progId →
+  d.cfg.key = d₁.cfg.key → d.prop.key = d₁.prop.key →
+  (Percolator.Governance.Audit.proposalAt d.c d.prop.key).passed = 2 →
+  d.target.key = d₁.target.key → d.payer.key = d₁.payer.key →
+  epochAt d₁.cfg.before d.c.slot < (targetNow d₁.committed d₁.target.key).pendingActivateEpoch.toNat →
+  d.metas.length = 4 → d.ix.size = 1 → d.Distinct → d.cfg.writable → d.target.writable → d.payer.writable →
+  d.payer.old.lamports.toNat + d.target.old.lamports.toNat < 2 ^ 64 →
+  d.ok ∨ ∃ e ∈ between, VetoesTarget d₁.target.key e
 
 /-- No slot of a receipt is rewarded twice by a distributor, also after the checkpoint is closed and opened again:
 the slots that a later submission counts begin where an earlier one ended, or later. -/

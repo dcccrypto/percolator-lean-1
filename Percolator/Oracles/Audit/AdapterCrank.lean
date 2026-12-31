@@ -20,7 +20,8 @@ USDC/USD.
 
 Accounts: adapter, market (writable), the adapter's signing address, Percolator Core. Data: `[1]`.
 
-WARNING: `maxFeedAge` counts Unix seconds for Pyth and Chainlink, and slots for Custom and Switchboard. In a ratio market
+WARNING: `maxFeedAge` counts Unix seconds for Pyth and Chainlink, and slots for Custom and Switchboard.
+In a ratio market
 with one feed of each kind, the one number means two different lengths of time. After a halt of the chain a price from
 before it can still crank Core: see `AdapterRead`.
 -/
