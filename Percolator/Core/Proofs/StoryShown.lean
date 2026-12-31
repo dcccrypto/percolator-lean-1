@@ -224,32 +224,32 @@ theorem shown4d : MarginRule (marketAt (chain withMarket) market) ∧
 
 /-! ### 4f: the price changes while Ann's position is not settled again -/
 
-theorem unsettled_moved : Unsettled (chain moved) program dex ann annHeld := by
+theorem unsettled_nudged : Unsettled (chain nudged) program dex ann annHeld := by
   refine ⟨by decide +kernel, annHeld, ?_, rfl, rfl, rfl, rfl⟩
   unfold sided
-  rw [moved_ann]
+  rw [nudged_ann]
   decide +kernel
 
 theorem shown4f : ∃ es, Reached Percolator.Core.program dep (chain traded) ∧
     PortfolioOf (chain traded) program dex ann ∧ annHeld ∈ sided (chain traded) ann ∧
     annHeld.entryK = index (marketAt (chain traded) annHeld.market) annHeld.side ∧
     HistoryPath (fun a e b => EntryStep dep a e b ∧ Unsettled b program dex ann annHeld) (chain traded) es
-      (chain moved) ∧ (es.filter (UpdatesPrice annHeld.market)).length = 1 ∧
-    annHeld.entryK ≠ index (marketAt (chain moved) annHeld.market) annHeld.side := by
-  obtain ⟨calls, step⟩ := to_moved
-  have one : ([TxEntry.ours (priceMetas .one) [priceKey] (priceData 1080000) calls].filter
+      (chain nudged) ∧ (es.filter (UpdatesPrice annHeld.market)).length = 1 ∧
+    annHeld.entryK ≠ index (marketAt (chain nudged) annHeld.market) annHeld.side := by
+  obtain ⟨calls, step⟩ := to_nudged
+  have one : ([TxEntry.ours (priceMetas .one) [priceKey] (priceData 1040000) calls].filter
       (UpdatesPrice annHeld.market)).length = 1 := by
     rw [List.filter_cons_of_pos (show UpdatesPrice annHeld.market (.ours (priceMetas .one) [priceKey]
-      (priceData 1080000) calls) = true from decide_eq_true ⟨rfl, _, List.mem_cons_self, rfl⟩)]
+      (priceData 1040000) calls) = true from decide_eq_true ⟨rfl, _, List.mem_cons_self, rfl⟩)]
     rfl
   refine ⟨_, reached_from way_traded, by decide +kernel, ?_, ?_,
-    .time (c' := chain later) (by decide) rfl (.entry ⟨step, unsettled_moved⟩ (.nil _)), one, ?_⟩
+    .time (c' := chain between) (by decide) rfl (.entry ⟨step, unsettled_nudged⟩ (.nil _)), one, ?_⟩
   · unfold sided
     rw [traded_ann]
     decide +kernel
   · rw [show marketAt (chain traded) annHeld.market = _ from traded_market]
     decide +kernel
-  · rw [show marketAt (chain moved) annHeld.market = _ from moved_market]
+  · rw [show marketAt (chain nudged) annHeld.market = _ from nudged_market]
     decide +kernel
 
 /-! ### The records and the vault: here the vault holds exactly what the records say, and that is not nothing -/

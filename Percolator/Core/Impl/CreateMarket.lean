@@ -38,10 +38,11 @@ structure Seen where
 @[inline] def sound (t : Terms) : Scalar Unit := do
   Scalar.require (t.imBps <= BPS_DEN && t.mmBps <= t.imBps && t.liqFeeBps <= t.mmBps) PErr.invalidParams
   Scalar.require (1 <= t.maxMoveBps && t.maxMoveBps <= 1500) PErr.invalidParams
-  -- the maintenance margin covers five moves and then the fee of a takeover; a new position survives one move
+  -- the maintenance margin covers five moves and then the fee of a takeover; a new position survives one move,
+  -- also a short one, whose margin grows with the price
   let five := fiveSteps t.maxMoveBps
   Scalar.require (five + t.liqFeeBps + bpsUp (t.liqFeeBps * five) <= t.mmBps) PErr.invalidParams
-  Scalar.require (t.mmBps + t.maxMoveBps <= t.imBps) PErr.invalidParams
+  Scalar.require (t.mmBps + t.maxMoveBps + bpsUp (t.mmBps * t.maxMoveBps) <= t.imBps) PErr.invalidParams
   Scalar.require (1 <= t.maxStaleness && t.maxStaleness <= MAX_STALENESS) PErr.invalidParams
   Scalar.require (0 < t.minMm && t.minMm <= MAX_MKT_NOTIONAL) PErr.invalidParams
   Scalar.require (0 < t.maxOi && t.maxOi <= MAX_OI) PErr.invalidParams

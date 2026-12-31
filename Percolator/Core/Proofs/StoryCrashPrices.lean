@@ -2,9 +2,9 @@ import Percolator.Core.Proofs.StoryCrash
 import Percolator.Core.Proofs.StoryPath
 
 /-!
-# The crash: seven prices, one after the other
+# The crash: eight more prices, one after the other
 
-Each is 8% higher than the one before, the most that one update may move, and comes two slots later.
+Each is 6% higher than the one before, the most that one update may move (the last one less), and comes two slots later.
 -/
 set_option autoImplicit false
 
@@ -77,23 +77,29 @@ macro "climbs" : tactic => `(tactic| (
     price_words [climbed, pricedAt]
     exact of_numbers (by decide +kernel)))
 
-theorem to_second : Leads (climbed 1012 1010 1080000) (priceMetas .one) [priceKey] (priceData 1166400)
-    (climbed 1012 (UInt64.toNat 1012) 1166400) := by climbs
+theorem to_second : Leads (climbed 1012 1010 1080000) (priceMetas .one) [priceKey] (priceData 1144800)
+    (climbed 1012 (UInt64.toNat 1012) 1144800) := by climbs
 
-theorem to_third : Leads (climbed 1014 1012 1166400) (priceMetas .one) [priceKey] (priceData 1259712)
-    (climbed 1014 (UInt64.toNat 1014) 1259712) := by climbs
+theorem to_third : Leads (climbed 1014 1012 1144800) (priceMetas .one) [priceKey] (priceData 1213488)
+    (climbed 1014 (UInt64.toNat 1014) 1213488) := by climbs
 
-theorem to_fourth : Leads (climbed 1016 1014 1259712) (priceMetas .one) [priceKey] (priceData 1360488)
-    (climbed 1016 (UInt64.toNat 1016) 1360488) := by climbs
+theorem to_fourth : Leads (climbed 1016 1014 1213488) (priceMetas .one) [priceKey] (priceData 1286297)
+    (climbed 1016 (UInt64.toNat 1016) 1286297) := by climbs
 
-theorem to_fifth : Leads (climbed 1018 1016 1360488) (priceMetas .one) [priceKey] (priceData 1469327)
-    (climbed 1018 (UInt64.toNat 1018) 1469327) := by climbs
+theorem to_fifth : Leads (climbed 1018 1016 1286297) (priceMetas .one) [priceKey] (priceData 1363474)
+    (climbed 1018 (UInt64.toNat 1018) 1363474) := by climbs
 
-theorem to_sixth : Leads (climbed 1020 1018 1469327) (priceMetas .one) [priceKey] (priceData 1586873)
-    (climbed 1020 (UInt64.toNat 1020) 1586873) := by climbs
+theorem to_sixth : Leads (climbed 1020 1018 1363474) (priceMetas .one) [priceKey] (priceData 1445282)
+    (climbed 1020 (UInt64.toNat 1020) 1445282) := by climbs
 
-theorem to_top : Leads (climbed 1022 1020 1586873) (priceMetas .one) [priceKey] (priceData 1713822)
-    (climbed 1022 (UInt64.toNat 1022) 1713822) := by climbs
+theorem to_seventh : Leads (climbed 1022 1020 1445282) (priceMetas .one) [priceKey] (priceData 1531998)
+    (climbed 1022 (UInt64.toNat 1022) 1531998) := by climbs
+
+theorem to_eighth : Leads (climbed 1024 1022 1531998) (priceMetas .one) [priceKey] (priceData 1623917)
+    (climbed 1024 (UInt64.toNat 1024) 1623917) := by climbs
+
+theorem to_top : Leads (climbed 1026 1024 1623917) (priceMetas .one) [priceKey] (priceData 1713822)
+    (climbed 1026 (UInt64.toNat 1026) 1713822) := by climbs
 
 theorem first_is : moved = climbed 1010 1010 1080000 := rfl
 

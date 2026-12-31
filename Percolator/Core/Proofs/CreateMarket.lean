@@ -118,6 +118,19 @@ theorem fiveSteps_toNat {x : UInt64} (small : x.toNat ≤ 1500) :
     rw [UInt64.toNat_add, five, up, Nat.mod_eq_of_lt (by omega)]
   exact ⟨all, by omega⟩
 
+/-- What one move adds to the margin of a short position. -/
+theorem moveMargin {mm step : UInt64} (a : mm.toNat ≤ 10000) (b : step.toNat ≤ 1500) :
+    (bpsUp (mm * step)).toNat = divUp (mm.toNat * step.toNat) 10000 ∧ divUp (mm.toNat * step.toNat) 10000 ≤ 1500 := by
+  have product : mm.toNat * step.toNat ≤ 10000 * 1500 := Nat.mul_le_mul a b
+  have times : (mm * step).toNat = mm.toNat * step.toNat := by
+    rw [UInt64.toNat_mul]
+    exact Nat.mod_eq_of_lt (by omega)
+  have up := bpsUp_toNat (x := mm * step) (by omega)
+  rw [times] at up
+  refine ⟨up, ?_⟩
+  simp only [up_eq]
+  omega
+
 theorem isKey_iff (k : Pubkey) : isKey k = true ↔ k ≠ Pubkey.zero := by
   unfold isKey
   rw [Bool.not_eq_true', beq_eq_false_iff_ne]
@@ -154,7 +167,9 @@ theorem sound_iff (t : Terms) (u : Unit) : (sound t).eval = .ok u ↔ Sound t :=
       rw [UInt64.toNat_add, UInt64.toNat_add, up, Nat.mod_eq_of_lt (a := (fiveSteps _).toNat + _) (by omega),
         Nat.mod_eq_of_lt (by omega)] at five
       exact five
-    · rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at one
+    · obtain ⟨upOne, smallOne⟩ := moveMargin (mm := t.mmBps) (by omega) hi'
+      rw [UInt64.toNat_add, UInt64.toNat_add, upOne, Nat.mod_eq_of_lt (a := t.mmBps.toNat + _) (by omega),
+        Nat.mod_eq_of_lt (by omega)] at one
       exact one
   · rintro ⟨five, one, im, lo, hi, s1, s2, m1, m2, o1, o2, tradeFee, front, stays, fund, r1, r2, rent⟩
     have im' := UInt64.le_iff_toNat_le.mp im
@@ -178,7 +193,9 @@ theorem sound_iff (t : Terms) (u : Unit) : (sound t).eval = .ok u ↔ Sound t :=
     · rw [UInt64.le_iff_toNat_le, UInt64.toNat_add, UInt64.toNat_add, up,
         Nat.mod_eq_of_lt (a := (fiveSteps _).toNat + _) (by omega), Nat.mod_eq_of_lt (by omega)]
       exact five
-    · rw [UInt64.le_iff_toNat_le, UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
+    · obtain ⟨upOne, smallOne⟩ := moveMargin (mm := t.mmBps) (by omega) hi'
+      rw [UInt64.le_iff_toNat_le, UInt64.toNat_add, UInt64.toNat_add, upOne,
+        Nat.mod_eq_of_lt (a := t.mmBps.toNat + _) (by omega), Nat.mod_eq_of_lt (by omega)]
       exact one
     · exact r1.elim (fun free => r2.elim (fun key => .inr ⟨free, key⟩) .inl) .inl
 

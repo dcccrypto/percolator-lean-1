@@ -4,6 +4,7 @@
 
 mod amm;
 mod new_market;
+mod one_move_tests;
 mod prop_amm_price_tests;
 mod world;
 mod incentives_kit;

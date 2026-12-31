@@ -55,19 +55,25 @@ theorem step_priced : CoreStep nextSlot priced :=
   core_step to_priced (turn_market nextSlot _) rfl (by decide +kernel) (by decide)
 theorem step_traded : CoreStep priced traded :=
   core_step to_traded (turn_both priced _ _ _) rfl (by decide +kernel) (by decide)
+theorem step_nudged : CoreStep between nudged :=
+  core_step to_nudged (turn_market between _) rfl (by decide +kernel) (by decide)
 theorem step_first : CoreStep later (climbed 1010 1010 1080000) :=
   first_is ▸ core_step to_moved (turn_market later _) rfl (by decide +kernel) (by decide)
-theorem step_second : CoreStep (climbed 1012 1010 1080000) (climbed 1012 1012 1166400) :=
+theorem step_second : CoreStep (climbed 1012 1010 1080000) (climbed 1012 1012 1144800) :=
   core_step to_second (turn_market _ _) rfl (by decide +kernel) (by decide)
-theorem step_third : CoreStep (climbed 1014 1012 1166400) (climbed 1014 1014 1259712) :=
+theorem step_third : CoreStep (climbed 1014 1012 1144800) (climbed 1014 1014 1213488) :=
   core_step to_third (turn_market _ _) rfl (by decide +kernel) (by decide)
-theorem step_fourth : CoreStep (climbed 1016 1014 1259712) (climbed 1016 1016 1360488) :=
+theorem step_fourth : CoreStep (climbed 1016 1014 1213488) (climbed 1016 1016 1286297) :=
   core_step to_fourth (turn_market _ _) rfl (by decide +kernel) (by decide)
-theorem step_fifth : CoreStep (climbed 1018 1016 1360488) (climbed 1018 1018 1469327) :=
+theorem step_fifth : CoreStep (climbed 1018 1016 1286297) (climbed 1018 1018 1363474) :=
   core_step to_fifth (turn_market _ _) rfl (by decide +kernel) (by decide)
-theorem step_sixth : CoreStep (climbed 1020 1018 1469327) (climbed 1020 1020 1586873) :=
+theorem step_sixth : CoreStep (climbed 1020 1018 1363474) (climbed 1020 1020 1445282) :=
   core_step to_sixth (turn_market _ _) rfl (by decide +kernel) (by decide)
-theorem step_top : CoreStep (climbed 1022 1020 1586873) top :=
+theorem step_seventh : CoreStep (climbed 1022 1020 1445282) (climbed 1022 1022 1531998) :=
+  core_step to_seventh (turn_market _ _) rfl (by decide +kernel) (by decide)
+theorem step_eighth : CoreStep (climbed 1024 1022 1531998) (climbed 1024 1024 1623917) :=
+  core_step to_eighth (turn_market _ _) rfl (by decide +kernel) (by decide)
+theorem step_top : CoreStep (climbed 1026 1024 1623917) top :=
   core_step to_top (turn_market _ _) rfl (by decide +kernel) (by decide)
 theorem step_lent : CoreStep top lent :=
   core_step to_lent (turn_ann top _ _) rfl (by decide +kernel) (by decide)
@@ -150,18 +156,22 @@ theorem Went.wait {a b c : World} (way : Went a b) (slot : b.slot.toNat ≤ c.sl
   exact ⟨⟨_, path_append ours (.time (c' := chain c) slot accts (.nil _))⟩,
     _, path_append kept (.time (c' := chain c) slot accts (.nil _))⟩
 
-theorem went_lent : Went bankruptcyBacked lent := by
-  have a := (((Went.start bankruptcyBacked).wait (c :=
-      nextSlot) (by decide) rfl).then step_priced (by decide +kernel)).then
+theorem went_halfway : Went bankruptcyBacked (climbed 1016 1016 1286297) := by
+  have a := (((Went.start bankruptcyBacked).wait (c := nextSlot) (by decide) rfl).then step_priced (by decide +kernel)).then
     step_traded (by decide +kernel)
-  have b := (a.wait (c := later) (by decide) rfl).then step_first (by decide +kernel)
+  have a' := (a.wait (c := between) (by decide) rfl).then step_nudged (by decide +kernel)
+  have b := (a'.wait (c := later) (by decide) rfl).then step_first (by decide +kernel)
   have c := (b.wait (c := climbed 1012 1010 1080000) (by decide) rfl).then step_second (by decide +kernel)
-  have d := (c.wait (c := climbed 1014 1012 1166400) (by decide) rfl).then step_third (by decide +kernel)
-  have e := (d.wait (c := climbed 1016 1014 1259712) (by decide) rfl).then step_fourth (by decide +kernel)
-  have f := (e.wait (c := climbed 1018 1016 1360488) (by decide) rfl).then step_fifth (by decide +kernel)
-  have g := (f.wait (c := climbed 1020 1018 1469327) (by decide) rfl).then step_sixth (by decide +kernel)
-  have h := (g.wait (c := climbed 1022 1020 1586873) (by decide) rfl).then step_top (by decide +kernel)
-  exact h.then step_lent (by decide +kernel)
+  have d := (c.wait (c := climbed 1014 1012 1144800) (by decide) rfl).then step_third (by decide +kernel)
+  exact (d.wait (c := climbed 1016 1014 1213488) (by decide) rfl).then step_fourth (by decide +kernel)
+
+theorem went_lent : Went bankruptcyBacked lent := by
+  have f := (went_halfway.wait (c := climbed 1018 1016 1286297) (by decide) rfl).then step_fifth (by decide +kernel)
+  have g := (f.wait (c := climbed 1020 1018 1363474) (by decide) rfl).then step_sixth (by decide +kernel)
+  have h := (g.wait (c := climbed 1022 1020 1445282) (by decide) rfl).then step_seventh (by decide +kernel)
+  have i := (h.wait (c := climbed 1024 1022 1531998) (by decide) rfl).then step_eighth (by decide +kernel)
+  have j := (i.wait (c := climbed 1026 1024 1623917) (by decide) rfl).then step_top (by decide +kernel)
+  exact j.then step_lent (by decide +kernel)
 
 /-- A way of both programs together. -/
 def Both (a b : World) : Prop := ∃ es, HistoryPath (AnyStep poolsDep dep) (chain a) es (chain b)
@@ -285,7 +295,7 @@ theorem shown4 : Pooled poolsDep dep (chain lent) bankruptcyBufferKey ∧
     rw [backing_bankruptcyBuffer b (by decide +kernel)]
     decide +kernel
 
-/-- 5: over seven prices, a trade and a loan the bankruptcy buffer pays nothing. -/
+/-- 5: over ten prices, a trade and a loan the bankruptcy buffer pays nothing. -/
 theorem shown5 : Pooled poolsDep dep (chain bankruptcyBacked) bankruptcyBufferKey ∧
     (poolAt (chain bankruptcyBacked) bankruptcyBufferKey).poolKind ≠ 0 ∧
     ∃ es, HistoryPath (fun a e b => ∃ runs, Step poolsDep dep a e runs b ∧ ∀ r ∈ runs, bankruptcyBufferKey ∉ r.signers →

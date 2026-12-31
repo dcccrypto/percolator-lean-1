@@ -45,7 +45,7 @@ def terms : Impl.CreateMarket.Terms where
   mmBps := 5000
   liqFeeBps := 50
   tradeFeeBps := 10
-  maxMoveBps := 800
+  maxMoveBps := 600
   maxOi := 1000000000000
   maxStaleness := 100
   minMm := 1

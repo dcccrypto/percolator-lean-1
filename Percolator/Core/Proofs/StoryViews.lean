@@ -43,6 +43,8 @@ theorem traded_ann : positions (chain traded) ann = [annHeld] :=
   (positions_of traded .one).trans (by positions_seen)
 theorem traded_bob : positions (chain traded) bob = [bobHeld] :=
   (positions_of traded .two).trans (by positions_seen)
+theorem nudged_ann : positions (chain nudged) ann = [annHeld] :=
+  (same_positions (w := nudged) (w' := traded) .one (show nudged.ann = traded.ann from rfl)).trans traded_ann
 theorem moved_ann : positions (chain moved) ann = [annHeld] :=
   (same_positions (w := moved) (w' := traded) .one (show moved.ann = traded.ann from rfl)).trans traded_ann
 theorem moved_bob : positions (chain moved) bob = [bobHeld] :=
@@ -96,7 +98,7 @@ def live (price slot long short legs crossMarginBuffer lent : UInt64) : Rec.Mark
     status := STATUS_ACTIVE, maxFrontBps := 5000, marketId := 1, dex := dex, oracleAuth := priceKey
     rewardRecipient := rewardKey, crossMarginBufferAuth := crossMarginBufferKey,
         bankruptcyBufferAuth := bankruptcyBufferKey, rentTo := payer, minBankruptcyBufferBps := 0
-    imBps := 6000, mmBps := 5000, liqFeeBps := 50, tradeFeeBps := 10, maxMoveBps := 800, maxOi := 1000000000000
+    imBps := 6000, mmBps := 5000, liqFeeBps := 50, tradeFeeBps := 10, maxMoveBps := 600, maxOi := 1000000000000
     minMm := 1, maxStaleness := 100, markPrice := price, lastOracleSlot := slot, premiumEwma := 4611686018427387904, fundingOwed := 4611686018427387904
     kLong := long, kShort := short, oiLong := 1000000000, oiShort := 1000000000, rawBasisLong := 1000000000
     rawBasisShort := 1000000000, activeLegs := legs, crossMarginBuffer := crossMarginBuffer, crossMarginLent := lent
@@ -108,12 +110,14 @@ theorem market_of (w : World) : marketAt (chain w) market = Rec.Market.readBytes
 /-- One market is read in the list of its account. -/
 macro "market_seen" : tactic => `(tactic| (
   rw [market_of]
-  simp only [traded, later, moved, annFresh, bobFresh, taken, helped, annOut, risen, marketOf, marketWith, poolWords]
+  simp only [traded, between, nudged, later, moved, annFresh, bobFresh, taken, helped, annOut, risen, marketOf, marketWith, poolWords]
   rw [market_read]
   exact of_numbers (by decide +kernel)))
 
 theorem traded_market : marketAt (chain traded) market =
     live 1000000 1001 4611686028427387904 4611686008427387904 2 1600000000 0 := by market_seen
+theorem nudged_market : marketAt (chain nudged) market =
+    live 1040000 1005 4611686028827387904 4611686008027387904 2 1600000000 0 := by market_seen
 theorem moved_market : marketAt (chain moved) market =
     live 1080000 1010 4611686029227387904 4611686007627387904 2 1600000000 0 := by market_seen
 theorem annFresh_market : marketAt (chain annFresh) market =

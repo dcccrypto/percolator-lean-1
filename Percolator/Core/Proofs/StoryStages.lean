@@ -5,7 +5,8 @@ import Percolator.Core.Proofs.StoryWorld
 
 What the accounts hold after each operation. Dollars and coins have six decimals.
 
-Ann, Bob and Cleo pay money in. Ann buys 1000 coins from Bob at 1.00, both with a margin of 60%. At 1.08 Ann has won 80
+Ann, Bob and Cleo pay money in. Ann buys 1000 coins from Bob at 1.00, both with a margin of 60%. The price
+rises to 1.04 and then to 1.08. There Ann has won 80
 and Bob has lost them. Ann is refreshed first, so the cross-margin buffer lends 80 until Bob is refreshed too. Bob's
 lock is then smaller than his maintenance margin, and Cleo takes over a part of his position. Ann takes out 100.
 
@@ -35,12 +36,12 @@ def poolWords : List (Nat × Nat) := [(112, 2519544817045158905), (120, 75002806
   (128, 15521518179844873505), (136, 15478295245594853938), (144, 5261427106627307706), (152, 15852235105872580425),
   (160, 16721775761512611923), (168, 5205490661961606840)]
 
-/-- A market, with its terms: the same for both. Initial margin 60%, maintenance margin 50%, at most 8% in one step,
+/-- A market, with its terms: the same for both. Initial margin 60%, maintenance margin 50%, at most 6% in one step,
 fee 0.1%. -/
 def marketWith (number status : Nat) (more : List (Nat × Nat)) : Body :=
     ⟨program, 10000000, words Rec.Market.size.toNat ([
   (0, 1407374884900981581 + status * 2 ^ 32), (8, number), (16, 10), (48, 24), (80, 27), (176, 28), (208, 6000),
-  (216, 5000), (224, 50), (232, 10), (240, 800), (248, 1000000000000), (256, 1), (264, 100),
+  (216, 5000), (224, 50), (232, 10), (240, 600), (248, 1000000000000), (256, 1), (264, 100),
     (448, 2 ^ 62)] ++ poolWords ++ more)⟩
 /-- An active one. -/
 def marketOf (number : Nat) : List (Nat × Nat) → Body := marketWith number 0
@@ -217,7 +218,16 @@ def traded : World := { priced with
       (184, 1000000000), (192, 4611686008427387904), (208, 500000000), (216, 600000000), (224, 500000000)] }
 
 /-- Time passes. -/
-def later : World := { traded with slot := 1010 }
+def between : World := { traded with slot := 1005 }
+
+/-- Op 4: the price is 1.04. -/
+def nudged : World := { between with
+    market := marketOf 1 [(280, 1040000), (288, 1005), (296, 4611686018427387904), (304, 4611686028827387904),
+      (312, 4611686008027387904), (320, 1000000000), (328, 1000000000), (336, 1000000000), (344, 1000000000),
+      (352, 2), (368, 1600000000), (392, 100000000), (400, 2000000), (440, 1001)] }
+
+/-- Time passes. -/
+def later : World := { nudged with slot := 1010 }
 
 /-- Op 4: the price is 1.08 now. -/
 def moved : World := { later with
@@ -414,7 +424,7 @@ macro "market_record" : tactic => `(tactic| (
     crossMarginBufferMarked, crossMarginBufferMade, bankruptcyBufferMarked, bankruptcyBufferMade,
         crossMarginBufferShared, crossMarginBacked, bankruptcyBufferShared, bankruptcyBacked,
     nextSlot, priced,
-    traded, later, moved, taken, helped, annOut, withSecond, soon, bothPriced, crossed, idle, risen, silent, old,
+    traded, between, nudged, later, moved, taken, helped, annOut, withSecond, soon, bothPriced, crossed, idle, risen, silent, old,
     marketOf, marketWith, poolWords]
   rw [market_read, market_read]
   exact of_numbers (by decide +kernel)))
@@ -424,7 +434,7 @@ macro "looked_up" : tactic => `(tactic| (
   simp only [blank, withDex, withBoth, withMarket, withAnn, withBob, withCleo, annPaid, bobPaid, cleoPaid,
     receiptsBlank, crossMarginBufferMarked, crossMarginBufferMade, bankruptcyBufferMarked, bankruptcyBufferMade,
         crossMarginBufferShared, crossMarginBacked, bankruptcyBufferShared,
-    bankruptcyBacked, nextSlot, priced, traded, later, moved, annFresh, bobFresh, taken, helped, annOut,
+    bankruptcyBacked, nextSlot, priced, traded, between, nudged, later, moved, annFresh, bobFresh, taken, helped, annOut,
     withSecond, soon, bothPriced, crossed, idle, risen, silent, old,
     dexOf, marketOf, marketWith, poolWords, portfolioOf, Rec.Dex.readBytes, Rec.Market.readBytes,
     Rec.Portfolio.readBytes,
