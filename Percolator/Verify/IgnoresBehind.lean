@@ -317,7 +317,7 @@ structure LimitMatcherOps : Prop where
   /-- 1 -/
   placeOrder : LimitBook.placeHandler.IgnoresBehind
   /-- 2 -/
-  fillOrders (now : UInt64) : (LimitBook.quoteSteps now).IgnoresBehind
+  fillOrders (time slot : UInt64) : (LimitBook.quoteSteps time slot).IgnoresBehind
   /-- 3 -/
   cancelOrder : LimitBook.cancelHandler.IgnoresBehind
   /-- 4 -/
@@ -328,7 +328,8 @@ structure LimitMatcherOps : Prop where
 theorem limitMatcherOps : LimitMatcherOps where
   initBook := LimitBook.initHandler.behind_ignored LimitBook.Proofs.init_bounded
   placeOrder := LimitBook.placeHandler.behind_ignored LimitBook.Proofs.place_bounded
-  fillOrders := fun now => (LimitBook.quoteSteps now).behind_ignored (LimitBook.Proofs.quote_bounded now)
+  fillOrders := fun time slot =>
+    (LimitBook.quoteSteps time slot).behind_ignored (LimitBook.Proofs.quote_bounded slot time)
   cancelOrder := LimitBook.cancelHandler.behind_ignored LimitBook.Proofs.cancel_bounded
   cancelAll := LimitBook.cancelAllHandler.behind_ignored LimitBook.Proofs.cancelAll_bounded
   crankTrailing := LimitBook.crankHandler.behind_ignored LimitBook.Proofs.crank_bounded

@@ -25,11 +25,12 @@ def asked : MatcherRequest := { MS.request with number := 1 }
 def quotes : List LimitBook.Quote := [⟨101000000, 2000000⟩, ⟨101000000, 1000000⟩]
 
 /-- A row that only the order in slot `i` can answer, at one price. -/
-theorem only_answer (now : UInt64) (s : Orders) (a : MatcherRow) (i : Nat) (p n : UInt64) (side : a.takerBuys ≤ 1)
-    (qty : 0 < a.qty) (mark : 0 < a.mark) (inside : i < 8) (can : CanAnswer now (s i) a p.toNat)
-    (price : ∀ q, CanAnswer now (s i) a q → q = p.toNat) (others : ∀ k < 8, k ≠ i → ¬ ∃ q, CanAnswer now (s k) a q)
+theorem only_answer (slot time : UInt64) (s : Orders) (a : MatcherRow) (i : Nat) (p n : UInt64) (side : a.takerBuys ≤ 1)
+    (qty : 0 < a.qty) (mark : 0 < a.mark) (inside : i < 8) (can : CanAnswer slot time (s i) a p.toNat)
+    (price : ∀ q, CanAnswer slot time (s i) a q → q = p.toNat)
+    (others : ∀ k < 8, k ≠ i → ¬ ∃ q, CanAnswer slot time (s k) a q)
     (size : n = min a.qty (mostFor (s i) a)) (some_ : n ≠ 0) :
-    Answer now s a ⟨p, n⟩ (filled now s i n) := by
+    Answer slot time s a ⟨p, n⟩ (filled slot s i n) := by
   refine ⟨side, qty, mark, i, inside, can, fun k small q other => ?_, size, some_, rfl⟩
   by_cases same : k = i
   · subst same
@@ -38,26 +39,26 @@ theorem only_answer (now : UInt64) (s : Orders) (a : MatcherRow) (i : Nat) (p n 
   · exact absurd ⟨q, other⟩ (others k small same)
 
 /-- A fill of an order without a link changes only that order. -/
-theorem filled_other (now : UInt64) (s : Orders) (i k : Nat) (q : UInt64) (link : (s i).link = NONE) (other : k ≠ i) :
-    filled now s i q k = s k := by
+theorem filled_other (slot : UInt64) (s : Orders) (i k : Nat) (q : UInt64) (link : (s i).link = NONE) (other : k ≠ i) :
+    filled slot s i q k = s k := by
   unfold filled
   dsimp only
   rw [ite_eq_right (fun c => absurd c.1 (by rw [link]; decide))]
   exact ite_eq_right other
 
-private theorem cannot {now : UInt64} {r : Order} {a : MatcherRow} (no : r.active = 0 ∨ r.market ≠ a.marketId) :
-    ¬ ∃ q, CanAnswer now r a q := fun ⟨_, can⟩ => no.elim can.1 (fun differ => differ can.2.1)
+private theorem cannot {slot time : UInt64} {r : Order} {a : MatcherRow} (no : r.active = 0 ∨ r.market ≠ a.marketId) :
+    ¬ ∃ q, CanAnswer slot time r a q := fun ⟨_, can⟩ => no.elim can.1 (fun differ => differ can.2.1)
 
 /-- A limit order at 101 can answer a row of its market that buys, at 101 only. -/
-private theorem sells (now : UInt64) (r : Order) (a : MatcherRow)
+private theorem sells (slot time : UInt64) (r : Order) (a : MatcherRow)
     (same : r.market = a.marketId) (buys : a.takerBuys = 1) (young : a.oldPrice = 0)
     (mark : a.mark = 100000000) (band : a.bandBps = 500)
     (plain : r.active = 1 ∧ r.remaining = 5000000 ∧
       r.expiry = 0 ∧ r.buys = 0 ∧ r.flags = 0 ∧
       r.kind = LIMIT ∧ r.limit = 101000000) :
-    CanAnswer now r a 101000000 ∧ ∀ q, CanAnswer now r a q → q = 101000000 := by
+    CanAnswer slot time r a 101000000 ∧ ∀ q, CanAnswer slot time r a q → q = 101000000 := by
   obtain ⟨active, left, expiry, side, flags, kind, limit⟩ := plain
-  have price : ∀ q, Price now r a.mark a.bandBps q → q = 101000000 := fun q h => by
+  have price : ∀ q, Price slot r a.mark a.bandBps q → q = 101000000 := fun q h => by
     unfold Price at h
     dsimp only at h
     rw [ite_eq_left kind, ite_eq_right (show ¬r.flags &&& BETTER_PRICE ≠ 0 by
@@ -76,25 +77,28 @@ private theorem sells (now : UInt64) (r : Order) (a : MatcherRow)
   exact ⟨by decide, rfl⟩
 
 /-- The two rows are answered by the two orders. -/
-theorem answered (now : UInt64) (s : Orders) (zero : s 0 = order 0 1) (one : s 1 = order 1 2)
+theorem answered (slot time : UInt64) (s : Orders) (zero : s 0 = order 0 1) (one : s 1 = order 1 2)
     (rest : ∀ n < 8, n ≠ 0 → n ≠ 1 → s n = empty) :
-    ∃ after, Answers now s (asked.asks.map (·.asRow)) quotes after := by
+    ∃ after, Answers slot time s (asked.asks.map (·.asRow)) quotes after := by
   have none_ : empty.active = 0 := by decide +kernel
   have link : (s 0).link = NONE := by rw [zero]; decide +kernel
-  have other : ∀ k, k ≠ 0 → filled now s 0 2000000 k = s k := fun k h => filled_other now s 0 k _ link h
+  have other : ∀ k, k ≠ 0 → filled slot s 0 2000000 k = s k := fun k h => filled_other slot s 0 k _ link h
   have plain : ∀ (slot : UInt8) (market : UInt64), slot = 0 ∧ market = 1 ∨ slot = 1 ∧ market = 2 →
       (order slot market).active = 1 ∧ (order slot market).remaining = 5000000 ∧ (order slot market).expiry = 0 ∧
       (order slot market).buys = 0 ∧ (order slot market).flags = 0 ∧ (order slot market).kind = LIMIT ∧
       (order slot market).limit = 101000000 := by
     rintro _ _ (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> decide +kernel
-  have first := sells now (order 0 1) ⟨1, 0, SIDE_LONG, 1, 2000000, 100000000, 500, 1000000⟩ (by decide +kernel) rfl rfl
+  have first := sells slot time (order 0 1) ⟨1, 0, SIDE_LONG, 1, 2000000, 100000000, 500, 1000000⟩
+    (by decide +kernel) rfl rfl
     rfl rfl (plain 0 1 (.inl ⟨rfl, rfl⟩))
-  have second := sells now (order 1 2) ⟨1, 0, SIDE_FLAT, 2, 1000000, 100000000, 500, 0⟩ (by decide +kernel) rfl rfl
+  have second := sells slot time (order 1 2) ⟨1, 0, SIDE_FLAT, 2, 1000000, 100000000, 500, 0⟩
+    (by decide +kernel) rfl rfl
     rfl rfl (plain 1 2 (.inr ⟨rfl, rfl⟩))
-  refine ⟨_, _, only_answer now s ⟨1, 0, SIDE_LONG, 1, 2000000, 100000000, 500, 1000000⟩ 0 101000000 2000000
+  refine ⟨_, _, only_answer slot time s ⟨1, 0, SIDE_LONG, 1, 2000000, 100000000, 500, 1000000⟩ 0 101000000 2000000
       (by decide) (by decide) (by decide) (by decide) (zero ▸ first.1) (fun q => zero ▸ first.2 q)
       (fun k small h => cannot ?_) (by rw [zero]; decide +kernel) (by decide),
-    _, only_answer now (filled now s 0 2000000) ⟨1, 0, SIDE_FLAT, 2, 1000000, 100000000, 500, 0⟩ 1 101000000 1000000
+    _, only_answer slot time (filled slot s 0 2000000) ⟨1, 0, SIDE_FLAT, 2, 1000000, 100000000, 500, 0⟩ 1
+      101000000 1000000
       (by decide) (by decide) (by decide) (by decide) ?_ ?_ (fun k small h => cannot ?_) ?_ (by decide), rfl⟩
   · by_cases k1 : k = 1
     · subst k1
@@ -109,7 +113,7 @@ theorem answered (now : UInt64) (s : Orders) (zero : s 0 = order 0 1) (one : s 1
   · by_cases k0 : k = 0
     · subst k0
       refine .inr ?_
-      have market : (filled now s 0 2000000 0).market = (s 0).market := by
+      have market : (filled slot s 0 2000000 0).market = (s 0).market := by
         unfold filled
         dsimp only
         rw [ite_eq_right (fun c => absurd c.1 (by rw [link]; decide))]
@@ -187,7 +191,8 @@ theorem quoting_allowed (at_ : BookAt c s) (zero : s 0 = order 0 1) (one : s 1 =
       (view (quoting at_).book.old.data).head.dex = key 10 := ⟨at_.head.1, at_.head.2.1, at_.head.2.2.1⟩
   have maker : (quoting at_).portfolio.old = MS.chain.acctOrEmpty (key 51) := maker_record at_
   have instructions : (quoting at_).sysvar.old = sysvar := sysvar_record at_
-  obtain ⟨after, answers⟩ := answered (quoting at_).c.slot (view (quoting at_).book.old.data).order
+  obtain ⟨after, answers⟩ := answered (quoting at_).c.slot (quoting at_).c.unixTimestamp
+    (view (quoting at_).book.old.data).order
     ((at_.orders 0 (by decide)).trans zero) ((at_.orders 1 (by decide)).trans one)
     (fun n small h0 h1 => (at_.orders n small).trans (rest n h0 h1))
   refine ⟨rfl, by change [key 41, key 51, DslIxSysvar.sysvarInstructionsId].Nodup; decide, by omega, by omega,
@@ -505,7 +510,7 @@ theorem _root_.Percolator.LimitBook.Audit.Trade.tradeGoesThroughNV : TradeGoesTh
         _
       rw [sent]
       exact asked.rows_bytes
-    obtain ⟨after, is⟩ := answered c.slot (view (c.acctOrEmpty (key 41)).data).order
+    obtain ⟨after, is⟩ := answered c.slot c.unixTimestamp (view (c.acctOrEmpty (key 41)).data).order
       ((at_.orders 0 (by decide)).trans zero) ((at_.orders 1 (by decide)).trans one)
       (fun n small h0 h1 => (at_.orders n small).trans (rest n h0 h1))
     exact ⟨List.cons_ne_nil _ _, after, asRows ▸ is⟩

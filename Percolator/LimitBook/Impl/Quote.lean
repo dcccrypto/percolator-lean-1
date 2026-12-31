@@ -21,8 +21,10 @@ def capQ (r : Order) (a : MatcherRow) : UInt64 :=
   else capped
 
 /-- What can be seen without a price. -/
-def openQ (now : UInt64) (r : Order) (a : MatcherRow) : Bool :=
-  r.active != 0 && r.market == a.marketId && r.remaining != 0 && (r.expiry == 0 || now <= r.expiry) &&
+def openQ (slot time : UInt64) (r : Order) (a : MatcherRow) : Bool :=
+  r.active != 0 && r.market == a.marketId && r.remaining != 0 &&
+  (r.expiry == 0 ||
+    (if (r.flags &&& EXPIRY_UNIX) != 0 then (time >>> 63) == 0 && time <= r.expiry else slot <= r.expiry)) &&
   (r.buys != 0) != (a.takerBuys != 0) &&
   ((r.flags &&& REDUCE_ONLY) == 0 ||
     (a.makerSide == (if r.buys != 0 then SIDE_SHORT else SIDE_LONG))) &&
@@ -31,9 +33,9 @@ def openQ (now : UInt64) (r : Order) (a : MatcherRow) : Bool :=
     (r.limit != 0 && (if r.buys != 0 then r.limit <= a.mark else a.mark <= r.limit)))
 
 /-- The price, if order `r` can answer row `a`; else 0. -/
-def gateQ (now : UInt64) (r : Order) (a : MatcherRow) : Except UInt64 UInt64 :=
-  if !openQ now r a then .ok 0 else do
-    let price ← priceE now r a.mark a.bandBps
+def gateQ (slot time : UInt64) (r : Order) (a : MatcherRow) : Except UInt64 UInt64 :=
+  if !openQ slot time r a then .ok 0 else do
+    let price ← priceE slot r a.mark a.bandBps
     if price == 0 || price > MAX_PRICE then return 0
     let widest ← mulDivE a.mark a.bandBps 10000
     if (if a.mark <= price then price - a.mark else a.mark - price) > widest then return 0
@@ -58,10 +60,10 @@ def bestE (takerBuys : UInt8) (price : Nat → Except UInt64 UInt64) : Nat → E
     return pick takerBuys best n (← price n)
 
 /-- Row `a` is answered by the best order of the book, into the quote at `quoteAt`. -/
-def answerQ (now : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : ByteArray) : Except UInt64 ByteArray :=
+def answerQ (slot time : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : ByteArray) : Except UInt64 ByteArray :=
   if !(a.takerBuys <= 1 && a.qty > 0 && a.mark > 0) then .error PErr.invalidParams else do
     let order := fun n => Order.readBytesAt book (orderAt (UInt64.ofNat n))
-    let best ← bestE a.takerBuys (fun n => gateQ now (order n) a) 8
+    let best ← bestE a.takerBuys (fun n => gateQ slot time (order n) a) 8
     if best.2 == 0 then .error noMatchingOrder else
       let i := UInt64.ofNat best.1
       let r := order best.1
@@ -69,7 +71,7 @@ def answerQ (now : UInt64) (a : MatcherRow) (quoteAt : UInt64) (book : ByteArray
       let k := if j < 8 then j else i
       let capped := capQ r a
       let taken := if a.qty <= capped then a.qty else capped
-      let f := filledBy now best.2 r taken (Order.readBytesAt book (orderAt k)) (j < 8 && j != i)
+      let f := filledBy slot best.2 r taken (Order.readBytesAt book (orderAt k)) (j < 8 && j != i)
       return DslLifecycle.applyWordsBytes book (f.words (orderAt i) (orderAt k) quoteAt)
 
 end Percolator.LimitBook

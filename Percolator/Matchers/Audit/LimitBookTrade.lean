@@ -51,7 +51,8 @@ def rows (t : TradeOp23.Call) : List MatcherRow :=
 
 /-- **There is an order**: the book's orders answer every traded market, with `quotes`. -/
 def OrdersAnswer (t : TradeOp23.Call) (quotes : List LimitBook.Quote) : Prop :=
-  quotes ≠ [] ∧ ∃ after, Answers t.c.slot (view (t.c.acctOrEmpty t.ctx.key).data).order (rows t) quotes after
+  quotes ≠ [] ∧ ∃ after,
+    Answers t.c.slot t.c.unixTimestamp (view (t.c.acctOrEmpty t.ctx.key).data).order (rows t) quotes after
 
 /-- The book's quotes as offers. -/
 def offers (quotes : List LimitBook.Quote) : List Offer := quotes.map fun q => ⟨q.price, q.qty⟩

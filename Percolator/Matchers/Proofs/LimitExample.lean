@@ -293,9 +293,9 @@ theorem someQuote : Audit.SomeQuote := by
     simp only [link, ite_true, slot, Audit.set, other, ite_false, removed, none_]
     rw [was k small]
     decide +kernel
-  have can : CanAnswer quoteCall.c.slot (Place.order (Request.readBytes placeData))
+  have can : CanAnswer quoteCall.c.slot quoteCall.c.unixTimestamp (Place.order (Request.readBytes placeData))
       (MatcherRequest.row quoteData 0) 1000000 := by
-    unfold CanAnswer
+    unfold CanAnswer NotExpired
     refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, Or.inl (by decide +kernel),
       by decide +kernel, fun h => absurd (by decide +kernel) h, by decide +kernel,
       fun h => absurd (by decide +kernel) h, ?_, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -303,7 +303,7 @@ theorem someQuote : Audit.SomeQuote := by
     unfold Price
     rw [ite_eq_left (by decide +kernel)]
     exact ⟨by decide +kernel, by decide +kernel⟩
-  have only_ : ∀ p, CanAnswer quoteCall.c.slot (Place.order (Request.readBytes placeData))
+  have only_ : ∀ p, CanAnswer quoteCall.c.slot quoteCall.c.unixTimestamp (Place.order (Request.readBytes placeData))
       (MatcherRequest.row quoteData 0) p → p = 1000000 := by
     intro p other
     have price := other.2.2.2.2.2.2.2.2.1

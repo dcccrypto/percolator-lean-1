@@ -28,12 +28,12 @@ theorem safe_of_reached {dep : Deployment} {c : Chain} (reached : Reached LimitB
       Percolator.LimitBook.Proofs.safe_call dep c reached _ a get owned
 
 /-- The promise names one answer to the rows. -/
-theorem answers_one (now : UInt64) : ∀ (rows : List MatcherRow) (s : Orders) (p q : List LimitBook.Quote)
-    (s₁ s₂ : Orders), Answers now s rows p s₁ → Answers now s rows q s₂ → p = q
+theorem answers_one (slot time : UInt64) : ∀ (rows : List MatcherRow) (s : Orders) (p q : List LimitBook.Quote)
+    (s₁ s₂ : Orders), Answers slot time s rows p s₁ → Answers slot time s rows q s₂ → p = q
   | [], _, [], [], _, _, _, _ => rfl
   | a :: rows, s, x :: p, y :: q, s₁, s₂, ⟨m, one, more⟩, ⟨n, two, more'⟩ => by
-    obtain ⟨rfl, rfl⟩ := Percolator.LimitBook.Proofs.answer_one now s a x y m n one two
-    rw [answers_one now rows m p q s₁ s₂ more more']
+    obtain ⟨rfl, rfl⟩ := Percolator.LimitBook.Proofs.answer_one slot time s a x y m n one two
+    rw [answers_one slot time rows m p q s₁ s₂ more more']
   | [], _, _ :: _, _, _, _, no, _ => no.elim
   | [], _, [], _ :: _, _, _, _, no => no.elim
   | _ :: _, _, [], _, _, _, no, _ => no.elim
@@ -58,15 +58,19 @@ theorem quote_attempt {program ctx maker instructions : Pubkey} {r : MatcherRequ
   exact done.symm
 
 /-- With three accounts and opcode 2, the program is the handler of the quote. -/
-theorem routed (d : Quoting) (three : d.metas.length = 3) : LimitBook.entry ACC_MEM_LO d.start =
-    Handler.entry quoteSteps getClockSlot PErr.aliasedAccounts ACC_MEM_LO d.start := by
+theorem routed (d : Quoting) (three : d.metas.length = 3) (unique : ((d.metas.take 3).map TxAccMeta.key).Nodup) :
+    LimitBook.entry ACC_MEM_LO d.start =
+      Handler.entry (quoteSteps d.c.unixTimestamp) getClockSlot PErr.aliasedAccounts ACC_MEM_LO d.start := by
   have route : LimitBook.entry ACC_MEM_LO d.start = CheckedDispatch.exactly 3
-      (Handler.entry quoteSteps getClockSlot PErr.aliasedAccounts) Err.invalidArgument ACC_MEM_LO d.start :=
+      (Handler.entryTimed (fun now => quoteSteps now.unixTime now.slot) Handler.getClockNow PErr.aliasedAccounts)
+      Err.invalidArgument ACC_MEM_LO d.start :=
     (congrFun (congrFun Percolator.LimitBook.Proofs.table ACC_MEM_LO) d.start).trans
       (Handler.dispatchRows_run d.fits d.opcode.1 (by rw [d.opcode.2]; exact Percolator.LimitBook.Proofs.quote_row)
         Percolator.LimitBook.Proofs.unique)
   rw [route, CheckedDispatch.exactly_run (st := d.start) d.fits rfl (by decide), ite_eq_right (by omega),
     ite_eq_right (by omega)]
+  exact Handler.entryTimed_start (fun now => quoteSteps now.unixTime now.slot) PErr.aliasedAccounts d.cpi d.linked
+    d.returns d.fits d.enough unique
 
 /-! ### The request and the quote of this trade -/
 
@@ -246,11 +250,15 @@ theorem tradeGoesThrough : TradeGoesThrough := by
         at member⟩
   have runs : Runs t.pid t.matcher.key LimitBook.entry (request t.c t.maker.key t.ctx.key t.orders).bytes
       (given t.ctx.key t.maker.key t.instructions.key) t.c := by
-    have whole : Runs t.pid t.matcher.key (Handler.entry quoteSteps getClockSlot PErr.aliasedAccounts)
+    have first : (((metasOf (given t.ctx.key t.maker.key t.instructions.key)).take 3).map TxAccMeta.key).Nodup :=
+      setup.keys
+    have whole : Runs t.pid t.matcher.key (Handler.entry (quoteSteps t.c.unixTimestamp) getClockSlot
+        PErr.aliasedAccounts)
         (request t.c t.maker.key t.ctx.key t.orders).bytes (given t.ctx.key t.maker.key t.instructions.key) t.c :=
-      StepHandler.runs_of_loop (fun now => quoteHandler now) (quoteLoop (0 : Fin 3) Batch.now Batch.count)
-        Percolator.LimitBook.Proofs.quote_safe Percolator.LimitBook.Proofs.quote_bounded
-        (quote_refines (0 : Fin 3) Batch.now Batch.count) Percolator.LimitBook.Proofs.quote_checked
+      StepHandler.runs_of_loop (fun slot => quoteHandler slot t.c.unixTimestamp)
+        (quoteLoop (0 : Fin 3) Batch.slot Batch.time Batch.count)
+        (fun _ => Percolator.LimitBook.Proofs.quote_safe _ _) (fun _ => Percolator.LimitBook.Proofs.quote_bounded _ _)
+        (quote_refines (0 : Fin 3) Batch.slot Batch.time Batch.count) (Percolator.LimitBook.Proofs.quote_checked _)
         (ix := ⟨(request t.c t.maker.key t.ctx.key t.orders).bytes.toArray⟩) (sg := []) (pid := t.matcher.key) rfl
         t.pid (List.toList_toArray ..) signs apart setup.bounds
         (fun inner linked returns policy unlinked => by
@@ -271,7 +279,7 @@ theorem tradeGoesThrough : TradeGoesThrough := by
               exact bands allowed wired.sane)
             (quote_allowed allowed wired lists makers answer d rfl rfl rfl rfl apart)
           obtain ⟨post, run, -⟩ := ok
-          exact ⟨post, (routed d rfl).symm.trans run⟩)
+          exact ⟨post, (routed d rfl first).symm.trans run⟩)
     obtain ⟨sg, ix, data, signs_, keys, bounds, ran⟩ := whole
     refine ⟨sg, ix, data, signs_, keys, bounds, fun inner linked returns policy unlinked => ?_⟩
     obtain ⟨post, run, rest⟩ := ran inner linked returns policy unlinked
@@ -281,7 +289,7 @@ theorem tradeGoesThrough : TradeGoesThrough := by
     have opcode : 0 < ix.size ∧ byteArrayRead ix 0 = 2 := by
       rw [same]
       exact ⟨Nat.succ_pos _, rfl⟩
-    exact (routed (quoting t inner linked returns sg ix bounds opcode policy unlinked) rfl).trans run
+    exact (routed (quoting t inner linked returns sg ix bounds opcode policy unlinked) rfl first).trans run
   refine Percolator.Matchers.Proofs.goesThrough wired.toWired answers allowed (offers quotes)
     ((List.length_map ..).trans length) limits can small runs fun c₀ after contents clock ran => ?_
   obtain ⟨e, ok, ec, -, eix, ekey, eafter⟩ := quote_attempt ran
@@ -297,6 +305,9 @@ theorem tradeGoesThrough : TradeGoesThrough := by
   have now : e.c.slot = t.c.slot := by
     rw [ec]
     exact congrArg (·.1) clock
+  have time : e.c.unixTimestamp = t.c.unixTimestamp := by
+    rw [ec]
+    exact congrArg (·.2.1) clock
   have count : e.count = t.orders.length := by
     unfold Audit.Quoting.count
     rw [eix, (request t.c t.maker.key t.ctx.key t.orders).count_bytes, asked,
@@ -309,8 +320,8 @@ theorem tradeGoesThrough : TradeGoesThrough := by
     rw [eix, (request t.c t.maker.key t.ctx.key t.orders).number_bytes]
   obtain rfl : quotes' = quotes := by
     obtain ⟨-, after', given'⟩ := answer
-    rw [now, old, asked_rows] at promised
-    exact answers_one _ _ _ _ _ _ _ promised given'
+    rw [now, time, old, asked_rows] at promised
+    exact answers_one _ _ _ _ _ _ _ _ promised given'
   obtain ⟨live, eq, size⟩ := changed
   have new : e.book.new = after.acctOrEmpty t.ctx.key := by
     have stays : (e.after.acctOrEmpty e.book.key).lamports ≠ 0 := by
