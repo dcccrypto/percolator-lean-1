@@ -183,7 +183,7 @@ theorem quote_allowed (allowed : t.Allowed) (wired : BookWired dep t vault) (lis
   obtain ⟨nonempty, after, answers⟩ := answer
   have some_ : 1 ≤ t.orders.length := by
     refine Nat.one_le_iff_ne_zero.mpr fun none => nonempty ?_
-    have length := Percolator.LimitBook.Proofs.answers_length _ _ _ _ _ answers
+    have length := Percolator.LimitBook.Proofs.answers_length _ _ _ _ _ _ answers
     rw [Audit.Trade.rows, List.length_map, List.length_range, none] at length
     exact List.eq_nil_of_length_eq_zero length
   have three : d.metas.length = 3 := by rw [metas]; rfl
@@ -238,7 +238,7 @@ theorem tradeGoesThrough : TradeGoesThrough := by
     exact read.trans List.map_map
   have length : quotes.length = t.orders.length := by
     obtain ⟨-, after, promised⟩ := answer
-    have := Percolator.LimitBook.Proofs.answers_length _ _ _ _ _ promised
+    have := Percolator.LimitBook.Proofs.answers_length _ _ _ _ _ _ promised
     rwa [rows, List.length_map, List.length_range] at this
   have small : (t.c.acctOrEmpty t.ctx.key).data.size ≤ MAX_ACCOUNT_DATA_LEN.toNat := by
     rw [isBook.2.2.1]
