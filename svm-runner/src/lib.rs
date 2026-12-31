@@ -28,6 +28,7 @@ mod ewma_band_tests;
 mod ewma_crank_tests;
 mod governance_and_incentives_tests;
 mod buffer_pools_tests;
+mod loan_check;
 mod sol_bid_tests;
 mod unfunded_companion_tests;
 mod usdc_like_tests;
