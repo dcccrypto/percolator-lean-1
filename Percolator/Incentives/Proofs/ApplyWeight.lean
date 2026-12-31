@@ -181,6 +181,8 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
     d.c.slot.toNat < applyDeadline d.cfg.before d.prop.before ∧
     epochAt d.cfg.before d.c.slot + d.cfg.before.activationDelayEpochs.toNat < 2 ^ 64 ∧
     d.prop.before.newValue.toNat ≤ FULL ∧
+    (d.target.before.activeWeight = 0 →
+      d.target.before.pendingActivateEpoch.toNat ≤ epochAt d.cfg.before d.c.slot) ∧
     reserved d.target.before.activeWeight d.target.before.pendingWeight d.target.before.pendingActivateEpoch ≤
       d.cfg.before.weightReserve.toNat ∧
     d.cfg.before.weightReserve.toNat -
@@ -227,6 +229,8 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
     ∃ activate, (Scalar.add ((d.c.slot - d.cfg.before.genesisSlot) / d.cfg.before.epochLenSlots)
       d.cfg.before.activationDelayEpochs).eval = .ok activate ∧
     ∃ _, decide (d.prop.before.newValue ≤ 10000) = true ∧
+    ∃ _, (d.target.before.activeWeight != 0 || decide (d.target.before.pendingActivateEpoch ≤
+      (d.c.slot - d.cfg.before.genesisSlot) / d.cfg.before.epochLenSlots)) = true ∧
     ∃ _, decide (taken d.target.before.activeWeight d.target.before.pendingWeight
       d.target.before.pendingActivateEpoch ≤ d.cfg.before.weightReserve) = true ∧
     ∃ free, (Scalar.sub d.cfg.before.weightReserve (taken d.target.before.activeWeight d.target.before.pendingWeight
@@ -242,6 +246,15 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
     ⟨fun h => Except.ok.inj h, fun h => h ▸ rfl⟩
   have sub_eq_ok {a b c : UInt64} : (Scalar.sub a b).eval = .ok c ↔ b.toNat ≤ a.toNat ∧ c = a - b := sub_ok
   simp only [decide_eq_true_eq, le, lt, add_eq_ok, mulOne_eq_ok, sub_eq_ok, pure_ok, one, two, zero, full, FULL]
+  have untouched (start : d.cfg.before.genesisSlot ≤ d.c.slot) :
+      (d.target.before.activeWeight != 0 || decide (d.target.before.pendingActivateEpoch ≤
+        (d.c.slot - d.cfg.before.genesisSlot) / d.cfg.before.epochLenSlots)) = true ↔
+      (d.target.before.activeWeight = 0 →
+        d.target.before.pendingActivateEpoch.toNat ≤ epochAt d.cfg.before d.c.slot) := by
+    rw [Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq, le, now start]
+    by_cases none : d.target.before.activeWeight = 0
+    · simp [none]
+    · simp [none]
   have value (len : 0 < d.cfg.before.epochLenSlots.toNat)
       (fits : applyDeadline d.cfg.before d.prop.before < 2 ^ 64) :
       d.prop.before.votingEndSlot + UInt64.ofNat
@@ -285,7 +298,7 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
     rw [UInt64.toNat_sub_of_le _ _ ((le _ _).mpr (by rw [taken_eq]; exact held)), taken_eq]
   constructor
   · rintro ⟨_, delay, _, len, _, start, epochs, ⟨f1, rfl⟩, span, ⟨f2, rfl⟩, deadline, ⟨f3, rfl⟩, _, before, activate,
-      ⟨f4, rfl⟩, _, part, _, held, free, ⟨-, rfl⟩, reserve, ⟨f5, rfl⟩, _, room, rfl⟩
+      ⟨f4, rfl⟩, _, part, _, waits, _, held, free, ⟨-, rfl⟩, reserve, ⟨f5, rfl⟩, _, room, rfl⟩
     have start' := (le _ _).mpr start
     have e : (d.cfg.before.activationDelayEpochs + 2).toNat = d.cfg.before.activationDelayEpochs.toNat + 2 :=
       sum _ _ (by rw [two]; exact f1)
@@ -300,7 +313,7 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
     obtain ⟨free, more⟩ := kept start' f4 held
     rw [sum _ _ f5] at room
     rw [free, more] at room
-    refine ⟨delay, len, start, fits, before, f4, part, held, room, ?_⟩
+    refine ⟨delay, len, start, fits, before, f4, part, (untouched start').mp waits, held, room, ?_⟩
     have reserve : d.cfg.before.weightReserve - taken d.target.before.activeWeight d.target.before.pendingWeight
         d.target.before.pendingActivateEpoch +
         taken (weightOut d).inForce d.prop.before.newValue (weightOut d).activate = (weightOut d).reserve := by
@@ -309,7 +322,7 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
       rw [sum _ _ (by rw [free, more]; exact small), free, more]
       exact (nat _ small).symm
     rw [same, inNow start', next start' f4, reserve]
-  · rintro ⟨delay, len, start, fits, before, soon, part, held, room, rfl⟩
+  · rintro ⟨delay, len, start, fits, before, soon, part, waits, held, room, rfl⟩
     have start' := (le _ _).mpr start
     obtain ⟨a, b⟩ := steps len fits
     have e : (d.cfg.before.activationDelayEpochs + 2).toNat = d.cfg.before.activationDelayEpochs.toNat + 2 :=
@@ -333,7 +346,9 @@ theorem weightApply_computed_iff (d : ApplyWeight) (out : ApplyWeightOut) :
       rw [free, more]
       exact small
     refine ⟨(), delay, (), len, (), start, _, ⟨a, rfl⟩, _, ⟨by rw [e]; exact b, rfl⟩, _, ⟨f3, rfl⟩, (), ?_, _,
-      ⟨by rw [now start']; exact soon, rfl⟩, (), part, (), (by rw [taken_eq]; exact held), _,
+      ⟨by rw [now start']; exact soon, rfl⟩, (), part, (),
+        (untouched start').mpr waits, (), (by rw [taken_eq]; exact held),
+        _,
           ⟨by rw [taken_eq]; exact held, rfl⟩, _,
       ⟨by rw [inNow start', next start' soon]; exact total', rfl⟩, (), ?_, ?_⟩
     · rw [sum _ _ f3, total]

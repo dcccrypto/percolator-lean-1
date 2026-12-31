@@ -120,6 +120,21 @@ theorem takeover_lent {t : Impl.TradeStep.Terms} {feeBps asks gains other : UInt
   have lent := Proofs.TradeEffects.fill_lent ran
   exact lent
 
+open Percolator.Core.Impl.TradeFill in
+/-- A takeover is handed over without a fee, so it leaves the premium. -/
+theorem takeover_premium {t : Impl.TradeStep.Terms} {feeBps asks gains other : UInt64} {young : Bool}
+    {m m' : Book} {x y x' y' : Position} {p q p' q' : Purse}
+    (run : (Impl.Takeover.takeOver t feeBps asks gains young other m x y p q).eval = .ok (m', (x', p'), (y', q'))) :
+    m'.premium = m.premium ∧ m'.premiumSlot = m.premiumSlot ∧ m'.fundingOwed = m.fundingOwed := by
+  obtain ⟨b, s⟩ := (Proofs.TakeoverSteps.steps_iff (i := ⟨t, feeBps, asks, gains, young, other, m, x, y, p, q⟩)
+    (o := ⟨m', x', p', y', q'⟩)).mp run
+  have fill := s.fill
+  simp only [Proofs.TradeFill.fillTaker_eq, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at fill
+  obtain ⟨⟨_, ⟨_, _⟩, _, _⟩, ran, same, -⟩ := fill
+  rw [← same]
+  obtain ⟨_, -, still, -⟩ := Proofs.TradeEffects.fill_premium ran
+  exact still fun moves => moves.2 rfl
+
 open Percolator.Core.Proofs.TakeoverDone Percolator.Core.Proofs.TradeDone in
 /-- **Op 15.** -/
 theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {sg : List Pubkey} {dex k : Pubkey}

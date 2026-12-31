@@ -15,8 +15,10 @@ book can refuse everybody but Core), then the markets (`Passed`). Data: `[23]`, 
 
 A traded market needs a limit price, also for a seller; who accepts anything signs an extreme number.
 
-The matcher is asked once, with `request`, and answers in its own account. The taker's limit is not told: the matcher
-names its price, and Core refuses what is worse than the limit (`Asked`). All markets of one call or none.
+The matcher is asked once, with `request`, and answers in its own account: it names its price. Core does not pass on
+your limit, but a matcher can read it: it gets the instructions sysvar, and your instruction stands there (the limit
+price and "only reduce" of every market). Core still refuses every price that is worse (`Asked`). So choose the limit
+as if the matcher knows it. All markets of one call or none.
 WARNING: a matcher may fill each market anywhere from 1 unit to your quantity, so a ratio between markets is not
 protected.
 WARNING, for makers: your matcher can trade you into anything that 1 and 4 allow, and at any price when both only
@@ -91,7 +93,8 @@ def Answered (c : Chain) (maker ctx : Pubkey) (os : List OrderLine) (answer : By
   MatcherRequest.GoodAnswer answer (number c ctx) os.length
     (MatcherRequest.row ⟨(request c maker ctx os).bytes.toArray⟩)
 
-/-- Every quoted price is within the taker's limit. The matcher never sees the limit, so this is Core's side. -/
+/-- Every quoted price is within the taker's limit. The request does not carry the limit (a matcher can still read it
+in the instructions sysvar), so this is Core's side. -/
 def WithinLimits (os : List OrderLine) (answer : ByteArray) : Prop := ∀ o ∈ os.zipIdx,
   let price := byteArrayReadU64 answer (MatcherAnswerAt.price o.2)
   if o.1.flag2 then price ≤ o.1.price else o.1.price ≤ price
