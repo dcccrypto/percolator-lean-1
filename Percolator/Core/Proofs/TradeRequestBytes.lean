@@ -103,7 +103,7 @@ theorem run_toList : ∀ (vs : List UInt64) (start : Nat) (a : ByteArray), start
     rw [this, le, le, List.flatMap_cons]
     simp only [List.append_assoc]
 
-/-- A buffer of zeros that `vs` fills. -/
+/-- A bankruptcy buffer of zeros that `vs` fills. -/
 theorem all_toList (vs : List UInt64) (n : Nat) (is : n = 8 * vs.length) (small : n < 2 ^ 64) :
     (applyWordsBytes (zeros n) (run 0 vs)).data.toList = le vs := by
   have size : (zeros n).size = n := zeros_size n

@@ -442,7 +442,7 @@ theorem fill_runs {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Posi
     (ok : Allowed t o m a b) (sums : Sums t o m a b) (lossA lossB : Nat)
     (hA : lossA = lossOf (pick a.long m.long.k m.short.k) m.pool (asTrader a))
     (hB : lossB = lossOf (pick b.long m.long.k m.short.k) m.pool (asTrader b))
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + a.lock.toNat + (lossA - a.lock.toNat) + b.lock.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + a.lock.toNat + (lossA - a.lock.toNat) + b.lock.toNat +
       (lossB - b.lock.toNat) < 2 ^ 64)
     (buyer : (costA t o m a b).toNat < 2 ^ 64) (seller : (costB t o m a b).toNat < 2 ^ 64)
     (small : gap t o.qty (pick o.price o.price t.mark) < 2 ^ 64) :
@@ -460,7 +460,7 @@ theorem fill_runs {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Posi
       ta.gets.toNat = (-priceDiff t o.qty (pick o.price o.price t.mark)).toNat ∧
       tb.gets.toNat = (priceDiff t o.qty (pick o.price o.price t.mark)).toNat ∧
       -- no money appears from nowhere
-      ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.insurance.toNat +
+      ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.crossMarginBuffer.toNat +
         m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat + tb.debt.toNat := by
   obtain ⟨heldShort, heldLong, long', short', sold, bought, covered, shorted, value, r⟩ := sides_run limits ok
   obtain ⟨bps, order, minimum, mark, -, -⟩ := limits
@@ -561,7 +561,7 @@ theorem fill_works {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Pos
     (ok : Allowed t o m a b) (sums : Sums t o m a b) (lossA lossB : Nat)
     (hA : lossA = lossOf (pick a.long m.long.k m.short.k) m.pool (asTrader a))
     (hB : lossB = lossOf (pick b.long m.long.k m.short.k) m.pool (asTrader b))
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + a.lock.toNat + (lossA - a.lock.toNat) + b.lock.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + a.lock.toNat + (lossA - a.lock.toNat) + b.lock.toNat +
       (lossB - b.lock.toNat) < 2 ^ 64)
     (buyer : (costA t o m a b).toNat < 2 ^ 64) (seller : (costB t o m a b).toNat < 2 ^ 64)
     (small : gap t o.qty (pick o.price o.price t.mark) < 2 ^ 64) :
@@ -579,7 +579,7 @@ theorem fill_works {t : Terms} {o : Order} {slot : UInt64} {m : Book} {a b : Pos
       ta.gets.toNat = (-priceDiff t o.qty (pick o.price o.price t.mark)).toNat ∧
       tb.gets.toNat = (priceDiff t o.qty (pick o.price o.price t.mark)).toNat ∧
       -- no money appears from nowhere
-      ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.insurance.toNat +
+      ta.freed.toNat + a'.lock.toNat + tb.freed.toNat + b'.lock.toNat ≤ m.pool.crossMarginBuffer.toNat +
         m.pool.cash.toNat + a.lock.toNat + ta.debt.toNat + b.lock.toNat + tb.debt.toNat := by
   obtain ⟨m', a', ta, b', tb, ran, A, B, rest⟩ := fill_runs limits ok sums lossA lossB hA hB money buyer seller small
   have sound : Sound m a b := ⟨⟨UInt64.le_iff_toNat_le.mpr limits.long.1, UInt64.le_iff_toNat_le.mpr limits.short.1⟩,
@@ -705,7 +705,7 @@ theorem single_works {t : Terms} {youngA youngB : Bool} {otherA otherB : UInt64}
     (owed : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat)
     -- the sums of both portfolios contain these positions, and all money is in one vault
     (partsA : Contains p a) (partsB : Contains q b)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
       q.locked.toNat < 2 ^ 64)
     -- both can pay their losses (`Ready`)
     (canA : lossOf (pick a.long m.long.k m.short.k) m.pool (asTrader a) ≤ p.free.toNat + a.lock.toNat)

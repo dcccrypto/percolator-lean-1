@@ -37,7 +37,8 @@ theorem diff_mark (t : Impl.TradeStep.Terms) (qty : UInt64) : priceDiff t qty t.
 
 /-- One such fill works, and neither trader needs anything for it beyond their loss. -/
 theorem deal_works {f : Offer} (r : Reducing f)
-    (money : f.book.pool.insurance.toNat + f.book.pool.cash.toNat + f.x.lock.toNat + (f.lossOf f.x - f.x.lock.toNat) +
+    (money : f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat + f.x.lock.toNat + (f.lossOf f.x -
+        f.x.lock.toNat) +
       f.y.lock.toNat + (f.lossOf f.y - f.y.lock.toNat) < 2 ^ 64) :
     ∃ d : Deal, d.offer = f ∧ d.Works ∧
       ∀ w ∈ [(d.taker, f.x), (d.lp, f.y)], w.1.old = w.2 ∧ w.1.loss = f.lossOf w.2 ∧
@@ -55,15 +56,15 @@ theorem deal_works {f : Offer} (r : Reducing f)
       (ha : o.qty.toNat ≤ TradeSides.worth m.short.units.toNat m.short.contracts.toNat a.short.toNat)
       (hb : o.qty.toNat ≤ TradeSides.worth m.long.units.toNat m.long.contracts.toNat b.long.toNat)
       (ow : a.unpaid.toNat + b.unpaid.toNat ≤ m.pool.owed.toNat)
-      (mo : m.pool.insurance.toNat + m.pool.cash.toNat + a.lock.toNat +
+      (mo : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + a.lock.toNat +
         (TradeWorks.lossOf m.short.k m.pool (asTrader a) - a.lock.toNat) + b.lock.toNat +
         (TradeWorks.lossOf m.long.k m.pool (asTrader b) - b.lock.toNat) < 2 ^ 64) :
       ∃ (m' : Book) (a' : Position) (ta : Tally) (b' : Position) (tb : Tally) (ca cb : UInt64),
         (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb)) ∧
         (Impl.Settle.credit t.toTerms m'.pool a'.unpaid).eval = .ok ca ∧
         (Impl.Settle.credit t.toTerms m'.pool b'.unpaid).eval = .ok cb ∧
-        ca.toNat ≤ m'.pool.cash.toNat + m'.pool.insurance.toNat ∧
-        cb.toNat ≤ m'.pool.cash.toNat + m'.pool.insurance.toNat ∧
+        ca.toNat ≤ m'.pool.cash.toNat + m'.pool.crossMarginBuffer.toNat ∧
+        cb.toNat ≤ m'.pool.cash.toNat + m'.pool.crossMarginBuffer.toNat ∧
         (a'.mm.toNat ≤ 2 ^ 57 ∧ a'.im.toNat ≤ 2 ^ 57 ∧ ta.gets = 0 ∧ ta.pays = 0 ∧ ta.needsInitial = false ∧
           a.lock.toNat + ta.debt.toNat ≤
             ta.freed.toNat + a'.lock.toNat + TradeWorks.lossOf m.short.k m.pool (asTrader a)) ∧
@@ -180,16 +181,17 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
     (lossesP : (l.map fun f => f.lossOf f.x - f.x.lock.toNat).sum ≤ p.free.toNat)
     (lossesQ : (l.map fun f => f.lossOf f.y - f.y.lock.toNat).sum ≤ q.free.toNat)
     -- the credit of the other markets and the money of this call are together in the vault
-    (roomT : otherTaker.toNat + (l.map fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
+    (roomT : otherTaker.toNat + (l.map fun f => f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat +
       f.book.fees.toNat).sum + p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64)
-    (roomL : otherLp.toNat + (l.map fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
+    (roomL : otherLp.toNat + (l.map fun f => f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat +
       f.book.fees.toNat).sum + p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64) :
     ∃ r, (whole youngTaker youngLp otherTaker otherLp p q l).eval = .ok r := by
   -- one deal for each market, as far as its own money goes
-  have money : (l.map fun f => f.book.pool.insurance.toNat + f.book.pool.cash.toNat).sum +
+  have money : (l.map fun f => f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat).sum +
       p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat < 2 ^ 64 := by
-    have := sum_below (l := l) (f := fun f => f.book.pool.insurance.toNat + f.book.pool.cash.toNat)
-      (g := fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat + f.book.fees.toNat) fun _ _ => by omega
+    have := sum_below (l := l) (f := fun f => f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat)
+      (g := fun f => f.book.pool.cash.toNat + f.book.pool.crossMarginBuffer.toNat + f.book.fees.toNat) fun _ _ => by
+          omega
     omega
   have one (f : Offer) (hf : f ∈ l) : ∃ d : Deal, d.offer = f ∧ d.Works ∧
       ∀ w ∈ [(d.taker, f.x), (d.lp, f.y)], w.1.old = w.2 ∧ w.1.loss = f.lossOf w.2 ∧
@@ -197,7 +199,7 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
     refine deal_works (each f hf) ?_
     have a := fits_one (fun f : Offer => f.lossOf f.x - f.x.lock.toNat) hf
     have b := fits_one (fun f : Offer => f.lossOf f.y - f.y.lock.toNat) hf
-    have c := fits_one (fun f : Offer => f.book.pool.insurance.toNat + f.book.pool.cash.toNat) hf
+    have c := fits_one (fun f : Offer => f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat) hf
     have d := fits_one (fun f : Offer => f.x.lock.toNat) hf
     have e := fits_one (fun f : Offer => f.y.lock.toNat) hf
     have := partsP.1
@@ -264,7 +266,8 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
       rw [List.map_cons, List.map_cons, List.sum_cons, h e List.mem_cons_self]
       exact (Nat.zero_add _).trans (ih (fun d m => all d (List.mem_cons_of_mem _ m))
         fun d m => h d (List.mem_cons_of_mem _ m))
-  have rooms : held p q ds = ((ds.map (·.offer)).map fun f => f.book.pool.cash.toNat + f.book.pool.insurance.toNat +
+  have rooms : held p q ds = ((ds.map (·.offer)).map fun f => f.book.pool.cash.toNat +
+      f.book.pool.crossMarginBuffer.toNat +
       f.book.fees.toNat).sum + p.free.toNat + p.locked.toNat + q.free.toNat + q.locked.toNat := by
     unfold held
     rw [List.map_map]
@@ -279,8 +282,8 @@ theorem trade_works {youngTaker youngLp : Bool} {otherTaker otherLp : UInt64} {p
   · unfold allMoney
     rw [noGets (·.taker) fun d m => ((all d m).2 (d.taker, d.offer.x) List.mem_cons_self).2.2.2.2,
       noGets (·.lp) fun d m => ((all d m).2 (d.lp, d.offer.y) (List.mem_cons_of_mem _ List.mem_cons_self)).2.2.2.2]
-    have e : (ds.map fun d => d.offer.book.pool.insurance.toNat + d.offer.book.pool.cash.toNat) =
-        (ds.map (·.offer)).map fun f => f.book.pool.insurance.toNat + f.book.pool.cash.toNat := by
+    have e : (ds.map fun d => d.offer.book.pool.crossMarginBuffer.toNat + d.offer.book.pool.cash.toNat) =
+        (ds.map (·.offer)).map fun f => f.book.pool.crossMarginBuffer.toNat + f.book.pool.cash.toNat := by
       rw [List.map_map]
       rfl
     rw [e]

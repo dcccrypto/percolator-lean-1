@@ -33,8 +33,10 @@ def coreMarket : ChainAcct :=
   ⟨market, core, 1_000_000, bytes Percolator.Rec.Market.size.toNat [(0, u32ToLeBytes MAGIC_MARKET), (8, u64 7),
     (16, key AdapterRuns.dex), (48, key authority),
     (Percolator.Rec.Market.maxStalenessOff.toNat, u64 1000), (Percolator.Rec.Market.maxMoveBpsOff.toNat, u64 100),
+    (Percolator.Rec.Market.imBpsOff.toNat, u64 700), (Percolator.Rec.Market.mmBpsOff.toNat, u64 600),
+    (Percolator.Rec.Market.minMmOff.toNat, u64 1),
     (Percolator.Rec.Market.kLongOff.toNat, u64 K_ZERO), (Percolator.Rec.Market.kShortOff.toNat, u64 K_ZERO),
-    (Percolator.Rec.Market.insuranceAuthOff.toNat, key authority),
+    (Percolator.Rec.Market.crossMarginBufferAuthOff.toNat, key authority),
     (Percolator.Rec.Market.premiumEwmaOff.toNat, u64 PREM_ZERO),
     (Percolator.Rec.Market.fundingOwedOff.toNat, u64 PREM_ZERO)], false⟩
 

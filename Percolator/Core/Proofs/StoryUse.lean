@@ -1,7 +1,7 @@
 import Percolator.Core.Proofs.CoveredRows
-import Percolator.Core.Proofs.BufferRows
+import Percolator.Core.Proofs.BankruptcyBufferRows
 import Percolator.Core.Proofs.InTime
-import Percolator.Core.Proofs.InsurersRows
+import Percolator.Core.Proofs.CrossMarginTotalRows
 import Percolator.Core.Proofs.LentSteps
 import Percolator.Core.Proofs.Margin
 import Percolator.Core.Proofs.OwnerOnlyRows
@@ -9,7 +9,7 @@ import Percolator.Core.Proofs.ApartRows
 import Percolator.Core.Proofs.GrowthRows
 import Percolator.Core.Proofs.Program
 import Percolator.Core.Proofs.RowTables
-import Percolator.Core.Proofs.StoryBuffer
+import Percolator.Core.Proofs.StoryBankruptcyBuffer
 import Percolator.Core.Proofs.StoryNever
 import Percolator.Core.Proofs.StoryRows
 
@@ -17,8 +17,8 @@ import Percolator.Core.Proofs.StoryRows
 # Each sentence is used once
 
 The sentences of the pages `Headline`, `Never`, `Exit` and `Program`, applied to the places that `StoryShown`,
-`StoryNever` and `StoryBuffer` show. This file compiles only while those places satisfy every premise of the sentence
-as its page has it now.
+`StoryNever` and `StoryBankruptcyBuffer` show. This file compiles only while those places satisfy every premise of the
+sentence as its page has it now.
 -/
 set_option autoImplicit false
 
@@ -50,18 +50,18 @@ example : True := by
 example := let ⟨call, is, falls⟩ := shown2b
   Pays.paysOnlyItsOwn_holds _ _ _ _ _ _ _ call is falls
 
-/-- 4a, in the history and where the buffer pays -/
+/-- 4a, in the history and where the bankruptcy buffer pays -/
 example := let ⟨call, is, no, open_, _⟩ := shown4a
-  (Buffer.bufferPaysOnlyPriceRisk_holds _ _ _ _ _ _ _ call is no).1 fun r => absurd r open_
+  (BankruptcyBuffer.bankruptcyBufferPaysOnlyPriceRisk_holds _ _ _ _ _ _ _ call is no).1 fun r => absurd r open_
 example : True := by
   obtain ⟨_, _, _, _, _, _, call, is, no, open_, _⟩ := shown4a_pays
-  have := (Buffer.bufferPaysOnlyPriceRisk_holds _ _ _ _ _ _ _ call is no).1 fun r => absurd r open_
+  have := (BankruptcyBuffer.bankruptcyBufferPaysOnlyPriceRisk_holds _ _ _ _ _ _ _ call is no).1 fun r => absurd r open_
   trivial
 
 /-- 4b -/
-example : (marketAt (chain bobFresh) market).insFronted = 0 :=
+example : (marketAt (chain bobFresh) market).crossMarginLent = 0 :=
   let ⟨_, way, is, active, _, _, settled⟩ := shown4b
-  Lent.lentInsuranceComesBack_holds _ _ _ _ way is active settled
+  Lent.lentCrossMarginBufferComesBack_holds _ _ _ _ way is active settled
 
 /-- 4c -/
 example := let ⟨call, is, mem, mem', market, side, _⟩ := shown4c
@@ -72,7 +72,7 @@ example := (Margin.marginCoversMoves _).1 shown4d.1
 
 /-- 4e -/
 example := let ⟨call, is, _, no, open_, _⟩ := shown4e
-  (Insurers.insuranceFallsOnlyByItsKey_holds _ _ _ _ _ _ _ call is fun _ => no).1 open_
+  (CrossMarginTotal.crossMarginBufferFallsOnlyByItsKey_holds _ _ _ _ _ _ _ call is fun _ => no).1 open_
 
 /-- 4f -/
 example : True := by
@@ -109,7 +109,7 @@ example : True := by
 /-- 3 -/
 example : True := by
   obtain ⟨_, next, is, no, falls, _⟩ := shown3
-  have := (Proofs.Never.onlyMeTakesOutAndNamesAMatcher _ _ _ _ _ _ next is no).2.2 falls
+  have := (Proofs.Never.onlyMeTakesOutAndNamesAMatcher _ _ _ _ _ _ next is no).imp_right fun kept => kept.2.2 falls
   trivial
 
 /-- 4 -/
@@ -143,11 +143,36 @@ example : DexOf (chain withMarket) program dex :=
 
 /-! ### `Exit` and `Program` -/
 
-example : ∃ calls c', calls ≤ 11 ∧ Exit.Unsigned program (chain old) calls c' ∧ Exit.Released c' program dex market ∧
-    Exit.PaidOut (chain old) c' market [ann, bob, cleo] :=
-  let ⟨dead, holders, young⟩ := shown_exit
-  let ⟨calls, c', few, nobody, released, paid⟩ := MarketEach.nobodyStuckEver _ _ _ _ _ dead holders young
-  ⟨calls, c', few, nobody, released, paid shown_gains.1⟩
+/-- The other market's price is young one slot later too. -/
+theorem shown_young_later : ∀ p ∈ [ann, bob, cleo],
+    Exit.OthersAreYoung { chain old with slot := (chain old).slot + 1 } market p := by
+  intro p member
+  have named : ∃ who : Who, p = who.place := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with h | h | h
+    · exact ⟨.one, h⟩
+    · exact ⟨.two, h⟩
+    · exact ⟨.three, h⟩
+  obtain ⟨who, rfl⟩ := named
+  unfold Exit.OthersAreYoung
+  change ∀ l ∈ positions (chain old) who.place, _
+  rw [old_positions who]
+  intro l mem other _
+  rw [(in_market who).2 l mem other]
+  change Young { chain old with slot := (chain old).slot + 1 } (marketAt (chain old) second)
+  unfold Young
+  decide +kernel
+
+example : ∃ first calls c₀ c', first + calls ≤ 11 ∧ Exit.Unsigned program (chain old) first c₀ ∧
+    Exit.Unsigned program { c₀ with slot := (chain old).slot + 1 } calls c' ∧
+    Exit.Released c' program dex market ∧ Exit.PaidOut (chain old) c' market [ann, bob, cleo]
+      (Exit.lockAtRisk (chain old)) :=
+  let ⟨dead, holders, _⟩ := shown_exit
+  have next : (chain old).slot ≤ (chain old).slot + 1 ∧ (chain old).slot < (chain old).slot + 1 := by
+    decide +kernel
+  let ⟨first, calls, c₀, c', _, few, wound, nobody, released, paid⟩ :=
+    MarketEach.nobodyStuckEver _ _ _ _ _ _ dead holders next.1 (.inl next.2) shown_young_later
+  ⟨first, calls, c₀, c', few, wound, nobody, released, paid shown_gains.1⟩
 example := let ⟨dead, holders, young⟩ := shown_exit
   MarketEach.ownExitEver _ _ _ _ ann dead (holders.2.1 ann List.mem_cons_self) (young ann List.mem_cons_self)
 

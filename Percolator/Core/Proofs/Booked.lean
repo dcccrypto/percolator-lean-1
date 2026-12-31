@@ -28,8 +28,8 @@ theorem owedBy_owner (h : (c.acctOrEmpty k).owner ≠ pid) : owedBy c pid dex k 
 
 /-- What a market records, for its own dex and for any other. -/
 theorem owedBy_market {dx : Pubkey} (h : MarketOf c pid dex k) : owedBy c pid dx k =
-    if dex = dx then (marketAt c k).realizedPool.toNat + (marketAt c k).insurance.toNat +
-      (marketAt c k).rewardAccrued.toNat + (marketAt c k).buffer.toNat else 0 := by
+    if dex = dx then (marketAt c k).realizedPool.toNat + (marketAt c k).crossMarginBuffer.toNat +
+      (marketAt c k).rewardAccrued.toNat + (marketAt c k).bankruptcyBuffer.toNat else 0 := by
   by_cases e : dex = dx
   · subst e
     exact (ite_eq_left h).trans (ite_eq_left rfl).symm

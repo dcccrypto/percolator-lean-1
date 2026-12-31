@@ -1,0 +1,419 @@
+//! The BufferPools program with the real Core on the real virtual machine: both kinds of pool, with a waiting time and
+//! without, what is refused, money that is lent out at the moment, and a pool that has lost everything.
+use super::*;
+use crate::core_runtime_tests::sol_ix;
+use crate::new_market::{ix_new_market, Terms};
+use crate::world::{elf, number, size, World, DEPOSIT_BANKRUPTCY_BUFFER, PRICE, U};
+
+// Bytes of a pool and of a receipt, and where their numbers are (`Percolator/BufferPools/Impl/Records.lean`).
+const POOL_SIZE: usize = 168;
+const POOL_SHARES: usize = 16;
+const RECEIPT_SIZE: usize = 128;
+const SHARES: usize = 8;
+const PENDING: usize = 88;
+const UNLOCK: usize = 96;
+const EXIT_CAP: usize = 112;
+
+const WAIT: u64 = 1_000;
+const MIN_PAYOUT_NOT_MET: &str = "Custom(515)";
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Kind {
+    CrossMarginBuffer,
+    BankruptcyBuffer,
+}
+
+impl Kind {
+    fn cash(self) -> &'static str {
+        if self == Kind::CrossMarginBuffer { "crossMarginBuffer" } else { "bankruptcyBuffer" }
+    }
+    /// The operation for a cross-margin buffer pool, or the one for a bankruptcy buffer pool.
+    fn op(self, cross_margin_buffer: u8, bankruptcy_buffer: u8) -> u8 {
+        if self == Kind::CrossMarginBuffer { cross_margin_buffer } else { bankruptcy_buffer }
+    }
+}
+
+pub(crate) struct Pool {
+    pub(crate) w: World,
+    ins: Address,
+    kind: Kind,
+    mkt: Address,
+    pool: Address,
+    pub(crate) holder: Keypair,
+    pub(crate) tok: Address,
+    receipt: Address,
+}
+
+fn read(key: Address) -> AccountMeta {
+    AccountMeta::new_readonly(key, false)
+}
+
+fn write(key: Address) -> AccountMeta {
+    AccountMeta::new(key, false)
+}
+
+impl Pool {
+    /// A market whose money of this kind belongs to a pool with this waiting time. The holder and somebody else pay in
+    /// 100 each. The market may lend all of its cross-margin buffer.
+    fn new(kind: Kind, wait: u64) -> Pool {
+        Pool::new_in(World::new(), kind, wait)
+    }
+
+    pub(crate) fn new_in(w: World, kind: Kind, wait: u64) -> Pool {
+        let mut p = Pool::without_pool_in(w, kind, wait);
+        p.w.send(p.init(wait), &[]).unwrap();
+        let other = Keypair::new();
+        let theirs = create_tok_acc(&mut p.w.svm, &p.w.mint, &other.pubkey(), 100 * U);
+        p.pay_in(&other, theirs);
+        p.receipt = p.pay_in(&p.holder.insecure_clone(), p.tok);
+        p
+    }
+
+    /// The market is there and names the address of the pool. The pool is not there yet.
+    fn without_pool(kind: Kind, wait: u64) -> Pool {
+        Pool::without_pool_in(World::new(), kind, wait)
+    }
+
+    fn without_pool_in(mut w: World, kind: Kind, wait: u64) -> Pool {
+        let ins = Address::new_unique();
+        w.svm.add_program(ins, &elf("buffer_pools.so")).unwrap();
+        let key = create_prog_acc_kp(&mut w.svm, &w.core, size("Market"));
+        let (mkt, tag) = (key.pubkey(), if kind == Kind::CrossMarginBuffer { b"insp" } else { b"bufp" });
+        let seeds: [&[u8]; 4] = [tag, mkt.as_ref(), &0u64.to_le_bytes(), &wait.to_le_bytes()];
+        let pool = Address::find_program_address(&seeds, &ins).0;
+        let mut terms = Terms { max_front_bps: 10_000, ..w.terms() };
+        if kind == Kind::CrossMarginBuffer { terms.cross_margin_buffer_auth =
+            pool } else { terms.bankruptcy_buffer_auth = pool }
+        w.send(ix_new_market(w.core, w.dex, mkt, w.mint, w.admin.pubkey(), &terms), &[&key]).unwrap();
+        w.markets.push(mkt);
+        w.wait(1);
+        w.price(mkt, PRICE);
+        let holder = Keypair::new();
+        w.svm.airdrop(&holder.pubkey(), 1_000_000_000).unwrap();
+        let tok = create_tok_acc(&mut w.svm, &w.mint, &holder.pubkey(), 100 * U);
+        Pool { w, ins, kind, mkt, pool, holder, tok, receipt: Address::default() }
+    }
+
+    fn ix(&self, op: u8, numbers: &[u64], accounts: Vec<AccountMeta>) -> Instruction {
+        let data = [vec![op], numbers.iter().flat_map(|n| n.to_le_bytes()).collect()].concat();
+        Instruction { program_id: self.ins, accounts, data }
+    }
+
+    /// Op 0, for a bankruptcy buffer Op 7: the pool, with no waiting time after a deposit.
+    fn init(&self, wait: u64) -> Instruction {
+        let w = &self.w;
+        self.ix(self.kind.op(0, 7), &[0, wait], vec![write(self.pool), AccountMeta::new(w.payer.pubkey(), true),
+            read(self.mkt), read(w.dex), read(w.mint), read(w.core), read(SYSTEM_PROGRAM_ID)])
+    }
+
+    /// Op 1. A new receipt signs too.
+    fn deposit(&self, receipt: Address, who: Address, from: Address, amount: u64) -> Instruction {
+        let w = &self.w;
+        self.ix(1, &[amount, 0], vec![write(self.pool), AccountMeta::new(receipt, true),
+            AccountMeta::new_readonly(who, true), write(w.dex), write(self.mkt), write(from), read(w.mint),
+            write(w.vault), read(TOKEN_PROGRAM_ID), read(w.core)])
+    }
+
+    fn pay_in(&mut self, who: &Keypair, from: Address) -> Address {
+        let receipt = create_prog_acc_kp(&mut self.w.svm, &self.ins, RECEIPT_SIZE);
+        self.w.send(self.deposit(receipt.pubkey(), who.pubkey(), from, 100 * U), &[&receipt, who]).unwrap();
+        receipt.pubkey()
+    }
+
+    fn word(&self, account: Address, at: usize) -> u64 {
+        u64::from_le_bytes(self.w.data(account)[at..at + 8].try_into().unwrap())
+    }
+    fn shares(&self) -> u64 {
+        self.word(self.receipt, SHARES)
+    }
+    fn cash(&self) -> u64 {
+        self.w.of_market(self.mkt, self.kind.cash())
+    }
+    /// What these shares are worth in cash now.
+    fn part(&self, shares: u64) -> u64 {
+        (shares as u128 * self.cash() as u128 / self.word(self.pool, POOL_SHARES) as u128) as u64
+    }
+
+    /// Op 2, for a bankruptcy buffer Op 8: at least `least` for these shares.
+    fn withdraw(&self, shares: u64, least: u64) -> Instruction {
+        let w = &self.w;
+        self.ix(self.kind.op(2, 8), &[shares, least], vec![write(self.pool), write(self.receipt), self.signs(),
+            read(w.dex), write(self.mkt), write(self.tok), read(w.mint), write(w.vault), read(TOKEN_PROGRAM_ID),
+            read(w.core)])
+    }
+
+    fn signs(&self) -> AccountMeta {
+        AccountMeta::new_readonly(self.holder.pubkey(), true)
+    }
+
+    /// Op 3: the empty receipt goes, and its SOL goes to the holder.
+    fn close(&self) -> Instruction {
+        self.ix(3, &[], vec![write(self.receipt), AccountMeta::new(self.holder.pubkey(), true)])
+    }
+
+    /// Op 4.
+    fn request(&self, shares: u64) -> Instruction {
+        self.ix(4, &[shares], vec![read(self.pool), write(self.receipt), self.signs(), read(self.mkt)])
+    }
+
+    /// Op 5.
+    fn cancel(&self) -> Instruction {
+        self.ix(5, &[], vec![write(self.receipt), self.signs()])
+    }
+
+    /// Op 6 gives up shares that are worth nothing.
+    fn forfeit(&self) -> Instruction {
+        self.ix(6, &[], vec![write(self.pool), write(self.receipt), self.signs(), read(self.mkt)])
+    }
+
+    /// The holder signs, and it works.
+    fn done(&mut self, ix: Instruction) {
+        self.w.send(ix, &[&self.holder.insecure_clone()]).unwrap();
+    }
+
+    /// These instructions work, and exactly `paid` arrives, from the cash of the market. Returns the compute units.
+    fn paid(&mut self, before: &[Instruction], shares: u64, paid: u64) -> u64 {
+        let (held, total) = (self.shares(), self.word(self.pool, POOL_SHARES));
+        let (had, vault) = (token_amount(&self.w.svm, &self.tok), token_amount(&self.w.svm, &self.w.vault));
+        let ixs = [before, &[self.withdraw(shares, paid)]].concat();
+        let (units, _) = self.w.send_all(&ixs, &[&self.holder.insecure_clone()]).unwrap();
+        assert_eq!(token_amount(&self.w.svm, &self.tok), had + paid);
+        assert_eq!(token_amount(&self.w.svm, &self.w.vault), vault - paid);
+        assert_eq!((self.shares(), self.word(self.pool, POOL_SHARES)), (held - shares, total - shares));
+        self.w.check();
+        units
+    }
+
+    /// Refused with this error, and no account is different.
+    fn refused(&mut self, ix: Instruction, signer: &Keypair, code: &str, why: &str) {
+        let state = |p: &Pool| ix.accounts.iter().map(|a| p.w.svm.get_account(&a.pubkey)).collect::<Vec<_>>();
+        let before = state(self);
+        let error = self.w.send(ix.clone(), &[signer]).expect_err(why);
+        assert!(error.contains(code), "{why}: {error}");
+        assert_eq!(state(self), before, "{why}");
+    }
+}
+
+/// In two parts, everything comes back but the locked first shares, and then the receipt can be closed.
+#[test]
+fn everybody_is_paid_their_part() {
+    for kind in [Kind::CrossMarginBuffer, Kind::BankruptcyBuffer] {
+        for wait in [0, WAIT] {
+            let mut p = Pool::new(kind, wait);
+            let all = p.shares();
+            if wait != 0 {
+                p.done(p.request(all));
+                p.w.wait(wait);
+            }
+            let (some, cash) = (all / 3, p.cash());
+            let first = p.part(some);
+            let units = p.paid(&[], some, first);
+            assert_eq!(p.cash(), cash - first);
+            let rest = p.part(all - some);
+            p.paid(&[], all - some, rest);
+            assert_eq!(p.cash(), cash - first - rest);
+            assert!(first + rest <= 100 * U && first + rest >= 100 * U - 2, "{} came back", first + rest);
+            assert_eq!([PENDING, UNLOCK, EXIT_CAP].map(|at| p.word(p.receipt, at)), [0; 3]);
+            p.done(p.close());
+            println!("withdraw, op {}, waiting time {wait}: {units} compute units", p.kind.op(2, 8));
+        }
+    }
+}
+
+#[test]
+fn what_is_refused() {
+    for kind in [Kind::CrossMarginBuffer, Kind::BankruptcyBuffer] {
+        let mut p = Pool::new(kind, WAIT);
+        let (holder, all) = (p.holder.insecure_clone(), p.shares());
+        let worth = p.part(all);
+        p.refused(p.withdraw(all, worth), &holder, "Custom(", "nothing was requested");
+        p.done(p.request(all - 1));
+        let limit = p.word(p.receipt, EXIT_CAP);
+        p.w.wait(WAIT - 1);
+        p.refused(p.withdraw(all - 1, limit), &holder, "Custom(", "one slot too early");
+        p.w.wait(1);
+        p.refused(p.withdraw(all, limit), &holder, "Custom(", "one share more than requested");
+        p.refused(p.withdraw(0, 1), &holder, "Custom(", "no shares");
+        p.refused(p.withdraw(all - 1, 0), &holder, "Custom(", "no least amount is named");
+        p.refused(p.withdraw(all - 1, limit + 1), &holder, MIN_PAYOUT_NOT_MET, "less than the least");
+        let mut wrong = p.withdraw(all - 1, limit);
+        wrong.data[0] = kind.op(8, 2);
+        p.refused(wrong, &holder, "InvalidSeeds", "the operation of the other kind");
+        let mut short = p.withdraw(all - 1, limit);
+        short.data.truncate(9);
+        p.refused(short, &holder, "InvalidInstructionData", "the least amount is missing");
+        let mut more = p.withdraw(all - 1, limit);
+        more.accounts.push(AccountMeta::new_readonly(p.w.mint, false));
+        p.refused(more, &holder, "", "one account too many");
+        let stranger = Keypair::new();
+        let mut theirs = p.withdraw(all - 1, limit);
+        theirs.accounts[2].pubkey = stranger.pubkey();
+        p.refused(theirs, &stranger, "Custom(", "somebody else");
+        let mut unsigned = p.withdraw(all - 1, limit);
+        unsigned.accounts[2].is_signer = false;
+        let error = p.w.send(unsigned, &[]).expect_err("the owner did not sign");
+        assert!(error.contains("MissingRequiredSignature"), "{error}");
+        let other = p.w.market();
+        let mut elsewhere = p.withdraw(all - 1, limit);
+        elsewhere.accounts[4].pubkey = other;
+        p.refused(elsewhere, &holder, "InvalidSeeds", "another market");
+        p.paid(&[], all - 1, limit);
+    }
+}
+
+/// Profits are paid out of the cross-margin buffer until the losers are settled. Whoever names a least amount is
+/// refused in the meantime. Settling the loser and withdrawing fit in one transaction, and then everything is paid.
+#[test]
+fn lent_money_comes_back() {
+    let mut p = Pool::new(Kind::CrossMarginBuffer, WAIT);
+    let (long, short) = (p.w.owner(200 * U), p.w.owner(200 * U));
+    let mkt = p.mkt;
+    p.w.trade(mkt, &long, &short, 10 * U).unwrap();
+    let all = p.shares();
+    let full = p.part(all);
+    p.done(p.request(all));
+    p.w.wait(WAIT);
+    p.w.price(mkt, PRICE + PRICE * 75 / 10_000);
+    p.w.refresh(long.pfl);
+    let lent = number(&p.w.data(mkt), 0, "Market", "crossMarginLent");
+    assert!(lent > 0, "nothing is lent");
+    let holder = p.holder.insecure_clone();
+    p.refused(p.withdraw(all, full), &holder, MIN_PAYOUT_NOT_MET, "part of the money is lent");
+    let settle = p.w.whole_portfolio_ix(vec![10], short.pfl);
+    p.paid(&[settle], all, full);
+    assert_eq!(p.w.of_market(mkt, "crossMarginLent"), 0);
+}
+
+/// The bankruptcy buffer pays what a trader cannot, and all of it is gone. The shares are worth nothing: nobody can ask
+/// for money, but the holder can give them up and gets the SOL of the receipt back.
+#[test]
+fn a_pool_that_lost_everything() {
+    let mut p = Pool::new(Kind::BankruptcyBuffer, WAIT);
+    let (ann, bob) = (p.w.owner(110 * U), p.w.owner(1_000 * U));
+    let (mkt, holder) = (p.mkt, p.holder.insecure_clone());
+    p.w.trade(mkt, &ann, &bob, 10 * U).unwrap();
+    p.refused(p.forfeit(), &holder, "Custom(516)", "the shares are worth something");
+    p.w.prices_without_keeper(&[(mkt, 60 * U)]);
+    p.w.send(p.w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap(); // $290 are missing, and $200 were there
+    assert_eq!(p.cash(), 0);
+    p.refused(p.request(p.shares()), &holder, "Custom(", "a request for nothing");
+    let (all, total) = (p.shares(), p.word(p.pool, POOL_SHARES));
+    p.done(p.forfeit());
+    assert_eq!((p.shares(), p.word(p.pool, POOL_SHARES)), (0, total - all));
+    p.done(p.close());
+    p.w.check();
+}
+
+/// A new market at the address of the pool's market, on another DEX, has the same number: each DEX counts its own
+/// (percolator-lean#441). It is not the pool's market: no request, and the shares can be given up.
+#[test]
+fn a_market_of_another_dex_is_not_the_pools_market() {
+    let mut p = Pool::new(Kind::BankruptcyBuffer, WAIT);
+    let holder = p.holder.insecure_clone();
+    let id = p.w.of_market(p.mkt, "marketId");
+    p.w.new_dex();
+    let other = p.w.market();
+    p.w.donate(DEPOSIT_BANKRUPTCY_BUFFER, other, 50 * U);
+    assert_eq!(p.w.of_market(other, "marketId"), id);
+    // as if the pool's market was closed and this one created at its address
+    let account = p.w.svm.get_account(&other).unwrap();
+    p.w.svm.set_account(p.mkt, account).unwrap();
+    p.refused(p.request(p.shares()), &holder, "Custom(501)", "another DEX");
+    p.done(p.forfeit());
+    p.done(p.close());
+}
+
+/// Anybody can send SOL to the address of a pool before the pool is there. That does not stop it.
+#[test]
+fn sol_waits_at_the_address_of_the_pool() {
+    for kind in [Kind::CrossMarginBuffer, Kind::BankruptcyBuffer] {
+        let mut p = Pool::without_pool(kind, WAIT);
+        let rent = p.w.svm.minimum_balance_for_rent_exemption(POOL_SIZE);
+        let before = p.w.svm.clone();
+        for there in [rent / 2 + 1, rent, 5 * rent] {
+            p.w.svm = before.clone();
+            // less than the rent of an empty account cannot be sent
+            let there = there.max(p.w.svm.minimum_balance_for_rent_exemption(0));
+            p.w.send(sol_ix(p.w.payer.pubkey(), p.pool, there), &[]).unwrap();
+            p.w.send(p.init(WAIT), &[]).unwrap();
+            let made = p.w.svm.get_account(&p.pool).unwrap();
+            assert_eq!((made.owner, made.data.len()), (p.ins, POOL_SIZE));
+            assert!(made.lamports >= there.max(rent));
+            p.w.send(p.init(WAIT), &[]).expect_err("the pool is there already");
+            assert_eq!(p.w.svm.get_account(&p.pool).unwrap(), made);
+        }
+    }
+}
+
+/// A receipt is closed and gets SOL again. A deposit into it in the same transaction is refused, and nothing of the
+/// receipt is left afterwards.
+#[test]
+fn a_closed_receipt_is_not_used_again() {
+    let mut p = Pool::new(Kind::CrossMarginBuffer, 0);
+    let holder = p.holder.insecure_clone();
+    let receipt = create_prog_acc_kp(&mut p.w.svm, &p.ins, RECEIPT_SIZE);
+    p.receipt = receipt.pubkey();
+    let deposit = p.deposit(p.receipt, holder.pubkey(), p.tok, U);
+    p.w.svm.set_account(p.tok, Account { data: make_spl_token_account(&p.w.mint, &holder.pubkey(), 10 * U),
+        ..p.w.svm.get_account(&p.tok).unwrap() }).unwrap();
+    p.w.send(deposit.clone(), &[&receipt, &holder]).unwrap();
+    let all = p.shares();
+    p.done(p.withdraw(all, p.part(all)));
+    let refill = sol_ix(p.w.payer.pubkey(), p.receipt, 10_000_000);
+    let error = p.w.send_all(&[p.close(), refill.clone(), deposit], &[&receipt, &holder]).expect_err("it is closed");
+    assert!(error.contains("InstructionError(2, "), "only the last one is refused: {error}");
+    p.w.send_all(&[p.close(), refill], &[&holder]).unwrap();
+    let left = p.w.svm.get_account(&p.receipt).unwrap();
+    assert_eq!((left.lamports, left.data.len(), left.owner), (10_000_000, 0, SYSTEM_PROGRAM_ID));
+}
+
+/// A receipt without SOL would be gone after the transaction, and the shares with it.
+#[test]
+fn a_new_receipt_needs_sol() {
+    let mut p = Pool::without_pool(Kind::CrossMarginBuffer, 0);
+    p.w.send(p.init(0), &[]).unwrap();
+    let (receipt, holder) = (Keypair::new(), p.holder.insecure_clone());
+    let deposit = p.deposit(receipt.pubkey(), holder.pubkey(), p.tok, U);
+    p.w.needs_sol(&receipt, p.ins, RECEIPT_SIZE, deposit, &[&holder]);
+}
+
+/// Each account of every call is too short, or too long if the call writes it, with the right bytes as far as it goes.
+/// The call is refused, and nothing crashes. (#235) A request takes a market that is too long, but Core makes none.
+#[test]
+fn accounts_of_a_wrong_length() {
+    for kind in [Kind::CrossMarginBuffer, Kind::BankruptcyBuffer] {
+        let mut p = Pool::new(kind, WAIT);
+        let holder = p.holder.insecure_clone();
+        let all = p.shares();
+        let more = create_prog_acc_kp(&mut p.w.svm, &p.ins, RECEIPT_SIZE);
+        let from = create_tok_acc(&mut p.w.svm, &p.w.mint, &holder.pubkey(), U);
+        let deposit = p.deposit(more.pubkey(), holder.pubkey(), from, U);
+        for (ix, wait) in [(deposit, 0), (p.request(all), 0), (p.cancel(), 0), (p.request(all), 0),
+            (p.withdraw(all, 1), WAIT), (p.close(), 0)] {
+            p.w.wait(wait);
+            let signers: Vec<&Keypair> = [&holder, &more].into_iter()
+                .filter(|k| ix.accounts.iter().any(|a| a.is_signer && a.pubkey == k.pubkey())).collect();
+            for AccountMeta { pubkey: account, is_writable, .. } in ix.accounts.clone() {
+                let right = p.w.svm.get_account(&account).unwrap();
+                if ![p.ins, p.w.core, TOKEN_PROGRAM_ID].contains(&right.owner) {
+                    continue;
+                }
+                let longest = right.data.len() + is_writable as usize;
+                for length in [0, 1, 7, 8, right.data.len() - 1, longest] {
+                    if length == right.data.len() {
+                        continue;
+                    }
+                    let mut wrong = right.clone();
+                    wrong.data.resize(length, 0);
+                    p.w.svm.set_account(account, wrong).unwrap();
+                    let label = format!("Op {}, {length} of {} bytes", ix.data[0], right.data.len());
+                    let error = p.w.send(ix.clone(), &signers).expect_err(&label);
+                    let known = ["InvalidAccountData", "InvalidSeeds", "Custom("].iter().any(|k| error.contains(k));
+                    assert!(known, "{label}: {error}");
+                }
+                p.w.svm.set_account(account, right).unwrap();
+            }
+            p.w.send(ix, &signers).unwrap();
+        }
+    }
+}

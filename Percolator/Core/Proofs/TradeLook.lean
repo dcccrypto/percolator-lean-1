@@ -24,7 +24,7 @@ open Percolator.Core.Proofs.CreditSafe (fundsNat shareNat)
 /-- What the first pass loads of a market. -/
 theorem ask_eval (d : ByteArray) : let m := Rec.Market.readBytes d
     marketAsk.eval d = ⟨m.marketId, ⟨m.kLong, m.oiLong, m.rawBasisLong⟩, ⟨m.kShort, m.oiShort, m.rawBasisShort⟩,
-      m.realizedPool, m.insurance, m.totalPosPnl, m.insFronted, m.markPrice, m.imBps, m.mmBps, m.minMm,
+      m.realizedPool, m.crossMarginBuffer, m.totalPosPnl, m.crossMarginLent, m.markPrice, m.imBps, m.mmBps, m.minMm,
       byteArrayReadU64 d 0, m.lastOracleSlot, m.maxStaleness⟩ := rfl
 
 /-! ### Up to date -/

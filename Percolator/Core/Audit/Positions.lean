@@ -4,6 +4,19 @@ import Percolator.Core.Audit.Funding
 /-! # Words for the promises about positions
 
 What a position holds, when a portfolio is up to date, and what is always true in a DEX. -/
+namespace Percolator.Core.Audit
+open Percolator Percolator.Core
+
+/-- A margin covers five price moves in a row, each by the largest step, and then the fee of a takeover (all in parts of
+    10,000, rounded up). Five moves change the value of a position by at most `swing`. Funding is part of a step. -/
+def CoversFiveMoves (step fee margin : Nat) : Prop :=
+  let swing := 5 * step + divUp (12 * step ^ 2) 10000
+  swing + fee + divUp (fee * swing) 10000 ≤ margin
+instance (step fee margin : Nat) : Decidable (CoversFiveMoves step fee margin) := by
+  unfold CoversFiveMoves; infer_instance
+
+end Percolator.Core.Audit
+
 namespace Percolator.Core.Audit.Positions
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 
@@ -29,14 +42,25 @@ def Settled (c : Chain) (p : Pubkey) : Prop := ∀ l ∈ positions c p, l.side �
   l.entryK = index m l.side ∧ l.cachedMm.toNat = mm l m ∧ l.cachedIm.toNat = im l m
 /-- The largest amount that a field holds: 18 trillion dollars. -/
 def most : Nat := 2 ^ 64 - 1
-/-- What the market can pay winners: the money that losers paid, and insurance that it may still lend. -/
-def funds (m : Rec.Market) : Nat := m.realizedPool.toNat + min m.insurance.toNat
-  (min (m.insurance.toNat + m.insFronted.toNat) most * m.maxFrontBps.toNat / BPS_DEN.toNat - m.insFronted.toNat)
+/-- What the market can pay winners: the money that losers paid, and cross-margin buffer that it may still lend. -/
+def funds (m : Rec.Market) : Nat := m.realizedPool.toNat + min m.crossMarginBuffer.toNat
+  (min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) most * m.maxFrontBps.toNat / BPS_DEN.toNat -
+      m.crossMarginLent.toNat)
+/-- What the open positions of the larger side are worth at the market's last price, rounded up. -/
+def openWorth (m : Rec.Market) : Nat := divUp (max m.oiLong.toNat m.oiShort.toNat * m.markPrice.toNat) POS_SCALE.toNat
+/-- A side has units but no contract: a closing left nobody there with a contract, and not all of these positions are
+    cleared yet (`ClearPosition`). -/
+@[reducible] def Uncleared (m : Rec.Market) : Prop :=
+  (m.oiLong = 0 ∧ m.rawBasisLong ≠ 0) ∨ (m.oiShort = 0 ∧ m.rawBasisShort ≠ 0)
+/-- What the positions ask of the bankruptcy buffer: the market's share of their worth, rounded up; 0 once no position
+    is open. While positions are `Uncleared` they ask all of it: their losses may not be booked yet. -/
+def bankruptcyBufferAsks (m : Rec.Market) : Nat :=
+  if Uncleared m then m.bankruptcyBuffer.toNat else divUp (openWorth m * m.minBankruptcyBufferBps.toNat) BPS_DEN.toNat
 /-- The market can pay all gains that it owes now. -/
 def CanPay (m : Rec.Market) : Prop := m.status = STATUS_ACTIVE ∧ m.totalPosPnl.toNat ≤ funds m
 /-- What a refresh pays of a booked `gain`, when the market owes `owed` in all (`owed` includes this gain). All of
     it, if the market can pay everything it owes. Otherwise what its pool holds beyond what it owes everybody else; no
-    insurance is lent for a part. A market that is not active pays nothing. -/
+    cross-margin buffer is lent for a part. A market that is not active pays nothing. -/
 def payable (m : Rec.Market) (owed gain : Nat) : Nat :=
   if m.status ≠ STATUS_ACTIVE then 0
   else if owed ≤ funds m then gain
@@ -54,22 +78,21 @@ def UpToDate (c : Chain) (p : Pubkey) : Prop := Settled c p ∧
   ((portfolioAt c p).capital = 0 ∨ ∀ l ∈ positions c p, l.lockedMm = l.cachedMm)
 /-- `m'` is `m`, except for the money that settling moves. -/
 def OnlyMoneyMoved (m m' : Rec.Market) : Prop :=
-  m' = { m with realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl, insurance := m'.insurance,
-                insFronted := m'.insFronted }
-/-- `m'` is `m`, except for that money, the buffer, both sides and the status. -/
+  m' = { m with realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl,
+                crossMarginBuffer := m'.crossMarginBuffer,
+                crossMarginLent := m'.crossMarginLent }
+/-- `m'` is `m`, except for that money, the bankruptcy buffer, both sides, the status and the slot of the wind-down. -/
 def OnlyMoneyAndSides (m m' : Rec.Market) : Prop :=
-  m' = { m with realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl, insurance := m'.insurance,
-                insFronted := m'.insFronted, buffer := m'.buffer, status := m'.status,
+  m' = { m with realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl,
+                crossMarginBuffer := m'.crossMarginBuffer,
+                crossMarginLent := m'.crossMarginLent, bankruptcyBuffer := m'.bankruptcyBuffer, status := m'.status,
                 oiLong := m'.oiLong, oiShort := m'.oiShort, rawBasisLong := m'.rawBasisLong,
-                rawBasisShort := m'.rawBasisShort, activeLegs := m'.activeLegs }
+                rawBasisShort := m'.rawBasisShort, activeLegs := m'.activeLegs,
+                windDownSlot := m'.windDownSlot }
 /-- `h'` is `h`, except for the sums. -/
 def OnlySums (h h' : Rec.Portfolio) : Prop :=
   h' = { h with capital := h'.capital, totalLockedMm := h'.totalLockedMm, totalMm := h'.totalMm,
                 totalIm := h'.totalIm }
-/-- With `n` contracts left in the market, `own` units on the closed position's side and `other` units on the other:
-    contracts are gone while the own side still has units, or a side keeps too small a share of its contracts. -/
-def CutTooFar (n own other : Nat) : Prop :=
-  (n = 0 ∧ 0 < own) ∨ (0 < n ∧ (n * ADL_ONE.toNat < ADL_MIN.toNat * own ∨ n * ADL_ONE.toNat < ADL_MIN.toNat * other))
 /-- How many units one contract of a side may at most be split into. -/
 def UNITS_PER_CONTRACT : Nat := 1000
 /-- A side has at most `UNITS_PER_CONTRACT` units for a contract, unless it has no contract left at all. -/
@@ -90,19 +113,22 @@ def units (side : UInt8) (l : Rec.Leg) : Nat := if l.side = side then l.rawBasis
 def heldIn (c : Chain) (ps : List Pubkey) (mkt : Pubkey) (f : Rec.Leg → Nat) : Nat :=
   (ps.map fun p => (((positions c p).filter (·.market = mkt)).map f).sum).sum
 
-/-- What holds of lent insurance and of the payout ratio. Insurance is lent only while the pool is empty, a market
-    with limit 0 has lent nothing, and a resolved market pays at most 100%. -/
+/-- What holds of lent cross-margin buffer and of the payout ratio. The cross-margin buffer is lent only while the pool
+    is empty, a market with limit 0 has lent nothing, and a resolved market pays at most 100%. -/
 def Lending (m : Rec.Market) : Prop :=
-  (m.realizedPool = 0 ∨ m.insFronted = 0) ∧ (m.maxFrontBps = 0 → m.insFronted = 0) ∧ m.resolvedNum ≤ m.resolvedDen
+  (m.realizedPool = 0 ∨ m.crossMarginLent = 0) ∧ (m.maxFrontBps = 0 →
+      m.crossMarginLent = 0) ∧ m.resolvedNum ≤ m.resolvedDen
 instance (m : Rec.Market) : Decidable (Lending m) := by unfold Lending; infer_instance
 
 /-- The limits of the program for one market: its two sides, its rules, its price, its premium, which is at most the
-    market's largest, and the funding owed (`Funding.lean`). -/
+    market's largest, and the funding owed (`Funding.lean`). The least margin is not 0, and the maintenance margin
+    covers five moves and a takeover (`CoversFiveMoves`): two rules of `CreateMarket`, which never change. -/
 def Limits (m : Rec.Market) : Prop :=
   (m.status = STATUS_ACTIVE → m.oiLong = m.oiShort) ∧ m.oiLong ≤ MAX_OI ∧ m.oiShort ≤ MAX_OI ∧
   m.oiLong ≤ m.rawBasisLong ∧ m.oiShort ≤ m.rawBasisShort ∧ m.rawBasisLong ≤ MAX_RAW ∧ m.rawBasisShort ≤ MAX_RAW ∧
   max m.oiLong.toNat m.oiShort.toNat * m.markPrice.toNat ≤ MAX_MKT_NOTIONAL.toNat * POS_SCALE.toNat ∧
-  (m.liqFeeBps ≤ m.mmBps ∧ m.mmBps ≤ m.imBps) ∧ m.imBps ≤ BPS_DEN ∧ m.tradeFeeBps ≤ 1000 ∧
+  (m.liqFeeBps ≤ m.mmBps ∧ m.mmBps ≤ m.imBps ∧ 0 < m.minMm ∧
+    CoversFiveMoves m.maxMoveBps.toNat m.liqFeeBps.toNat m.mmBps.toNat) ∧ m.imBps ≤ BPS_DEN ∧ m.tradeFeeBps ≤ 1000 ∧
   m.maxFrontBps.toNat ≤ BPS_DEN.toNat ∧
   m.minMm ≤ MAX_MKT_NOTIONAL ∧ m.maxMoveBps ≤ 1500 ∧ m.markPrice ≤ MAX_PRICE ∧
   (Funding.premium m).natAbs ≤ Funding.top m ∧
@@ -113,13 +139,13 @@ def Limits (m : Rec.Market) : Prop :=
   (m.markPrice = 0 → m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0 ∧ m.activeLegs = 0 ∧
     m.totalPosPnl = 0) ∧
   -- a resolved market has lent nothing: resolving writes it off
-  (m.status = STATUS_RESOLVED → m.insFronted = 0) ∧
+  (m.status = STATUS_RESOLVED → m.crossMarginLent = 0) ∧
   -- in an active market a thousand units are always worth at least one contract, unless their whole side has no
   -- contract left
   (m.status = STATUS_ACTIVE →
     ShareKept m.oiLong.toNat m.rawBasisLong.toNat ∧ ShareKept m.oiShort.toNat m.rawBasisShort.toNat) ∧
   -- the money of a market has somewhere to go when it resolves
-  (m.insuranceAuth ≠ Pubkey.zero ∨ m.rewardRecipient ≠ Pubkey.zero) ∧
+  (m.crossMarginBufferAuth ≠ Pubkey.zero ∨ m.rewardRecipient ≠ Pubkey.zero) ∧
   -- no market has the number 0: the DEX counts its markets from 1
   m.marketId ≠ 0 ∧ Lending m
 

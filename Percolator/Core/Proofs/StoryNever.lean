@@ -72,7 +72,8 @@ theorem shown2c : ∃ e, Next dep dex (chain withBoth) e (chain withMarket) ∧
 /-- 2d and 7: the refresh of Ann, for which the market lends. -/
 theorem shown7 : ∃ e, Next dep dex (chain moved) e (chain annFresh) ∧ MarketOf (chain moved) program dex market ∧
     MarketOf (chain annFresh) program dex market ∧
-    (marketAt (chain moved) market).insFronted.toNat < (marketAt (chain annFresh) market).insFronted.toNat := by
+    (marketAt (chain moved) market).crossMarginLent.toNat < (marketAt (chain annFresh) market).crossMarginLent.toNat :=
+        by
   obtain ⟨calls, next⟩ := next_at (way_withMarket.trans way_moved) (by decide +kernel) to_annFresh
   exact ⟨_, next, by decide +kernel, by decide +kernel, by decide +kernel⟩
 

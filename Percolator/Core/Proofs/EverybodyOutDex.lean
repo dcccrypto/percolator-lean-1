@@ -1,4 +1,5 @@
 import Percolator.Core.Proofs.EverybodyOutDexClaim
+import Percolator.Core.Proofs.RowTables
 
 /-! # A whole DEX closes, and everybody leaves with their money
 
@@ -58,7 +59,7 @@ private theorem paid_asking (c : Chain) (leavers : Leavers) (k : Pubkey) :
     · by_cases to : a.2 = k <;> simp [zero, to] at ih ⊢ <;> exact ih
 
 theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
-  intro dep c dex markets holders into reached there only few order over holding receive leavers
+  intro dep c dex markets holders into later reached there only few order over holding receive le gap leavers
   obtain ⟨once, are, all, inside⟩ := holding
   have ready : Proofs.Exit.Ready c dep.progId dex (vaultOf c dex) :=
     Proofs.Exit.reachedReady Proofs.Never.opsStep reached there only few order.sizes
@@ -69,9 +70,24 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
     · exact dead.2.2.2.2.2.1
     · exact resolved.1
   -- step 1
-  obtain ⟨n₁, c₁, few₁, path₁, ready₁, way₁, same₁, market₁⟩ :=
+  obtain ⟨n₁, c₀, few₁, path₁, ready₀, way₀, same₀, market₀⟩ :=
     wind_all (holders := holders) ready there rfl over
-  have dexOf {d : Chain} (way : Way c d dep.progId dex holders) :
+  -- the later slot
+  obtain ⟨c₁, shifted⟩ : ∃ e, e = { c₀ with slot := later } := ⟨_, rfl⟩
+  have ready₁ : Proofs.Exit.Ready c₁ dep.progId dex (vaultOf c dex) :=
+    shifted ▸ ready₀.later (way₀.slot ▸ le)
+  have way₁ : Way { c with slot := later } c₁ dep.progId dex holders := by
+    rw [shifted]
+    exact ⟨rfl, way₀.markets, way₀.portfolios, way₀.apart, way₀.bystanders, way₀.owners⟩
+  have same₁ : ∀ k, PortfolioOf c dep.progId dex k → c₁.acctOrEmpty k = c.acctOrEmpty k := by
+    rw [shifted]
+    exact same₀
+  have market₁ : ∀ m ∈ markets, marketAt c₁ m = { marketAt c m with
+      status := if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN
+      windDownSlot := if (marketAt c m).status = STATUS_ACTIVE then c.slot else (marketAt c m).windDownSlot } := by
+    rw [shifted]
+    exact market₀
+  have dexOf {d : Chain} (way : Way { c with slot := later } d dep.progId dex holders) :
       d.acctOrEmpty dex = c.acctOrEmpty dex ∧ DexOf d dep.progId dex := by
     have is : d.acctOrEmpty dex = c.acctOrEmpty dex := by
       refine way.apart dex (fun m => ?_) (fun p => ?_)
@@ -108,6 +124,43 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
   have over₂ : ∀ m ∈ markets, MarketOf c₂ dep.progId dex m ∧
       ((marketAt c₂ m).status = STATUS_WINDDOWN ∨ (marketAt c₂ m).status = STATUS_RESOLVED) := fun m member =>
     ⟨(way₁₂.markets m).mpr (marketsAre m member), (market₂ m member).2.1⟩
+  have slot₂ : c₂.slot = later := way₁₂.slot
+  have down₂ : ∀ m ∈ markets, (marketAt c₂ m).status = (marketAt c₁ m).status ∧
+      (marketAt c₂ m).windDownSlot = (marketAt c₁ m).windDownSlot := fun m member => by
+    refine (market₂ m member).1 fun active => ?_
+    rcases (over₁ m member).2 with w | r
+    · exact absurd (w.symm.trans active) (by decide)
+    · exact absurd (r.symm.trans active) (by decide)
+  have dated : ∀ m ∈ markets, (marketAt c₂ m).status = STATUS_WINDDOWN → (marketAt c₂ m).windDownSlot < c₂.slot := by
+    intro m member winding
+    rw [(down₂ m member).1] at winding
+    rw [(down₂ m member).2, slot₂]
+    rw [market₁ m member] at winding ⊢
+    change (if (marketAt c m).status = STATUS_RESOLVED then STATUS_RESOLVED else STATUS_WINDDOWN) =
+      STATUS_WINDDOWN at winding
+    change (if (marketAt c m).status = STATUS_ACTIVE then c.slot else (marketAt c m).windDownSlot) < later
+    have unresolved : (marketAt c m).status ≠ STATUS_RESOLVED := fun r => by
+      rw [ite_eq_left r] at winding
+      exact absurd winding (by decide)
+    split
+    · next active =>
+      rcases gap with next | before
+      · exact next
+      rcases before m member with r | ⟨w, -⟩
+      · exact absurd r unresolved
+      · exact absurd (active.symm.trans w) (by decide)
+    · next idle =>
+      have winding' : (marketAt c m).status = STATUS_WINDDOWN := by
+        rcases over.2 m member with dead | resolved
+        · exact dead.2.2.2.2.2.2.resolve_right fun a => idle a.1
+        · exact absurd resolved.2 unresolved
+      rcases gap with next | before
+      · exact UInt64.lt_of_le_of_lt
+          (Proofs.Never.reached_notAhead Proofs.MarketEach.marketOpSteps reached dex m (marketsAre m member) winding')
+          next
+      rcases before m member with r | ⟨-, was⟩
+      · exact absurd r unresolved
+      · exact UInt64.lt_of_lt_of_le was le
   -- step 3
   obtain ⟨n₃, c₃, few₃, path₃, ready₃, way₃, same₃, market₃⟩ :=
     resolve_all (holders := holders) ready₂ (dexOf way₁₂).2 over.1 over₂ (fun p is l member _ => by
@@ -115,7 +168,7 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
       by_cases held : p ∈ holders
       · exact ((holder₂ p held).1 l member).1
       · rw [empty₂ p isC held] at member
-        exact absurd member List.not_mem_nil)
+        exact absurd member List.not_mem_nil) dated
   have way₁₃ := way₁₂.trans way₃
   have portfolio₃ : ∀ p, PortfolioOf c dep.progId dex p → c₃.acctOrEmpty p = c₂.acctOrEmpty p := fun p is =>
     same₃ p ((way₁₂.portfolios p).mpr is)
@@ -137,7 +190,7 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
         rw [positions₃ p (are p held)]
         exact (holder₂ p held).1)
   have way := way₁₃.trans way₄
-  have path := unsigned_trans (unsigned_trans (unsigned_trans path₁ path₂) path₃) path₄
+  have path := unsigned_trans (unsigned_trans path₂ path₃) path₄
   -- every market is released
   have released : ∀ m ∈ markets, Released c₄ dep.progId dex m := fun m member => by
     refine ⟨(way.markets m).mpr (marketsAre m member), (market₄ m member).1, fun p is l legs => ?_⟩
@@ -204,8 +257,7 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
       omega
     refine ⟨fun m member active => ?_, fun p held => ?_⟩
     · have winding : (marketAt c₂ m).status = STATUS_WINDDOWN := by
-        refine (market₂ m member).1 ?_
-        rw [market₁ m member]
+        rw [(down₂ m member).1, market₁ m member]
         exact ite_eq_right active
       obtain ⟨den, num⟩ := (market₃ m member).2.2 winding
       rw [(market₄ m member).2.2, (market₄ m member).2.1, den, num, ← (books m member).2]
@@ -333,8 +385,8 @@ theorem everybodyLeavesTheDex : EverybodyLeavesTheDex := by
           rw [paid_asking, tokensSame (intoAcct _ held)]
           rw [tokensSame vaultAcct] at bound
           omega)
-  refine ⟨n₁ + n₂ + n₃ + n₄, c₄, c', by omega, path, released, money, leave, slot'.trans way.slot,
-    fun p held => ?_⟩
+  refine ⟨n₁, n₂ + n₃ + n₄, c₀, c₄, c', few₁, by omega, path₁, shifted ▸ path, released, money, leave,
+    slot'.trans way.slot, fun p held => ?_⟩
   have listed : (p, into p) ∈ leavers := List.mem_map.mpr ⟨p, held, rfl⟩
   obtain ⟨none_, legs, -⟩ := gone _ listed
   refine ⟨legs.trans (holder₄ p held).1, none_, free₄ p held, ?_⟩

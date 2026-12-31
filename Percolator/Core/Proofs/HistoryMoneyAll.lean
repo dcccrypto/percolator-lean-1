@@ -213,7 +213,8 @@ theorem opMoney_all (op : UInt8) : OpMoney op := by
   by_cases listed : ∃ run, (op, run) ∈ Percolator.Core.rows
   · obtain ⟨run, member⟩ := listed
     simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-    rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
+    rcases member with ⟨rfl, -⟩ |
+      ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
       ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
       ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
     all_goals first
@@ -223,8 +224,8 @@ theorem opMoney_all (op : UInt8) : OpMoney op := by
       | exact HistoryMoneyOps.initPortfolio
       | exact HistoryMoneyPayments.payIn .portfolio
       | exact HistoryMoneyPayments.withdrawCollateral
-      | exact HistoryMoneyPayments.payIn .insurance
-      | exact HistoryMoneyPayments.potPayout .insurance
+      | exact HistoryMoneyPayments.payIn .crossMarginBuffer
+      | exact HistoryMoneyPayments.potPayout .crossMarginBuffer
       | exact HistoryMoneyPortfolio.refresh
       | exact TradeSignedAttempts.firstRows.money
       | exact HistoryMoneyPortfolio.liquidate
@@ -234,11 +235,12 @@ theorem opMoney_all (op : UInt8) : OpMoney op := by
       | exact HistoryMoneyOps.resolve
       | exact HistoryMoneyOps.claimResolved
       | exact HistoryMoneyOps.closeAccount
+      | exact HistoryMoneyOps.closeEmptied
       | exact HistoryMoneyPayments.potPayout .reward
       | exact HistoryMoneyOps.setPortfolioMatcher
       | exact TradeWithMatcherAttempts.firstRows.money
-      | exact HistoryMoneyPayments.payIn .buffer
-      | exact HistoryMoneyPayments.potPayout .buffer
+      | exact HistoryMoneyPayments.payIn .bankruptcyBuffer
+      | exact HistoryMoneyPayments.potPayout .bankruptcyBuffer
       | exact HistoryMoneyOps.closeMarket
   -- no call with another first byte succeeds
   · intro dep c c' metas sg data calls reached _ _ _ byte one _

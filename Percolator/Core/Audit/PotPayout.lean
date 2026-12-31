@@ -1,22 +1,35 @@
 import LeanSVM.Verify.TransactionHandlerTransfer
 import LeanSVM.Verify.PromiseWords
+import LeanSVM.Verify.PromiseHistory
 import LeanSVM.Verify.TokenWords
 import Percolator.Core.Audit.Payment
 import Percolator.Core.Audit.Positions
 import Percolator.Core.Program
 
 /-!
-# Core Op 9 `WithdrawInsurance`, Op 25 `WithdrawBuffer` and Op 21 `ClaimReward`
+# Core Op 9 `WithdrawCrossMarginBuffer`, Op 25 `WithdrawBankruptcyBuffer` and Op 21 `ClaimReward`
 
-Each market has three pots: the insurance, the buffer, and the part of the trading fees that is kept for the reward
-recipient. The key that was chosen for a pot when the market was created takes money out of it, alone. The reward
-recipient is usually a program, which signs for itself (Reward `StartEpoch`).
+Each market has three pots: the cross-margin buffer, the bankruptcy buffer, and the part of the trading fees that is
+kept for the reward recipient. The key that was chosen for a pot when the market was created takes money out of it,
+alone. The reward recipient is usually a program, which signs for itself (Reward `StartEpoch`).
 Accounts, exactly these seven: dex, market, key holder (signs), receiving token account, mint, vault, token program.
 Data: `[9, 25 or 21, amount : u64]`. ONLY FOR THE REWARD POT AMOUNT 0 TAKES EVERYTHING; for the other two it is refused.
 The dex is only read, so it need not be writable.
 
-THE KEY HOLDER CAN TAKE THE WHOLE POT AT ANY TIME, also while positions are open and in every state of the market. A
-trader must not count on a pot that has a key.
+THE BANKRUPTCY BUFFER STAYS UP TO THE MARKET'S SHARE. Its key cannot lower it below `bankruptcyBufferAsks`: the share
+that was chosen when the market was created (`minBankruptcyBufferBps`, parts of 10,000) of what the open positions of
+the larger side are worth at the market's last price. All above that leaves at any time, also in parts. Nothing leaves a
+bankruptcy buffer that is already below it. Once no position is open, the positions ask nothing and all of it can leave
+(sentence 6). A MARKET WITH THE SHARE 0 DOES NOT PROTECT ITS BANKRUPTCY BUFFER. But WHILE A SIDE HAS UNITS AND NO
+CONTRACT, NOTHING LEAVES, whatever the share: the losses of those positions may not be booked yet. Anybody may clear
+them (`ClearPosition`), also in a market that winds down, where no price is needed; a resolved market has no position
+left. So the money is not stuck. The share is no guarantee: a price can move by more, the price can be old (in a market
+that winds down it often is), and new positions are not refused while the bankruptcy buffer is below the share.
+THE REWARD RECIPIENT CAN TAKE ITS WHOLE POT AT ANY TIME.
+CROSS-MARGIN BUFFER LEAVES ONLY WHEN NO GAIN NEEDS IT. While the market is not resolved, its key cannot lower what the
+market can pay toward the gains it owes: with O all gains owed and F what it can pay now (`funds`), it can still pay at
+least min(O, F) afterwards. All above that leaves at any time, so a smaller amount works where a large one is refused.
+Once the market is resolved, all of it can leave.
 How to read `Allowed`: AUDIT.md, part 3.
 -/
 set_option autoImplicit false
@@ -27,24 +40,24 @@ open Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.Payment
 
 inductive Pot where
-  | insurance | buffer | reward
+  | crossMarginBuffer | bankruptcyBuffer | reward
 
 def Pot.op : Pot → UInt8
-  | .insurance => IxOp.withdrawInsurance
-  | .buffer => IxOp.withdrawBuffer
+  | .crossMarginBuffer => IxOp.withdrawCrossMarginBuffer
+  | .bankruptcyBuffer => IxOp.withdrawBankruptcyBuffer
   | .reward => IxOp.claimReward
 /-- The key that was chosen when the market was created. -/
 def Pot.key : Pot → Rec.Market → Pubkey
-  | .insurance, m => m.insuranceAuth
-  | .buffer, m => m.bufferAuth
+  | .crossMarginBuffer, m => m.crossMarginBufferAuth
+  | .bankruptcyBuffer, m => m.bankruptcyBufferAuth
   | .reward, m => m.rewardRecipient
 def Pot.held : Pot → Rec.Market → UInt64
-  | .insurance, m => m.insurance
-  | .buffer, m => m.buffer
+  | .crossMarginBuffer, m => m.crossMarginBuffer
+  | .bankruptcyBuffer, m => m.bankruptcyBuffer
   | .reward, m => m.rewardAccrued
 def Pot.take : Pot → Rec.Market → UInt64 → Rec.Market
-  | .insurance, m, a => { m with insurance := m.insurance - a }
-  | .buffer, m, a => { m with buffer := m.buffer - a }
+  | .crossMarginBuffer, m, a => { m with crossMarginBuffer := m.crossMarginBuffer - a }
+  | .bankruptcyBuffer, m, a => { m with bankruptcyBuffer := m.bankruptcyBuffer - a }
   | .reward, m, a => { m with rewardAccrued := m.rewardAccrued - a }
 
 abbrev Call (pot : Pot) := Attempt Core.program pot.op 7
@@ -66,6 +79,11 @@ def Call.amount : {pot : Pot} → Call pot → UInt64
 
 /-! ### When it works -/
 
+/-- The market's sums fit their fields, so that what it can pay can be counted. Every market of the program meets this.
+    It is asked because the program's count of the funds is refused beyond that, on a market with impossible numbers. -/
+def Countable (m : Rec.Market) : Prop := funds m ≤ most ∧
+  min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) most * m.maxFrontBps.toNat / BPS_DEN.toNat ≤ most
+
 def Call.Allowed {pot : Pot} (d : Call pot) : Prop :=
   let m := d.mkt.before
   d.metas.length = 7 ∧ d.Distinct ∧ 9 ≤ d.ix.size ∧
@@ -77,7 +95,14 @@ def Call.Allowed {pot : Pot} (d : Call pot) : Prop :=
   -- the vault and the token of the dex. The receiving account need not be yours: check it before you sign.
   d.vault.key = d.dex.before.vaultPda ∧ d.mint.key = d.dex.before.quoteMint ∧ TokenProgramAllowed d.token.key ∧
   d.dest.old.lamports ≠ 0 ∧ d.vault.old.lamports ≠ 0 ∧
-  0 < d.amount ∧ d.amount ≤ pot.held m
+  0 < d.amount ∧ d.amount ≤ pot.held m ∧
+  -- until the market is resolved, what it can pay toward the gains it owes does not fall. A bankruptcy buffer
+  -- or a reward that leaves changes nothing of that.
+  (m.status ≠ STATUS_RESOLVED → min m.totalPosPnl.toNat (funds m) ≤ funds (pot.take m d.amount)) ∧
+  (pot = .crossMarginBuffer → Countable m) ∧
+  -- what the open positions ask of the bankruptcy buffer stays. Their worth fits its field
+  -- in every market of the program.
+  (pot = .bankruptcyBuffer → bankruptcyBufferAsks m ≤ m.bankruptcyBuffer.toNat - d.amount.toNat ∧ openWorth m ≤ most)
 
 /-- `Payment.VaultReady`. That the vault holds enough is sentence 0 of `Headline`. -/
 def Call.TokensReady {pot : Pot} (d : Call pot) : Prop :=
@@ -88,9 +113,9 @@ def Call.TokensReady {pot : Pot} (d : Call pot) : Prop :=
 def OnlyIf : Prop := (∀ (pot : Pot) (d : Call pot), d.ok → d.Allowed) ∧
   ∀ pot : Pot, Attempt.Exactly Core.program pot.op 7
 
-/-- 2. The key holder is paid whenever the amount is in the pot. Nothing here speaks of open positions, of the price or
-    of the state of the market. `LocalTxSetup` adds to `Allowed` only Solana's limits on the size of the accounts and
-    of the instruction data. -/
+/-- 2. The key holder is paid whenever the amount is in the pot and, for cross-margin buffer, no gain needs it, and, for
+    the bankruptcy buffer, the open positions do not ask for it. `LocalTxSetup` adds to `Allowed` only Solana's limits
+    on the size of the accounts and of the instruction data. -/
 def Works : Prop := ∀ (pot : Pot) (d : Call pot), d.Allowed → d.TokensReady →
   LocalTxSetup d.c d.metas d.sg d.ix d.pid → d.ok
 
@@ -113,7 +138,14 @@ def NothingElseChanges : Prop := ∀ (pot : Pot) (d : Call pot), d.ok →
 def TokensArrive : Prop := ∀ (pot : Pot) (d : Call pot), d.ok →
   Transferred d.c d.committed d.dex.before.quoteMint d.vault.key d.dest.key d.vault.key d.amount
 
-def Promises : Prop := OnlyIf ∧ Works ∧ OnlyThisPotPays ∧ NothingElseChanges ∧ TokensArrive
+/-- 6. In every market that the program made: once no position is open, the positions ask nothing of the bankruptcy
+    buffer. -/
+def NothingAskedWithoutPositions : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c : Chain),
+  Reached Core.program dep c → MarketOf c dep.progId dex k → (marketAt c k).activeLegs = 0 →
+      bankruptcyBufferAsks (marketAt c k) = 0
+
+def Promises : Prop :=
+  OnlyIf ∧ Works ∧ OnlyThisPotPays ∧ NothingElseChanges ∧ TokensArrive ∧ NothingAskedWithoutPositions
 
 /-- `signed` succeeds and nothing stops the payment. `unsigned`, the same call without the signature, is refused. -/
 def Shown {pot : Pot} (signed unsigned : Call pot) : Prop :=

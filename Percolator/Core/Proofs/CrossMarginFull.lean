@@ -924,7 +924,7 @@ theorem balanced_noGainCap_in {c : Chain} {pid dex vault k : Pubkey} {traders : 
     by
     -- the two remainders only make the room smaller
     have whole : Lent.dues c traders k ≤ ((POS_SCALE.toNat * K_SCALE.toNat : Nat) : Int) *
-        (((marketAt c k).realizedPool.toNat : Int) - (marketAt c k).insFronted.toNat -
+        (((marketAt c k).realizedPool.toNat : Int) - (marketAt c k).crossMarginLent.toNat -
           (marketAt c k).totalPosPnl.toNat) := by
       have := dues_le
       unfold Lent.room at this

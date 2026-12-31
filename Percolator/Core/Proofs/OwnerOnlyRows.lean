@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.TakeoverRow
 import Percolator.Core.Proofs.TradeSignedRow
 import Percolator.Core.Proofs.TradeWithMatcherRow
@@ -23,12 +24,13 @@ private theorem not_blank {c : Chain} {pid dex p k : Pubkey} {P : Prop} (is : Po
   absurd ((same ▸ zero).symm.trans is.2.2.1) (by decide)
 
 /-- More free money, and nothing else. -/
-private theorem gains {pid dex p : Pubkey} {c c' : Chain} {amount : UInt64} (was : PortfolioOf c pid dex p)
-    (is : PortfolioOf c' pid dex p)
-    (now : portfolioAt c' p = { portfolioAt c p with capital := (portfolioAt c p).capital + amount })
+private theorem gains {pid dex p : Pubkey} {c c' : Chain} {amount : UInt64} {mark : UInt32}
+    (was : PortfolioOf c pid dex p) (is : PortfolioOf c' pid dex p)
+    (now : portfolioAt c' p = { portfolioAt c p with
+      capital := (portfolioAt c p).capital + amount, bankrupt := mark })
     (fits : (portfolioAt c p).capital.toNat + amount.toNat < 2 ^ 64) : Mine pid dex p c c' := by
   refine ⟨is, ?_, .inr ?_⟩
-  · unfold OnlySums
+  · unfold Sums OnlySums
     rw [now]
   · rw [owed_portfolio was, owed_portfolio is, now]
     dsimp only
@@ -173,6 +175,36 @@ theorem closePortfolio : OwnerOnlyOpStep IxOp.closeAccount :=
     · subst same
       exact .committed ok (.same is (congrArg (·.data) paid) (congrArg (·.owner) paid))
 
+open Percolator.Core.Audit in
+/-- Anybody closes a portfolio that a bankruptcy emptied: the one exception. -/
+theorem closeEmptied : OwnerOnlyOpStep IxOp.closeEmptied := by
+  intro dep dex p c c' metas sg data calls entry sane byte step is _
+  refine Pays.of_call Percolator.Core.itself (Q := fun b => Gone c b p ∨ Mine dep.progId dex p c b) entry byte step
+    (fun d ok pid same _ _ => ?_)
+  obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+  have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+  let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+  have done : call.ok := ok
+  have was : PortfolioOf call.c call.pid dex p := by
+    change PortfolioOf d.c d.pid dex p
+    rw [pid, same]
+    exact is
+  obtain ⟨shut, paid, -, only⟩ := CloseEmptiedText.closed call done
+  change Gone c d.committed p ∨ Mine dep.progId dex p c d.committed
+  rw [← pid, ← same]
+  by_cases mine : p = call.pfl.key
+  · refine .inl ⟨?_, ?_⟩
+    · obtain ⟨-, -, -, -, -, -, marked, capital, locked, mm, im, -⟩ := CloseEmptiedText.onlyIf call done
+      rw [mine]
+      exact ⟨marked, capital, locked, mm, im, CloseEmptiedText.positions_before call done⟩
+    · rw [mine]
+      exact shut.2.1
+  refine .inr (.of_keys was [call.pfl.key, call.taker.key] only fun m => ?_)
+  rcases List.mem_cons.mp m with same' | m
+  · exact absurd same' mine
+  · rw [List.mem_singleton.mp m] at was ⊢
+    exact .committed ok (.same was (congrArg (·.data) paid) (congrArg (·.owner) paid))
+
 /-! ### Rows that give a portfolio money -/
 
 theorem deposit (kind : Audit.PayIn.Goal) :
@@ -187,12 +219,12 @@ theorem deposit (kind : Audit.PayIn.Goal) :
     simp only [List.mem_cons, List.not_mem_nil, or_false] at m
     rcases m with same | same | same
     · cases kind with
-      | insurance => exact not_sized is same takes.1.2.2.1 (by decide)
-      | buffer => exact not_sized is same takes.1.2.2.1 (by decide)
+      | crossMarginBuffer => exact not_sized is same takes.1.2.2.1 (by decide)
+      | bankruptcyBuffer => exact not_sized is same takes.1.2.2.1 (by decide)
       | portfolio =>
         subst same
         have now : portfolioAt d.after call.goal.key = { portfolioAt d.c call.goal.key with
-            capital := (portfolioAt d.c call.goal.key).capital + call.amount } := got
+            capital := (portfolioAt d.c call.goal.key).capital + call.amount, bankrupt := 0 } := got
         refine .committed ok (gains is ⟨after.1.2.1, after.1.2.2.1, after.1.2.2.2, ?_⟩ now fits)
         change (portfolioAt d.after call.goal.key).dex = dex
         rw [now]
@@ -232,11 +264,13 @@ theorem portfolio {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh 
       ∀ a ∈ r.markets, (r.c.acctOrEmpty a.key).data.size = Rec.Market.size.toNat := by
     rcases which with h | h
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.refresh.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := (·.c)) (mk := fun _ next => next)
+          Impl.PortfolioProgram.refresh.wellFormed r
         (Proofs.PortfolioRan.refresh_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1.2.1⟩
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.closeBroken.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := fun _ => 0) (mk :=
+          Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0)) Impl.PortfolioProgram.closeBroken.wellFormed r
         (Proofs.PortfolioRan.close_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1.2.1⟩
   refine .of_keys (d := r) is (r.portfolio.key :: r.markets.map (·.key)) only fun m => ?_
@@ -248,7 +282,7 @@ theorem portfolio {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh 
   obtain rfl : r.dex.key = dex := facts.1.2.2.2.symm.trans is.2.2.2
   have happ : r.Happened := ⟨ok, sane⟩
   have now := (Proofs.PortfolioSane.portfolio_iff which happ r.portfolio.key).mpr is
-  have header : OnlySums (portfolioAt r.c r.portfolio.key) (portfolioAt r.after r.portfolio.key) :=
+  have header : Sums (portfolioAt r.c r.portfolio.key) (portfolioAt r.after r.portfolio.key) :=
     (Proofs.PortfolioSane.headerStays r which happ).1
   refine .committed ok ⟨now, header, .inl fun v => ?_⟩
   rcases Proofs.PortfolioSane.kinds which happ v with same | ⟨l, inside, rfl⟩ | same
@@ -290,7 +324,7 @@ theorem clear : OwnerOnlyOpStep IxOp.clearDeadLeg :=
     obtain ⟨⟨l, dead, mine, theirs⟩, market, portfolio, -, -, rest, -⟩ :=
       Proofs.ClearPosition.closesOnePosition r happened
     rw [sameDex] at portfolio
-    have header : OnlySums (portfolioAt d.c r.pfl.key) (portfolioAt r.after r.pfl.key) := mine.2.1
+    have header : Sums (portfolioAt d.c r.pfl.key) (portfolioAt r.after r.pfl.key) := .of mine.2.1
     have none_ : NoFall d.c r.after := by
       intro v
       by_cases m : v = r.mkt.key
@@ -315,7 +349,8 @@ theorem clear : OwnerOnlyOpStep IxOp.clearDeadLeg :=
 theorem ownerOnlyOpStep_all : ∀ op ∈ Percolator.Core.rows.map Prod.fst, OwnerOnlyOpStep op := by
   intro op listed
   simp only [Percolator.Core.rows, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases listed with rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals first
     | exact initDex
@@ -324,8 +359,8 @@ theorem ownerOnlyOpStep_all : ∀ op ∈ Percolator.Core.rows.map Prod.fst, Owne
     | exact newPfl
     | exact deposit .portfolio
     | exact withdraw
-    | exact deposit .insurance
-    | exact potPayout .insurance
+    | exact deposit .crossMarginBuffer
+    | exact potPayout .crossMarginBuffer
     | exact refresh
     | exact TradeSignedAttempts.laterRows.ownerOnly
     | exact liquidate
@@ -335,11 +370,12 @@ theorem ownerOnlyOpStep_all : ∀ op ∈ Percolator.Core.rows.map Prod.fst, Owne
     | exact resolve
     | exact claim
     | exact closePortfolio
+    | exact closeEmptied
     | exact potPayout .reward
     | exact matcher
     | exact TradeWithMatcherAttempts.laterRows.ownerOnly
-    | exact deposit .buffer
-    | exact potPayout .buffer
+    | exact deposit .bankruptcyBuffer
+    | exact potPayout .bankruptcyBuffer
     | exact closeMarket
 
 end Percolator.Core.Proofs.OwnerOnly
@@ -359,16 +395,19 @@ theorem opsPortfolio : OpsPortfolio := by
     fun _ _ _ _ same => by
       cases same
       exact unsigned
+  refine mine.imp id fun mine => ?_
   have after := (saneOpStep_all _ dep c c' metas sg data calls reached numbered (reached_sane opsStep reached).2
     rfl one).2 d
   exact ⟨mine.1, after.2.2.2 p (.inr (.inr mine.1)), mine.2.1⟩
 
-/-- **My portfolio stays mine**, over any history that I sign nothing in: the same owner, matcher and DEX. -/
+/-- **My portfolio stays mine**, over any history that I sign nothing in: the same owner, matcher and DEX. Unless a
+    bankruptcy empties it on the way and somebody closes it. -/
 theorem portfolioStays_ever {dep : Deployment} {dex p : Pubkey} {c c' : Chain} {es : List TxEntry}
     (reached : Reached Percolator.Core.program dep c) (is : PortfolioOf c dep.progId dex p)
     (path : HistoryPath (EntryStep dep) c es c')
     (unsigned : ∀ metas sg data calls, TxEntry.ours metas sg data calls ∈ es → (portfolioAt c p).owner ∉ sg) :
-    PortfolioOf c' dep.progId dex p ∧ Audit.Positions.OnlySums (portfolioAt c p) (portfolioAt c' p) :=
+    (PortfolioOf c' dep.progId dex p ∧ OwnerOnly.Sums (portfolioAt c p) (portfolioAt c' p)) ∨
+      ClosedOnTheWay dep c es p :=
   portfolio_stays_over_history opsStep opsPortfolio reached is
     (((reached_sane opsStep reached).2 dex).2.2.2 p (.inr (.inr is))) path unsigned
 

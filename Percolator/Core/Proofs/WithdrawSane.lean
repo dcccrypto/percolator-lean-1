@@ -57,7 +57,7 @@ theorem sane_same {c c' : Chain} {pid dex : Pubkey} (sane : Sane c pid dex)
 
 /-- The sums in the header are about the positions, and none of them is the free money. -/
 theorem totals_capital {a b : ByteArray} {v : UInt64}
-    (header : Rec.Portfolio.readBytes b = { Rec.Portfolio.readBytes a with capital := v })
+    (header : Rec.Portfolio.readBytes b = { Rec.Portfolio.readBytes a with capital := v, bankrupt := 0 })
     (legs : ∀ j < 8, positionIn b j = positionIn a j) (h : SumsExact a) : SumsExact b := by
   have sum (f : Rec.Leg → UInt64) : sumOf f b = sumOf f a := by
     rw [SaneStep.header_sum, SaneStep.header_sum]
@@ -165,7 +165,7 @@ theorem keepsSane (d : Call) (ok : d.ok) (dex : Pubkey) (sane : Sane d.c d.pid d
     exact Words.put_size ..
   have sol : d.pfl.new.lamports = d.pfl.old.lamports := by rw [new]
   have header : portfolioAt d.after d.pfl.key =
-      { portfolioAt d.c d.pfl.key with capital := d.pfl.before.capital - d.amount } := by
+      { portfolioAt d.c d.pfl.key with capital := d.pfl.before.capital - d.amount, bankrupt := 0 } := by
     change Rec.Portfolio.readBytes d.pfl.new.data = _
     rw [new]
     exact capital_written pflSize
@@ -197,7 +197,7 @@ theorem keepsSane (d : Call) (ok : d.ok) (dex : Pubkey) (sane : Sane d.c d.pid d
     · unfold PortfolioOf
       rw [header, show (d.after.acctOrEmpty d.pfl.key).owner = _ from owner,
         show (d.after.acctOrEmpty d.pfl.key).data.size = _ from size,
-        show byteArrayReadU32 (d.after.acctOrEmpty d.pfl.key).data 0 = _ from capital_marker new p.isPortfolio.2.2.2,
+        show byteArrayReadU32 (d.after.acctOrEmpty d.pfl.key).data 0 = _ from capital_marker new p.isPortfolio.2.2.1,
         show byteArrayReadU32 (d.c.acctOrEmpty d.pfl.key).data 0 = _ from p.isPortfolio.2.2.2]
       exact Iff.rfl
     · exact iff_of_false no'.2 no.2

@@ -132,48 +132,52 @@ theorem toNat_sum (a b : UInt64) (fits : a.toNat + b.toNat < 1844674407370955161
   rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt fits
 
 /-- The kernel, amount by amount: five sums have to fit. -/
-theorem handOn_eval (gains pool insurance buffer rewards : UInt64) (hasInsurance noBufferKey hasRecipient : Bool)
+theorem handOn_eval (gains pool crossMarginBuffer bankruptcyBuffer rewards : UInt64) (hasCrossMarginBuffer
+    noBankruptcyBufferKey hasRecipient : Bool)
     (h : Home) :
     let fromPool := if gains == 0 then pool else 0
-    let loose := if (gains == 0) && noBufferKey then buffer else 0
-    let orphan := if (gains == 0) && !hasInsurance then insurance else 0
-    let poolIn := if hasInsurance then fromPool else 0
-    let looseIn := if hasInsurance && !hasRecipient then loose else 0
-    let poolOut := if hasInsurance then 0 else fromPool
-    (Percolator.Core.Impl.handOn gains pool insurance buffer rewards hasInsurance noBufferKey hasRecipient).eval =
+    let loose := if (gains == 0) && noBankruptcyBufferKey then bankruptcyBuffer else 0
+    let orphan := if (gains == 0) && !hasCrossMarginBuffer then crossMarginBuffer else 0
+    let poolIn := if hasCrossMarginBuffer then fromPool else 0
+    let looseIn := if hasCrossMarginBuffer && !hasRecipient then loose else 0
+    let poolOut := if hasCrossMarginBuffer then 0 else fromPool
+    (Percolator.Core.Impl.handOn gains pool crossMarginBuffer bankruptcyBuffer rewards hasCrossMarginBuffer
+        noBankruptcyBufferKey hasRecipient).eval =
         Except.ok h ↔
-      poolIn.toNat + looseIn.toNat < 2 ^ 64 ∧ (insurance - orphan).toNat + (poolIn + looseIn).toNat < 2 ^ 64 ∧
+      poolIn.toNat + looseIn.toNat < 2 ^ 64 ∧ (crossMarginBuffer - orphan).toNat + (poolIn + looseIn).toNat < 2 ^ 64 ∧
       poolOut.toNat + (loose - looseIn).toNat < 2 ^ 64 ∧
       (poolOut + (loose - looseIn)).toNat + orphan.toNat < 2 ^ 64 ∧
       rewards.toNat + (poolOut + (loose - looseIn) + orphan).toNat < 2 ^ 64 ∧
-      h = ⟨pool - fromPool, insurance - orphan + (poolIn + looseIn), buffer - loose,
+      h = ⟨pool - fromPool, crossMarginBuffer - orphan + (poolIn + looseIn), bankruptcyBuffer - loose,
         rewards + (poolOut + (loose - looseIn) + orphan)⟩ := by
   intro fromPool loose orphan poolIn looseIn poolOut
   change (do
-    let toInsurance ← Scalar.add poolIn looseIn
-    let insurance' ← Scalar.add (insurance - orphan) toInsurance
+    let toCrossMarginBuffer ← Scalar.add poolIn looseIn
+    let crossMarginBuffer' ← Scalar.add (crossMarginBuffer - orphan) toCrossMarginBuffer
     let some_ ← Scalar.add poolOut (loose - looseIn)
     let toRewards ← Scalar.add some_ orphan
     let rewards' ← Scalar.add rewards toRewards
-    pure (⟨pool - fromPool, insurance', buffer - loose, rewards'⟩ : Home)).eval = Except.ok h ↔ _
+    pure (⟨pool - fromPool, crossMarginBuffer', bankruptcyBuffer - loose, rewards'⟩ : Home)).eval = Except.ok h ↔ _
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure, add_ok, and_assoc, exists_and_left, exists_eq_left]
   exact ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f.symm⟩, fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f.symm⟩⟩
 
 theorem handOn_ok (m : Rec.Market) (h : Home) :
-    (Percolator.Core.Impl.handOn m.totalPosPnl m.realizedPool m.insurance m.buffer m.rewardAccrued
-      (!decide (m.insuranceAuth = Pubkey.zero)) (decide (m.bufferAuth = Pubkey.zero))
+    (Percolator.Core.Impl.handOn m.totalPosPnl m.realizedPool m.crossMarginBuffer m.bankruptcyBuffer m.rewardAccrued
+      (!decide (m.crossMarginBufferAuth = Pubkey.zero)) (decide (m.bankruptcyBufferAuth = Pubkey.zero))
       (!decide (m.rewardRecipient = Pubkey.zero))).eval = Except.ok h ↔
-    (m.totalPosPnl = 0 → Room m) ∧ h = ⟨(settled m).realizedPool, (settled m).insurance, (settled m).buffer,
+    (m.totalPosPnl = 0 → Room m) ∧ h = ⟨(settled m).realizedPool, (settled m).crossMarginBuffer,
+        (settled m).bankruptcyBuffer,
       (settled m).rewardAccrued⟩ := by
   refine (handOn_eval _ _ _ _ _ _ _ _ h).trans ?_
   have zero : (0 : UInt64).toNat = 0 := rfl
   have b1 := UInt64.toNat_lt m.realizedPool
-  have b2 := UInt64.toNat_lt m.insurance
-  have b3 := UInt64.toNat_lt m.buffer
+  have b2 := UInt64.toNat_lt m.crossMarginBuffer
+  have b3 := UInt64.toNat_lt m.bankruptcyBuffer
   have b4 := UInt64.toNat_lt m.rewardAccrued
-  by_cases done : m.totalPosPnl = 0 <;> by_cases ins : m.insuranceAuth = Pubkey.zero <;>
-    by_cases buf : m.bufferAuth = Pubkey.zero <;> by_cases rec : m.rewardRecipient = Pubkey.zero <;>
-    simp only [Room, settled, Percolator.Core.Audit.Resolve.handOn, looseBuffer, looseToInsurance, Fits,
+  by_cases done : m.totalPosPnl = 0 <;> by_cases ins : m.crossMarginBufferAuth = Pubkey.zero <;>
+    by_cases buf : m.bankruptcyBufferAuth = Pubkey.zero <;> by_cases rec : m.rewardRecipient = Pubkey.zero <;>
+    simp only [Room, settled, Percolator.Core.Audit.Resolve.handOn, looseBankruptcyBuffer, looseToCrossMarginBuffer,
+        Fits,
       done, ins, buf, rec, ne_eq, decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.and_true,
       Bool.and_false, beq_self_eq_true, beq_iff_eq, not_true_eq_false,
       not_false_eq_true, ↓reduceIte, Bool.false_eq_true, UInt64.sub_self, UInt64.sub_zero, UInt64.add_zero,
@@ -228,8 +232,10 @@ theorem resolve_bounded (now : UInt64) : (resolve now).toUpdateN.Bounded := by
 /-- What Op 16 reads. -/
 def seen (d : ResolveCall) : Impl.Resolve.Seen :=
   ⟨d.mkt.before.reserved, (byteArrayReadU64 d.mkt.old.data 0 >>> 48).toUInt16, d.mkt.before.totalPosPnl,
-    d.mkt.before.realizedPool, d.mkt.before.insurance, d.mkt.before.buffer, d.mkt.before.rewardAccrued,
-    decide (d.mkt.before.insuranceAuth = Pubkey.zero), decide (d.mkt.before.bufferAuth = Pubkey.zero),
+    d.mkt.before.realizedPool, d.mkt.before.crossMarginBuffer, d.mkt.before.bankruptcyBuffer,
+        d.mkt.before.rewardAccrued,
+    d.mkt.before.windDownSlot, decide (d.mkt.before.crossMarginBufferAuth = Pubkey.zero),
+        decide (d.mkt.before.bankruptcyBufferAuth = Pubkey.zero),
     decide (d.mkt.before.rewardRecipient = Pubkey.zero)⟩
 
 private theorem resolve_reads (d : ResolveCall) (v : Impl.Resolve.Seen)
@@ -237,26 +243,48 @@ private theorem resolve_reads (d : ResolveCall) (v : Impl.Resolve.Seen)
   simp only [resolve] at read
   reads_ok [Rec.Market.q.status, Rec.Market.q.reserved, Rec.Market.q.oiLong, Rec.Market.q.oiShort,
     Rec.Market.q.rawBasisLong, Rec.Market.q.rawBasisShort, Rec.Market.q.activeLegs, Rec.Market.q.totalPosPnl,
-    Rec.Market.q.realizedPool, Rec.Market.q.insurance, Rec.Market.q.buffer, Rec.Market.q.rewardAccrued,
-    Rec.Market.q.insuranceAuth, Rec.Market.q.bufferAuth, Rec.Market.q.rewardRecipient,
+    Rec.Market.q.realizedPool, Rec.Market.q.crossMarginBuffer, Rec.Market.q.bankruptcyBuffer,
+        Rec.Market.q.rewardAccrued,
+        Rec.Market.q.windDownSlot,
+    Rec.Market.q.crossMarginBufferAuth, Rec.Market.q.bankruptcyBufferAuth, Rec.Market.q.rewardRecipient,
     DslPubkeyQuery.keyIsZero, word] at read
   obtain ⟨_, _, _, value⟩ := read.2.2.2
   exact value.symm
+
+/-- Op 16 computes what goes home, in a later slot than the wind-down. -/
+private theorem computes (v : Impl.Resolve.Seen) (slot : UInt64) (h : Home) :
+    ((resolve slot).compute v slot).eval = .ok h ↔ v.since < slot ∧
+      (Percolator.Core.Impl.handOn v.gains v.pool v.crossMarginBuffer v.bankruptcyBuffer v.rewards
+          (!v.noCrossMarginBufferKey)
+        v.noBankruptcyBufferKey (!v.noRecipient)).eval = .ok h := by
+  change (do
+    Scalar.require (v.since < slot) PErr.invalidStatus
+    Percolator.Core.Impl.handOn v.gains v.pool v.crossMarginBuffer v.bankruptcyBuffer v.rewards
+        (!v.noCrossMarginBufferKey)
+      v.noBankruptcyBufferKey (!v.noRecipient)).eval = .ok h ↔ _
+  have test {b : Bool} {e : UInt64} : (Scalar.require b e).eval = .ok () ↔ b = true :=
+    succeeds_test.trans (and_iff_left rfl)
+  have bind {α β : Type} {a : Scalar α} {f : α → Scalar β} {r : β} :
+      (a >>= f).eval = .ok r ↔ ∃ u, a.eval = .ok u ∧ (f u).eval = .ok r := succeeds_bind
+  simp only [bind, test, decide_eq_true_eq]
+  exact ⟨fun ⟨_, a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨(), a, b⟩⟩
 
 private theorem resolve_meets_iff (d : ResolveCall) : d.Meets (resolve d.c.slot) ↔
     d.metas.length = 1 ∧ d.Distinct ∧ (d.mkt.writable ∧ MarketAt d.mkt.old d.pid) ∧
     UInt64.ofNat d.ix.size = 1 ∧ d.mkt.before.status = STATUS_WINDDOWN ∧
     (d.mkt.before.oiLong = 0 ∧ d.mkt.before.oiShort = 0 ∧ d.mkt.before.rawBasisLong = 0 ∧
       d.mkt.before.rawBasisShort = 0 ∧ d.mkt.before.activeLegs = 0) ∧
-    (d.mkt.before.totalPosPnl = 0 → Room d.resolved) := by
+    d.mkt.before.windDownSlot < d.c.slot ∧ (d.mkt.before.totalPosPnl = 0 → Room d.resolved) := by
   have specs : (∀ p ∈ (resolve d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
       d.mkt.writable ∧ MarketAt d.mkt.old d.pid := by
     spec_facts [resolve, Rec.Market.account, Rec.Market.accountOf]
     exact Iff.rfl
   have reads : (∃ v, (resolve d.c.slot).read.eval d.inputs = .ok v ∧ v =
         ⟨d.mkt.before.reserved, (byteArrayReadU64 d.mkt.old.data 0 >>> 48).toUInt16, d.mkt.before.totalPosPnl,
-          d.mkt.before.realizedPool, d.mkt.before.insurance, d.mkt.before.buffer, d.mkt.before.rewardAccrued,
-          decide (d.mkt.before.insuranceAuth = Pubkey.zero), decide (d.mkt.before.bufferAuth = Pubkey.zero),
+          d.mkt.before.realizedPool, d.mkt.before.crossMarginBuffer, d.mkt.before.bankruptcyBuffer,
+              d.mkt.before.rewardAccrued,
+          d.mkt.before.windDownSlot, decide (d.mkt.before.crossMarginBufferAuth = Pubkey.zero),
+              decide (d.mkt.before.bankruptcyBufferAuth = Pubkey.zero),
           decide (d.mkt.before.rewardRecipient = Pubkey.zero)⟩) ↔
       UInt64.ofNat d.ix.size = 1 ∧ d.mkt.before.status = STATUS_WINDDOWN ∧
       (d.mkt.before.oiLong = 0 ∧ d.mkt.before.oiShort = 0 ∧ d.mkt.before.rawBasisLong = 0 ∧
@@ -266,8 +294,10 @@ private theorem resolve_meets_iff (d : ResolveCall) : d.Meets (resolve d.c.slot)
       simp only [resolve] at read
       reads_ok [Rec.Market.q.status, Rec.Market.q.reserved, Rec.Market.q.oiLong, Rec.Market.q.oiShort,
         Rec.Market.q.rawBasisLong, Rec.Market.q.rawBasisShort, Rec.Market.q.activeLegs, Rec.Market.q.totalPosPnl,
-        Rec.Market.q.realizedPool, Rec.Market.q.insurance, Rec.Market.q.buffer, Rec.Market.q.rewardAccrued,
-        Rec.Market.q.insuranceAuth, Rec.Market.q.bufferAuth, Rec.Market.q.rewardRecipient,
+        Rec.Market.q.realizedPool, Rec.Market.q.crossMarginBuffer, Rec.Market.q.bankruptcyBuffer,
+            Rec.Market.q.rewardAccrued,
+            Rec.Market.q.windDownSlot,
+        Rec.Market.q.crossMarginBufferAuth, Rec.Market.q.bankruptcyBufferAuth, Rec.Market.q.rewardRecipient,
     DslPubkeyQuery.keyIsZero, word] at read
       obtain ⟨len, status, ⟨⟨⟨⟨a, b⟩, c⟩, e⟩, f⟩, -⟩ := read
       exact ⟨len, status, a, b, c, e, f⟩
@@ -275,22 +305,26 @@ private theorem resolve_meets_iff (d : ResolveCall) : d.Meets (resolve d.c.slot)
       simp only [resolve]
       reads_ok [Rec.Market.q.status, Rec.Market.q.reserved, Rec.Market.q.oiLong, Rec.Market.q.oiShort,
         Rec.Market.q.rawBasisLong, Rec.Market.q.rawBasisShort, Rec.Market.q.activeLegs, Rec.Market.q.totalPosPnl,
-        Rec.Market.q.realizedPool, Rec.Market.q.insurance, Rec.Market.q.buffer, Rec.Market.q.rewardAccrued,
-        Rec.Market.q.insuranceAuth, Rec.Market.q.bufferAuth, Rec.Market.q.rewardRecipient,
+        Rec.Market.q.realizedPool, Rec.Market.q.crossMarginBuffer, Rec.Market.q.bankruptcyBuffer,
+            Rec.Market.q.rewardAccrued,
+            Rec.Market.q.windDownSlot,
+        Rec.Market.q.crossMarginBufferAuth, Rec.Market.q.bankruptcyBufferAuth, Rec.Market.q.rewardRecipient,
         DslPubkeyQuery.keyIsZero, word]
       exact ⟨_, ⟨len, status, ⟨⟨⟨⟨a, b⟩, c⟩, e⟩, f⟩, default, default, default, rfl⟩, rfl⟩
   constructor
   · rintro ⟨count, distinct, sat, v, w, read, done⟩
     obtain ⟨len, status, empty⟩ := reads.mp ⟨v, read, resolve_reads d v read⟩
     rw [resolve_reads d v read] at done
-    exact ⟨count, distinct, specs.mp sat, len, status, empty, ((handOn_ok d.resolved w).mp done).1⟩
-  · rintro ⟨count, distinct, sat, len, status, empty, room⟩
+    obtain ⟨later, done⟩ := (computes _ _ _).mp done
+    exact ⟨count, distinct, specs.mp sat, len, status, empty, later, ((handOn_ok d.resolved w).mp done).1⟩
+  · rintro ⟨count, distinct, sat, len, status, empty, later, room⟩
     obtain ⟨v, read, value⟩ := reads.mpr ⟨len, status, empty⟩
     have done : ((resolve d.c.slot).compute v d.c.slot).eval = .ok
-        ⟨(settled d.resolved).realizedPool, (settled d.resolved).insurance, (settled d.resolved).buffer,
+        ⟨(settled d.resolved).realizedPool, (settled d.resolved).crossMarginBuffer,
+            (settled d.resolved).bankruptcyBuffer,
           (settled d.resolved).rewardAccrued⟩ := by
       rw [value]
-      exact (handOn_ok d.resolved _).mpr ⟨room, rfl⟩
+      exact (computes _ _ _).mpr ⟨later, (handOn_ok d.resolved _).mpr ⟨room, rfl⟩⟩
     exact ⟨count, distinct, specs.mpr sat, v, _, read, done⟩
 
 theorem resolve_met (d : ResolveCall) (ok : d.ok) : d.Meets (resolve d.c.slot) :=
@@ -298,19 +332,19 @@ theorem resolve_met (d : ResolveCall) (ok : d.ok) : d.Meets (resolve d.c.slot) :
 
 theorem resolve_onlyIf : ResolveCall.OnlyIf := by
   intro d ok
-  obtain ⟨count, _, ⟨writable, record⟩, len, status, ⟨a, b, c, e, f⟩, room⟩ :=
+  obtain ⟨count, _, ⟨writable, record⟩, len, status, ⟨a, b, c, e, f⟩, later, room⟩ :=
     (resolve_meets_iff d).mp (resolve_met d ok)
-  exact ⟨count, (d.ix_size_iff 1 (by decide)).mp len, writable, record, status, a, b, c, e, f, room⟩
+  exact ⟨count, (d.ix_size_iff 1 (by decide)).mp len, writable, record, status, a, b, c, e, f, later, room⟩
 
 theorem resolve_works : ResolveCall.Works := by
-  intro d ⟨count, one, writable, record, status, a, b, c, e, f, room⟩
+  intro d ⟨count, one, writable, record, status, a, b, c, e, f, later, room⟩
   have distinct : d.Distinct := by
     refine d.distinct_of_apart count (fun i j ne => ?_)
     exact absurd (Subsingleton.elim (α := Fin 1) i j) ne
   refine d.meets_routed resolve routes_resolve (resolve_safe _) (resolve_bounded _) (fun _ _ _ => rfl)
     (fun p listed => (List.not_mem_nil listed).elim) (show UInt64.toNat 1 ≤ d.ix.size by rw [one]; decide) ?_
   exact (resolve_meets_iff d).mpr ⟨count, distinct, ⟨writable, record⟩, (d.ix_size_iff 1 (by decide)).mpr one,
-    status, ⟨a, b, c, e, f⟩, room⟩
+    status, ⟨a, b, c, e, f⟩, later, room⟩
 
 theorem min_eq_pick (a b : UInt64) : (if a < b then a else b) = Min.min a b := by
   by_cases less : a < b
@@ -328,21 +362,22 @@ theorem min_eq_pick (a b : UInt64) : (if a < b then a else b) = Min.min a b := b
 /-- The market that Op 16 resolves, before anything goes home. -/
 def resolvedOf (m : Rec.Market) : Rec.Market :=
   { m with
-    status := STATUS_RESOLVED, insFronted := 0, resolvedNum := Min.min m.realizedPool m.totalPosPnl,
+    status := STATUS_RESOLVED, crossMarginLent := 0, resolvedNum := Min.min m.realizedPool m.totalPosPnl,
     resolvedDen := m.totalPosPnl }
 
 /-- What the write leaves in the market. -/
 theorem resolve_written (m : Rec.Market) (maxFront : UInt16) (same : maxFront = m.maxFrontBps) :
-    ([Rec.Market.Put.header STATUS_RESOLVED m.reserved maxFront, .insFronted 0,
+    ([Rec.Market.Put.header STATUS_RESOLVED m.reserved maxFront, .crossMarginLent 0,
       .resolvedNum (if m.realizedPool < m.totalPosPnl then m.realizedPool else m.totalPosPnl),
       .resolvedDen m.totalPosPnl, .realizedPool (settled (resolvedOf m)).realizedPool,
-      .insurance (settled (resolvedOf m)).insurance, .buffer (settled (resolvedOf m)).buffer,
+      .crossMarginBuffer (settled (resolvedOf m)).crossMarginBuffer,
+          .bankruptcyBuffer (settled (resolvedOf m)).bankruptcyBuffer,
       .rewardAccrued (settled (resolvedOf m)).rewardAccrued].foldl
         (fun x q => Rec.Market.Put.apply q x) m) = settled (resolvedOf m) := by
   rw [min_eq_pick, same]
   simp only [List.foldl_cons, List.foldl_nil, Rec.Market.Put.apply, resolvedOf, settled,
     Percolator.Core.Audit.Resolve.handOn]
-  by_cases done : m.totalPosPnl = 0 <;> by_cases ins : m.insuranceAuth = Pubkey.zero <;>
+  by_cases done : m.totalPosPnl = 0 <;> by_cases ins : m.crossMarginBufferAuth = Pubkey.zero <;>
     simp only [done, ins, ne_eq, not_true_eq_false, not_false_eq_true, ↓reduceIte] <;> rfl
 
 theorem toNat_add_of (a b : UInt64) (fits : a.toNat + b.toNat < 2 ^ 64) : (a + b).toNat = a.toNat + b.toNat := by
@@ -350,40 +385,43 @@ theorem toNat_add_of (a b : UInt64) (fits : a.toNat + b.toNat < 2 ^ 64) : (a + b
 
 /-- Going home only moves money between the four sums. -/
 theorem settled_sum (m : Rec.Market) (room : m.totalPosPnl = 0 → Room m) :
-    (settled m).realizedPool.toNat + (settled m).insurance.toNat + (settled m).rewardAccrued.toNat +
-        (settled m).buffer.toNat =
-      m.realizedPool.toNat + m.insurance.toNat + m.rewardAccrued.toNat + m.buffer.toNat := by
+    (settled m).realizedPool.toNat + (settled m).crossMarginBuffer.toNat + (settled m).rewardAccrued.toNat +
+        (settled m).bankruptcyBuffer.toNat =
+      m.realizedPool.toNat + m.crossMarginBuffer.toNat + m.rewardAccrued.toNat + m.bankruptcyBuffer.toNat := by
   unfold settled
   split
   · rename_i done
     have room := room done
-    have loose : looseBuffer m ≤ m.buffer := by
-      unfold looseBuffer
+    have loose : looseBankruptcyBuffer m ≤ m.bankruptcyBuffer := by
+      unfold looseBankruptcyBuffer
       split <;> simp
-    have part : looseToInsurance m ≤ looseBuffer m := by
-      unfold looseToInsurance
+    have part : looseToCrossMarginBuffer m ≤ looseBankruptcyBuffer m := by
+      unfold looseToCrossMarginBuffer
       split <;> simp
-    have rest : (m.buffer - looseBuffer m).toNat = m.buffer.toNat - (looseBuffer m).toNat :=
+    have rest : (m.bankruptcyBuffer - looseBankruptcyBuffer m).toNat =
+        m.bankruptcyBuffer.toNat - (looseBankruptcyBuffer m).toNat :=
       UInt64.toNat_sub_of_le _ _ loose
-    have other : (looseBuffer m - looseToInsurance m).toNat = (looseBuffer m).toNat - (looseToInsurance m).toNat :=
+    have other : (looseBankruptcyBuffer m - looseToCrossMarginBuffer m).toNat =
+        (looseBankruptcyBuffer m).toNat - (looseToCrossMarginBuffer m).toNat :=
       UInt64.toNat_sub_of_le _ _ part
     have le := UInt64.le_iff_toNat_le.mp loose
     have le' := UInt64.le_iff_toNat_le.mp part
     have none : (0 : UInt64).toNat = 0 := rfl
-    have bound := UInt64.toNat_lt m.buffer
+    have bound := UInt64.toNat_lt m.bankruptcyBuffer
     unfold Percolator.Core.Audit.Resolve.handOn
-    by_cases ins : m.insuranceAuth ≠ Pubkey.zero
+    by_cases ins : m.crossMarginBufferAuth ≠ Pubkey.zero
     · simp only [Room, Fits, ite_eq_left ins] at room ⊢
       obtain ⟨into, out⟩ := room
-      have one : (m.realizedPool + looseToInsurance m).toNat =
-          m.realizedPool.toNat + (looseToInsurance m).toNat := toNat_add_of _ _ (by omega)
+      have one : (m.realizedPool + looseToCrossMarginBuffer m).toNat =
+          m.realizedPool.toNat + (looseToCrossMarginBuffer m).toNat := toNat_add_of _ _ (by omega)
       rw [toNat_add_of _ _ (by omega), one, toNat_add_of _ _ out, other, rest]
       omega
     · simp only [Room, Fits, ite_eq_right ins] at room ⊢
-      have one : (m.realizedPool + looseBuffer m).toNat = m.realizedPool.toNat + (looseBuffer m).toNat :=
+      have one : (m.realizedPool + looseBankruptcyBuffer m).toNat =
+          m.realizedPool.toNat + (looseBankruptcyBuffer m).toNat :=
         toNat_add_of _ _ (by omega)
-      have two : (m.realizedPool + looseBuffer m + m.insurance).toNat =
-          m.realizedPool.toNat + (looseBuffer m).toNat + m.insurance.toNat := by
+      have two : (m.realizedPool + looseBankruptcyBuffer m + m.crossMarginBuffer).toNat =
+          m.realizedPool.toNat + (looseBankruptcyBuffer m).toNat + m.crossMarginBuffer.toNat := by
         rw [toNat_add_of _ _ (by omega), one]
       rw [toNat_add_of _ _ (by omega), two, rest, none]
       omega
@@ -394,7 +432,7 @@ theorem resolve_after (d : ResolveCall) (ok : d.ok) :
     d.mkt.after = settled d.resolved ∧ d.mkt.OnlyDataChanges ∧ MarketAt d.mkt.new d.pid ∧
       d.OnlyChanges [d.mkt.key] := by
   have met := resolve_met d ok
-  obtain ⟨_, _, ⟨_, record⟩, _, _, _, _⟩ := (resolve_meets_iff d).mp met
+  obtain ⟨_, _, ⟨_, record⟩, _, _, _, _, _⟩ := (resolve_meets_iff d).mp met
   have ran := d.ran_routed routes_resolve ok
   obtain ⟨_, ran⟩ := RanCalling.exactly d.fits ran (show 1 < 2 ^ 64 by decide)
   obtain ⟨count, v, w, saw, _, read, computed, _, _, wrote⟩ := Handler.ran_quiet resolve (resolve_safe _)
@@ -405,14 +443,15 @@ theorem resolve_after (d : ResolveCall) (ok : d.ok) :
   have value : v = seen d := by
     exact resolve_reads d v read
   subst value
-  have home := (handOn_ok d.resolved w).mp computed
+  have home := (handOn_ok d.resolved w).mp ((computes _ _ _).mp computed).2
   obtain ⟨live, owned, size, marker⟩ := record
   have size' : d.mkt.old.data.size = Rec.Market.size.toNat := size
   have big : Rec.Market.size.toNat ≤ d.mkt.old.data.size := by omega
   have listed : (d.key Impl.Resolve.Resolve.mkt, (Rec.Market.set
-      [.header STATUS_RESOLVED (seen d).reserved (seen d).maxFrontBps, .insFronted 0,
+      [.header STATUS_RESOLVED (seen d).reserved (seen d).maxFrontBps, .crossMarginLent 0,
         .resolvedNum (if (seen d).pool < (seen d).gains then (seen d).pool else (seen d).gains),
-        .resolvedDen (seen d).gains, .realizedPool w.pool, .insurance w.insurance, .buffer w.buffer,
+        .resolvedDen (seen d).gains, .realizedPool w.pool, .crossMarginBuffer w.crossMarginBuffer,
+            .bankruptcyBuffer w.bankruptcyBuffer,
         .rewardAccrued w.rewards]).words) ∈
       List.ofFn (fun i : Fin 1 =>
         ((trailingInputs d.c d.metas d.sg d.ix d.pid (prefixIndex 1 count) 1).key
@@ -489,8 +528,8 @@ theorem balanced_market {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} (d
     (amount : (d.after.acctOrEmpty k).splAmount = (d.c.acctOrEmpty k).splAmount)
     (sum : let a := Rec.Market.readBytes (d.after.acctOrEmpty k).data
       let b := Rec.Market.readBytes (d.c.acctOrEmpty k).data
-      a.realizedPool.toNat + a.insurance.toNat + a.rewardAccrued.toNat + a.buffer.toNat =
-        b.realizedPool.toNat + b.insurance.toNat + b.rewardAccrued.toNat + b.buffer.toNat)
+      a.realizedPool.toNat + a.crossMarginBuffer.toNat + a.rewardAccrued.toNat + a.bankruptcyBuffer.toNat =
+        b.realizedPool.toNat + b.crossMarginBuffer.toNat + b.rewardAccrued.toNat + b.bankruptcyBuffer.toNat)
     (dex vault : Pubkey) : MoneyBooked d.pid dex vault [k] d.c d.after := by
   have other : ∀ j, j ≠ k → d.after.acctOrEmpty j = d.c.acctOrEmpty j := fun j ne =>
     d.after_of_onlyChanges ok only (by simp [ne])
@@ -508,10 +547,10 @@ theorem balanced_market {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} (d
     have not_portfolio : ∀ c', (c'.acctOrEmpty k).data.size = Rec.Market.size.toNat → ¬ PortfolioOf c' d.pid dex k := by
       intro c' s p
       exact absurd (p.2.1.symm.trans s) (by decide)
-    have money : (marketAt d.after k).realizedPool.toNat + (marketAt d.after k).insurance.toNat +
-          (marketAt d.after k).rewardAccrued.toNat + (marketAt d.after k).buffer.toNat =
-        (marketAt d.c k).realizedPool.toNat + (marketAt d.c k).insurance.toNat +
-          (marketAt d.c k).rewardAccrued.toNat + (marketAt d.c k).buffer.toNat := by
+    have money : (marketAt d.after k).realizedPool.toNat + (marketAt d.after k).crossMarginBuffer.toNat +
+          (marketAt d.after k).rewardAccrued.toNat + (marketAt d.after k).bankruptcyBuffer.toNat =
+        (marketAt d.c k).realizedPool.toNat + (marketAt d.c k).crossMarginBuffer.toNat +
+          (marketAt d.c k).rewardAccrued.toNat + (marketAt d.c k).bankruptcyBuffer.toNat := by
       unfold marketAt
       exact sum
     unfold owedBy
@@ -535,7 +574,7 @@ theorem resolve_money :
     ∀ dex vault, MoneyBooked d.pid dex vault [d.mkt.key] d.c d.after := by
   intro d ok dex vault
   obtain ⟨after, data, record, only⟩ := resolve_after d ok
-  obtain ⟨_, _, ⟨_, old⟩, _, _, _, room⟩ := (resolve_meets_iff d).mp (resolve_met d ok)
+  obtain ⟨_, _, ⟨_, old⟩, _, _, _, _, room⟩ := (resolve_meets_iff d).mp (resolve_met d ok)
   have now : d.after.acctOrEmpty d.mkt.key = d.mkt.new := rfl
   have changed : Rec.Market.readBytes (d.after.acctOrEmpty d.mkt.key).data = settled d.resolved := by
     rw [now]

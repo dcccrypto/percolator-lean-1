@@ -13,8 +13,9 @@ const TRADE_FEE_BPS: usize = 25;
 const MAX_STALENESS_AT: usize = 49;
 /// Places of the keys in the data.
 const REWARD_RECIPIENT: usize = 81;
-const INSURANCE_AUTH: usize = 113;
+const CROSS_MARGIN_BUFFER_AUTH: usize = 113;
 const RENT_TO: usize = 177;
+const BANKRUPTCY_BUFFER_SHARE: usize = 209;
 
 struct New {
     svm: LiteSVM,
@@ -59,7 +60,8 @@ fn terms() -> Vec<u8> {
     for key in [1u8, 2, 0, 4] {
         data.extend_from_slice(&[key; 32]);
     }
-    assert_eq!(data.len(), 209);
+    data.extend_from_slice(&500u64.to_le_bytes()); // the bankruptcy buffer's share
+    assert_eq!(data.len(), 217);
     data
 }
 
@@ -109,7 +111,8 @@ fn a_new_market_is_what_was_asked_for() {
     assert_eq!(&data[16..48], dex.as_ref());
     assert_eq!(&data[48..80], n.metas[3].pubkey.as_ref());
     assert_eq!(word(280), 0);
-    // reward key, insurance key, no buffer key, and who gets the SOL back
+    assert_eq!(word(464), 500);
+    // reward key, cross-margin buffer key, no bankruptcy buffer key, and who gets the SOL back
     for (at, key) in [(80, 1u8), (112, 2), (144, 0), (176, 4)] {
         assert_eq!(data[at..at + 32], [key; 32]);
     }
@@ -127,10 +130,12 @@ fn the_limits_from_both_sides() {
         (with(MAX_STALENESS_AT, MAX_STALENESS), true, "the longest silence"),
         (with(MAX_STALENESS_AT, MAX_STALENESS + 1), false, "one slot more"),
         (without(terms(), RENT_TO), false, "nobody gets the SOL back"),
-        (without(terms(), INSURANCE_AUTH), true, "the reward recipient gets what is left"),
+        (without(terms(), CROSS_MARGIN_BUFFER_AUTH), true, "the reward recipient gets what is left"),
         (without(terms(), REWARD_RECIPIENT), false, "nobody gets the trading fees"),
         (without(with(TRADE_FEE_BPS, 0), REWARD_RECIPIENT), true, "there are no trading fees"),
-        (terms()[..208].to_vec(), false, "one byte less"),
+        (terms()[..216].to_vec(), false, "one byte less"),
+        (with(BANKRUPTCY_BUFFER_SHARE, 10_000), true, "a bankruptcy buffer share of all that is open"),
+        (with(BANKRUPTCY_BUFFER_SHARE, 10_001), false, "more than that"),
         ([terms(), vec![0]].concat(), false, "one byte more"),
     ] {
         let sent = start().send(data);

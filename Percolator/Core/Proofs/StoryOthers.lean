@@ -97,22 +97,26 @@ def Turns (w w' : World) (changes : List (ChainAcct × ChainAcct)) : Prop :=
 section Turns
 variable (w : World) (p r : Body)
 
-theorem turn_receipts : Turns w { w with insuranceReceipt := p, bufferReceipt := r }
-    [(w.insuranceReceipt.at_ insuranceShares, p.at_ insuranceShares),
-      (w.bufferReceipt.at_ bufferShares, r.at_ bufferShares)] := by differ
-theorem turn_insurance : Turns w { w with insurancePool := p }
-    [(w.insurancePool.at_ insuranceKey, p.at_ insuranceKey)] := by
+theorem turn_receipts : Turns w { w with crossMarginBufferReceipt := p, bankruptcyBufferReceipt := r }
+    [(w.crossMarginBufferReceipt.at_ crossMarginBufferShares, p.at_ crossMarginBufferShares),
+      (w.bankruptcyBufferReceipt.at_ bankruptcyBufferShares, r.at_ bankruptcyBufferShares)] := by differ
+theorem turn_crossMarginBuffer : Turns w { w with crossMarginBufferPool := p }
+    [(w.crossMarginBufferPool.at_ crossMarginBufferKey, p.at_ crossMarginBufferKey)] := by
   differ
-theorem turn_buffer : Turns w { w with bufferPool := p } [(w.bufferPool.at_ bufferKey, p.at_ bufferKey)] := by differ
-theorem turn_insurance_paid : Turns w { w with insurancePool := p, payer := r }
-    [(w.insurancePool.at_ insuranceKey, p.at_ insuranceKey), (w.payer.at_ payer, r.at_ payer)] := by differ
-theorem turn_buffer_paid : Turns w { w with bufferPool := p, payer := r }
-    [(w.bufferPool.at_ bufferKey, p.at_ bufferKey), (w.payer.at_ payer, r.at_ payer)] := by differ
-theorem turn_insurance_shares : Turns w { w with insurancePool := p, insuranceReceipt := r }
-    [(w.insurancePool.at_ insuranceKey, p.at_ insuranceKey),
-      (w.insuranceReceipt.at_ insuranceShares, r.at_ insuranceShares)] := by differ
-theorem turn_buffer_shares : Turns w { w with bufferPool := p, bufferReceipt := r }
-    [(w.bufferPool.at_ bufferKey, p.at_ bufferKey), (w.bufferReceipt.at_ bufferShares, r.at_ bufferShares)] := by
+theorem turn_bankruptcyBuffer : Turns w { w with bankruptcyBufferPool :=
+    p } [(w.bankruptcyBufferPool.at_ bankruptcyBufferKey, p.at_ bankruptcyBufferKey)] := by differ
+theorem turn_crossMarginBuffer_paid : Turns w { w with crossMarginBufferPool := p, payer := r }
+    [(w.crossMarginBufferPool.at_ crossMarginBufferKey, p.at_ crossMarginBufferKey), (w.payer.at_ payer,
+        r.at_ payer)] := by differ
+theorem turn_bankruptcyBuffer_paid : Turns w { w with bankruptcyBufferPool := p, payer := r }
+    [(w.bankruptcyBufferPool.at_ bankruptcyBufferKey, p.at_ bankruptcyBufferKey), (w.payer.at_ payer,
+        r.at_ payer)] := by differ
+theorem turn_crossMarginBuffer_shares : Turns w { w with crossMarginBufferPool := p, crossMarginBufferReceipt := r }
+    [(w.crossMarginBufferPool.at_ crossMarginBufferKey, p.at_ crossMarginBufferKey),
+      (w.crossMarginBufferReceipt.at_ crossMarginBufferShares, r.at_ crossMarginBufferShares)] := by differ
+theorem turn_bankruptcyBuffer_shares : Turns w { w with bankruptcyBufferPool := p, bankruptcyBufferReceipt := r }
+    [(w.bankruptcyBufferPool.at_ bankruptcyBufferKey, p.at_ bankruptcyBufferKey),
+        (w.bankruptcyBufferReceipt.at_ bankruptcyBufferShares, r.at_ bankruptcyBufferShares)] := by
   differ
 end Turns
 
@@ -139,23 +143,30 @@ theorem to_receiptsBlank (d : Deployment) (other : systemProgId ≠ d.progId) :
     EntryStep d (chain cleoPaid) (.other systemProgId) (chain receiptsBlank) :=
   (turn_receipts cleoPaid _ _).stranger d _ other (by decide) rfl (by decide +kernel)
 
-theorem to_insuranceMarked : EntryStep dep (chain receiptsBlank) (.other systemProgId) (chain insuranceMarked) :=
-  (turn_insurance_paid receiptsBlank _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
+theorem to_crossMarginBufferMarked : EntryStep dep (chain receiptsBlank) (.other systemProgId) (chain
+    crossMarginBufferMarked) :=
+  (turn_crossMarginBuffer_paid receiptsBlank _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
 
-theorem to_insuranceMade : EntryStep dep (chain insuranceMarked) (.other insurer) (chain insuranceMade) :=
-  (turn_insurance insuranceMarked _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
+theorem to_crossMarginBufferMade : EntryStep dep (chain crossMarginBufferMarked) (.other crossMarginFunder) (chain
+    crossMarginBufferMade) :=
+  (turn_crossMarginBuffer crossMarginBufferMarked _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
 
-theorem to_bufferMarked : EntryStep dep (chain insuranceMade) (.other systemProgId) (chain bufferMarked) :=
-  (turn_buffer_paid insuranceMade _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
+theorem to_bankruptcyBufferMarked : EntryStep dep (chain crossMarginBufferMade) (.other systemProgId) (chain
+    bankruptcyBufferMarked) :=
+  (turn_bankruptcyBuffer_paid crossMarginBufferMade _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
 
-theorem to_bufferMade : EntryStep dep (chain bufferMarked) (.other insurer) (chain bufferMade) :=
-  (turn_buffer bufferMarked _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
+theorem to_bankruptcyBufferMade : EntryStep dep (chain bankruptcyBufferMarked) (.other crossMarginFunder) (chain
+    bankruptcyBufferMade) :=
+  (turn_bankruptcyBuffer bankruptcyBufferMarked _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
 
-theorem to_insuranceShared : EntryStep dep (chain bufferMade) (.other insurer) (chain insuranceShared) :=
-  (turn_insurance_shares bufferMade _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
+theorem to_crossMarginBufferShared : EntryStep dep (chain bankruptcyBufferMade) (.other crossMarginFunder) (chain
+    crossMarginBufferShared) :=
+  (turn_crossMarginBuffer_shares bankruptcyBufferMade _ _).stranger dep _ (by decide) (by decide) rfl
+      (by decide +kernel)
 
-theorem to_bufferShared : EntryStep dep (chain insured) (.other insurer) (chain bufferShared) :=
-  (turn_buffer_shares insured _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
+theorem to_bankruptcyBufferShared : EntryStep dep (chain crossMarginBacked) (.other crossMarginFunder) (chain
+    bankruptcyBufferShared) :=
+  (turn_bankruptcyBuffer_shares crossMarginBacked _ _).stranger dep _ (by decide) (by decide) rfl (by decide +kernel)
 
 end Percolator.Core.Proofs.Story
 

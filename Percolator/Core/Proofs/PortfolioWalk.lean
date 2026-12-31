@@ -4,8 +4,8 @@ import Percolator.Core.Proofs.PortfolioUpToDate
 /-! # One position after the other gives the same result
 
 The handler (`Impl/PortfolioWalk.lean`) first adds up the free money and the debts of all positions. Then it does
-everything for one position before it goes to the next. `refreshAll` and `closeAll` do one step for all positions before
-the next step. Both ways succeed for the same portfolios, with the same result. -/
+everything for one position before it goes to the next. `refreshAll` does one step for all positions before the next
+step. For the refresh both ways succeed for the same portfolios, with the same result. -/
 namespace Percolator.Core.Proofs.Portfolio
 
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith
@@ -29,14 +29,6 @@ def each (last : Position → Scalar Position) : List Position → Scalar (List 
     let rest ← each last rest
     return q :: rest
 
-/-- What the closing call does with a position after its debt was paid. The refresh does nothing (`Scalar.pure`). -/
-def closeIfBroke (q : Position) : Scalar Position := Scalar.ite (q.debt = 0) (Scalar.pure q) (close q)
-
-theorem closeBroke_each (l : List Position) : closeBroke l = each closeIfBroke l := by
-  induction l with
-  | nil => rfl
-  | cons q l ih => rw [closeBroke, ih]; rfl
-
 theorem each_pure (l : List Position) : (each Scalar.pure l).eval = .ok l := by
   induction l with
   | nil => rfl
@@ -49,13 +41,6 @@ def refreshWalk (free : UInt64) (l : List Position) : Scalar (UInt64 × List Pos
   let (w, _) ← settleAll ⟨free, 0⟩ l
   Scalar.require (w.debt ≤ w.free ∧ w.debt ≠ most) PErr.insufficientMargin
   let (_, spare, l) ← walk Scalar.pure w.free (excess w.free w.debt) l
-  return (spare, l)
-
-/-- Closing the broke positions as the handler does it. -/
-def closeWalk (free : UInt64) (l : List Position) : Scalar (UInt64 × List Position) := do
-  let (w, _) ← settleAll ⟨free, 0⟩ l
-  Scalar.require (w.free < w.debt) PErr.positionHealthy
-  let (_, spare, l) ← walk closeIfBroke w.free (excess w.free w.debt) l
   return (spare, l)
 
 /-- What a position becomes does not depend on the sums before it. -/
@@ -137,28 +122,5 @@ theorem refreshWalk_iff {free free' : UInt64} {l r : List Position} :
     refine ⟨(f, free', r), (walk_iff h1).mpr ⟨t, t1, ?_, ?_⟩, rfl, rfl⟩
     · rw [same t1, t2]
     · rw [each_pure, same t1, t2]
-
-/-- **The handler's closing call is `closeAll`.** -/
-theorem closeWalk_iff {free free' : UInt64} {l r : List Position} :
-    (closeWalk free l).eval = .ok (free', r) ↔ (closeAll free l).eval = .ok (free', r) := by
-  simp only [closeWalk, closeAll, closeBroke_each, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq]
-  refine exists_congr fun ⟨w, s⟩ => and_congr_right fun h1 => exists_congr fun u => and_congr_right fun h2 => ?_
-  have hd := settleAll_debts h1
-  have hw := UInt64.lt_iff_toNat_lt.mp (require_ok h2)
-  have z := zero_toNat
-  dsimp only at *
-  have e : excess w.free w.debt = 0 := eq_zero (by rw [excess_toNat]; omega)
-  have none : ∀ {f t}, (payAll w.free s).eval = .ok (f, t) → f = 0 :=
-    fun h => eq_zero (by rw [(payAll_ok h).1]; omega)
-  rw [e]
-  constructor
-  · rintro ⟨⟨f, m, r'⟩, hr, rfl, rfl⟩
-    obtain ⟨t, t1, t2, t3⟩ := (walk_iff h1).mp hr
-    rw [fillLocks_zero] at t2 t3
-    exact ⟨(f, t), t1, _, t3, (none t1).trans t2, rfl⟩
-  · rintro ⟨⟨f, t⟩, t1, r', t3, rfl, rfl⟩
-    refine ⟨(f, f, r'), (walk_iff h1).mpr ⟨t, t1, ?_, ?_⟩, rfl, rfl⟩
-    · rw [fillLocks_zero]; exact (none t1).symm
-    · rw [fillLocks_zero]; exact t3
 
 end Percolator.Core.Proofs.Portfolio

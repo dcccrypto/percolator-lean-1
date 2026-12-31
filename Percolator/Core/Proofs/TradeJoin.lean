@@ -322,10 +322,10 @@ theorem canTrade_works (g : Ground c pid dex a b fills) (can : CanTrade c a b fi
     (yA : Priced c a → youngA = true) (yB : Priced c b → youngB = true)
     (cA : otherCredit c a fills ≤ otherA.toNat) (cB : otherCredit c b fills ≤ otherB.toNat)
     -- the credit of the other markets and the money of this call are together in the vault
-    (roomA : otherA.toNat + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+    (roomA : otherA.toNat + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
       (f.m c).rewardAccrued.toNat).sum + (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat +
       (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat < 2 ^ 64)
-    (roomB : otherB.toNat + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+    (roomB : otherB.toNat + (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
       (f.m c).rewardAccrued.toNat).sum + (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat +
       (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat < 2 ^ 64) :
     ∃ r, (whole youngA youngB otherA otherB (purseOf c a) (purseOf c b) (fills.map (offerOf c a b))).eval = .ok r := by
@@ -342,7 +342,7 @@ theorem canTrade_works (g : Ground c pid dex a b fills) (can : CanTrade c a b fi
   have fees : (fills.map (offerOf c a b)).map (·.fees) = fills.map fun f => f.fee c f.buyer + f.fee c f.seller := by
     exact map_twice fun f m => (g.real can m).both_fees (g.markets f m).2
   -- the 64-bit line of `CanTrade`, as one sum of plain numbers
-  have line : cash c a + cash c b + ((fills.map fun f => (f.m c).insurance.toNat + (f.m c).realizedPool.toNat +
+  have line : cash c a + cash c b + ((fills.map fun f => (f.m c).crossMarginBuffer.toNat + (f.m c).realizedPool.toNat +
       (f.m c).rewardAccrued.toNat + (f.priceDiff c).natAbs + (f.fee c f.buyer + f.fee c f.seller)).sum : Nat) <
         2 ^ 64 := by
     rw [← cast_sum]
@@ -352,7 +352,8 @@ theorem canTrade_works (g : Ground c pid dex a b fills) (can : CanTrade c a b fi
   have capA : cash c a = (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat := rfl
   have capB : cash c b = (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat := rfl
   have rooms : TradeBatch.held (purseOf c a) (purseOf c b) ((fills.map (offerOf c a b)).map (·.deal)) =
-      (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat + (f.m c).rewardAccrued.toNat).sum +
+      (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat + (f.m
+          c).rewardAccrued.toNat).sum +
       (portfolioAt c a).capital.toNat + (portfolioAt c a).totalLockedMm.toNat +
       (portfolioAt c b).capital.toNat + (portfolioAt c b).totalLockedMm.toNat := by
     unfold TradeBatch.held
@@ -368,7 +369,7 @@ theorem canTrade_works (g : Ground c pid dex a b fills) (can : CanTrade c a b fi
       exact r.allowed
     · rw [x, y]
       refine r.sums (count f m) ?_
-      have := PortfolioMoney.le_sum (f := fun f : Fill => (f.m c).insurance.toNat + (f.m c).realizedPool.toNat +
+      have := PortfolioMoney.le_sum (f := fun f : Fill => (f.m c).crossMarginBuffer.toNat + (f.m c).realizedPool.toNat +
         (f.m c).rewardAccrued.toNat + (f.priceDiff c).natAbs + (f.fee c f.buyer + f.fee c f.seller)) m
       omega
   · rw [takers]
@@ -384,8 +385,8 @@ theorem canTrade_works (g : Ground c pid dex a b fills) (can : CanTrade c a b fi
       rw [← lps, List.map_map]
       rfl
     have eP : ((fills.map (offerOf c a b)).map (·.deal)).map (fun d : TradeBatch.Deal =>
-        d.offer.book.pool.insurance.toNat + d.offer.book.pool.cash.toNat) =
-          fills.map fun f => (f.m c).insurance.toNat + (f.m c).realizedPool.toNat := by
+        d.offer.book.pool.crossMarginBuffer.toNat + d.offer.book.pool.cash.toNat) =
+          fills.map fun f => (f.m c).crossMarginBuffer.toNat + (f.m c).realizedPool.toNat := by
       rw [List.map_map, List.map_map]
       rfl
     have gets : ((fills.map (shareOf c a b a)).map (·.gets)).sum + ((fills.map (shareOf c a b b)).map (·.gets)).sum =

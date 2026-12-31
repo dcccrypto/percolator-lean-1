@@ -79,7 +79,7 @@ theorem hand_over_works {t : Terms} {qty held k : UInt64} {m : Book} {x : Positi
     (free : t.feeBps = 0) (one : (x.long = 0) ≠ (x.short = 0)) (part : x.long + x.short ≤ (sideAt m x).units)
     (hx : Quiet t.toTerms (sideAt m x).k m.pool (asTrader x))
     (h1 : (Impl.TradeFill.worth (sideAt m x) (x.long + x.short)).eval = .ok held) (some : 0 < qty) (le : qty ≤ held)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + x.lock.toNat < 2 ^ 64)
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + x.lock.toNat < 2 ^ 64)
     (legs : 1 ≤ m.openLegs.toNat ∧ m.openLegs.toNat < 2 ^ 63) :
     ∃ m' y' fy x' fx, (fillTaker (x.long != 0) t ⟨qty, 0⟩ 0 m ⟨0, 0, k, 0, 0, 0, 0⟩
       x).eval = .ok (m', (y', ⟨0, fy, 0, 0, true⟩), (x', ⟨0, fx, 0, 0, false⟩)) ∧
@@ -280,7 +280,7 @@ theorem smallest_some {t : Terms} {feeBps smallest : UInt64} {s : Side}
 theorem credit_runs {t : Terms} {o : Order} {slot : UInt64} {buys : Bool} {m m' : Book} {x y x' y' : Position}
     {fx fy gx px gy py : UInt64} {ax ay : Bool}
     (h : (fillTaker buys t o slot m x y).eval = .ok (m', (x', ⟨0, fx, gx, px, ax⟩), (y', ⟨0, fy, gy, py, ay⟩)))
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + x.lock.toNat + y.lock.toNat < 2 ^ 64) (u : UInt64) :
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + x.lock.toNat + y.lock.toNat < 2 ^ 64) (u : UInt64) :
     ∃ credit, (Impl.Settle.credit t.toTerms m'.pool u).eval = .ok credit := by
   have z : (0 : UInt64).toNat = 0 := rfl
   simp only [fillTaker_eq, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
@@ -311,7 +311,7 @@ theorem nobody_is_blocked {t : Terms} {feeBps asks gains other k : UInt64} {m : 
     (fresh : q.sum = ⟨0, 0, 0, 0, false⟩) (full : q.locked = q.allMm)
     (sums : q.allMm.toNat ≤ q.allIm.toNat ∧ q.allIm.toNat ≤ 2 ^ 62)
     (afford : q.allIm.toNat + x.im.toNat ≤ q.free.toNat + q.locked.toNat)
-    (money : m.pool.insurance.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
+    (money : m.pool.crossMarginBuffer.toNat + m.pool.cash.toNat + p.free.toNat + p.locked.toNat + q.free.toNat +
       q.locked.toNat < 2 ^ 64) (legs : 1 ≤ m.openLegs.toNat ∧ m.openLegs.toNat < 2 ^ 63) :
     ∃ r, (takeOver t feeBps asks gains true other m x ⟨0, 0, k, 0, 0, 0, 0⟩ p q).eval = .ok r := by
   have z : (0 : UInt64).toNat = 0 := rfl

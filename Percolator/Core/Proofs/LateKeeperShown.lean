@@ -39,7 +39,7 @@ theorem idle_short : ∀ p, PortfolioOf (chain idle) program dex p → shortIn (
 theorem shown4h : ∃ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (es : List TxEntry) (value : Nat),
     Reached Percolator.Core.program dep c ∧ MarketOf c dep.progId dex k ∧
     (∀ p, PortfolioOf c dep.progId dex p → shortIn c k p = 0) ∧
-    HistoryPath (StepWithin dep k value) c es c' ∧ KeySignsNothing (marketAt c k).bufferAuth es ∧
+    HistoryPath (StepWithin dep k value) c es c' ∧ KeySignsNothing (marketAt c k).bankruptcyBufferAuth es ∧
     MarketOf c' dep.progId dex k ∧ (marketAt c' k).marketId = (marketAt c k).marketId ∧
     (marketAt c' k).status ≠ STATUS_RESOLVED ∧ (es.filter (UpdatesPrice k)).length = 1 := by
   obtain ⟨calls, step⟩ := to_risen

@@ -19,16 +19,16 @@ def vaultOf (c : Chain) (dex : Pubkey) : Pubkey := (dexAt c dex).vaultPda
 def Next (dep : Deployment) (dex : Pubkey) (c : Chain) (e : TxEntry) (c' : Chain) : Prop :=
   Reached Percolator.Core.program dep c ∧ DexOf c dep.progId dex ∧ EntryStep dep c e c'
 
-/-- What the signers may take out, from the accounts of the call: an owner what their portfolio gives up; the insurance,
-    buffer and reward key what their own pot of a market gives up. -/
+/-- What the signers may take out, from the accounts of the call: an owner what their portfolio gives up; the
+    cross-margin buffer, bankruptcy buffer and reward key what their own pot of a market gives up. -/
 def signedAway (c c' : Chain) (pid dex : Pubkey) (sg : List Pubkey) (k : Pubkey) : Nat :=
   if PortfolioOf c pid dex k then
     if (portfolioAt c k).owner ∈ sg then owedBy c pid dex k - owedBy c' pid dex k else 0
   else if MarketOf c pid dex k then
     let m := marketAt c k
     let m' := marketAt c' k
-    (if m.insuranceAuth ∈ sg then m.insurance.toNat - m'.insurance.toNat else 0) +
-    (if m.bufferAuth ∈ sg then m.buffer.toNat - m'.buffer.toNat else 0) +
+    (if m.crossMarginBufferAuth ∈ sg then m.crossMarginBuffer.toNat - m'.crossMarginBuffer.toNat else 0) +
+    (if m.bankruptcyBufferAuth ∈ sg then m.bankruptcyBuffer.toNat - m'.bankruptcyBuffer.toNat else 0) +
     (if m.rewardRecipient ∈ sg then m.rewardAccrued.toNat - m'.rewardAccrued.toNat else 0)
   else 0
 
@@ -44,13 +44,13 @@ def VaultFallsOnlyForSigners : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c 
     `reserved` is bytes without meaning. -/
 def OnlyMarketCounters (a b : Rec.Market) : Prop := b = { a with
   status := b.status, markPrice := b.markPrice, lastOracleSlot := b.lastOracleSlot, realizedPool := b.realizedPool,
-  insurance := b.insurance, totalPosPnl := b.totalPosPnl, oiLong := b.oiLong, oiShort := b.oiShort,
+  crossMarginBuffer := b.crossMarginBuffer, totalPosPnl := b.totalPosPnl, oiLong := b.oiLong, oiShort := b.oiShort,
   rawBasisLong := b.rawBasisLong, rawBasisShort := b.rawBasisShort,
   kLong := b.kLong, kShort := b.kShort, resolvedNum := b.resolvedNum, resolvedDen := b.resolvedDen,
   activeLegs := b.activeLegs, rewardAccrued := b.rewardAccrued, premiumEwma := b.premiumEwma,
-  insFronted := b.insFronted, buffer := b.buffer, reserved := b.reserved,
+  crossMarginLent := b.crossMarginLent, bankruptcyBuffer := b.bankruptcyBuffer, reserved := b.reserved,
   premiumSlot := b.premiumSlot, fundingOwed := b.fundingOwed,
-  remLong := b.remLong, remShort := b.remShort }
+  remLong := b.remLong, remShort := b.remShort, windDownSlot := b.windDownSlot }
 
 /-- **2a. A market's rules never change**, from its creation until it is closed. -/
 def RulesNeverChange : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain),
@@ -73,8 +73,8 @@ def NumbersAreNew : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chai
 
 /-- Resolved, with no open position and nothing left in any pot. -/
 def Ended (m : Rec.Market) : Prop :=
-  m.status = STATUS_RESOLVED ∧ m.activeLegs = 0 ∧ m.totalPosPnl = 0 ∧ m.realizedPool = 0 ∧ m.insurance = 0 ∧
-  m.buffer = 0 ∧ m.rewardAccrued = 0
+  m.status = STATUS_RESOLVED ∧ m.activeLegs = 0 ∧ m.totalPosPnl = 0 ∧ m.realizedPool = 0 ∧ m.crossMarginBuffer = 0 ∧
+  m.bankruptcyBuffer = 0 ∧ m.rewardAccrued = 0
 
 /-- **2d. A market stays, with its rules and keys, until it has ended.** Its status only moves forward: active,
     winding down, resolved, and never further. So no operation changes a key or a rule, and a market goes only when
@@ -85,16 +85,32 @@ def AMarketStaysUntilItHasEnded : Prop := ∀ (dep : Deployment) (dex k : Pubkey
     (marketAt c k).status ≤ (marketAt c' k).status ∧ (marketAt c' k).status ≤ STATUS_RESOLVED) ∨
   (Ended (marketAt c k) ∧ (c'.acctOrEmpty k).data.size = 0)
 
+/-- **2e. A market does not end in a moment.** From a chain where it is active to one where it is resolved, at least one
+    slot passes: the wind-down and the resolving are never in the same slot. -/
+def AMarketDoesNotEndInAMoment : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (es : List TxEntry),
+  Reached Percolator.Core.program dep c → MarketOf c dep.progId dex k → (marketAt c k).status = STATUS_ACTIVE →
+  HistoryPath (EntryStep dep) c es c' → MarketOf c' dep.progId dex k →
+  (marketAt c' k).marketId = (marketAt c k).marketId → (marketAt c' k).status = STATUS_RESOLVED → c.slot < c'.slot
+
+/-- A bankruptcy marked the portfolio, and nothing is in it: no money and no place taken. -/
+def Emptied (c : Chain) (p : Pubkey) : Prop :=
+  let h := portfolioAt c p
+  h.bankrupt = 1 ∧ h.capital = 0 ∧ h.totalLockedMm = 0 ∧ h.totalMm = 0 ∧ h.totalIm = 0 ∧ positions c p = []
+
 /-- **3. Only I take my money out, and only I name who may trade for me.** Without my signature my portfolio stays,
-    with its owner and its matcher, and no token leaves the vault for what it records. A matcher that I named trades
-    for me without my signature. That is no withdrawal.
-    So over every history that I sign nothing in, my portfolio stays mine: `Proofs.Never.portfolioStays_ever`.
+    with its owner and its matcher, and no token leaves the vault for what it records. The one exception: a portfolio
+    that a bankruptcy emptied may be closed by anybody, who keeps its rent (`CloseEmptied`). A matcher that I
+    named trades for me without my signature. That is no withdrawal.
+    So over every history that I sign nothing in, my portfolio stays mine, unless a bankruptcy empties it on the
+    way and somebody closes it: `Proofs.Never.portfolioStays_ever`.
     Not said here: money can move from my record to another's without a token. See `Headline.Untouched` and
     `Headline.NobodyTakesWhatIsCovered`. -/
 def OnlyMeTakesOutAndNamesAMatcher : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (c c' : Chain) (e : TxEntry),
   Next dep dex c e c' → PortfolioOf c dep.progId dex p →
   (∀ metas sg data calls, e = .ours metas sg data calls → (portfolioAt c p).owner ∉ sg) →
-  PortfolioOf c' dep.progId dex p ∧ OnlySums (portfolioAt c p) (portfolioAt c' p) ∧
+  (Emptied c p ∧ (c'.acctOrEmpty p).data.size = 0) ∨
+  PortfolioOf c' dep.progId dex p ∧
+  OnlySums (portfolioAt c p) { portfolioAt c' p with bankrupt := (portfolioAt c p).bankrupt } ∧
   (tokens c' (vaultOf c dex) < tokens c (vaultOf c dex) → owedBy c dep.progId dex p ≤ owedBy c' dep.progId dex p)
 
 /-- A record of this DEX: the DEX account, a market or a portfolio. -/
@@ -139,14 +155,15 @@ def PositionsGrowOnlyWithConsent : Prop := ∀ (dep : Deployment) (dex p : Pubke
   Next dep dex c e c' → PortfolioOf c' dep.progId dex p → Grew c c' p →
   PortfolioOf c dep.progId dex p ∧ Consented c p e
 
-/-- **7. A market lends no more of its insurance than its limit.** Whenever what it has lent grows, it is afterwards at
-    most `maxFrontBps` of what lies there and what is lent. Also in a market without an insurance key. -/
+/-- **7. A market lends no more of its cross-margin buffer than its limit.** Whenever what it has lent grows, it is
+    afterwards at most `maxFrontBps` of what lies there and what is lent. Also in a market without a cross-margin buffer
+    key. -/
 def LendsOnlyUpToTheLimit : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (e : TxEntry),
   Next dep dex c e c' → MarketOf c dep.progId dex k → MarketOf c' dep.progId dex k →
-  (marketAt c k).insFronted.toNat < (marketAt c' k).insFronted.toNat →
+  (marketAt c k).crossMarginLent.toNat < (marketAt c' k).crossMarginLent.toNat →
   let m := marketAt c' k
-  m.insFronted.toNat ≤
-    min (m.insurance.toNat + m.insFronted.toNat) Positions.most * m.maxFrontBps.toNat / BPS_DEN.toNat
+  m.crossMarginLent.toNat ≤
+    min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) Positions.most * m.maxFrontBps.toNat / BPS_DEN.toNat
 
 /-- **8. Prices move only in a price update.** A market's price, the slot of that price, and the two indices that count
     the gains, losses and funding of its sides change only in Op 4, while the market is active, and only if its price

@@ -17,7 +17,7 @@ import Percolator.Reward.Proofs.StartEpochWorks
 import Percolator.Oracles.Proofs.AdapterRecordPromises
 import Percolator.Oracles.Proofs.AdapterCrankPromises
 import Percolator.Oracles.Proofs.EwmaCrankPromises
-import Percolator.Insurance.Proofs.InitPoolPromises
+import Percolator.BufferPools.Proofs.InitPoolPromises
 
 /-! # Proofs of the sentences of `Audit/Keepers` that other pages have, and of one price in a slot -/
 set_option autoImplicit false
@@ -31,7 +31,7 @@ theorem nobodyIsNamed : NobodyIsNamed :=
     OwnerOps.market_works, Core.Proofs.TakeoverCalls.works, PayIn.works,
     Reward.Proofs.SettleEpoch.works, Reward.Proofs.StartEpoch.works,
     Oracles.Proofs.AdapterRecordPromises.whoCan, Oracles.Proofs.AdapterCrankPromises.whoCan,
-    Oracles.Proofs.EwmaCrankPromises.whoCan, Insurance.Proofs.InitPoolPromises.onlyAndAlways⟩
+    Oracles.Proofs.EwmaCrankPromises.whoCan, BufferPools.Proofs.InitPoolPromises.onlyAndAlways⟩
 
 theorem onlyTheirAccounts : OnlyTheirAccounts :=
   ⟨Core.Proofs.PortfolioRan.onlyTheseAccounts, Core.Proofs.ClearPosition.closesOnePosition, Cranks.windDown_effect,
@@ -39,7 +39,7 @@ theorem onlyTheirAccounts : OnlyTheirAccounts :=
     Core.Proofs.TakeoverCalls.onlyTheseAccounts,
     Reward.Proofs.SettleEpoch.nothingElseChanges, Reward.Proofs.StartEpoch.nothingElseChanges,
     Oracles.Proofs.AdapterRecordPromises.nothingElse, Oracles.Proofs.AdapterCrankPromises.nothingElse,
-    Oracles.Proofs.EwmaCrankPromises.nothingElse, PayIn.goalGetsIt, Insurance.Proofs.InitPoolPromises.payerPays⟩
+    Oracles.Proofs.EwmaCrankPromises.nothingElse, PayIn.goalGetsIt, BufferPools.Proofs.InitPoolPromises.payerPays⟩
 
 theorem onePriceInASlot : OnePriceInASlot := by
   intro d e limits ok same limits' slot second

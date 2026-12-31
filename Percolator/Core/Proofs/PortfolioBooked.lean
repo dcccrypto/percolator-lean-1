@@ -5,7 +5,8 @@ import Percolator.Core.Proofs.PortfolioAttempt
 # A successful refresh or mode 0 books what the pure steps compute
 
 `PortfolioAttempt` says which accounts a successful call has. Here the numbers come in: the call reads one `Position`
-for each passed market, and what it writes is the result of `refreshAll` or `closeAll` for the list of them.
+for each passed market, and what it writes is the result of `refreshAll`, or for mode 0 of the walk that closes, for
+the list of them.
 -/
 set_option autoImplicit false
 namespace Percolator.Core.Proofs.PortfolioBooked
@@ -18,10 +19,10 @@ open Percolator.Core.Impl.PortfolioWalk (walk Seen Place Written place seen plac
 
 variable {len : UInt64} {chk : Query (Fin 2) len.toNat Unit} {dec : State → Scalar State}
   {comp : State → Seen → Place → Scalar Written} {words : Written → LeanSVM.Writes}
-  {entry : Ptr → SolanaM Unit} {op : UInt8}
+  {cap : State → UInt64} {mk : State → LeanSVM.Writes → LeanSVM.Writes} {entry : Ptr → SolanaM Unit} {op : UInt8}
 
 /-- No call writes into the used byte, the number or the address of a position's market. -/
-theorem recordsKept : (walk len chk dec comp words).RecordsKept := by
+theorem recordsKept : (walk len chk dec comp words cap mk).RecordsKept := by
   intro v f member
   have here : ∃ o ∈ [Rec.Leg.entryKOff, Rec.Leg.posPnlOff, Rec.Leg.cachedMmOff, Rec.Leg.cachedImOff,
     Rec.Leg.lockedMmOff], f.1 = o := by
@@ -89,8 +90,8 @@ theorem recordOf_eq {t : ByteArray}
 /-! ### The first pass is `settleAll`, the second is `Portfolio.walk` -/
 
 theorem looks {t : ByteArray} : ∀ {es : List TrailEntry} {s s' : State},
-    (∀ e ∈ es, ∀ j, (walk len chk dec comp words).place t e = .ok j → recordOf t e.key = j) →
-    es.foldlM ((walk len chk dec comp words).lookOne t) s = .ok s' →
+    (∀ e ∈ es, ∀ j, (walk len chk dec comp words cap mk).place t e = .ok j → recordOf t e.key = j) →
+    es.foldlM ((walk len chk dec comp words cap mk).lookOne t) s = .ok s' →
     s'.c = s.c ∧ s'.d = s.d ∧ ∃ r, (settleAll ⟨s.a, s.b⟩ (es.map fun e => positionAt t s.d e.key e.acct)).eval =
       .ok (⟨s'.a, s'.b⟩, r)
   | [], _, _, _, h => by
@@ -109,58 +110,72 @@ theorem looks {t : ByteArray} : ∀ {es : List TrailEntry} {s s' : State},
     simp only [List.map_cons, settleAll, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
     exact ⟨_, one, _, all, rfl⟩
 
-/-- One turn of the second pass is one turn of `Portfolio.walk last`; `closed` says which positions are closed. -/
-def Turn (comp : State → Seen → Place → Scalar Written) (last : Position → Scalar Position)
-    (closed : Position → Bool) : Prop :=
+/-- What a turn notes about whether it closed its position. -/
+abbrev Tally := State → Bool → Written → Prop
+
+/-- The refresh closes nothing. -/
+def noTally : Tally := fun _ _ _ => True
+
+/-- Op 12 counts what it closed. -/
+def closeTally : Tally := fun s shut v => v.spare = if shut then s.c + 1 else s.c
+
+/-- One turn of the second pass settles one position and then does `last` with it. `cap` is the money that the turn
+    may put into the lock, and it is what is left of it for the next turn. -/
+def Turn (comp : State → Seen → Place → Scalar Written) (cap : State → UInt64) (last : Last) (tally : Tally) : Prop :=
   ∀ {s : State} {m : Seen} {l : Place} {v : Written}, (comp s m l).eval = .ok v →
-    ∃ free spare q q', (settleAndPayOne s.a s.c (whole m s.d)).eval = .ok (free, spare, q) ∧ (last q).eval = .ok q' ∧
-      PortfolioWritten.Writes s m l free spare (closed q) q' v
+    ∃ free spare q q' shut, (settleAndPayOne s.a (cap s) (whole m s.d)).eval = .ok (free, spare, q) ∧
+      (last s m l q).eval = .ok (q', shut) ∧ PortfolioWritten.Writes s m l free shut q' v ∧
+      cap ⟨v.free, v.debt, v.spare, v.slot⟩ = spare ∧ tally s shut v
 
-theorem pay_turn : Turn pay Scalar.pure fun _ => false := fun h => by
-  obtain ⟨free, spare, q, one, written⟩ := pay_ok h
-  exact ⟨free, spare, q, q, one, rfl, written⟩
+theorem pay_turn : Turn pay (·.c) lastPay noTally := fun h => by
+  obtain ⟨free, spare, q, one, written, next⟩ := pay_ok h
+  exact ⟨free, spare, q, q, false, one, rfl, written, next, trivial⟩
 
-theorem payOrClose_turn : Turn payOrClose Portfolio.closeIfBroke fun q => decide (q.debt ≠ 0) := payOrClose_ok
+theorem payOrClose_turn : Turn payOrClose (fun _ => 0) lastClose closeTally := fun h => by
+  obtain ⟨free, spare, q, q', shut, one, done, written, zero, count⟩ := payOrClose_ok h
+  exact ⟨free, spare, q, q', shut, one, done, written, zero.symm, count⟩
 
 /-- What is written for the market `k` and its position: the numbers of the position `q'`, which `last` made of
     `q`. -/
-structure Booked (comp : State → Seen → Place → Scalar Written) (last : Position → Scalar Position)
-    (closed : Position → Bool) (t : ByteArray) (k : Pubkey) (a : ChainAcct) (s : State) (q q' : Position)
-    (v : Written) : Prop where
+structure Booked (comp : State → Seen → Place → Scalar Written) (last : Last) (tally : Tally) (t : ByteArray) (k :
+    Pubkey)
+    (a : ChainAcct) (s : State) (q q' : Position) (v : Written) : Prop where
   computed : (comp s (seenAt t k a) (placeAt t (recordOf t k))).eval = .ok v
-  done : (last q).eval = .ok q'
-  written : ∃ free spare,
-    PortfolioWritten.Writes s (seenAt t k a) (placeAt t (recordOf t k)) free spare (closed q) q' v
+  written : ∃ shut free, (last s (seenAt t k a) (placeAt t (recordOf t k)) q).eval = .ok (q', shut) ∧
+    PortfolioWritten.Writes s (seenAt t k a) (placeAt t (recordOf t k)) free shut q' v
+  counted : ∀ q2 shut, (last s (seenAt t k a) (placeAt t (recordOf t k)) q).eval = .ok (q2, shut) → tally s shut v
 
-theorem turns {last : Position → Scalar Position} {closed : Position → Bool} (one : Turn comp last closed)
-    {t : ByteArray} : ∀ (es : List (Pubkey × ChainAcct)) (state : Nat → State),
+theorem turns {last : Last} {tally : Tally} (one : Turn comp cap last tally) {t : ByteArray} :
+    ∀ (es : List (Pubkey × ChainAcct)) (state : Nat → State),
     (∀ (p : Nat) (lt : p < es.length), ∃ v,
       (comp (state p) (seenAt t es[p].1 es[p].2) (placeAt t (recordOf t es[p].1))).eval = .ok v ∧
       state (p + 1) = ⟨v.free, v.debt, v.spare, v.slot⟩) →
-    ∃ u r, (Portfolio.walk Scalar.pure (state 0).a (state 0).c
+    ∃ u r : List Position, (Portfolio.walk Scalar.pure (state 0).a (cap (state 0))
         (es.map fun e => positionAt t (state 0).d e.1 e.2)).eval =
-        .ok ((state es.length).a, (state es.length).c, u) ∧
-      (Portfolio.walk last (state 0).a (state 0).c (es.map fun e => positionAt t (state 0).d e.1 e.2)).eval =
-        .ok ((state es.length).a, (state es.length).c, r) ∧ u.length = es.length ∧ r.length = es.length ∧
+        .ok ((state es.length).a, cap (state es.length), u) ∧ u.length = es.length ∧ r.length = es.length ∧
       ∀ (p : Nat) (lt : p < es.length) (lu : p < u.length) (lr : p < r.length), ∃ v,
-        Booked comp last closed t es[p].1 es[p].2 (state p) u[p] r[p] v ∧
+        Booked comp last tally t es[p].1 es[p].2 (state p) u[p] r[p] v ∧
         state (p + 1) = ⟨v.free, v.debt, v.spare, v.slot⟩
-  | [], state, _ => ⟨[], [], rfl, rfl, rfl, rfl, fun _ lt => absurd lt (Nat.not_lt_zero _)⟩
+  | [], state, _ => ⟨[], [], rfl, rfl, rfl, fun _ lt => absurd lt (Nat.not_lt_zero _)⟩
   | e :: es, state, h => by
     obtain ⟨v, computed, next⟩ := h 0 (Nat.zero_lt_succ _)
-    obtain ⟨free, spare, q, q', settled, done, written⟩ := one computed
-    obtain ⟨u, r, before, all, lengths, length, each⟩ :=
+    obtain ⟨free, spare, q, q', shut, settled, done, written, isSpare, counted⟩ := one computed
+    obtain ⟨u, r, before, lengths, length, each⟩ :=
       turns one es (fun p => state (p + 1)) fun p lt => h (p + 1) (Nat.succ_lt_succ lt)
-    obtain ⟨isFree, isSpare, isSlot, -⟩ := written.state
-    refine ⟨q :: u, q' :: r, ?_, ?_, congrArg (· + 1) lengths, congrArg (· + 1) length, fun p lt lu lr => ?_⟩
-    · simp only [Nat.zero_add, next, isFree, isSpare, isSlot] at before
+    obtain ⟨isFree, isSlot, -⟩ := written.state
+    refine ⟨q :: u, q' :: r, ?_, congrArg (· + 1) lengths, congrArg (· + 1) length, fun p lt lu lr => ?_⟩
+    · have now : cap (state 1) = spare := next ▸ isSpare
+      simp only [Nat.zero_add, now] at before
+      rw [next] at before
+      dsimp only at before
+      rw [isFree, isSlot] at before
       simp only [List.map_cons, Portfolio.walk, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
       exact ⟨_, settled, _, rfl, _, before, rfl⟩
-    · simp only [Nat.zero_add, next, isFree, isSpare, isSlot] at all
-      simp only [List.map_cons, Portfolio.walk, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-      exact ⟨_, settled, _, done, _, all, rfl⟩
     · cases p with
-      | zero => exact ⟨v, ⟨computed, done, _, _, written⟩, next⟩
+      | zero =>
+        refine ⟨v, ⟨computed, ⟨_, _, done, written⟩, fun q2 shut2 again => ?_⟩, next⟩
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (Except.ok.inj (done.symm.trans again))
+        exact counted
       | succ p => exact each p (Nat.lt_of_succ_lt_succ lt) (Nat.lt_of_succ_lt_succ lu) (Nat.lt_of_succ_lt_succ lr)
 
 /-! ### The whole call -/
@@ -173,9 +188,10 @@ def mine (d : Attempt entry op 2) : List Position :=
   (d.passed Rec.Market.readBytes).map fun a => positionAt (tableOf d) d.c.slot a.key a.old
 
 theorem used_markets (t : ByteArray) :
-    (((List.range (walk len chk dec comp words).table.count.toNat).filter ((walk len chk dec comp words).inUse t)).map
-      fun j => byteArrayReadPubkey t ((walk len chk dec comp words).recAt j +
-        (walk len chk dec comp words).table.key.toNat)) =
+    (((List.range (walk len chk dec comp words cap mk).table.count.toNat).filter ((walk len chk dec comp words cap
+        mk).inUse t)).map
+      fun j => byteArrayReadPubkey t ((walk len chk dec comp words cap mk).recAt j +
+        (walk len chk dec comp words cap mk).table.key.toNat)) =
     ((List.range MAX_LEGS.toNat).filter fun j => (Audit.positionIn t j).active != 0).map
       fun j => (Audit.positionIn t j).market :=
   (List.map_congr_left fun j _ => recMarket_eq t j).trans
@@ -184,37 +200,38 @@ theorem used_markets (t : ByteArray) :
 
 /-- Both passes of a successful call. The `p`-th passed market gets the numbers of `r[p]`, which
     `last` made of `u[p]`. -/
-theorem booked {last : Position → Scalar Position} {closed : Position → Bool} (one : Turn comp last closed)
+theorem booked {last : Last} {tally : Tally} (one : Turn comp cap last tally)
     (slot : ∀ {s s'}, (dec s).eval = .ok s' → s'.d = s.d)
-    (wf : (walk len chk dec comp words).WellFormed) (d : Attempt entry op 2)
-    (ran : RanCalling ((walk len chk dec comp words).entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed
+    (wf : (walk len chk dec comp words cap mk).WellFormed) (d : Attempt entry op 2)
+    (ran : RanCalling ((walk len chk dec comp words cap mk).entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed
       d.calls) (ok : d.ok) :
-    ∃ (s1 : State) (state : Nat → State), ∃ settled free spare u r,
+    ∃ (s1 : State) (state : Nat → State), ∃ settled free spare, ∃ u r : List Position,
       (settleAll ⟨byteArrayReadU64 (tableOf d) Rec.Portfolio.capitalOff.toNat, 0⟩ (mine d)).eval =
-        .ok (⟨s1.a, s1.b⟩, settled) ∧ (seenBy d).rest.foldlM ((walk len chk dec comp words).lookOne (tableOf d))
-        ((walk len chk dec comp words).start (byteArrayReadU64 (tableOf d) Rec.Portfolio.capitalOff.toNat) d.c.slot) =
+        .ok (⟨s1.a, s1.b⟩, settled) ∧ (seenBy d).rest.foldlM ((walk len chk dec comp words cap mk).lookOne (tableOf d))
+        ((walk len chk dec comp words cap mk).start (byteArrayReadU64 (tableOf d) Rec.Portfolio.capitalOff.toNat)
+            d.c.slot) =
           .ok s1 ∧ (dec s1).eval = .ok (state 0) ∧
-      (Portfolio.walk Scalar.pure (state 0).a (state 0).c (mine d)).eval = .ok (free, spare, u) ∧
-      (Portfolio.walk last (state 0).a (state 0).c (mine d)).eval = .ok (free, spare, r) ∧
-      spare = (state (d.passed Rec.Market.readBytes).length).c ∧
+      (Portfolio.walk Scalar.pure (state 0).a (cap (state 0)) (mine d)).eval = .ok (free, spare, u) ∧
+      spare = cap (state (d.passed Rec.Market.readBytes).length) ∧
+      (∀ p < (d.passed Rec.Market.readBytes).length, (state p).d = d.c.slot) ∧
       u.length = (d.passed Rec.Market.readBytes).length ∧ r.length = (d.passed Rec.Market.readBytes).length ∧
       ∀ (p : Nat) (lt : p < (d.passed Rec.Market.readBytes).length) (lu : p < u.length) (lr : p < r.length), ∃ v,
         let a := (d.passed Rec.Market.readBytes)[p]
-        Booked comp last closed (tableOf d) a.key a.old (state p) u[p] r[p] v ∧
+        Booked comp last tally (tableOf d) a.key a.old (state p) u[p] r[p] v ∧
         state (p + 1) = ⟨v.free, v.debt, v.spare, v.slot⟩ ∧
         a.new = { a.old with data := afterWrites a.old (words v).words } := by
-  have named := (walk len chk dec comp words).attempt_named wf d ran Rec.Market.readBytes
-  obtain ⟨once, -, -⟩ := (walk len chk dec comp words).attempt_each wf d ran Rec.Market.readBytes
+  have named := (walk len chk dec comp words cap mk).attempt_named wf d ran Rec.Market.readBytes
+  obtain ⟨once, -, -⟩ := (walk len chk dec comp words cap mk).attempt_each wf d ran Rec.Market.readBytes
   obtain ⟨a, s1, state, read, looked, decided, each⟩ :=
-    (walk len chk dec comp words).attempt_settles wf recordsKept d ran ok Rec.Market.readBytes
-  obtain ⟨_, saw, -⟩ := (walk len chk dec comp words).attempt wf d ran
+    (walk len chk dec comp words cap mk).attempt_settles wf recordsKept d ran ok Rec.Market.readBytes
+  obtain ⟨_, saw, -⟩ := (walk len chk dec comp words cap mk).attempt wf d ran
   obtain ⟨-, rfl⟩ := read_ok read
   have distinct := used_markets (len := len) (chk := chk) (dec := dec) (comp := comp) (words := words) (tableOf d) ▸
     named.nodup_iff.mpr once
   have record {j : Nat} {k : Pubkey} (inside : j < MAX_LEGS.toNat)
-      (used : (walk len chk dec comp words).inUse (tableOf d) j = true)
-      (key : byteArrayReadPubkey (tableOf d) ((walk len chk dec comp words).recAt j +
-        (walk len chk dec comp words).table.key.toNat) = k) : recordOf (tableOf d) k = j :=
+      (used : (walk len chk dec comp words cap mk).inUse (tableOf d) j = true)
+      (key : byteArrayReadPubkey (tableOf d) ((walk len chk dec comp words cap mk).recAt j +
+        (walk len chk dec comp words cap mk).table.key.toNat) = k) : recordOf (tableOf d) k = j :=
     recordOf_eq distinct inside ((inUse_eq _ j).symm.trans used) ((recMarket_eq _ j).symm.trans key)
   obtain ⟨-, now, settled, all⟩ := looks (fun e _ j placed => by
     obtain ⟨inside, used, -, key, -⟩ := Walk.place_ok placed
@@ -232,7 +249,7 @@ theorem booked {last : Position → Scalar Position} {closed : Position → Bool
       ((d.passed Rec.Market.readBytes)[p]'(length ▸ lt) |>.key, ((d.passed Rec.Market.readBytes)[p]'(length ▸
         lt)).old) :=
     List.getElem_map ..
-  obtain ⟨u, r, before, walked, sizes, size, turned⟩ := turns one (t := tableOf d) es state fun p lt => by
+  obtain ⟨u, r, before, sizes, size, turned⟩ := turns one (t := tableOf d) es state fun p lt => by
     obtain ⟨j, v, inside, used, -, key, computed, next, -⟩ := each p (length ▸ lt)
     refine ⟨v, ?_, next⟩
     rw [at_ p lt]
@@ -246,10 +263,19 @@ theorem booked {last : Position → Scalar Position} {closed : Position → Bool
     rw [here, List.map_map]
     rfl
   refine ⟨s1, state, settled, _, _, u, r, ?_, capital ▸ looked, decided,
-    listed ▸ before, listed ▸ walked, by rw [length],
+    listed ▸ before, by rw [length], fun p => ?_,
     sizes.trans length, size.trans length, fun p lt lu lr => ?_⟩
   · rw [← numbers, ← capital]
     exact all
+  · induction p with
+    | zero => exact fun _ => here
+    | succ p ih =>
+      intro lt
+      have step := turned p (length ▸ by omega) (by omega) (by omega)
+      obtain ⟨v, b, next⟩ := step
+      obtain ⟨_, _, _, w⟩ := b.written
+      rw [next]
+      exact w.state.2.1.trans (ih (by omega))
   · obtain ⟨v, booked, next⟩ := turned p (length ▸ lt) lu lr
     obtain ⟨j, w, inside, used, -, key, computed, -, new⟩ := each p lt
     rw [at_ p (length ▸ lt)] at booked

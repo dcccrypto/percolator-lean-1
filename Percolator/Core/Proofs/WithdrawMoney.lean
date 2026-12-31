@@ -20,7 +20,7 @@ theorem theMoneyIsThere :
   have pflIs : PortfolioOf d.c d.pid d.dex.key d.pfl.key :=
     ⟨p.isPortfolio.2.1, pflSize, p.isPortfolio.2.2.2, p.linked.dexIs⟩
   have recordNow : portfolioAt d.after d.pfl.key =
-      { portfolioAt d.c d.pfl.key with capital := d.pfl.before.capital - d.amount } := by
+      { portfolioAt d.c d.pfl.key with capital := d.pfl.before.capital - d.amount, bankrupt := 0 } := by
     change Rec.Portfolio.readBytes d.pfl.new.data = _
     rw [new]
     exact capital_written pflSize
@@ -41,7 +41,7 @@ theorem theMoneyIsThere :
   have falls (dx : Pubkey) : owedBy d.after d.pid dx d.pfl.key + (if d.dex.key = dx then d.amount.toNat else 0) =
       owedBy d.c d.pid dx d.pfl.key := by
     have still : PortfolioOf d.after d.pid d.dex.key d.pfl.key := by
-      refine ⟨?_, ?_, capital_marker (p.pflAfter ok) p.isPortfolio.2.2.2,
+      refine ⟨?_, ?_, capital_marker (p.pflAfter ok) p.isPortfolio.2.2.1,
         (congrArg Rec.Portfolio.dex recordNow).trans pflIs.2.2.2⟩
       · change d.pfl.new.owner = _
         rw [new]

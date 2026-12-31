@@ -62,7 +62,7 @@ theorem loss_any (k : UInt64) (p p' : Pool) (x : Trader) (cash : UInt64) :
 
 /-- Settling always works. -/
 theorem settle_works {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat ≤ p.owed.toNat)
-    (money : p.insurance.toNat + p.cash.toNat + x.cash.toNat < 2 ^ 64) :
+    (money : p.crossMarginBuffer.toNat + p.cash.toNat + x.cash.toNat < 2 ^ 64) :
     ∃ p' x' debt, (settle k p x).eval = .ok (p', x', debt) := by
   have hd : 0 < (POS_SCALE * K_SCALE).toNat := by decide
   obtain ⟨won, h1⟩ := shareDown_works x.units (excess k x.entryK) hd
@@ -85,7 +85,7 @@ theorem settle_works {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat
   have s6 := sub_toNat (a := least (lost - least lost (x.unpaid + got)) x.cash)
     (b := least (least (lost - least lost (x.unpaid + got)) x.cash) p.lent) (by omega)
   have e3 := sub_works (a := p.owed + got) (b := least lost (x.unpaid + got)) (by omega)
-  have e4 := add_works (a := p.insurance)
+  have e4 := add_works (a := p.crossMarginBuffer)
     (b := least (least (lost - least lost (x.unpaid + got)) x.cash) p.lent) (by omega)
   have e5 := add_works (a := p.cash) (b := least (lost - least lost (x.unpaid + got)) x.cash -
     least (least (lost - least lost (x.unpaid + got)) x.cash) p.lent) (by omega)
@@ -94,11 +94,11 @@ theorem settle_works {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat
 
 /-- Booking always works, if there is so much money. It takes the loss from the lock, and the rest is the debt. -/
 theorem book_works {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat ≤ p.owed.toNat)
-    (money : p.insurance.toNat + p.cash.toNat + x.cash.toNat + (lossOf k p x - x.cash.toNat) < 2 ^ 64) :
+    (money : p.crossMarginBuffer.toNat + p.cash.toNat + x.cash.toNat + (lossOf k p x - x.cash.toNat) < 2 ^ 64) :
     ∃ p' x' debt, (TradeBook.book k p x).eval = .ok (p', x', debt) ∧ debt.toNat = lossOf k p x - x.cash.toNat ∧
       x.cash.toNat ≤ x'.cash.toNat + lossOf k p x ∧
-      p'.insurance.toNat + p'.cash.toNat + x'.cash.toNat =
-        p.insurance.toNat + p.cash.toNat + x.cash.toNat + debt.toNat ∧
+      p'.crossMarginBuffer.toNat + p'.cash.toNat + x'.cash.toNat =
+        p.crossMarginBuffer.toNat + p.cash.toNat + x.cash.toNat + debt.toNat ∧
       p'.owed.toNat + x.unpaid.toNat = p.owed.toNat + x'.unpaid.toNat := by
   obtain ⟨p1, x1, debt, h⟩ := settle_works (k := k) owed (by omega)
   obtain ⟨m, -, broke⟩ := settle_ok 0 h
@@ -115,12 +115,13 @@ theorem book_works {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat �
     · omega
   have m3 := least_toNat debt p1.lent
   have s6 := sub_toNat (a := debt) (b := least debt p1.lent) (by omega)
-  have e4 := add_works (a := p1.insurance) (b := least debt p1.lent) (by omega)
+  have e4 := add_works (a := p1.crossMarginBuffer) (b := least debt p1.lent) (by omega)
   have e5 := add_works (a := p1.cash) (b := debt - least debt p1.lent) (by omega)
-  have a4 := add_toNat (a := p1.insurance) (b := least debt p1.lent) (by omega)
+  have a4 := add_toNat (a := p1.crossMarginBuffer) (b := least debt p1.lent) (by omega)
   have a5 := add_toNat (a := p1.cash) (b := debt - least debt p1.lent) (by omega)
   obtain ⟨p2, g, q1, q2, q3⟩ : ∃ p2, (TradeBook.book k p x).eval = .ok (p2, x1, debt) ∧
-      p2.insurance = p1.insurance + least debt p1.lent ∧ p2.cash = p1.cash + (debt - least debt p1.lent) ∧
+      p2.crossMarginBuffer = p1.crossMarginBuffer + least debt p1.lent ∧
+          p2.cash = p1.cash + (debt - least debt p1.lent) ∧
       p2.owed = p1.owed := by
     simp only [TradeBook.book, collect, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
     exact ⟨_, ⟨_, h, _, ⟨_, e4 _, _, e5 _, rfl⟩, rfl⟩, rfl, rfl, rfl⟩
@@ -135,7 +136,7 @@ theorem book_works {k : UInt64} {p : Pool} {x : Trader} (owed : x.unpaid.toNat �
 /-- Paying both gains, or none, always works. -/
 theorem payBoth_works {t : Terms} {p : Pool} {a b : Trader} (bps : t.lendBps.toNat ≤ 10000)
     (owed : a.unpaid.toNat + b.unpaid.toNat ≤ p.owed.toNat)
-    (money : p.insurance.toNat + p.cash.toNat + a.cash.toNat + b.cash.toNat < 2 ^ 64) :
+    (money : p.crossMarginBuffer.toNat + p.cash.toNat + a.cash.toNat + b.cash.toNat < 2 ^ 64) :
     ∃ r, (payBoth t p a b).eval = .ok r := by
   have b1 := p.owed.toNat_lt
   have sum := add_toNat (a := a.unpaid) (b := b.unpaid) (by omega)
@@ -145,10 +146,10 @@ theorem payBoth_works {t : Terms} {p : Pool} {a b : Trader} (bps : t.lendBps.toN
     omega
   have hl := (bpsFloor_eval_ok_iff (backing p) t.lendBps _).mpr ⟨lim, rfl, ofNat_toNat lim⟩
   generalize UInt64.ofNat ((backing p).toNat * t.lendBps.toNat / 10000) = limit at *
-  have hf := ofNat_toNat (n := p.cash.toNat + min p.insurance.toNat (limit.toNat - p.lent.toNat)) (by omega)
-  generalize UInt64.ofNat (p.cash.toNat + min p.insurance.toNat (limit.toNat - p.lent.toNat)) = funds at *
+  have hf := ofNat_toNat (n := p.cash.toNat + min p.crossMarginBuffer.toNat (limit.toNat - p.lent.toNat)) (by omega)
+  generalize UInt64.ofNat (p.cash.toNat + min p.crossMarginBuffer.toNat (limit.toNat - p.lent.toNat)) = funds at *
   have paid : ∀ paid, paid = (if t.active && p.owed ≤ funds then a.unpaid + b.unpaid else 0) →
-      paid.toNat ≤ p.cash.toNat + p.insurance.toNat ∧ paid.toNat ≤ p.owed.toNat := by
+      paid.toNat ≤ p.cash.toNat + p.crossMarginBuffer.toNat ∧ paid.toNat ≤ p.owed.toNat := by
     rintro _ rfl
     split
     · rename_i c

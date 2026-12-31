@@ -37,9 +37,10 @@ def resolveCall : Resolve.ResolveCall where
 theorem canResolve (d : Resolve.ResolveCall) (one : d.metas.length = 1) (size : d.ix.size = 1) (w : d.mkt.writable)
     (is : Audit.MarketAt d.mkt.old d.pid) (owed : d.mkt.before.totalPosPnl ≠ 0)
     (rest : d.mkt.before.status = STATUS_WINDDOWN ∧ d.mkt.before.oiLong = 0 ∧ d.mkt.before.oiShort = 0 ∧
-      d.mkt.before.rawBasisLong = 0 ∧ d.mkt.before.rawBasisShort = 0 ∧ d.mkt.before.activeLegs = 0) : d.ok :=
+      d.mkt.before.rawBasisLong = 0 ∧ d.mkt.before.rawBasisShort = 0 ∧ d.mkt.before.activeLegs = 0)
+    (later : d.mkt.before.windDownSlot < d.c.slot) : d.ok :=
   Resolve.resolve_works d ⟨one, size, w, is, rest.1, rest.2.1, rest.2.2.1, rest.2.2.2.1, rest.2.2.2.2.1,
-    rest.2.2.2.2.2, fun zero => absurd zero owed⟩
+    rest.2.2.2.2.2, later, fun zero => absurd zero owed⟩
 
 theorem resolve_accepts : resolveCall.ok := by
   have owed : resolveCall.mkt.before.totalPosPnl ≠ 0 := by decide +kernel
@@ -50,12 +51,12 @@ theorem resolve_accepts : resolveCall.ok := by
   have rest : resolveCall.mkt.before.status = STATUS_WINDDOWN ∧ resolveCall.mkt.before.oiLong = 0 ∧
       resolveCall.mkt.before.oiShort = 0 ∧ resolveCall.mkt.before.rawBasisLong = 0 ∧
       resolveCall.mkt.before.rawBasisShort = 0 ∧ resolveCall.mkt.before.activeLegs = 0 := by decide +kernel
-  exact canResolve resolveCall (by decide) (by decide) writable isMarket owed rest
+  exact canResolve resolveCall (by decide) (by decide) writable isMarket owed rest (by decide +kernel)
 
 /-! ### Op 17: a gain of 5, for which the pool has 4. The owner gets 4. -/
 def ended : ChainAcct := record (key 11) Rec.Market.size
   [(0, Rec.Market.marker.toUInt64), (Rec.Market.totalPosPnlOff, 5), (Rec.Market.realizedPoolOff, 4),
-    (Rec.Market.resolvedNumOff, 4), (Rec.Market.resolvedDenOff, 5), (Rec.Market.insuranceAuthOff, 9)]
+    (Rec.Market.resolvedNumOff, 4), (Rec.Market.resolvedDenOff, 5), (Rec.Market.crossMarginBufferAuthOff, 9)]
   [(Rec.Market.statusOff, STATUS_RESOLVED)]
 def winner : ChainAcct := record (key 12) Rec.Portfolio.accountSize
   [(0, Rec.Portfolio.marker.toUInt64), (Rec.Portfolio.size + Rec.Leg.posPnlOff, 5),

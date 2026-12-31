@@ -99,7 +99,8 @@ def WorksWithoutPositions : Prop := ∀ d : Call, d.Basic → d.TokensReady → 
 /-- 4. Your free money goes down by exactly the amount. Nothing else in the portfolio changes, and no position does. It
     is still a portfolio of this program. -/
 def YourFreeMoneyPays : Prop := ∀ d : Call, d.ok →
-  d.pfl.after = { d.pfl.before with capital := d.pfl.before.capital - d.amount } ∧ d.pfl.OnlyDataChanges ∧
+  d.pfl.after = { d.pfl.before with capital := d.pfl.before.capital - d.amount, bankrupt := 0 } ∧
+  d.pfl.OnlyDataChanges ∧
   (∀ j < MAX_LEGS.toNat, positionIn d.pfl.new.data j = positionIn d.pfl.old.data j) ∧
   IsRecord d.pfl.new d.pid Rec.Portfolio.accountSize Rec.Portfolio.marker
 

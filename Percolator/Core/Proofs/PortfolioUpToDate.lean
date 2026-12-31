@@ -6,10 +6,11 @@ namespace Percolator.Core.Proofs.Portfolio
 open LeanSVM.Verify.Query LeanSVM.Verify.DslArith LeanSVM.Verify.DslArithU128
 open Percolator Percolator.Core.Impl.Settle Percolator.Core.Impl.Portfolio Percolator.Core.Proofs.Settle
 
-/-- The market can pay all gains that it owes: it is active, and the pool with the insurance it may still lend is
-    enough. -/
+/-- The market can pay all gains that it owes: it is active, and the pool with the cross-margin buffer it may still lend
+    is enough. -/
 def CanPay (t : Terms) (p : Pool) : Prop := t.active = true ∧ p.owed.toNat ≤ p.cash.toNat +
-  min p.insurance.toNat (min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 - p.lent.toNat)
+  min p.crossMarginBuffer.toNat (min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 -
+      p.lent.toNat)
 
 /-- A refresh would pay nothing of the unpaid gain `u`: there is none, or the market cannot pay all it owes and its pool
     holds nothing beyond what it owes to others. -/
@@ -30,9 +31,9 @@ structure Current (q : Position) : Prop where
 def UpToDate (free : UInt64) (l : List Position) : Prop :=
   (∀ q ∈ l, Current q) ∧ (free = 0 ∨ ∀ q ∈ l, q.trader.cash = q.trader.mm)
 
-/-- The market's money fits in one field, and it lends at most all of its insurance. -/
+/-- The market's money fits in one field, and it lends at most all of its cross-margin buffer. -/
 def Fits (q : Position) : Prop :=
-  q.pool.cash.toNat + q.pool.insurance.toNat < 2 ^ 64 ∧ q.terms.lendBps.toNat ≤ 10000
+  q.pool.cash.toNat + q.pool.crossMarginBuffer.toNat < 2 ^ 64 ∧ q.terms.lendBps.toNat ≤ 10000
 
 theorem zero_toNat : (0 : UInt64).toNat = 0 := rfl
 theorem eq_zero {a : UInt64} (h : a.toNat = 0) : a = 0 := UInt64.toNat_inj.mp h
@@ -79,16 +80,17 @@ theorem payGains_all {t : Terms} {p p' : Pool} {x x' : Trader}
     · have e2 := (checkedAdd_exact h2).2.2
       have e1 := (bpsFloor_exact h1).2.1
       rw [least_toNat, excess_toNat] at e2
-      have b := p.insurance.toNat_lt
-      have m := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
-      have l := least_toNat p.lent (most - p.insurance)
-      have a := add_toNat (a := p.insurance) (b := least p.lent (most - p.insurance)) (by rw [most_toNat] at m; omega)
+      have b := p.crossMarginBuffer.toNat_lt
+      have m := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
+      have l := least_toNat p.lent (most - p.crossMarginBuffer)
+      have a := add_toNat (a := p.crossMarginBuffer) (b :=
+          least p.lent (most - p.crossMarginBuffer)) (by rw [most_toNat] at m; omega)
       rw [most_toNat] at m
       rw [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le]
       refine ⟨can.1, ?_⟩
       have := can.2
-      have full : (p.insurance + least p.lent (most - p.insurance)).toNat =
-          min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
+      have full : (p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)).toNat =
+          min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
       rw [full] at e1
       omega
 
@@ -100,13 +102,13 @@ theorem payGains_waits {t : Terms} {p p' : Pool} {x x' : Trader} (le : x.unpaid.
   obtain ⟨funds, ⟨limit, h1, h2⟩, ins, h3, owed, h4, cash, h5, rfl, rfl⟩ := h
   refine ⟨rfl, rfl, rfl, rfl, ?_⟩
   dsimp only
-  have b := p.insurance.toNat_lt
-  have m := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
+  have b := p.crossMarginBuffer.toNat_lt
+  have m := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
   rw [most_toNat] at m
-  have l := least_toNat p.lent (most - p.insurance)
-  have a := add_toNat (a := p.insurance) (b := least p.lent (most - p.insurance)) (by omega)
-  have full : (p.insurance + least p.lent (most - p.insurance)).toNat =
-      min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
+  have l := least_toNat p.lent (most - p.crossMarginBuffer)
+  have a := add_toNat (a := p.crossMarginBuffer) (b := least p.lent (most - p.crossMarginBuffer)) (by omega)
+  have full : (p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)).toNat =
+      min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
   have e1 := (bpsFloor_exact h1).2.1
   rw [full] at e1
   have e2 := (checkedAdd_exact h2).2.2
@@ -124,7 +126,7 @@ theorem payGains_waits {t : Terms} {p p' : Pool} {x x' : Trader} (le : x.unpaid.
       have lend : paid - least paid p.cash = 0 :=
         eq_zero (by rw [sub_toNat (by omega)]; omega)
       rw [lend] at h3 ⊢
-      obtain rfl : ins = p.insurance := Except.ok.inj (h3.symm.trans (sub_zero_ok _))
+      obtain rfl : ins = p.crossMarginBuffer := Except.ok.inj (h3.symm.trans (sub_zero_ok _))
       have o := (checkedSub_exact h4)
       have c := sub_toNat (a := p.cash) (b := least paid p.cash) (by omega)
       have u := sub_toNat (a := x.unpaid) (b := paid) le'
@@ -141,31 +143,33 @@ theorem payGains_waits {t : Terms} {p p' : Pool} {x x' : Trader} (le : x.unpaid.
     exact .inr ⟨fun n => active n.1, fun y => absurd y active⟩
 
 /-- If nothing of the gain is payable, paying gains changes nothing. -/
-theorem payGains_none {inPart : Bool} {t : Terms} {p : Pool} {x : Trader} (big : p.cash.toNat + p.insurance.toNat < 2 ^ 64)
+theorem payGains_none {inPart : Bool} {t : Terms} {p : Pool} {x : Trader} (big : p.cash.toNat +
+    p.crossMarginBuffer.toNat < 2 ^ 64)
     (hb : t.lendBps.toNat ≤ 10000)
     (h : Waits t p x.unpaid) : (payGains inPart t p x).eval = .ok (p, x) := by
-  have b := p.insurance.toNat_lt
-  have m := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
+  have b := p.crossMarginBuffer.toNat_lt
+  have m := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
   rw [most_toNat] at m
-  have l := least_toNat p.lent (most - p.insurance)
-  have a := add_toNat (a := p.insurance) (b := least p.lent (most - p.insurance)) (by omega)
-  have full : (p.insurance + least p.lent (most - p.insurance)).toNat =
-      min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
-  have le : min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 ≤
-      min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) :=
+  have l := least_toNat p.lent (most - p.crossMarginBuffer)
+  have a := add_toNat (a := p.crossMarginBuffer) (b := least p.lent (most - p.crossMarginBuffer)) (by omega)
+  have full : (p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)).toNat =
+      min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
+  have le : min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 ≤
+      min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) :=
     Nat.div_le_of_le_mul (by rw [Nat.mul_comm 10000]; exact Nat.mul_le_mul_left _ hb)
-  obtain ⟨limit, hl⟩ : ∃ q, (bpsFloor (p.insurance + least p.lent (most - p.insurance)) t.lendBps).eval = .ok q :=
+  obtain ⟨limit, hl⟩ : ∃ q, (bpsFloor (p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)) t.lendBps).eval
+      = .ok q :=
     ⟨_, (bpsFloor_eval_ok_iff _ _ _).mpr ⟨by rw [full]; omega, rfl, by
       rw [full, UInt64.toNat_ofNat_of_lt' (by change _ < 2 ^ 64; omega)]⟩⟩
   have e1 := (bpsFloor_exact hl).2.1
   rw [full] at e1
-  have e3 := least_toNat p.insurance (excess limit p.lent)
+  have e3 := least_toNat p.crossMarginBuffer (excess limit p.lent)
   have e4 := excess_toNat limit p.lent
-  have e2 := add_ok (x := p.cash) (y := least p.insurance (excess limit p.lent)) (by omega)
+  have e2 := add_ok (x := p.cash) (y := least p.crossMarginBuffer (excess limit p.lent)) (by omega)
   have e5 := (checkedAdd_exact e2).2.2
   simp only [payGains, Impl.Settle.poolFunds, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq]
   refine ⟨_, ⟨limit, hl, e2⟩, ?_⟩
-  have none : payable inPart t.active p (p.cash + least p.insurance (excess limit p.lent)) x.unpaid = 0 := by
+  have none : payable inPart t.active p (p.cash + least p.crossMarginBuffer (excess limit p.lent)) x.unpaid = 0 := by
     refine eq_zero ?_
     rw [payable_toNat]
     have u : x.unpaid = 0 → x.unpaid.toNat = 0 := fun z => by rw [z]; rfl
@@ -178,7 +182,7 @@ theorem payGains_none {inPart : Bool} {t : Terms} {p : Pool} {x : Trader} (big :
     · rename_i no c
       rcases h with h | ⟨-, little⟩
       · have := u h
-        have : ¬ p.owed.toNat ≤ (p.cash + least p.insurance (excess limit p.lent)).toNat := fun y => no ⟨c.1, y⟩
+        have : ¬ p.owed.toNat ≤ (p.cash + least p.crossMarginBuffer (excess limit p.lent)).toNat := fun y => no ⟨c.1, y⟩
         omega
       · have := little c.1
         omega

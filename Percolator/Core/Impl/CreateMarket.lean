@@ -17,7 +17,8 @@ accounts Create := dex, market, mint, oracle
 /-- What the creator asks for. A key of 32 zero bytes means "nobody". -/
 structure Terms where
   (imBps mmBps liqFeeBps tradeFeeBps maxMoveBps maxOi maxStaleness minMm fundingCfg maxFrontBps : UInt64)
-  (rewardRecipient insuranceAuth bufferAuth rentTo : Pubkey)
+  (rewardRecipient crossMarginBufferAuth bankruptcyBufferAuth rentTo : Pubkey)
+  minBankruptcyBufferBps : UInt64
 
 /-- What Op 2 reads. -/
 structure Seen where
@@ -44,12 +45,13 @@ structure Seen where
   Scalar.require (1 <= t.maxStaleness && t.maxStaleness <= MAX_STALENESS) PErr.invalidParams
   Scalar.require (0 < t.minMm && t.minMm <= MAX_MKT_NOTIONAL) PErr.invalidParams
   Scalar.require (0 < t.maxOi && t.maxOi <= MAX_OI) PErr.invalidParams
-  Scalar.require (t.tradeFeeBps <= 1000 && t.maxFrontBps <= BPS_DEN) PErr.invalidParams
+  Scalar.require (t.tradeFeeBps <= 1000 && t.maxFrontBps <= BPS_DEN && t.minBankruptcyBufferBps <= BPS_DEN)
+      PErr.invalidParams
   let most := (t.fundingCfg >>> 32) &&& 0xFFFF
   Scalar.require (t.fundingCfg == 0 || (1 <= most && most <= MAX_FUND_8H_BPS)) PErr.invalidParams
   -- somebody receives the trading fees, and somebody what is left at the end. One line, because the compiler cannot
   -- certify two choices in a row that end with the same key (lean-svm#229).
-  Scalar.require (isKey t.rewardRecipient || (t.tradeFeeBps == 0 && isKey t.insuranceAuth)) PErr.invalidParams
+  Scalar.require (isKey t.rewardRecipient || (t.tradeFeeBps == 0 && isKey t.crossMarginBufferAuth)) PErr.invalidParams
   Scalar.require (isKey t.rentTo) PErr.invalidParams
 
 /-- The new market. It has no price until its oracle gives one: `markPrice` is 0. -/
@@ -59,15 +61,17 @@ structure Seen where
     dex := s.dexKey, oracleAuth := s.oracleKey, markPrice := 0, lastOracleSlot := now, rentTo := t.rentTo
     imBps := t.imBps, mmBps := t.mmBps, liqFeeBps := t.liqFeeBps, tradeFeeBps := t.tradeFeeBps
     maxMoveBps := t.maxMoveBps, maxOi := t.maxOi, minMm := t.minMm, maxStaleness := t.maxStaleness
-    rewardRecipient := t.rewardRecipient, insuranceAuth := t.insuranceAuth, bufferAuth := t.bufferAuth
+    rewardRecipient := t.rewardRecipient, crossMarginBufferAuth := t.crossMarginBufferAuth,
+    bankruptcyBufferAuth := t.bankruptcyBufferAuth
     fundingCfg := t.fundingCfg
     -- nothing has moved yet
     kLong := K_ZERO, kShort := K_ZERO, premiumEwma := PREM_ZERO, premiumSlot := 0, fundingOwed := PREM_ZERO
     -- no money and no positions
-    realizedPool := 0, insurance := 0, totalPosPnl := 0, oiLong := 0, oiShort := 0
+    realizedPool := 0, crossMarginBuffer := 0, totalPosPnl := 0, oiLong := 0, oiShort := 0
     rawBasisLong := 0, rawBasisShort := 0, resolvedNum := 0, resolvedDen := 0, activeLegs := 0, remLong := 0
     remShort := 0
-    rewardAccrued := 0, insFronted := 0, buffer := 0 }
+    rewardAccrued := 0, crossMarginLent := 0, bankruptcyBuffer := 0, windDownSlot := 0,
+    minBankruptcyBufferBps := t.minBankruptcyBufferBps }
 
 /-- The market account exists already: it belongs to this program, was never used, and signs. -/
 @[inline] def unused : AccountSpec (Fin Create.count) where
@@ -81,20 +85,21 @@ structure Seen where
 
 open Create in
 /-- Op 2. -/
-@[inline] def create (_ : UInt64) : Handler 2 (Fin Create.count) 209 Seen UInt64 where
+@[inline] def create (_ : UInt64) : Handler 2 (Fin Create.count) 217 Seen UInt64 where
   targets  := fun i => if i = 0 then dex else market
   specs    := [(dex, Dex.account { writable := true }),
     (market, unused)]
   distinct := [(dex, market), (market, dex)]
   errAlias := PErr.aliasedAccounts
   read     := do
-    check ((← ixLen) == 209) Err.invalidInstructionData
+    check ((← ixLen) == 217) Err.invalidInstructionData
     check (← same (Dex.q.quoteMint dex) (.account mint)) PErr.mintMismatch
     let terms : Terms := {
       imBps := ← arg 1, mmBps := ← arg 9, liqFeeBps := ← arg 17, tradeFeeBps := ← arg 25, maxMoveBps := ← arg 33
       maxOi := ← arg 41, maxStaleness := ← arg 49, minMm := ← arg 57, fundingCfg := ← arg 65, maxFrontBps := ← arg 73
-      rewardRecipient := ← argPubkey 81, insuranceAuth := ← argPubkey 113, bufferAuth := ← argPubkey 145
-      rentTo := ← argPubkey 177 }
+      rewardRecipient := ← argPubkey 81, crossMarginBufferAuth := ← argPubkey 113,
+          bankruptcyBufferAuth := ← argPubkey 145
+      rentTo := ← argPubkey 177, minBankruptcyBufferBps := ← arg 209 }
     let number ← Dex.q.nextMarketId dex
     check (0 < number) PErr.invalidParams
     return ⟨terms, number, ← readKey dex, ← readKey oracle⟩
