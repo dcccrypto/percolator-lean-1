@@ -25,9 +25,9 @@ theorem tokens_lt (k : Pubkey) : tokens c k < 2 ^ 64 := by
 theorem recorded_fits (b : VaultCovers c pid dex vault) {ks : List Pubkey} (once : ks.Nodup) :
     owedByAll c pid dex ks < 2 ^ 64 := Nat.lt_of_le_of_lt (b ks once) (tokens_lt vault)
 
-/-- The pool and the insurance of one market fit in one field together. -/
+/-- The pool and the cross-margin buffer of one market fit in one field together. -/
 theorem market_fits (b : VaultCovers c pid dex vault) {k : Pubkey} (h : MarketOf c pid dex k) :
-    (marketAt c k).realizedPool.toNat + (marketAt c k).insurance.toNat < 2 ^ 64 := by
+    (marketAt c k).realizedPool.toNat + (marketAt c k).crossMarginBuffer.toNat < 2 ^ 64 := by
   have := recorded_fits b (ks := [k]) (by simp)
   simp only [owedByAll, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Booked.owedBy_market h,
     ite_true] at this

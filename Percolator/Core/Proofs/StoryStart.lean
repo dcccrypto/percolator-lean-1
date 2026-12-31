@@ -98,8 +98,8 @@ def createMetas (x : Which) (oracle : Pubkey) : List TxAccMeta :=
 /-- The key of the account makes a market of it, with these terms. -/
 def createCall (small : Small w) (x : Which) (oracle : Pubkey) (t : CreateMarket.Terms)
     (once : ((createMetas x oracle).map TxAccMeta.key).Nodup) : Audit.CreateMarket.Call :=
-  call w (createMetas x oracle) [x.place] (CreateMarket.dataOf t) (Nat.le_refl 4) ⟨show 0 < 209 by decide, rfl⟩
-    (setup small (show 4 ≤ MAX_TX_ACCOUNTS by decide) (show 209 ≤ _ by decide) once)
+  call w (createMetas x oracle) [x.place] (CreateMarket.dataOf t) (Nat.le_refl 4) ⟨show 0 < 217 by decide, rfl⟩
+    (setup small (show 4 ≤ MAX_TX_ACCOUNTS by decide) (show 217 ≤ _ by decide) once)
 
 /-- `oracle` is the price key of the market. -/
 theorem create_step (small : Small w) (x : Which) (oracle : Pubkey) (t : CreateMarket.Terms) (b m : Body)

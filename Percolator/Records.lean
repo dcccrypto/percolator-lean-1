@@ -24,8 +24,10 @@ svm_struct Dex marker "PDEX" error Percolator.PErr.invalidMagic where
   | vaultPda        : pubkey @ 40
   | nextMarketId    : u64    @ 72
 
-/-- One market: who may do what, the rules, the price, both sides, the money. The last two words are the slot of the
-trade that set the premium, and the funding owed and not yet charged (`Core/Audit/Funding.lean`). -/
+/-- One market: who may do what, the rules, the price, both sides, the money. The last four words are the slot of the
+trade that set the premium, the funding owed and not yet charged (`Core/Audit/Funding.lean`), the slot in which the
+wind-down started, 0 before it, and the share of the open positions' value that the bankruptcy buffer's key cannot take
+out. -/
 svm_struct Market marker "MKTP" error Percolator.PErr.invalidMagic where
   | status          : u8     @ 4
   | reserved        : u8     @ 5
@@ -34,8 +36,8 @@ svm_struct Market marker "MKTP" error Percolator.PErr.invalidMagic where
   | dex             : pubkey @ 16
   | oracleAuth      : pubkey @ 48
   | rewardRecipient : pubkey @ 80
-  | insuranceAuth   : pubkey @ 112
-  | bufferAuth      : pubkey @ 144
+  | crossMarginBufferAuth   : pubkey @ 112
+  | bankruptcyBufferAuth      : pubkey @ 144
   | rentTo          : pubkey @ 176
   | imBps           : u64    @ 208
   | mmBps           : u64    @ 216
@@ -57,10 +59,10 @@ svm_struct Market marker "MKTP" error Percolator.PErr.invalidMagic where
   | rawBasisShort   : u64    @ 344
   | activeLegs      : u64    @ 352
   | realizedPool    : u64    @ 360
-  | insurance       : u64    @ 368
+  | crossMarginBuffer       : u64    @ 368
   | totalPosPnl     : u64    @ 376
-  | insFronted      : u64    @ 384
-  | buffer          : u64    @ 392
+  | crossMarginLent      : u64    @ 384
+  | bankruptcyBuffer          : u64    @ 392
   | rewardAccrued   : u64    @ 400
   | resolvedNum     : u64    @ 408
   | resolvedDen     : u64    @ 416
@@ -68,10 +70,13 @@ svm_struct Market marker "MKTP" error Percolator.PErr.invalidMagic where
   | remShort        : u64    @ 432
   | premiumSlot     : u64    @ 440
   | fundingOwed     : u64    @ 448
+  | windDownSlot    : u64    @ 456
+  | minBankruptcyBufferBps    : u64    @ 464
 
-/-- The header of a portfolio. The places for positions follow it. -/
+/-- The header of a portfolio. The places for positions follow it. `bankrupt` is 1 once Op 12 closed a
+    position; money that the owner moves clears it. -/
 svm_struct Portfolio marker "PFLO" error Percolator.PErr.invalidMagic where
-  | reserved        : u32    @ 4
+  | bankrupt        : u32    @ 4
   | dex             : pubkey @ 8
   | owner           : pubkey @ 40
   | matcherCtx      : pubkey @ 72
@@ -79,6 +84,10 @@ svm_struct Portfolio marker "PFLO" error Percolator.PErr.invalidMagic where
   | totalLockedMm   : u64    @ 112
   | totalMm         : u64    @ 120
   | totalIm         : u64    @ 128
+
+/-- The first word of a portfolio: its marker, then `bankrupt`. -/
+@[inline] def Portfolio.cleanWord : UInt64 := Portfolio.marker.toUInt64
+@[inline] def Portfolio.bankruptWord : UInt64 := Portfolio.cleanWord ||| ((1 : UInt64) <<< 32)
 
 /-- One position. -/
 svm_struct Leg unmarked where

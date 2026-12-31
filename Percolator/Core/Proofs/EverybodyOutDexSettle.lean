@@ -22,7 +22,8 @@ does not give it out.) -/
 theorem refresh_call {c : Chain} {pid dex vault p : Pubkey} (h : Proofs.Exit.Holder c pid dex vault p)
     (can : Proofs.Exit.Settles c p) :
     ∃ (op : UInt8) (r : PortfolioText.Call op), (r.isRefresh ∨ r.isClose) ∧ r.ok ∧ r.sg = [] ∧ r.c = c ∧
-      r.pid = pid ∧ r.dex.key = dex ∧ r.portfolio.key = p ∧ r.markets.map (·.key) = Proofs.Exit.keysOf c p := by
+      r.pid = pid ∧ r.dex.key = dex ∧ r.portfolio.key = p ∧ r.markets.map (·.key) = Proofs.Exit.keysOf c p ∧
+      (r.isRefresh ∨ ∃ l ∈ r.mine, r.Broke l) := by
   have writableAll : ∀ (op : UInt8) (ix : ByteArray) (small : ix.size ≤ 2) (long : (0 : UInt64).toNat < ix.size)
       (byte : byteArrayRead ix 0 = op), let r := h.call op ix small long byte
       r.portfolio.writable ∧ (∀ m ∈ r.markets, m.writable ∧ (marketAt r.c m.key).marketId ≠ 0) ∧
@@ -67,12 +68,12 @@ theorem refresh_call {c : Chain} {pid dex vault p : Pubkey} (h : Proofs.Exit.Hol
         exact absurd resolved (((h.ready.sane.2.1 p h.is).2.2.2 l inside).2.2.2.2.2.1 open_)
       · exact .inr active
     exact ⟨_, r1, .inr rfl, ok, rfl, rfl, rfl, rfl, rfl,
-      (writableAll _ _ (by decide) (by decide) (by decide)).2.2⟩
+      (writableAll _ _ (by decide) (by decide) (by decide)).2.2, .inr broke⟩
   · have ok : r0.ok := by
       refine (works _ _ (by decide) (by decide) (by decide)).1 rfl fun l inside isBroke => ?_
       exact broke ⟨l, inside, (Proofs.Exit.broke_same r0 r1 rfl rfl l).mp isBroke⟩
     exact ⟨_, r0, .inl rfl, ok, rfl, rfl, rfl, rfl, rfl,
-      (writableAll _ _ (by decide) (by decide) (by decide)).2.2⟩
+      (writableAll _ _ (by decide) (by decide) (by decide)).2.2, .inl rfl⟩
 
 theorem sum_here (ls : List Rec.Leg) (mkt : Pubkey) (f : Rec.Leg → Nat) :
     ((ls.filter (·.market = mkt)).map f).sum = (ls.map fun l => if l.market = mkt then f l else 0).sum := by
@@ -114,21 +115,16 @@ theorem resolved_paid {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefr
     obtain ⟨only, -, -⟩ := Proofs.PortfolioRan.onlyTheseAccounts r which ok
     exact fun k a b => r.after_of_onlyChanges ok only fun m => (List.mem_cons.mp m).elim a b
   obtain ⟨L, A, table⟩ := Proofs.PortfolioThen.table which happ
-  have money : Headline.money r.c r.portfolio.key ≤
-      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := by
-    have all := (table.money which happ).2.2
-    have before : Headline.money r.c r.portfolio.key = r.h.capital.toNat + r.h.totalLockedMm.toNat := rfl
-    have now : Headline.money r.after r.portfolio.key = r.h'.capital.toNat + r.h'.totalLockedMm.toNat := rfl
-    have loss : lossNow r.c r.portfolio.key = Audit.PortfolioText.Call.sum r.loss r.mine := rfl
-    rw [before, now, loss]
-    omega
   have paid : ∀ mkt, MarketOf r.c r.pid r.dex.key mkt → (marketAt r.c mkt).status = STATUS_RESOLVED →
-      Proofs.Exit.Paid r.c r.after mkt r.portfolio.key := by
+      gainKept r.after mkt r.portfolio.key = gainNow r.c mkt r.portfolio.key ∧
+      (marketAt r.after mkt).totalPosPnl.toNat + gainKept r.c mkt r.portfolio.key =
+        (marketAt r.c mkt).totalPosPnl.toNat + gainKept r.after mkt r.portfolio.key ∧
+      (marketAt r.c mkt).realizedPool.toNat ≤ (marketAt r.after mkt).realizedPool.toNat := by
     intro mkt isM winding
     have now : gainKept r.after mkt r.portfolio.key =
         Audit.PortfolioText.Call.sum (fun l => if l.market = mkt then r.gain l - r.paid l else 0) r.mine := by
       refine (sum_here r.mine' mkt _).trans (table.sum_now (f := fun l => if l.market = mkt then l.posPnl.toNat else 0)
-        (by simp [noPosition]) (fun l m g => ?_) fun l _ l' n => ?_)
+        (by simp [noPosition]) (fun l m g => ?_) fun l _ _ l' n => ?_)
       · have none := (Proofs.PortfolioThen.gone_nothing which happ table m g).2
         split
         · exact none
@@ -166,12 +162,12 @@ theorem resolved_paid {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefr
         rw [one]
         simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
         rfl
-      have owed := (Proofs.PortfolioMoney.marketMoney r which happ l inside).2.2.2.2
+      have owed := (Proofs.PortfolioMoney.marketMoney r which happ l inside).2.2.2.2.2
       have pool := (Proofs.PortfolioMoney.marketMoney r which happ l inside).1
       rw [nothing l inside here, Nat.sub_zero] at pool
       change (marketAt r.after l.market).realizedPool.toNat = (marketAt r.c l.market).realizedPool.toNat + _ at pool
       rw [here] at pool
-      refine ⟨money, gain, ?_, pool ▸ Nat.le_add_right ..⟩
+      refine ⟨gain, ?_, pool ▸ Nat.le_add_right ..⟩
       rw [nothing l inside here, Nat.sub_zero] at owed
       change (marketAt r.after l.market).totalPosPnl.toNat + l.posPnl.toNat =
         (marketAt r.c l.market).totalPosPnl.toNat + r.gain l at owed
@@ -191,9 +187,8 @@ theorem resolved_paid {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefr
         rw [out mkt (fun e => absurd (isM.2.1.symm.trans (e ▸ h.is.2.1)) (by decide)) fun m => by
           obtain ⟨l, inside, its⟩ := h.mem_keys (atKeys ▸ m)
           exact held ⟨l, inside, its⟩]
-      exact ⟨money, gain, by rw [same, gain, zero.1, zero.2], by rw [same]; exact Nat.le_refl _⟩
-  have res := paid mkt isM resolved
-  exact ⟨res.gain, res.owed, res.pool⟩
+      exact ⟨gain, by rw [same, gain, zero.1, zero.2], by rw [same]; exact Nat.le_refl _⟩
+  exact paid mkt isM resolved
 
 /-! #### What one ClearPosition leaves to the money and to the market -/
 
@@ -203,7 +198,8 @@ theorem clear_market (r : Audit.ClearPosition.Call) (happ : r.Happened) {vault :
     (marketAt r.after r.mkt.key).status = (marketAt r.c r.mkt.key).status ∧
     (∀ side, index (marketAt r.after r.mkt.key) side = index (marketAt r.c r.mkt.key) side) ∧
     (marketAt r.after r.mkt.key).totalPosPnl = (marketAt r.c r.mkt.key).totalPosPnl ∧
-    (marketAt r.after r.mkt.key).realizedPool = (marketAt r.c r.mkt.key).realizedPool := by
+    (marketAt r.after r.mkt.key).realizedPool = (marketAt r.c r.mkt.key).realizedPool ∧
+    (marketAt r.after r.mkt.key).windDownSlot = (marketAt r.c r.mkt.key).windDownSlot := by
   obtain ⟨⟨l', only, money, others⟩, market', portfolio', -, -, rest, sane⟩ :=
     Proofs.ClearPosition.closesOnePosition r happ
   have booked := Proofs.ClearPosition.moneyIsThere r happ
@@ -211,7 +207,7 @@ theorem clear_market (r : Audit.ClearPosition.Call) (happ : r.Happened) {vault :
   change r.m' = _ at shape
   have m' : marketAt r.after r.mkt.key = r.m' := rfl
   have m : marketAt r.c r.mkt.key = r.m := rfl
-  refine ⟨?_, ?_, fun side => ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, fun side => ?_, ?_, ?_, ?_⟩
   rotate_left
   · rw [m', m]; exact (congrArg (·.status) shape :)
   · unfold index
@@ -219,6 +215,7 @@ theorem clear_market (r : Audit.ClearPosition.Call) (happ : r.Happened) {vault :
       show r.m'.kShort = r.m.kShort from (congrArg (·.kShort) shape :)]
   · rw [m', m]; exact (congrArg (·.totalPosPnl) shape :)
   · rw [m', m]; exact (congrArg (·.realizedPool) shape :)
+  · rw [m', m]; exact (congrArg (·.windDownSlot) shape :)
   have ok := happ.1
   have outside : ∀ k ∉ [r.mkt.key, r.pfl.key], r.after.acctOrEmpty k = r.c.acctOrEmpty k := fun k no =>
     r.after_of_onlyChanges ok rest no
@@ -237,12 +234,12 @@ theorem clear_market (r : Audit.ClearPosition.Call) (happ : r.Happened) {vault :
   have mktAfter : MarketOf r.after r.pid r.dex r.mkt.key := market'
   have market : owedBy r.after r.pid r.dex r.mkt.key = owedBy r.c r.pid r.dex r.mkt.key := by
     refine (ite_eq_left mktAfter).trans (Eq.trans ?_ (ite_eq_left isM).symm)
-    change (marketAt r.after r.mkt.key).realizedPool.toNat + (marketAt r.after r.mkt.key).insurance.toNat +
-      (marketAt r.after r.mkt.key).rewardAccrued.toNat + (marketAt r.after r.mkt.key).buffer.toNat = _
+    change (marketAt r.after r.mkt.key).realizedPool.toNat + (marketAt r.after r.mkt.key).crossMarginBuffer.toNat +
+      (marketAt r.after r.mkt.key).rewardAccrued.toNat + (marketAt r.after r.mkt.key).bankruptcyBuffer.toNat = _
     rw [m', m, show r.m'.realizedPool = r.m.realizedPool from (congrArg (·.realizedPool) shape :),
-      show r.m'.insurance = r.m.insurance from (congrArg (·.insurance) shape :),
+      show r.m'.crossMarginBuffer = r.m.crossMarginBuffer from (congrArg (·.crossMarginBuffer) shape :),
       show r.m'.rewardAccrued = r.m.rewardAccrued from (congrArg (·.rewardAccrued) shape :),
-      show r.m'.buffer = r.m.buffer from (congrArg (·.buffer) shape :)]
+      show r.m'.bankruptcyBuffer = r.m.bankruptcyBuffer from (congrArg (·.bankruptcyBuffer) shape :)]
   have one : ∀ d : Chain, PortfolioOf d r.pid r.dex r.pfl.key →
       owedBy d r.pid r.dex r.pfl.key = Headline.money d r.pfl.key := fun d x =>
     (Booked.owedBy_portfolio x).trans (ite_eq_left rfl)

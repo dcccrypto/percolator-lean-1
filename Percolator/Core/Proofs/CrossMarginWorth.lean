@@ -73,11 +73,11 @@ theorem refresh_each_owed_le (r : Call IxOp.refreshLeg) (happ : r.Happened)
           (PortfolioMoney.at_ r l).pool.cash.toNat +
               (paidIn - min paidIn (PortfolioMoney.at_ r l).pool.lent.toNat) -
             Portfolio.paidOf (PortfolioMoney.at_ r l) ∧
-        q.pool.insurance.toNat +
+        q.pool.crossMarginBuffer.toNat +
               (Portfolio.paidOf (PortfolioMoney.at_ r l) -
                 ((PortfolioMoney.at_ r l).pool.cash.toNat +
                   (paidIn - min paidIn (PortfolioMoney.at_ r l).pool.lent.toNat))) =
-            (PortfolioMoney.at_ r l).pool.insurance.toNat +
+            (PortfolioMoney.at_ r l).pool.crossMarginBuffer.toNat +
               min paidIn (PortfolioMoney.at_ r l).pool.lent.toNat ∧
           q.pool.lent.toNat + min paidIn (PortfolioMoney.at_ r l).pool.lent.toNat =
               (PortfolioMoney.at_ r l).pool.lent.toNat +

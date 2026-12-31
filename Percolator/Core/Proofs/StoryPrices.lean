@@ -61,8 +61,10 @@ syntax "price_words" (" [" ident,* "]")? : tactic
 open Percolator.Core.Audit.Cranks in
 macro_rules
   | `(tactic| price_words) => `(tactic| price_words [withMarket, withAnn, withBob, withCleo, annPaid, bobPaid,
-      cleoPaid, receiptsBlank, insuranceMarked, insuranceMade, bufferMarked, bufferMade, insuranceShared, insured,
-      bufferShared, buffered, nextSlot, priced, traded, later, moved, taken, helped, annOut, withSecond, soon,
+      cleoPaid, receiptsBlank, crossMarginBufferMarked, crossMarginBufferMade, bankruptcyBufferMarked,
+          bankruptcyBufferMade, crossMarginBufferShared, crossMarginBacked,
+      bankruptcyBufferShared, bankruptcyBacked, nextSlot, priced, traded, later, moved, taken, helped, annOut,
+          withSecond, soon,
       bothPriced, crossed, idle, risen, silent, old])
   | `(tactic| price_words [$defs,*]) => do
     let own ← defs.getElems.mapM fun d => `(Lean.Parser.Tactic.simpLemma| $d:ident)

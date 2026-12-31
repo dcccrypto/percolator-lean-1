@@ -130,7 +130,7 @@ theorem sound_iff (t : Terms) (u : Unit) : (sound t).eval = .ok u ↔ Sound t :=
   have b : BPS_DEN = 10000 := rfl
   rw [b]
   constructor
-  · rintro ⟨⟨⟨im, mm⟩, fee⟩, ⟨lo, hi⟩, five, one, stale, least, oi, ⟨tradeFee, front⟩, fund, who, rent⟩
+  · rintro ⟨⟨⟨im, mm⟩, fee⟩, ⟨lo, hi⟩, five, one, stale, least, oi, ⟨⟨tradeFee, front⟩, stays⟩, fund, who, rent⟩
     rw [UInt64.le_iff_toNat_le] at mm fee five one
     have im' := UInt64.le_iff_toNat_le.mp im
     have hi' := UInt64.le_iff_toNat_le.mp hi
@@ -147,7 +147,7 @@ theorem sound_iff (t : Terms) (u : Unit) : (sound t).eval = .ok u ↔ Sound t :=
       simp only [up_eq]
       omega
     rw [times] at up
-    refine ⟨?_, ?_, im, lo, hi, stale.1, stale.2, least.1, least.2, oi.1, oi.2, tradeFee, front, fund,
+    refine ⟨?_, ?_, im, lo, hi, stale.1, stale.2, least.1, least.2, oi.1, oi.2, tradeFee, front, stays, fund,
       who.elim .inr (fun h => .inl h.1), who.elim .inr (fun h => .inl h.2), rent⟩
     · dsimp only [Audit.CoversFiveMoves]
       rw [← same]
@@ -156,7 +156,7 @@ theorem sound_iff (t : Terms) (u : Unit) : (sound t).eval = .ok u ↔ Sound t :=
       exact five
     · rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at one
       exact one
-  · rintro ⟨five, one, im, lo, hi, s1, s2, m1, m2, o1, o2, tradeFee, front, fund, r1, r2, rent⟩
+  · rintro ⟨five, one, im, lo, hi, s1, s2, m1, m2, o1, o2, tradeFee, front, stays, fund, r1, r2, rent⟩
     have im' := UInt64.le_iff_toNat_le.mp im
     have hi' := UInt64.le_iff_toNat_le.mp hi
     change _ ≤ 10000 at im'
@@ -171,7 +171,7 @@ theorem sound_iff (t : Terms) (u : Unit) : (sound t).eval = .ok u ↔ Sound t :=
       exact Nat.mod_eq_of_lt (by omega)
     have up := bpsUp_toNat (x := t.liqFeeBps * fiveSteps t.maxMoveBps) (by omega)
     rw [times] at up
-    refine ⟨⟨⟨im, ?_⟩, ?_⟩, ⟨lo, hi⟩, ?_, ?_, ⟨s1, s2⟩, ⟨m1, m2⟩, ⟨o1, o2⟩, ⟨tradeFee, front⟩, fund, ?_,
+    refine ⟨⟨⟨im, ?_⟩, ?_⟩, ⟨lo, hi⟩, ?_, ?_, ⟨s1, s2⟩, ⟨m1, m2⟩, ⟨o1, o2⟩, ⟨⟨tradeFee, front⟩, stays⟩, fund, ?_,
       rent⟩
     · exact UInt64.le_iff_toNat_le.mpr (by omega)
     · exact UInt64.le_iff_toNat_le.mpr (by omega)
@@ -196,8 +196,8 @@ theorem readKey_eval {ι : Type} {l : Nat} (x : Query.Inputs ι) (i : ι) :
   exact rfl
 
 theorem reads_iff (d : Call) (s : Seen) : (create d.c.slot).read.eval d.inputs = .ok s ↔
-    d.ix.size = 209 ∧ d.mint.key = d.dex.before.quoteMint ∧ 0 < d.dex.before.nextMarketId ∧ s = seen d := by
-  rw [← d.ix_size_iff 209 (by decide)]
+    d.ix.size = 217 ∧ d.mint.key = d.dex.before.quoteMint ∧ 0 < d.dex.before.nextMarketId ∧ s = seen d := by
+  rw [← d.ix_size_iff 217 (by decide)]
   simp only [create]
   query_ok [Rec.Dex.q.quoteMint, Rec.Dex.eval_q.nextMarketId, Query.arg, argPubkey_eval, readKey_eval]
   constructor

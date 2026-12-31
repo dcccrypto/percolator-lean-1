@@ -33,14 +33,14 @@ theorem potPayout_sane {pot : Pot} (d : Call pot) (ok : d.ok) (dex : Pubkey) (sa
   sane_payment (record := d.mkt.key) d ok (nothingElseChanges pot d ok).1 (by simp) (onlyThisPotPays pot d ok).2.2.1
     (tokensArrive pot d ok) (staysSane pot d dex ok sane)
 
-theorem saneOpStep_withdrawInsurance : SaneOpStep IxOp.withdrawInsurance :=
+theorem saneOpStep_withdrawCrossMarginBuffer : SaneOpStep IxOp.withdrawCrossMarginBuffer :=
   saneOpStep_of_handler Percolator.Core.itself fun _ run ran _ _ _ sane =>
-    let d : Call .insurance := { run with enough := Nat.le_of_eq (exactCount .insurance run ran).symm }
+    let d : Call .crossMarginBuffer := { run with enough := Nat.le_of_eq (exactCount .crossMarginBuffer run ran).symm }
     ⟨potPayout_step d ran, fun dex => potPayout_sane d ran dex (sane dex)⟩
 
-theorem saneOpStep_withdrawBuffer : SaneOpStep IxOp.withdrawBuffer :=
+theorem saneOpStep_withdrawBankruptcyBuffer : SaneOpStep IxOp.withdrawBankruptcyBuffer :=
   saneOpStep_of_handler Percolator.Core.itself fun _ run ran _ _ _ sane =>
-    let d : Call .buffer := { run with enough := Nat.le_of_eq (exactCount .buffer run ran).symm }
+    let d : Call .bankruptcyBuffer := { run with enough := Nat.le_of_eq (exactCount .bankruptcyBuffer run ran).symm }
     ⟨potPayout_step d ran, fun dex => potPayout_sane d ran dex (sane dex)⟩
 
 theorem saneOpStep_claimReward : SaneOpStep IxOp.claimReward :=

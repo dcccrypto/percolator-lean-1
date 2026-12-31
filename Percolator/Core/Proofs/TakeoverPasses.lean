@@ -99,9 +99,9 @@ theorem Ready.listed {p : Pubkey} (mem : p ∈ [(inp c ms sg ix pid count).key 1
 
 /-- The money of a market is in the vault. -/
 theorem Ready.money {k : Pubkey} (is : MarketOf c pid ((inp c ms sg ix pid count).key 0) k) :
-    (marketAt c k).insurance.toNat + (marketAt c k).realizedPool.toNat < 2 ^ 64 := by
+    (marketAt c k).crossMarginBuffer.toNat + (marketAt c k).realizedPool.toNat < 2 ^ 64 := by
   have := TakeoverDone.money_fits R.covers R.two is R.loser R.taker
-  change (marketAt c k).insurance.toNat + (marketAt c k).realizedPool.toNat + _ + _ + _ + _ < _ at this
+  change (marketAt c k).crossMarginBuffer.toNat + (marketAt c k).realizedPool.toNat + _ + _ + _ + _ < _ at this
   omega
 
 /-! ### The first pass -/

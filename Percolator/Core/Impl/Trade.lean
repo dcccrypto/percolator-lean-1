@@ -47,7 +47,7 @@ def order : View 18 Order := do
 
 /-! ### The checks on the accounts -/
 
-def reads : Reads 5 1 96 456 18 Read MarketAsk Position Order where
+def reads : Reads 5 1 96 (Rec.Market.size.toNat) 18 Read MarketAsk Position Order where
   max := MAX_PASSED_MARKETS
   takerAll := true
   makerAll := true
@@ -121,7 +121,7 @@ the end: who opens or takes over contracts needs initial margin, and then every 
 def stepCalc (s : St) (o : Order) (w : TradeRecords.Market) (x y : Position) : Scalar Stepped := do
   tally s (← fillCalc o.buyerOnly.toUInt64 o.sellerOnly.toUInt64 o.qty o.price s.slot w x y)
 
-def perAnswer : PerAnswer 96 456 TradeRecords.Market Position Order Unit Unit St Stepped where
+def perAnswer : PerAnswer 96 (Rec.Market.size.toNat) TradeRecords.Market Position Order Unit Unit St Stepped where
   row := TradeRecords.market
   position := position
   step s _ o _ w x y := stepCalc s o w x y
@@ -131,7 +131,8 @@ def perAnswer : PerAnswer 96 456 TradeRecords.Market Position Order Unit Unit St
   makerWords v := positionWords v.filled.b
 
 /-- The whole operation. -/
-def call : OfferCall 5 1 0 96 456 18 Read MarketAsk Position Order Unit Unit St Unit Stepped (Top St) Sums Held
+def call : OfferCall 5 1 0 96 (Rec.Market.size.toNat) 18 Read MarketAsk Position Order Unit Unit St Unit Stepped
+    (Top St) Sums Held
     TradeRecords.Market Position :=
   ⟨reads, asks, perAnswer, atEnd⟩
 

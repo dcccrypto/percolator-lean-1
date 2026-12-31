@@ -15,33 +15,40 @@ open Percolator.Core.Proofs.PortfolioLegs Percolator.Core.Proofs.PortfolioTable 
 open Percolator.Core.Proofs.PortfolioMarkets
 open Percolator.Core.Impl.PortfolioWalk (walk Seen Place Written refresh closeBroken pay payOrClose)
 
-theorem not_broke {q q' : Position} (h : (Portfolio.closeIfBroke q).eval = .ok q') (paid : q.debt = 0) : q' = q := by
-  unfold Portfolio.closeIfBroke at h
-  rw [paid] at h
-  exact (Except.ok.inj h).symm
-
 variable {entry : Ptr → SolanaM Unit} {op : UInt8}
 
 /-! ### The whole call with its positions -/
 
+/-- The refresh leaves no mark. -/
+theorem no_mark : (fun (_ : State) (next : LeanSVM.Writes) => next) = markIf (fun _ => false) :=
+  funext fun _ => funext fun _ => rfl
+
 theorem refresh_did (wf : refresh.WellFormed) (d : Attempt entry op 2)
     (ran : RanCalling (refresh.entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed d.calls) (ok : d.ok)
-    (sane : Sane d.c d.pid (d.key 0)) : ∃ s1 s2 settled u r after,
-      Did pay (refresh.decide 0) refresh.step.accWords Scalar.pure (fun _ => false) d s1 s2 settled u r after ∧
+    (sane : Sane d.c d.pid (d.key 0)) : ∃ s1 state settled u r after,
+      Did pay (refresh.decide 0) refresh.step.accWords (·.c) (fun _ => false) PortfolioWritten.lastPay
+        PortfolioBooked.noTally d s1 state settled u r after ∧ r = u ∧
       (refreshAll (portfolioAt d.c (d.key 1)).capital (mine d)).eval =
         .ok ((portfolioAt d.after (d.key 1)).capital, r) := by
-  obtain ⟨s1, s2, settled, u, r, after, h⟩ := did pay_turn (fun h => by
+  unfold Impl.PortfolioWalk.refresh at wf ran
+  rw [no_mark] at wf ran
+  obtain ⟨s1, state, settled, u, r, after, h⟩ := did (cap := (·.c)) (marks := fun _ => false) pay_turn (fun h => by
     simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
     obtain ⟨_, -, rfl⟩ := h
     rfl) wf d ran ok sane
-  refine ⟨s1, s2, settled, u, r, after, h, Portfolio.refreshWalk_iff.mp ?_⟩
+  have unchanged : r = u := by
+    refine List.ext_getElem (h.lengths.2.1.trans h.lengths.1.symm) fun p hr hu => ?_
+    have lt : p < (d.passed Rec.Market.readBytes).length := h.lengths.1 ▸ hu
+    obtain ⟨_, ⟨-, ⟨_, _, done, -⟩, -⟩, -⟩ := h.each p lt hu hr (h.lengths.2.2.symm ▸ lt)
+    exact (Prod.mk.inj (Except.ok.inj done)).1.symm
+  refine ⟨s1, state, settled, u, r, after, h, unchanged, Portfolio.refreshWalk_iff.mp ?_⟩
   have decided := h.decided
-  obtain ⟨_, second⟩ := h.second
+  obtain ⟨_, before⟩ := h.before
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at decided
   obtain ⟨_, covers, is⟩ := decided
-  rw [← is] at second
+  rw [← is] at before
   simp only [Portfolio.refreshWalk, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-  exact ⟨_, h.first, _, covers, _, second, rfl⟩
+  exact ⟨_, h.first, _, covers, _, unchanged ▸ before, rfl⟩
 
 /-- The markets are still markets. -/
 theorem refresh_marker (wf : refresh.WellFormed) (d : Attempt entry op 2)
@@ -51,43 +58,37 @@ theorem refresh_marker (wf : refresh.WellFormed) (d : Attempt entry op 2)
   intro a member
   obtain ⟨_, _, _, _, _, _, h, -⟩ := refresh_did wf d ran ok sane
   obtain ⟨p, lt, rfl⟩ := List.mem_iff_getElem.mp member
-  obtain ⟨_, v, -, new, -⟩ := h.each p lt (h.lengths.1.symm ▸ lt) (h.lengths.2.1.symm ▸ lt) (h.lengths.2.2.symm ▸ lt)
-  have facts := ((facts wf d ran).1.market _ member).1
+  obtain ⟨v, -, -, new, -⟩ := h.each p lt (h.lengths.1.symm ▸ lt) (h.lengths.2.1.symm ▸ lt) (h.lengths.2.2.symm ▸ lt)
+  have facts := ((facts (cap := (·.c)) (mk := fun _ next => next) wf d ran).1.market _ member).1
   obtain ⟨_, -, -, isAt⟩ := mem_passed member
   rw [new, Words.afterWrites_eq]
   rw [isAt] at facts ⊢
-  exact Words.set_marker facts.2.1 facts.2.2.1 [.realizedPool v.cash, .insurance v.insurance, .totalPosPnl v.owed,
-    .insFronted v.lent] rfl
+  exact Words.set_marker facts.2.1 facts.2.2.1 [.realizedPool v.cash, .crossMarginBuffer v.crossMarginBuffer,
+      .totalPosPnl v.owed,
+    .crossMarginLent v.lent] rfl
 
 theorem close_did (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
     (ran : RanCalling (closeBroken.entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed d.calls) (ok : d.ok)
-    (sane : Sane d.c d.pid (d.key 0)) : ∃ s1 s2 settled u r after,
-      Did payOrClose (closeBroken.decide 0) closeBroken.step.accWords Portfolio.closeIfBroke
-        (fun q => decide (q.debt ≠ 0)) d s1 s2 settled u r after ∧
-      (closeAll (portfolioAt d.c (d.key 1)).capital (mine d)).eval =
-        .ok ((portfolioAt d.after (d.key 1)).capital, r) ∧ ∃ left, (payAll s1.a settled).eval = .ok (left, u) := by
-  obtain ⟨s1, s2, settled, u, r, after, h⟩ := did payOrClose_turn (fun h => by
+    (sane : Sane d.c d.pid (d.key 0)) : ∃ s1 state settled u r after,
+      Did payOrClose (closeBroken.decide 0) closeBroken.step.accWords (fun _ => 0) (·.c != 0)
+        PortfolioWritten.lastClose PortfolioBooked.closeTally d s1 state settled u r after ∧ (state 0).c = 0 ∧
+      (∃ left, (payAll s1.a settled).eval = .ok (left, u)) ∧ (portfolioAt d.after (d.key 1)).capital = 0 := by
+  obtain ⟨s1, state, settled, u, r, after, h⟩ := did (cap := fun _ => 0) (marks := (·.c != 0)) payOrClose_turn
+      (fun h => by
     simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
     obtain ⟨_, -, rfl⟩ := h
     rfl) wf d ran ok sane
   have decided := h.decided
   obtain ⟨_, before⟩ := h.before
-  obtain ⟨_, second⟩ := h.second
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure] at decided
-  obtain ⟨_, broke, is⟩ := decided
-  rw [← is] at before second
-  refine ⟨s1, s2, settled, u, r, after, h, Portfolio.closeWalk_iff.mp ?_, ?_⟩
-  · simp only [Portfolio.closeWalk, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
-    exact ⟨_, h.first, _, broke, _, second, rfl⟩
-  · have none : excess s1.a s1.b = 0 := Portfolio.eq_zero (by
-      have := UInt64.lt_iff_toNat_lt.mp (Portfolio.require_ok broke)
-      rw [Settle.excess_toNat]
-      omega)
-    obtain ⟨t, paid, -, same⟩ := (Portfolio.walk_iff h.first).mp before
-    dsimp only at same
-    rw [none, Portfolio.fillLocks_zero, Portfolio.each_pure] at same
-    obtain rfl : t = u := Except.ok.inj same
-    exact ⟨_, paid⟩
+  obtain ⟨_, -, is⟩ := decided
+  rw [← is] at before
+  refine ⟨s1, state, settled, u, r, after, h, by rw [← is], ?_⟩
+  obtain ⟨t, paid, capital, same⟩ := (Portfolio.walk_iff h.first).mp before
+  rw [Portfolio.fillLocks_zero] at capital same
+  rw [Portfolio.each_pure] at same
+  obtain rfl : t = u := Except.ok.inj same
+  exact ⟨⟨_, paid⟩, capital.symm⟩
 
 theorem close_marker (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
     (ran : RanCalling (closeBroken.entry getClockSlot) d.c d.metas d.sg d.ix d.pid d.committed d.calls) (ok : d.ok)
@@ -96,9 +97,9 @@ theorem close_marker (wf : closeBroken.WellFormed) (d : Attempt entry op 2)
   intro a member
   obtain ⟨_, _, _, _, _, _, h, -⟩ := close_did wf d ran ok sane
   obtain ⟨p, lt, rfl⟩ := List.mem_iff_getElem.mp member
-  obtain ⟨_, v, ⟨-, -, _, _, w⟩, new, -⟩ :=
+  obtain ⟨v, ⟨-, ⟨_, _, -, w⟩, -⟩, -, new, -⟩ :=
     h.each p lt (h.lengths.1.symm ▸ lt) (h.lengths.2.1.symm ▸ lt) (h.lengths.2.2.symm ▸ lt)
-  have facts := ((facts wf d ran).1.market _ member).1
+  have facts := ((facts (cap := fun _ => 0) (mk := markIf (·.c != 0)) wf d ran).1.market _ member).1
   obtain ⟨_, -, -, isAt⟩ := mem_passed member
   have size : (d.passed Rec.Market.readBytes)[p].old.data.size = Rec.Market.size.toNat := by
     rw [isAt] at facts ⊢

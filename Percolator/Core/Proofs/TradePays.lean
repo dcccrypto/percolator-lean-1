@@ -32,8 +32,8 @@ private theorem nothing (k : UInt64) (p : Impl.Settle.Pool) :
 private theorem fill_adds {t : Impl.TradeStep.Terms} {o : Order} {slot : UInt64} {m m' : Book} {a b a' b' : Position}
     {ta tb : Tally} (h : (fill t o slot m a b).eval = .ok (m', (a', ta), (b', tb)))
     (za : a = ⟨0, 0, 0, 0, 0, 0, 0⟩) (zb : b = ⟨0, 0, 0, 0, 0, 0, 0⟩) :
-    m.pool.cash.toNat + m.pool.insurance.toNat + m.fees.toNat ≤
-      m'.pool.cash.toNat + m'.pool.insurance.toNat + m'.fees.toNat := by
+    m.pool.cash.toNat + m.pool.crossMarginBuffer.toNat + m.fees.toNat ≤
+      m'.pool.cash.toNat + m'.pool.crossMarginBuffer.toNat + m'.fees.toNat := by
   obtain ⟨p1, x, debt, -, ka, kb⟩ := Proofs.TradeEffects.fill_money h
   obtain ⟨p2, x2, debt2, -, da, db, -⟩ := Proofs.TradeEffects.fill_settled h
   obtain ⟨s, -, costA, costB, fees⟩ := Proofs.TradeEffects.fill_cost h
@@ -93,8 +93,8 @@ theorem paysOnlyItsOwn {d : Deal} {matcher : List Pubkey} (done : Done d matcher
     (account.2.2.2.trans is.2.2.1) (by rw [now]; rfl) ?_))
   unfold Pays.pots
   rw [now]
-  change _ ≤ m'.pool.cash.toNat + m'.pool.insurance.toNat + m'.fees.toNat +
-    (marketAt d.before f.market).buffer.toNat
+  change _ ≤ m'.pool.cash.toNat + m'.pool.crossMarginBuffer.toNat + m'.fees.toNat +
+    (marketAt d.before f.market).bankruptcyBuffer.toNat
   exact Nat.add_le_add_right more _
 
 /-- **2a for a trade:** whoever is neither of the two traders is left as before. -/

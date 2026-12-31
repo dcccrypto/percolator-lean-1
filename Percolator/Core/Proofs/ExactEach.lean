@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.TakeoverAttempts
 import Percolator.Core.Proofs.TradeSignedAttempts
 import Percolator.Core.Proofs.TradeWithMatcherAttempts
@@ -74,6 +75,13 @@ theorem closePortfolio_exact : ExactStep IxOp.closeAccount :=
     obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed routes_portfolio ok
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     exact closePortfolio_keeps { d with enough := Nat.le_of_eq count.symm } ok dex (sane dex) (was dex)
+
+open Percolator.Core.Audit in
+theorem closeEmptied_exact : ExactStep IxOp.closeEmptied :=
+  exactStep_of_handler Percolator.Core.itself fun d ok sane was dex => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    exact CloseEmptiedText.keepsExact { d with enough := Nat.le_of_eq count.symm } ok dex (sane dex) (was dex)
 
 open Percolator.Core.Audit.Cranks Percolator.Core.Audit.OwnerOps Percolator.Core.Audit.Resolve in
 theorem closeMarket_exact : ExactStep IxOp.closeMarket :=
@@ -180,7 +188,8 @@ theorem reached_exact_of (ops : OpsStep)
     ∀ dex, ExactCounts c dep.progId dex := by
   refine reached_exact ops (fun op listed => ?_) reached
   simp only [Percolator.Core.rows, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases listed with rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact initDex_exact
   · exact createMarket_exact
@@ -188,8 +197,8 @@ theorem reached_exact_of (ops : OpsStep)
   · exact newPfl_exact
   · exact deposit_exact .portfolio
   · exact withdraw_exact
-  · exact deposit_exact .insurance
-  · exact potPayout_exact .insurance
+  · exact deposit_exact .crossMarginBuffer
+  · exact potPayout_exact .crossMarginBuffer
   · exact refresh_exact
   · exact TradeSignedAttempts.firstRows.exact_
   · exact liquidate_exact
@@ -202,8 +211,9 @@ theorem reached_exact_of (ops : OpsStep)
   · exact potPayout_exact .reward
   · exact matcher_exact
   · exact TradeWithMatcherAttempts.firstRows.exact_
-  · exact deposit_exact .buffer
-  · exact potPayout_exact .buffer
+  · exact deposit_exact .bankruptcyBuffer
+  · exact potPayout_exact .bankruptcyBuffer
   · exact closeMarket_exact
+  · exact closeEmptied_exact
 
 end Percolator.Core.Proofs.Exact

@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.Kept
 import Percolator.Core.Proofs.History
 import Percolator.Core.Proofs.Cranks
@@ -25,24 +26,25 @@ open LeanSVM.Verify.HandlerContract LeanSVM.Verify.VerifiedHandler
 
 /-! ### One lemma per operation -/
 
-private theorem handed (m : Rec.Market) (key : m.insuranceAuth ≠ Pubkey.zero) (room : Room m) :
-    (Audit.Resolve.handOn m).insurance.toNat =
-      m.insurance.toNat + m.realizedPool.toNat + (looseToInsurance m).toNat ∧
-    (Audit.Resolve.handOn m).insFronted = m.insFronted := by
+private theorem handed (m : Rec.Market) (key : m.crossMarginBufferAuth ≠ Pubkey.zero) (room : Room m) :
+    (Audit.Resolve.handOn m).crossMarginBuffer.toNat =
+      m.crossMarginBuffer.toNat + m.realizedPool.toNat + (looseToCrossMarginBuffer m).toNat ∧
+    (Audit.Resolve.handOn m).crossMarginLent = m.crossMarginLent := by
   unfold Room at room
   rw [ite_eq_left key] at room
   unfold Fits at room
   unfold Audit.Resolve.handOn
   rw [ite_eq_left key]
   refine ⟨?_, rfl⟩
-  change (m.insurance + (m.realizedPool + looseToInsurance m)).toNat = _
+  change (m.crossMarginBuffer + (m.realizedPool + looseToCrossMarginBuffer m)).toNat = _
   have sum := room.1
   rw [UInt64.toNat_add, UInt64.toNat_add, Nat.add_mod_mod, ← Nat.add_assoc, Nat.mod_eq_of_lt sum]
 
-/-- A step that ends a market's claims does not lower its insurance. -/
-private theorem insurance_settled (m : Rec.Market) (key : m.insuranceAuth ≠ Pubkey.zero)
+/-- A step that ends a market's claims does not lower its cross-margin buffer. -/
+private theorem crossMarginBuffer_settled (m : Rec.Market) (key : m.crossMarginBufferAuth ≠ Pubkey.zero)
     (room : m.totalPosPnl = 0 → Room m) :
-    m.insurance.toNat ≤ (settled m).insurance.toNat ∧ (settled m).insFronted = m.insFronted := by
+    m.crossMarginBuffer.toNat ≤ (settled m).crossMarginBuffer.toNat ∧
+        (settled m).crossMarginLent = m.crossMarginLent := by
   unfold settled
   split
   · rename_i none
@@ -52,7 +54,7 @@ private theorem insurance_settled (m : Rec.Market) (key : m.insuranceAuth ≠ Pu
 
 theorem resolve_kept (d : ResolveCall) (ok : d.ok) : Kept d.pid d.mkt.before.dex d.sg d.c d.after := by
   intro k
-  obtain ⟨_, _, _, was, winding, _, _, _, _, _, room⟩ := resolve_onlyIf d ok
+  obtain ⟨_, _, _, was, winding, _, _, _, _, _, _, room⟩ := resolve_onlyIf d ok
   obtain ⟨after, _, is, only⟩ := resolve_effect d ok
   by_cases mine : k = d.mkt.key
   · subst mine
@@ -66,9 +68,9 @@ theorem resolve_kept (d : ResolveCall) (ok : d.ok) : Kept d.pid d.mkt.before.dex
         · split <;> rfl
         · rfl
       refine ⟨fun open_ => absurd resolved open_, fun _ key => ?_⟩
-      · change d.mkt.before.insurance.toNat ≤ d.mkt.after.insurance.toNat
+      · change d.mkt.before.crossMarginBuffer.toNat ≤ d.mkt.after.crossMarginBuffer.toNat
         rw [after]
-        exact (insurance_settled d.resolved key room).1
+        exact (crossMarginBuffer_settled d.resolved key room).1
     change OnlyMarketCounters d.mkt.before d.mkt.after
     rw [after]
     unfold settled Audit.Resolve.handOn ResolveCall.resolved
@@ -96,9 +98,9 @@ theorem claim_kept (d : ClaimCall) (ok : d.ok) : Kept d.pid d.mkt.before.dex d.s
           · exact resolved
         · exact resolved
       refine ⟨fun open_ => absurd still open_, fun _ key => ?_⟩
-      change d.mkt.before.insurance.toNat ≤ d.mkt.after.insurance.toNat
+      change d.mkt.before.crossMarginBuffer.toNat ≤ d.mkt.after.crossMarginBuffer.toNat
       rw [after]
-      exact (insurance_settled d.paid key room).1
+      exact (crossMarginBuffer_settled d.paid key room).1
     change OnlyMarketCounters d.mkt.before d.mkt.after
     rw [after]
     unfold settled Audit.Resolve.handOn ClaimCall.paid
@@ -157,41 +159,44 @@ theorem payIn_kept {kind : Audit.PayIn.Goal} (d : Audit.PayIn.Call kind) (ok : d
     | portfolio =>
       refine .portfolio takes.1 after.1 takes.2 ?_
       have gained : Rec.Portfolio.readBytes d.goal.new.data = { Rec.Portfolio.readBytes d.goal.old.data with
+          bankrupt := 0,
           capital := (Rec.Portfolio.readBytes d.goal.old.data).capital + d.amount } := got
       have dexSame : (Rec.Portfolio.readBytes d.goal.new.data).dex = (Rec.Portfolio.readBytes d.goal.old.data).dex := by
         rw [gained]
       exact dexSame.trans takes.2
-    | insurance =>
+    | crossMarginBuffer =>
       have gained : Rec.Market.readBytes d.goal.new.data = { Rec.Market.readBytes d.goal.old.data with
-          insurance := (Rec.Market.readBytes d.goal.old.data).insurance + d.amount } := got
+          crossMarginBuffer := (Rec.Market.readBytes d.goal.old.data).crossMarginBuffer + d.amount } := got
       have rules : OnlyMarketCounters (Rec.Market.readBytes d.goal.old.data)
           (Rec.Market.readBytes d.goal.new.data) := by
         unfold OnlyMarketCounters
         rw [gained]
-      have held : (Rec.Market.readBytes d.goal.old.data).insurance.toNat + d.amount.toNat < 2 ^ 64 := room
-      have more : (Rec.Market.readBytes d.goal.old.data).insurance.toNat ≤
-          (Rec.Market.readBytes d.goal.new.data).insurance.toNat := by
+      have held : (Rec.Market.readBytes d.goal.old.data).crossMarginBuffer.toNat + d.amount.toNat < 2 ^ 64 := room
+      have more : (Rec.Market.readBytes d.goal.old.data).crossMarginBuffer.toNat ≤
+          (Rec.Market.readBytes d.goal.new.data).crossMarginBuffer.toNat := by
         rw [gained]
         change _ ≤ (_ + d.amount).toNat
         rw [UInt64.toNat_add, Nat.mod_eq_of_lt held]
         exact Nat.le_add_right ..
-      have lent : (Rec.Market.readBytes d.goal.new.data).insFronted =
-          (Rec.Market.readBytes d.goal.old.data).insFronted := by rw [gained]
-      refine .market takes.1 after.1 takes.2.1 rules (insurance_more more lent)
-    | buffer =>
+      have lent : (Rec.Market.readBytes d.goal.new.data).crossMarginLent =
+          (Rec.Market.readBytes d.goal.old.data).crossMarginLent := by rw [gained]
+      refine .market takes.1 after.1 takes.2.1 rules (crossMarginBuffer_more more lent)
+    | bankruptcyBuffer =>
       have gained : Rec.Market.readBytes d.goal.new.data = { Rec.Market.readBytes d.goal.old.data with
-          buffer := (Rec.Market.readBytes d.goal.old.data).buffer + d.amount } := got
+          bankruptcyBuffer := (Rec.Market.readBytes d.goal.old.data).bankruptcyBuffer + d.amount } := got
       have rules : OnlyMarketCounters (Rec.Market.readBytes d.goal.old.data)
           (Rec.Market.readBytes d.goal.new.data) := by
         unfold OnlyMarketCounters
         rw [gained]
-      have same : (Rec.Market.readBytes d.goal.new.data).insurance = (Rec.Market.readBytes d.goal.old.data).insurance ∧
-          (Rec.Market.readBytes d.goal.new.data).insFronted = (Rec.Market.readBytes d.goal.old.data).insFronted := by
+      have same : (Rec.Market.readBytes d.goal.new.data).crossMarginBuffer =
+          (Rec.Market.readBytes d.goal.old.data).crossMarginBuffer ∧
+          (Rec.Market.readBytes d.goal.new.data).crossMarginLent =
+              (Rec.Market.readBytes d.goal.old.data).crossMarginLent := by
         rw [gained]
         exact ⟨rfl, rfl⟩
       have more := Nat.le_of_eq (congrArg UInt64.toNat same.1.symm)
       have lent := same.2
-      refine .market takes.1 after.1 takes.2.1 rules (insurance_more more lent)
+      refine .market takes.1 after.1 takes.2.1 rules (crossMarginBuffer_more more lent)
   by_cases source : k = d.source.key
   · subst source
     refine paid_token moved (.inl rfl) (fun _ => .inr ⟨d.payer.key, signed, ?_⟩)
@@ -219,18 +224,18 @@ theorem potPayout_kept {pot : Audit.PotPayout.Pot} (d : Audit.PotPayout.Call pot
       cases pot <;> rfl
     refine .market isMkt after mine same ?_
     cases pot with
-    | insurance =>
+    | crossMarginBuffer =>
       intro unsigned
-      have stranger : d.mkt.before.insuranceAuth ∉ d.sg := unsigned named
-      have auth : d.mkt.before.insuranceAuth = d.auth.key := key
+      have stranger : d.mkt.before.crossMarginBufferAuth ∉ d.sg := unsigned named
+      have auth : d.mkt.before.crossMarginBufferAuth = d.auth.key := key
       have inside : d.auth.key ∈ d.sg := signed
       exact absurd (auth ▸ inside) stranger
     | _ =>
-      have kept : d.mkt.after.insurance = d.mkt.before.insurance ∧
-          d.mkt.after.insFronted = d.mkt.before.insFronted := by
+      have kept : d.mkt.after.crossMarginBuffer = d.mkt.before.crossMarginBuffer ∧
+          d.mkt.after.crossMarginLent = d.mkt.before.crossMarginLent := by
         rw [moneyAfter]
         exact ⟨rfl, rfl⟩
-      exact insurance_more (Nat.le_of_eq (congrArg UInt64.toNat kept.1.symm)) kept.2
+      exact crossMarginBuffer_more (Nat.le_of_eq (congrArg UInt64.toNat kept.1.symm)) kept.2
   by_cases vault : k = d.vault.key
   · subst vault
     exact paid_token moved (.inl rfl) (fun _ => .inl vaultIs)
@@ -249,11 +254,11 @@ theorem windDown_kept (d : Audit.Cranks.WindDown) (ok : d.ok) : Kept d.pid d.mkt
     have rules : OnlyMarketCounters d.mkt.before d.mkt.after := by
       unfold OnlyMarketCounters
       rw [now]
-    have kept : d.mkt.after.insurance = d.mkt.before.insurance ∧
-        d.mkt.after.insFronted = d.mkt.before.insFronted := by
+    have kept : d.mkt.after.crossMarginBuffer = d.mkt.before.crossMarginBuffer ∧
+        d.mkt.after.crossMarginLent = d.mkt.before.crossMarginLent := by
       rw [now]
       exact ⟨rfl, rfl⟩
-    exact .market was is rfl rules (insurance_more (Nat.le_of_eq (congrArg UInt64.toNat kept.1.symm)) kept.2)
+    exact .market was is rfl rules (crossMarginBuffer_more (Nat.le_of_eq (congrArg UInt64.toNat kept.1.symm)) kept.2)
   · exact .same (d.after_of_onlyChanges ok only (by simpa using mine))
 
 private theorem sides_keep_rules {a b : Rec.Market} (h : Audit.Positions.OnlyMoneyAndSides a b) :
@@ -292,10 +297,11 @@ theorem portfolio_kept {op : UInt8} (r : Audit.PortfolioText.Call op) (which : r
       isM.2.2.2 (sides_keep_rules (PortfolioAgain.only_sides which h m)) ?_
     · intro _
       have books := PortfolioMoney.marketMoney r which h l m
-      obtain ⟨-, insurance, lent, -⟩ := books
+      obtain ⟨-, crossMarginBuffer, lent, -⟩ := books
       refine ⟨fun _ => ?_, fun now _ => ?_⟩
-      · change (r.m l).insurance.toNat + (r.m l).insFronted.toNat ≤
-          (Audit.marketAt r.after l.market).insurance.toNat + (Audit.marketAt r.after l.market).insFronted.toNat
+      · change (r.m l).crossMarginBuffer.toNat + (r.m l).crossMarginLent.toNat ≤
+          (Audit.marketAt r.after l.market).crossMarginBuffer.toNat + (Audit.marketAt r.after
+              l.market).crossMarginLent.toNat
         omega
       · -- a resolved market pays no gain here, so it lends nothing
         have idle : (r.m l).status ≠ STATUS_ACTIVE := by
@@ -304,8 +310,8 @@ theorem portfolio_kept {op : UInt8} (r : Audit.PortfolioText.Call op) (which : r
           · exact absurd ((active.symm.trans same.symm).trans now) (by decide)
           · exact absurd (winding.symm.trans now) (by decide)
         have none_ : r.paid l = 0 := ite_eq_left fun a => idle a
-        rw [none_] at insurance
-        change (r.m l).insurance.toNat ≤ (Audit.marketAt r.after l.market).insurance.toNat
+        rw [none_] at crossMarginBuffer
+        change (r.m l).crossMarginBuffer.toNat ≤ (Audit.marketAt r.after l.market).crossMarginBuffer.toNat
         omega
   · exact .same same
 
@@ -330,9 +336,10 @@ theorem clear_kept (r : Audit.ClearPosition.Call) (h : r.Happened) : Kept r.pid 
     · change Audit.Positions.OnlyMoneyAndSides (Audit.marketAt r.c r.mkt.key) (Audit.marketAt r.after r.mkt.key)
       unfold Audit.Positions.OnlyMoneyAndSides
       rw [moved]
-    · change Audit.Headline.InsuranceStays r.sg (Audit.marketAt r.c r.mkt.key) (Audit.marketAt r.after r.mkt.key)
+    · change Audit.Headline.CrossMarginBufferStays r.sg (Audit.marketAt r.c r.mkt.key) (Audit.marketAt r.after
+        r.mkt.key)
       rw [moved]
-      exact insurance_more (Nat.le_refl _) rfl
+      exact crossMarginBuffer_more (Nat.le_refl _) rfl
   by_cases pfl : k = r.pfl.key
   · subst pfl
     have lives := funded _ (.inr (.inr ours))
@@ -367,8 +374,22 @@ theorem closePortfolio_kept (d : Audit.OwnerOps.ClosePfl) (ok : d.ok) :
     exact .paid paid (sum ▸ Nat.le_add_right ..)
   exact .same (d.after_of_onlyChanges ok only (by simp [mine, owner]))
 
+/-- Op 27. -/
+theorem closeEmptied_kept (d : Audit.CloseEmptiedText.Call) (ok : d.ok) :
+    Kept d.pid d.pfl.before.dex d.sg d.c d.after := by
+  intro k
+  obtain ⟨-, -, -, -, -, was, -⟩ := Audit.CloseEmptiedText.onlyIf d ok
+  obtain ⟨closed, paid, sum, only⟩ := Audit.CloseEmptiedText.closed d ok
+  by_cases mine : k = d.pfl.key
+  · subst mine
+    exact .closedPortfolio was rfl (Audit.OwnerOps.gone d ok _ closed.2.1 closed.2.2).1
+  by_cases taker : k = d.taker.key
+  · subst taker
+    exact .paid paid (sum ▸ Nat.le_add_right ..)
+  exact .same (d.after_of_onlyChanges ok only (by simp [mine, taker]))
+
 /-- Op 26. `lent` is what `Sane` should say of every resolved market. The handler does not read it. -/
-theorem closeMarket_kept (d : Audit.OwnerOps.CloseMkt) (ok : d.ok) (lent : d.mkt.before.insFronted = 0) :
+theorem closeMarket_kept (d : Audit.OwnerOps.CloseMkt) (ok : d.ok) (lent : d.mkt.before.crossMarginLent = 0) :
     Kept d.pid d.mkt.before.dex d.sg d.c d.after := by
   intro k
   obtain ⟨-, -, -, -, -, was, -, -, -, -, -, empty, -⟩ := Audit.OwnerOps.market_onlyIf d ok
@@ -379,11 +400,11 @@ theorem closeMarket_kept (d : Audit.OwnerOps.CloseMkt) (ok : d.ok) (lent : d.mkt
     refine .closedMarket was rfl size ?_
     have data : (d.after.acctOrEmpty d.mkt.key).data = ByteArray.empty := ByteArray.size_eq_zero_iff.mp size
     rw [data]
-    have none : Audit.Headline.insurers (Rec.Market.readBytes d.mkt.old.data) = 0 := by
-      change d.mkt.before.insurance.toNat + d.mkt.before.insFronted.toNat = 0
+    have none : Audit.Headline.crossMarginTotal (Rec.Market.readBytes d.mkt.old.data) = 0 := by
+      change d.mkt.before.crossMarginBuffer.toNat + d.mkt.before.crossMarginLent.toNat = 0
       rw [empty, lent]
       rfl
-    exact insurance_open (Nat.le_trans (Nat.le_of_eq none) (Nat.zero_le _)) (by decide)
+    exact crossMarginBuffer_open (Nat.le_trans (Nat.le_of_eq none) (Nat.zero_le _)) (by decide)
   by_cases dest : k = d.dest.key
   · subst dest
     exact .paid paid (sum ▸ Nat.le_add_right ..)
@@ -394,6 +415,20 @@ theorem closeMarket_kept (d : Audit.OwnerOps.CloseMkt) (ok : d.ok) (lent : d.mkt
 theorem closePortfolio_noRemains (d : Audit.OwnerOps.ClosePfl) (ok : d.ok) : NoRemains d.c d.committed := by
   obtain ⟨-, -, -, -, -, -, was, -⟩ := Audit.OwnerOps.portfolio_onlyIf d ok
   obtain ⟨closed, -, sum, only⟩ := Audit.OwnerOps.portfolio_closed d ok
+  have funded : (d.c.acctOrEmpty d.pfl.key).lamports ≠ 0 := was.1
+  refine noRemains_of d ok only fun k member => ?_
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl
+  · exact .inr closed.2.1
+  · refine .inl fun zero => funded (UInt64.toNat_inj.mp ?_)
+    rw [zero] at sum
+    change 0 = _ at sum
+    change _ = 0
+    omega
+
+theorem closeEmptied_noRemains (d : Audit.CloseEmptiedText.Call) (ok : d.ok) : NoRemains d.c d.committed := by
+  obtain ⟨-, -, -, -, -, was, -⟩ := Audit.CloseEmptiedText.onlyIf d ok
+  obtain ⟨closed, -, sum, only⟩ := Audit.CloseEmptiedText.closed d ok
   have funded : (d.c.acctOrEmpty d.pfl.key).lamports ≠ 0 := was.1
   refine noRemains_of d ok only fun k member => ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member

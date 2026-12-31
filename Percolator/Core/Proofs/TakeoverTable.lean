@@ -11,8 +11,8 @@ import Percolator.Core.Proofs.MarginBound
 /-!
 # What a takeover owes the histories, from `TakeoverDone.Done`
 
-`Sane` in every DEX and the rules of lent insurance (`keepsSane`), `ExactCounts`, and only the taker's position can grow
-(`growth`). That a market stays one is in `MarketTrade.lean`.
+`Sane` in every DEX and the rules of lent cross-margin buffer (`keepsSane`), `ExactCounts`, and only the taker's
+position can grow (`growth`). That a market stays one is in `MarketTrade.lean`.
 -/
 set_option autoImplicit false
 
@@ -297,8 +297,8 @@ theorem sane_other {h : Hit} (done : Done h) (sane0 : Sane h.before h.pid h.dex)
     rw [keep k (is0.elim (fun h => .inr (.inl h)) (fun h => .inr (.inr (.inr h))))]
     exact sane.2.2.2 k (.inr is0)
 
-/-- **A takeover keeps what is always true**, in every DEX, and the rules of lent insurance. `once`: no portfolio of
-    the two holds a market number twice afterwards. -/
+/-- **A takeover keeps what is always true**, in every DEX, and the rules of lent cross-margin buffer. `once`: no
+    portfolio of the two holds a market number twice afterwards. -/
 theorem keepsSane {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex)
     (once : ∀ p ∈ [h.loser, h.taker], ((positions h.after p).map (·.marketId)).Nodup) :
     (∀ dex, Sane h.before h.pid dex → Sane h.after h.pid dex) ∧

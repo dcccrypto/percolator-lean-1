@@ -38,7 +38,7 @@ def exampleMarket : ChainAcct :=
     u64ToLeBytes 1_000_000 ++ u64ToLeBytes 1_000_000 ++ u64ToLeBytes 1_000_000 ++ u64ToLeBytes 1_000_000 ++
     u64ToLeBytes 2 ++ List.replicate 80 0 ++
     -- the slot of the premium, and no funding owed
-    u64ToLeBytes 0 ++ u64ToLeBytes PREM_ZERO⟩⟩, false⟩
+    u64ToLeBytes 0 ++ u64ToLeBytes PREM_ZERO ++ List.replicate 16 0⟩⟩, false⟩
 
 /-- 300,000 of free money, alone or with an open position. -/
 def exampleChain (isOpen : Bool) : Chain :=

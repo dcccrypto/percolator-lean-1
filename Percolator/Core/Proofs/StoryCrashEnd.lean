@@ -18,7 +18,7 @@ theorem small_lent : Small lent := small_of (by decide +kernel)
 theorem small_broken : Small broken := small_of (by decide +kernel)
 theorem small_cleared : Small cleared := small_of (by decide +kernel)
 
-/-! ### The insurance lends the whole gain -/
+/-! ### The cross-margin buffer lends the whole gain -/
 
 def lentMoves : List Move := [⟨market, top.market, lent.market⟩, ⟨ann, top.ann, lent.ann⟩]
 
@@ -51,14 +51,14 @@ theorem to_lent : Leads top (refreshMetas .one) [] (settleData .refresh) lent :=
 def brokenMoves : List Move := [⟨market, lent.market, broken.market⟩, ⟨bob, lent.bob, broken.bob⟩]
 
 theorem broken_words : (Settling.walk .close).eval (seenBy .close lent .two) lent.slot = .ok [
-    (market, [(360, 0), (368, 1595178000), (376, 0), (384, 4822000), (0, 1407374889195948877), (392, 0), (352, 1),
+    (market, [(360, 0), (368, 1595178000), (376, 0), (384, 4822000), (0, 1407374889195948877), (456, 1022), (392, 0), (352, 1),
       (328, 0), (344, 0), (320, 1000000000)]),
     (bob, [(192, 0), (200, 0), (208, 0), (216, 0), (224, 0), (136, 0), (144, 0), (152, 0), (160, 0), (168, 0),
       (176, 0), (184, 0), (192, 0), (200, 0), (208, 0), (216, 0), (224, 0),
-      (104, 0), (112, 0), (120, 0), (128, 0)])] :=
+      (0, 5625366096), (104, 0), (112, 0), (120, 0), (128, 0)])] :=
   (settle_pieces .close lent .two (cash := 109000000) (s := ⟨109000000, 213822000, 0, 1022⟩)
-    (s' := ⟨109000000, 213822000, 0, 1022⟩) (g := ⟨0, 213822000, 0, 1022⟩)
-    (av := [(360, 0), (368, 1595178000), (376, 0), (384, 4822000), (0, 1407374889195948877), (392, 0), (352, 1),
+    (s' := ⟨109000000, 213822000, 0, 1022⟩) (g := ⟨0, 213822000, 1, 1022⟩)
+    (av := [(360, 0), (368, 1595178000), (376, 0), (384, 4822000), (0, 1407374889195948877), (456, 1022), (392, 0), (352, 1),
       (328, 0), (344, 0), (320, 1000000000)])
     (rv := [(56, 0), (64, 0), (72, 0), (80, 0), (88, 0), (0, 0), (8, 0), (16, 0), (24, 0), (32, 0), (40, 0), (48, 0),
       (56, 0), (64, 0), (72, 0), (80, 0), (88, 0)])
@@ -80,8 +80,8 @@ theorem to_broken : Leads lent (refreshMetas .two) [] (settleData .close) broken
 
 /-! ### The way there -/
 
-theorem goes_buffered : Goes dep nothingYet buffered :=
-  let ⟨_, path⟩ := way_withMarket.trans way_buffered
+theorem goes_bankruptcyBacked : Goes dep nothingYet bankruptcyBacked :=
+  let ⟨_, path⟩ := way_withMarket.trans way_bankruptcyBacked
   ⟨_, path_mono (fun _ _ _ good => good.2) path⟩
 
 theorem goes_moved : Goes dep nothingYet (climbed 1010 1010 1080000) :=
@@ -296,14 +296,14 @@ instance (m : Rec.Market) : Decidable (Resolve.Room m) := by
   infer_instance
 
 def endCall : Resolve.ResolveCall :=
-  call cleared [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ (by decide) ⟨by decide, rfl⟩
+  call slotAfter [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ (by decide) ⟨by decide, rfl⟩
     (setup small_cleared (by decide) (show 1 ≤ _ by decide) (by decide +kernel))
 
 theorem end_ok : endCall.ok := by
   refine Resolve.resolve_works endCall ⟨rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals decided
 
-theorem end_market : endCall.mkt.old = cleared.market.at_ market := holds market_in
+theorem end_market : endCall.mkt.old = slotAfter.market.at_ market := holds market_in
 
 theorem end_record : Resolve.settled endCall.resolved = Rec.Market.readBytes ended.market.data := by
   have before_ : endCall.mkt.before = Rec.Market.readBytes cleared.market.data := by
@@ -319,17 +319,18 @@ theorem end_record : Resolve.settled endCall.resolved = Rec.Market.readBytes end
 theorem put_end (w : World) (b : Body) : ∀ a ∈ allAccounts { w with market := b },
     a ∈ allAccounts w ∨ a ∈ [b.at_ market] := by others
 
-theorem to_ended : Leads cleared [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ ended := by
+theorem to_ended : Leads slotAfter [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ ended := by
   have ok := end_ok
   obtain ⟨after, only, isMarket, others_⟩ := Resolve.resolve_effect endCall ok
   refine leads [ended.market.at_ market] ok others_ rfl (by decide +kernel)
-    (fun _ no => absurd no List.not_mem_nil) (put_end cleared _) fun a member => ?_
+    (fun _ no => absurd no List.not_mem_nil) (put_end slotAfter _) fun a member => ?_
   obtain rfl := List.mem_singleton.mp member
-  exact ⟨market_in (w := ended), data_now (o := cleared.market) ok end_market only.2.1 ⟨rfl, rfl, by decide⟩
+  exact ⟨market_in (w := ended), data_now (o := slotAfter.market) ok end_market only.2.1 ⟨rfl, rfl, by decide⟩
     (market_is isMarket ⟨by decide +kernel, by decide +kernel⟩ (after.trans end_record))⟩
 
 theorem goes_cleared : Goes dep nothingYet cleared := goes_broken.leads to_cleared
-theorem goes_ended : Goes dep nothingYet ended := goes_cleared.leads to_ended
+theorem goes_ended : Goes dep nothingYet ended :=
+  (goes_cleared.wait (c := slotAfter) (by decide) rfl).leads to_ended
 
 end Percolator.Core.Proofs.Story
 

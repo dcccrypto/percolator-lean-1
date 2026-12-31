@@ -8,8 +8,17 @@ import Percolator.OnlyItSigns
 
 The sentences written out as a `def` are proved in `Proofs`. Where a point is proved only in part, it says so.
 
-Every market is paid for by its own capital. Its INSURANCE pays winners before the losers have paid, its BUFFER pays
-what a loser cannot. Anybody may open a market; it is as good as the capital behind it.
+Every market is paid for by its own capital. Its CROSS-MARGIN BUFFER pays winners before the losers have paid, its
+BANKRUPTCY BUFFER pays what a loser cannot. Anybody may open a market; it is as good as the capital behind it.
+
+**NO RUG.** While a position is open, nobody can withdraw the money it needs: not its owner, not another trader, and not
+whoever funded the cross-margin buffer or the bankruptcy buffer. That money can only go through price moves, trades and
+fees, or when a market ends. (`NoRug`, on the page `Audit/NoRug.lean`.)
+NOT PROMISED: that the bankruptcy buffer is large enough. Its key cannot take it below the share of the open positions'
+worth that the market's creator chose (0 protects nothing). It can start below the share, and positions can open or the
+price can rise while it is below: they are not refused.
+NOT COVERED: the part above the maintenance margin can be lost through price moves in another market, also one that the
+trader runs.
 
 1. CAPITAL, cross margin. Paid money (free money and all locks) is shared by all my positions.
    a) Book every result at the current prices. If my paid money then covers all my maintenance margins, nobody takes
@@ -24,36 +33,52 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
       can turn every gain into cash, over all markets together (`EveryGainBecomesCash`).
    A gain is paid at once and in full, and then counts like any money, if the market is active and (fields of the
    market):
-       totalPosPnl <= realizedPool + min(insurance, (insurance + insFronted) * maxFrontBps / 10000 - insFronted)
+       totalPosPnl <= realizedPool + min(crossMarginBuffer, (crossMarginBuffer + crossMarginLent) * maxFrontBps /
+       10000 - crossMarginLent)
    Otherwise an active market pays what its pool holds beyond what it owes everybody else:
        my gain - (totalPosPnl - realizedPool), or nothing if that is not above 0
    What is not paid stays booked for me (`PortfolioText.GainsPaidOrKept`). Until it is paid it counts as credit for
    opening, up to what its market can pay now, and never for a withdrawal.
-2. ISOLATION. A market pays only out of its own money. When a loser cannot pay, its buffer pays; when that is empty,
-   it winds down. A portfolio with no position in it is not touched.
+2. ISOLATION. A market pays only out of its own money. When a loser cannot pay, its bankruptcy buffer pays; a bankruptcy
+   ends the market only if its bankruptcy buffer is empty afterwards: then it winds down. A portfolio with no position
+   in it is not touched, except one that a bankruptcy emptied: anybody may close it and keep its rent (`CloseEmptied`).
+NO FREE RIDE. Below its required margin, anybody can take a position over. Once less than one price step is left at
+   stake, anybody can close it (`Takeover.Works`, sentence 2, with `CanBeTaken`; `CloseThin.NoFreeRide`).
+   A takeover needs a lock that is not full, and too little money and unpaid gain behind it (`CanBeTaken`); money or a
+   gain elsewhere cannot hold it off once free money, the lock and the position's own unpaid gain are below three fifths
+   of its margin. It also needs somebody with the money for it.
+   A close (Op 12) needs no money. It happens only if no money is left free and the position has no unpaid gain. "One
+   price step" is the smaller of one price step and the takeover fee, of the position's value. The price is young, and
+   the close does not leave the bankruptcy buffer empty. The lock goes to that bankruptcy buffer and the other side
+   gives up as many contracts, as at a bankruptcy. A lock this small is far below three fifths of the margin, so 1a and
+   1b stay true.
 3. PERMISSIONLESS. Anybody can create a market, whatever markets exist already (`CreateMarket.Works`: the call succeeds
    exactly when allowed, and what is allowed asks nothing about any other market or any admin's key).
-4. SAFE POOLS. Only price risk costs a market's capital, no trader's trick. The buffer pays only the part of a loss
-   that is larger than the position's unpaid gain and locked money, and a lock shrinks only by its own loss or with
-   its units. Lent insurance is back once every position is settled, while the market is active (with one exception,
-   4b). And when every portfolio is up to date, no active market owes a gain (4g). The loser's own money pays first.
-   The buffer pays only for the price moves after that money is gone, and each price update adds at most one step of
-   the market's larger side (4a, 4h). So the later the keeper, the more it can cost. (An update moves price and
-   funding together at most `maxMoveBps`, half of it in the slot after the last one.)
-   Insurance is lent against the limit above only, whoever owes the money. It is lost only if the market winds down
-   with debts beyond its buffer.
+4. SAFE POOLS. Only price risk costs a market's capital, no trader's trick. The bankruptcy buffer pays only the part of
+   a loss that is larger than the position's unpaid gain and locked money, and a lock shrinks only by its own loss or
+   with its units. Lent cross-margin buffer is back once every position is settled, while the market is active (with one
+   exception, 4b). And when every portfolio is up to date, no active market owes a gain (4g). The loser's own money pays
+   first. The bankruptcy buffer pays only for the price moves after that money is gone, and each price update adds at
+   most one step of the market's larger side (4a, 4h). So the later the keeper, the more it can cost. (An update moves
+   price and funding together at most `maxMoveBps`, half of it in the slot after the last one.)
+   The cross-margin buffer is lent against the limit above only, whoever owes the money. It is lost only if the market
+   winds down with debts beyond its bankruptcy buffer.
    WARNING: a market's losers may not be able to pay its winners in full. What a loser cannot pay from their own
-   money, the buffer pays first, as far as it reaches. While the market is active, insurance may also be lent, up to
-   the market's limit, so that winners are paid early, in full. No insurance is lent to pay a part. When a market is
-   resolved, every unpaid gain gets the same share of what is in the pool. The pool holds what losers and the buffer
-   paid in and no winner has got yet, less what repaid the loan. Insurance that was not lent is not shared out.
+   money, the bankruptcy buffer pays first, as far as it reaches. While the market is active, cross-margin buffer may
+   also be lent, up to the market's limit, so that winners are paid early, in full. No cross-margin buffer is lent to
+   pay a part. When a market is resolved, every unpaid gain gets the same share of what is in the pool. The pool holds
+   what losers and the bankruptcy buffer paid in and no winner has got yet, less what repaid the loan. Cross-margin
+   buffer that was not lent is not shared out.
 
 A PORTFOLIO WITH A MATCHER: only its own matcher can trade for it without its owner's signature, in Op 23. In every
 other call 1a, 1b and 2a hold for it too (`CallWithout`). 2b and 4 hold for every portfolio.
 What Op 23 can cost a user of the PropAMM: `Matchers/Audit/PropAmmWithCore`.
 NOT OURS: whether settings, fees and capital are enough for a real asset, including a price that runs away faster than
 `maxMoveBps` lets the market follow.
-LEAVING: a market's settings never change. Its insurance and buffer keys may take out what is not lent, at any time.
+LEAVING: a market's settings never change. Its bankruptcy buffer key may take out the bankruptcy buffer at any time,
+above the market's share of the open positions' worth, and all of it once no position is open. Its cross-margin buffer
+key may take out cross-margin buffer at any time, as far as the market does not need it for the gains it owes (NO RUG),
+and all that is not lent once the market is resolved.
 A trader reduces at the mark at any time if somebody takes the other side, or claims after the wind-down, or,
 when every market is over, with everything at once (`Exit.EverybodyLeavesTheDex`).
 
@@ -65,8 +90,8 @@ WHAT IS LEFT, and is not a bug:
   enough for everybody. If it collects enough, everybody is paid in full.
 * Cross margin covers FREE money only. A loss larger than my free money, that position's own lock and its own unpaid
   gain closes that position, even if other locks hold more. Those locks stay with their markets. So I keep the money
-  locked in A, while B's buffer, or its other traders if the buffer is empty, bear the rest of my loss in B. This
-  happens only while my paid money does not cover my margins (1a).
+  locked in A, while B's bankruptcy buffer, or its other traders if the bankruptcy buffer is empty, bear the rest of my
+  loss in B. This happens only while my paid money does not cover my margins (1a).
 * For when a position can be taken or closed, the one difference to one account for everything is the three fifths
   floor of 1b, and that an unpaid gain elsewhere
   pays no loss: it can hold off a takeover, not the closing of a broke position. Both matter only while a gain is
@@ -192,13 +217,14 @@ def Untouched : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (c c' : Chain) m
   (∀ k ∈ marketKeys c p, ∀ m ∈ metas, m.key ≠ k) →
   positions c' p = positions c p ∧ money c p ≤ money c' p
 
-/-- **2b.** A market's money (pool, insurance, fees, buffer) falls only to pay somebody with a position in it, or at
-    the request of its insurance, buffer or reward key. -/
+/-- **2b.** A market's money (pool, cross-margin buffer, fees, bankruptcy buffer) falls only to pay somebody with a
+    position in it, or at the request of its cross-margin buffer, bankruptcy buffer or reward key. -/
 def PaysOnlyItsOwn : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) metas sg,
   Call dep dex c metas sg c' → MarketOf c dep.progId dex k →
   owedBy c' dep.progId dex k < owedBy c dep.progId dex k →
   (∃ m ∈ metas, PortfolioOf c dep.progId dex m.key ∧ k ∈ marketKeys c m.key) ∨
-  (marketAt c k).insuranceAuth ∈ sg ∨ (marketAt c k).bufferAuth ∈ sg ∨ (marketAt c k).rewardRecipient ∈ sg
+  (marketAt c k).crossMarginBufferAuth ∈ sg ∨ (marketAt c k).bankruptcyBufferAuth ∈ sg ∨
+      (marketAt c k).rewardRecipient ∈ sg
 
 /-! ## 4. Safe pools -/
 
@@ -206,27 +232,27 @@ def PaysOnlyItsOwn : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Cha
 def shortBy (c : Chain) (l : Rec.Leg) : Nat := (-(booked c l)).toNat - l.lockedMm.toNat
 def shortIn (c : Chain) (k p : Pubkey) : Nat := (((positions c p).filter (·.market = k)).map (shortBy c)).sum
 
-/-- **4a.** A buffer falls only by its key, or by no more than the positions in the call have lost beyond their own
-    money, each portfolio counted once. Free money and other positions can only make that smaller. The same bound
-    holds in the call that resolves a market, if the buffer has a key. Once a market is resolved, such a buffer falls
-    only by its key. A buffer without a key goes to the insurance or the rewards when a resolved market owes no gain
-    any more. -/
-def BufferPaysOnlyPriceRisk : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) metas sg,
-  Call dep dex c metas sg c' → MarketOf c dep.progId dex k → (marketAt c k).bufferAuth ∉ sg →
-  (((marketAt c' k).status = STATUS_RESOLVED → (marketAt c k).bufferAuth ≠ Pubkey.zero) →
-    (marketAt c k).buffer.toNat - (marketAt c' k).buffer.toNat ≤
+/-- **4a.** A bankruptcy buffer falls only by its key, or by no more than the positions in the call have lost beyond
+    their own money, each portfolio counted once. Free money and other positions can only make that smaller. The same
+    bound holds in the call that resolves a market, if the bankruptcy buffer has a key. Once a market is resolved, such
+    a bankruptcy buffer falls only by its key. A bankruptcy buffer without a key goes to the cross-margin buffer or the
+    rewards when a resolved market owes no gain any more. -/
+def BankruptcyBufferPaysOnlyPriceRisk : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) metas sg,
+  Call dep dex c metas sg c' → MarketOf c dep.progId dex k → (marketAt c k).bankruptcyBufferAuth ∉ sg →
+  (((marketAt c' k).status = STATUS_RESOLVED → (marketAt c k).bankruptcyBufferAuth ≠ Pubkey.zero) →
+    (marketAt c k).bankruptcyBuffer.toNat - (marketAt c' k).bankruptcyBuffer.toNat ≤
       ((metas.map (·.key)).eraseDups.map fun p => if PortfolioOf c dep.progId dex p then shortIn c k p else 0).sum) ∧
-  ((marketAt c k).status = STATUS_RESOLVED → (marketAt c k).bufferAuth ≠ Pubkey.zero →
-    (marketAt c k).buffer ≤ (marketAt c' k).buffer)
+  ((marketAt c k).status = STATUS_RESOLVED → (marketAt c k).bankruptcyBufferAuth ≠ Pubkey.zero →
+    (marketAt c k).bankruptcyBuffer ≤ (marketAt c' k).bankruptcyBuffer)
 
-/-- **4b.** Lent insurance is back once every position of an active market is settled. Except in a market where one
-    position once lost more than 18 trillion dollars (2^64 - 1 units) between two settlings; what is above that is
-    dropped, see `resultOf`. -/
-def LentInsuranceComesBack : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c : Chain),
+/-- **4b.** Lent cross-margin buffer is back once every position of an active market is settled. Except in a market
+    where one position once lost more than 18 trillion dollars (2^64 - 1 units) between two settlings; what is above
+    that is dropped, see `resultOf`. -/
+def LentCrossMarginBufferComesBack : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c : Chain),
   ReachedWithLossesInFull dep dex k c → MarketOf c dep.progId dex k → (marketAt c k).status = STATUS_ACTIVE →
   (∀ p, PortfolioOf c dep.progId dex p → ∀ l ∈ sided c p, l.market = k →
     l.entryK = index (marketAt c k) l.side) →
-  (marketAt c k).insFronted = 0
+  (marketAt c k).crossMarginLent = 0
 
 /-- **4c.** A lock shrinks only by its position's own loss, or together with its units (a takeover's fee comes out of
     the units taken). -/
@@ -277,24 +303,26 @@ def MarginCoversMoves : Prop := ∀ (m : Rec.Market),
     (m.maxMoveBps = 25 → CoversExactly m 71) ∧ (m.maxMoveBps = 20 → CoversExactly m 89) ∧
     (m.maxMoveBps = 12 → CoversExactly m 149) ∧ (m.maxMoveBps = 8 → CoversExactly m 224))
 
-/-- What a market's insurance is worth to those who put it in: what lies there, and what it has lent. LENT money has
-    already gone to winners. It comes back when their losers pay. -/
-def insurers (m : Rec.Market) : Nat := m.insurance.toNat + m.insFronted.toNat
-/-- Without the insurance key, or in a market that has none: until a market is resolved, its insurance with what it has
-    lent does not fall. Resolving writes off what is still lent, because the losers never paid it back. That is the risk
-    an insurance LP is paid for. The insurance that lies there does not fall then either, nor later, if it has a key.
-    Without a key it is nobody's, and goes to the rewards when the last gain of the resolved market is claimed. -/
-def InsuranceStays (sg : List Pubkey) (m m' : Rec.Market) : Prop :=
-  (m.insuranceAuth ≠ Pubkey.zero → m.insuranceAuth ∉ sg) →
-  (m'.status ≠ STATUS_RESOLVED → insurers m ≤ insurers m') ∧
-  (m'.status = STATUS_RESOLVED → m.insuranceAuth ≠ Pubkey.zero → m.insurance.toNat ≤ m'.insurance.toNat)
+/-- What a market's cross-margin buffer is worth to those who put it in: what lies there, and what it has lent. LENT
+    money has already gone to winners. It comes back when their losers pay. -/
+def crossMarginTotal (m : Rec.Market) : Nat := m.crossMarginBuffer.toNat + m.crossMarginLent.toNat
+/-- Without the cross-margin buffer key, or in a market that has none: until a market is resolved, its cross-margin
+    buffer with what it has lent does not fall. Resolving writes off what is still lent, because the losers never paid
+    it back. That is the risk whoever funds the cross-margin buffer is paid for. The cross-margin buffer that lies there
+    does not fall then either, nor later, if it has a key. Without a key it is nobody's, and goes to the rewards when
+    the last gain of the resolved market is claimed. -/
+def CrossMarginBufferStays (sg : List Pubkey) (m m' : Rec.Market) : Prop :=
+  (m.crossMarginBufferAuth ≠ Pubkey.zero → m.crossMarginBufferAuth ∉ sg) →
+  (m'.status ≠ STATUS_RESOLVED → crossMarginTotal m ≤ crossMarginTotal m') ∧
+  (m'.status = STATUS_RESOLVED → m.crossMarginBufferAuth ≠ Pubkey.zero →
+      m.crossMarginBuffer.toNat ≤ m'.crossMarginBuffer.toNat)
 
 /-- **4e.** That holds in every call. So over every history without the key's signature, as long as the market is not
-    resolved, lying and lent insurance together do not fall (`Proofs.Insurers.insuranceStays_ever`). A history with a
-    resolving in it compares nothing: what was still lent is written off there. A market can only be closed with nothing
-    in it. -/
-def InsuranceFallsOnlyByItsKey : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) metas sg,
-  Call dep dex c metas sg c' → MarketOf c dep.progId dex k → InsuranceStays sg (marketAt c k) (marketAt c' k)
+    resolved, lying and lent cross-margin buffer together do not fall
+    (`Proofs.CrossMarginTotal.crossMarginBufferStays_ever`). A history with a resolving in it compares nothing: what was
+    still lent is written off there. A market can only be closed with nothing in it. -/
+def CrossMarginBufferFallsOnlyByItsKey : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) metas sg,
+  Call dep dex c metas sg c' → MarketOf c dep.progId dex k → CrossMarginBufferStays sg (marketAt c k) (marketAt c' k)
 
 /-- An update of the price of the market at `k`. -/
 def UpdatesPrice (k : Pubkey) : TxEntry → Bool
@@ -349,7 +377,7 @@ def EveryGainBecomesCash : Prop := ∀ (dep : Deployment) (c : Chain) (dex : Pub
     more than 18 trillion dollars (2^64 - 1 units) between two settlings; what is above that is dropped, see
     `resultOf`.
     It says nothing while one portfolio is not up to date, and nothing about markets that wind down or are resolved.
-    An example where all premises hold, after a gain was paid with lent insurance: `Proofs.Story.shown4g`. -/
+    An example where all premises hold, after a gain was paid with lent cross-margin buffer: `Proofs.Story.shown4g`. -/
 def AllUpToDateOwesNoGain : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c : Chain),
   Reached Percolator.Core.program dep c →
   (∀ k, MarketOf c dep.progId dex k → ReachedWithLossesInFull dep dex k c) →
@@ -357,7 +385,7 @@ def AllUpToDateOwesNoGain : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c : C
   ∀ p, PortfolioOf c dep.progId dex p → ∀ l ∈ positions c p,
     (marketAt c l.market).status = STATUS_ACTIVE → l.posPnl = 0
 
-/-- The buffer's key signs nothing in this history. -/
+/-- The bankruptcy buffer's key signs nothing in this history. -/
 def KeySignsNothing (key : Pubkey) (es : List TxEntry) : Prop :=
   ∀ metas sg data calls, .ours metas sg data calls ∈ es → key ∉ sg
 
@@ -372,24 +400,25 @@ def StepWithin (dep : Deployment) (k : Pubkey) (value : Nat) (a : Chain) (e : Tx
 /-- The most that one price update takes from a side that is worth `value`. -/
 def oneStep (value : Nat) (m : Rec.Market) : Nat := value * m.maxMoveBps.toNat / 10000 + 1
 
-/-- **4h. Each price update costs the buffer at most one step.** Start where no position of the market owes more than
-    its unpaid gain and locked money: for example right after every position was refreshed, or in a new market. From
-    there, whatever anybody does or leaves undone, the buffer pays at most, per price update, `maxMoveBps` of what the
-    larger side is worth at the mark, plus one smallest unit per instruction. A market takes one update per slot.
-    So with $1M a side at the mark and 5 bps, an update costs the buffer at most $500, and $10,000 in it last about
-    20 updates.
+/-- **4h. Each price update costs the bankruptcy buffer at most one step.** Start where no position of the market owes
+    more than its unpaid gain and locked money: for example right after every position was refreshed, or in a new
+    market. From there, whatever anybody does or leaves undone, the bankruptcy buffer pays at most, per price update,
+    `maxMoveBps` of what the larger side is worth at the mark, plus one smallest unit per instruction. A market takes
+    one update per slot. So with $1M a side at the mark and 5 bps, an update costs the bankruptcy buffer at most $500,
+    and $10,000 in it last about 20 updates.
     `value` is a bound on the larger side at every update in the history.
-    What a keeper saves the buffer is 4i.
-    ASSUMED: the buffer's key signs nothing, and the market is not resolved.
+    What a keeper saves the bankruptcy buffer is 4i.
+    ASSUMED: the bankruptcy buffer's key signs nothing, and the market is not resolved.
     An example where all premises hold, with a price update: `Proofs.Story.shown4h`. -/
 def OneStepPerUpdate : Prop :=
   ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) (es : List TxEntry) (value : Nat),
   Reached Percolator.Core.program dep c → MarketOf c dep.progId dex k →
   (∀ p, PortfolioOf c dep.progId dex p → shortIn c k p = 0) →
   let m := marketAt c k
-  HistoryPath (StepWithin dep k value) c es c' → KeySignsNothing m.bufferAuth es →
+  HistoryPath (StepWithin dep k value) c es c' → KeySignsNothing m.bankruptcyBufferAuth es →
   MarketOf c' dep.progId dex k → (marketAt c' k).marketId = m.marketId → (marketAt c' k).status ≠ STATUS_RESOLVED →
-  m.buffer.toNat ≤ (marketAt c' k).buffer.toNat + (es.filter (UpdatesPrice k)).length * oneStep value m + es.length
+  m.bankruptcyBuffer.toNat ≤ (marketAt c' k).bankruptcyBuffer.toNat + (es.filter (UpdatesPrice k)).length * oneStep
+      value m + es.length
 
 /-- A margin pays for `n` updates: `n` full moves of the price, each on top of the one before, take at most the
 maintenance margin. With 2.5% margin and moves of at most 0.05%, that is 49 updates. -/
@@ -403,27 +432,28 @@ def LocksFull (c : Chain) (pid dex k : Pubkey) : Prop := ∀ p, PortfolioOf c pi
 /-- No side of the market is cut: every unit stands for a contract. -/
 def Uncut (m : Rec.Market) : Prop := m.oiLong = m.rawBasisLong ∧ m.oiShort = m.rawBasisShort
 
-/-- **4i. The first updates after a keeper's visit cost the buffer nothing.** A keeper refreshed everybody and took over
-    every position whose lock was not full, so all locks are full. `quick` is what happens next: at most `free` price
-    updates, as many as a margin pays for, and no side of the market is cut before any of its steps. `late` is all that
-    happens after that, whatever it is. Then only the updates in `late` can cost the buffer something, each at most one
-    step as in 4h. Rounding can add eight of the smallest units for each instruction.
-    For who creates a market: after a visit, keepers have this many updates to come back before the buffer can lose,
-    apart from the rounding. With 2.5% margin and moves of at most 0.05% that is 49, so at least 49 slots. Funding is
-    in it: an update takes at most `maxMoveBps`, price move and funding together.
+/-- **4i. The first updates after a keeper's visit cost the bankruptcy buffer nothing.** A keeper refreshed everybody
+    and took over every position whose lock was not full, so all locks are full. `quick` is what happens next: at most
+    `free` price updates, as many as a margin pays for, and no side of the market is cut before any of its steps. `late`
+    is all that happens after that, whatever it is. Then only the updates in `late` can cost the bankruptcy buffer
+    something, each at most one step as in 4h. Rounding can add eight of the smallest units for each instruction.
+    For who creates a market: after a visit, keepers have this many updates to come back before the bankruptcy buffer
+    can lose, apart from the rounding. With 2.5% margin and moves of at most 0.05% that is 49, so at least 49 slots.
+    Funding is in it: an update takes at most `maxMoveBps`, price move and funding together.
     If a side is cut early, `quick` ends there, and all later updates count as late.
-    ASSUMED: as in 4h, the buffer's key signs nothing, and the market is not resolved.
+    ASSUMED: as in 4h, the bankruptcy buffer's key signs nothing, and the market is not resolved.
     An example where all premises hold, with a price update: `Proofs.Story.shown4i`. -/
-def AQuickKeeperSavesTheBuffer : Prop :=
+def AQuickKeeperSavesTheBankruptcyBuffer : Prop :=
   ∀ (dep : Deployment) (dex k : Pubkey) (c c₁ c' : Chain) (quick late : List TxEntry) (free value : Nat),
   Reached Percolator.Core.program dep c → MarketOf c dep.progId dex k → LocksFull c dep.progId dex k →
   let m := marketAt c k
   let updates (es : List TxEntry) := (es.filter (UpdatesPrice k)).length
   MarginPays m free →
   HistoryPath (fun a e b => StepWithin dep k value a e b ∧ Uncut (marketAt a k)) c quick c₁ → updates quick ≤ free →
-  HistoryPath (StepWithin dep k value) c₁ late c' → KeySignsNothing m.bufferAuth (quick ++ late) →
+  HistoryPath (StepWithin dep k value) c₁ late c' → KeySignsNothing m.bankruptcyBufferAuth (quick ++ late) →
   MarketOf c' dep.progId dex k → (marketAt c' k).marketId = m.marketId → (marketAt c' k).status ≠ STATUS_RESOLVED →
-  m.buffer.toNat ≤ (marketAt c' k).buffer.toNat + updates late * oneStep value m + 8 * (quick ++ late).length
+  m.bankruptcyBuffer.toNat ≤ (marketAt c' k).bankruptcyBuffer.toNat + updates late * oneStep value m + 8 * (quick ++
+      late).length
 
 open Classical in
 /-- What the positions of `p` add to the money or take from it, with every result booked at the current prices. A gain

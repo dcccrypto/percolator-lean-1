@@ -63,7 +63,8 @@ theorem audit_complete : AllPromises := by
     ⟨Lock.lock_effect, Lock.lock_works, Lock.unlock_effect, Lock.unlock_works⟩, lockPromisesNV,
     ⟨Propose.whoCan, Propose.effect⟩, proposePromisesNV,
     ⟨Vote.vote_onlyIf, Vote.vote_works, Vote.vote_effect, Vote.record_whoCan, Vote.record_effect⟩, votePromisesNV,
-    ⟨Decide.finalize_whoCan, Decide.finalize_effect, Decide.veto_whoCan, Decide.veto_effect⟩, decidePromisesNV,
+    ⟨Decide.finalize_whoCan, Decide.finalize_effect, Decide.veto_whoCan, Decide.veto_effect,
+      Decide.veto_largerShare⟩, decidePromisesNV,
     ⟨Close.escrow_whoCan, Close.escrow_effect, Close.proposal_whoCan, Close.proposal_effect⟩, closePromisesNV,
     History.historyPromises, historyPromisesNV⟩
 

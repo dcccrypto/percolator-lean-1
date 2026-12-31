@@ -7,7 +7,7 @@ import Percolator.Core.Audit.PayIn
 import Percolator.Core.Audit.Takeover
 import Percolator.Reward.Audit.StartEpoch
 import Percolator.Reward.Audit.SettleEpoch
-import Percolator.Insurance.Audit.InsuranceInitPool
+import Percolator.BufferPools.Audit.BufferPoolsInitPool
 import Percolator.Oracles.Audit.AdapterRecord
 import Percolator.Oracles.Audit.AdapterCrank
 import Percolator.Oracles.Audit.EwmaCrank
@@ -22,7 +22,7 @@ A keeper is anybody who sends a call that nobody losing by it has to sign. Core:
 dead (13) position, wind a market down (14), resolve it (16), pay a resolved gain (17), close it (26), take over (15,
 only the taker signs). Also: record and crank a price, start and settle a reward epoch, decide and close a proposal,
 apply or veto an incentive proposal, open its pool, move a trailing watermark, ask a PropAMM for a quote, pay into any
-account, open an insurance pool.
+account, open a cross-margin buffer pool.
 
 **A. When.** Whoever lands first fixes the moment, also between two of your own transactions.
 * If a keeper closes your broke position (12) while the price is down, the position is gone. If nobody calls, it may
@@ -59,14 +59,14 @@ def NobodyIsNamed : Prop :=
   Resolve.ResolveCall.Works ∧ Resolve.ClaimCall.Works ∧ OwnerOps.CloseMkt.Works ∧ TakeoverText.Works ∧ PayIn.Works ∧
   Reward.Audit.SettleEpoch.Works ∧ Reward.Audit.StartEpoch.Works ∧ Oracles.Audit.AdapterRecord.WhoCan ∧
   Oracles.Audit.AdapterCrank.WhoCan ∧ Oracles.Audit.EwmaCrank.WhoCan ∧
-  Insurance.Audit.InitPoolCall.OnlyAndAlwaysIfAllowed
+  BufferPools.Audit.InitPoolCall.OnlyAndAlwaysIfAllowed
 /-- Each of these calls changes only the accounts that it is about. -/
 def OnlyTheirAccounts : Prop :=
   PortfolioText.OnlyTheseAccounts ∧ ClearPosition.ClosesOnePosition ∧ Cranks.WindDown.Effect ∧
   Resolve.ResolveCall.Effect ∧ Resolve.ClaimCall.Effect ∧ OwnerOps.CloseMkt.Effect ∧ TakeoverText.OnlyTheseAccounts ∧
   Reward.Audit.SettleEpoch.NothingElseChanges ∧ Reward.Audit.StartEpoch.NothingElseChanges ∧
   Oracles.Audit.AdapterRecord.NothingElse ∧ Oracles.Audit.AdapterCrank.NothingElse ∧
-  Oracles.Audit.EwmaCrank.NothingElse ∧ PayIn.GoalGetsIt ∧ Insurance.Audit.InitPoolCall.PayerPaysTheRent
+  Oracles.Audit.EwmaCrank.NothingElse ∧ PayIn.GoalGetsIt ∧ BufferPools.Audit.InitPoolCall.PayerPaysTheRent
 /-- Refreshes of one dex in a row, from `c` to `c'`, of the portfolios `ps`. Each succeeded: a refused one changes
 nothing, so it is not in the list. -/
 inductive Refreshes (pid dex : Pubkey) : Chain → List Pubkey → Chain → Prop where

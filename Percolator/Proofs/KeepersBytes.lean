@@ -81,7 +81,7 @@ theorem portfolio_ext {a b : ByteArray} (sa : a.size = 904) (sb : b.size = 904)
     (marker : byteArrayReadU32 a 0 = byteArrayReadU32 b 0)
     (header : Rec.Portfolio.readBytes a = Rec.Portfolio.readBytes b)
     (places : ∀ j < 8, positionIn a j = positionIn b j) : a = b := by
-  have reserved : byteArrayReadU32 a 4 = byteArrayReadU32 b 4 := congrArg Rec.Portfolio.reserved header
+  have bankrupt : byteArrayReadU32 a 4 = byteArrayReadU32 b 4 := congrArg Rec.Portfolio.bankrupt header
   have dex : byteArrayReadPubkey a 8 = byteArrayReadPubkey b 8 := congrArg Rec.Portfolio.dex header
   have owner : byteArrayReadPubkey a 40 = byteArrayReadPubkey b 40 := congrArg Rec.Portfolio.owner header
   have matcher : byteArrayReadPubkey a 72 = byteArrayReadPubkey b 72 := congrArg Rec.Portfolio.matcherCtx header
@@ -90,7 +90,7 @@ theorem portfolio_ext {a b : ByteArray} (sa : a.size = 904) (sb : b.size = 904)
   have mm : byteArrayReadU64 a 120 = byteArrayReadU64 b 120 := congrArg Rec.Portfolio.totalMm header
   have im : byteArrayReadU64 a 128 = byteArrayReadU64 b 128 := congrArg Rec.Portfolio.totalIm header
   have head : Same a b 0 136 :=
-    (same_u32 marker).glue <| (same_u32 reserved).glue <| (same_key dex).glue <| (same_key owner).glue <|
+    (same_u32 marker).glue <| (same_u32 bankrupt).glue <| (same_key dex).glue <| (same_key owner).glue <|
       (same_key matcher).glue <| (same_u64 capital).glue <| (same_u64 locked).glue <| (same_u64 mm).glue
       (same_u64 im)
   have leg (j : Nat) (lt : j < 8) : Same a b (136 + j * 96) 96 := by

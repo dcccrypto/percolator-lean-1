@@ -24,9 +24,9 @@ theorem routed : Attempt.Routes Percolator.Core.program IxOp.withdrawCollateral
     (Handler.entry withdraw getClockSlot PErr.aliasedAccounts) :=
   entry_eq ▸ Percolator.Core.routes (by simp [Percolator.Core.rows])
 
-/-- The one word that is written: the free money of the portfolio. -/
+/-- The two words that are written: the free money of the portfolio, and its first word, which clears the mark. -/
 def writes (x : Inputs (Fin 7)) : List (Pubkey × HandlerContract.Contract.Words) :=
-  [(x.key pfl, [(104, (seen x).free - (seen x).amount)])]
+  [(x.key pfl, [(104, (seen x).free - (seen x).amount), (0, Rec.Portfolio.cleanWord)])]
 
 /-- One successful withdrawal. -/
 structure Did (d : Call) : Prop where
