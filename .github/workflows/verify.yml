@@ -21,3 +21,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: single, path: out, retention-days: 10 }
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -uo pipefail
+          mkdir out; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize | tee out/hw.txt
+          git clone -q https://github.com/aeyakovenko/lean-svm.git c && cd c
+          git checkout -q 39bf361a3a6c39699d25656029aae15d30f15fa4 && git apply ../ci/v/direct.patch
+          # CI only: say which command compiles the modules, so a silent fall back to lake would show
+          python3 -I -c 'p="LeanSVM/Compiler/CertKernel.lean"; s=open(p).read(); a="resolveLeanEnv leanPath\n"; assert s.count(a)==1; open(p,"w").write(s.replace(a, a+"  IO.println s!\"LEANCMD={leanCmd} {leanPreArgs}\"\n"))'
+          lake build lean-svm Examples.Counter > ../out/build.log 2>&1 || { tail -40 ../out/build.log; exit 1; }
+          for n in "" --native; do
+            rm -rf .lake/build/cert-cache
+            rc=0; lake env .lake/build/bin/lean-svm certify Examples.Counter Examples.Counter.entrypoint --kernel-proof --jobs 2 $n > "../out/mac${n}.log" 2>&1 || rc=$?
+            echo "mac native=${n:-no} rc=$rc $(grep -m1 LEANCMD ../out/mac${n}.log) $(grep -m1 'kernel-proof' ../out/mac${n}.log)" | tee -a ../out/mac.txt
+            [ $rc = 0 ] || tail -20 "../out/mac${n}.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: out, retention-days: 10 }

@@ -47,7 +47,7 @@ for t in b c; do
   LC_ALL=C comm -3 /tmp/a.all /tmp/$t.all | cut -f3,4 | head -30 | tee $O/dump-diff-$t.txt
 done
 # plants
-for t in a b; do
+for t in a b c; do
   ( cd $t; python3 -I $R/ci/v/plants.py && lake build lean-svm Examples.Counter > /tmp/pl.log 2>&1 || { tail -30 /tmp/pl.log; exit 1; }
     for k in none sorry_side sorry_chunk sorry_step sorry_late false_side false_chunk clash_two_modules clash_chunk_side clash_with_real dup_statement_one_sorried unused_sorry; do
       rm -rf .lake/build/cert-cache
