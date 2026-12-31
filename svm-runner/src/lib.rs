@@ -10,6 +10,7 @@ mod incentives_kit;
 mod canonical_address_tests;
 mod close_checkpoint_tests;
 mod core_close_thin_tests;
+mod one_step_tests;
 mod core_create_market_tests;
 mod core_flat_record_tests;
 mod core_market_tests;
