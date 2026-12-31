@@ -1,0 +1,313 @@
+name: perf-round8-ab
+on:
+  push:
+    branches: ["perf/round8-ab*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: 0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116
+  NEW: 7207273740eaab0baf39436137f22bc58e2d7ccb
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: svm-0b32dc0c
+          run-id: "52920608666"
+          github-token: "${{ github.token }}"
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          tar --zstd -xf svm-0b32dc0c.tzst
+          rm -f svm-0b32dc0c.tzst
+          mv svm a
+          cp -al a b
+          cd b
+          git fetch -q https://github.com/dcccrypto/lean-svm.git perf/round8-cert-imports
+          git checkout -q -f "$NEW"
+          git log --oneline -2
+          git diff --stat "$BASE".."$NEW"
+          python3 -B scripts/check_reach.py
+          python3 -B scripts/check_docs.py
+          python3 -B scripts/check_tactics.py
+          /usr/bin/time -o ../out/b-build.time -f '%e %U %S %M' lake build > ../out/b-build.log 2>&1 || { tail -50 ../out/b-build.log; exit 1; }
+          echo "b-inc-build: $(tail -1 ../out/b-build.time)" | tee ../out/prep.sum
+          echo "=== Smoke test Examples.Counter (default + --native) ==="
+          rm -rf .lake/build/cert-cache
+          lake env .lake/build/bin/lean-svm certify Examples.Counter Examples.Counter.entrypoint --kernel-proof --jobs 4 > ../out/smoke-default.log 2>&1 || { tail -40 ../out/smoke-default.log; exit 1; }
+          grep 'kernel-proof PASS' ../out/smoke-default.log | tee -a ../out/prep.sum
+          rm -rf .lake/build/cert-cache
+          lake env .lake/build/bin/lean-svm certify Examples.Counter Examples.Counter.entrypoint --kernel-proof --jobs 4 --native > ../out/smoke-native.log 2>&1 || { tail -40 ../out/smoke-native.log; exit 1; }
+          grep 'kernel-proof PASS' ../out/smoke-native.log | tee -a ../out/prep.sum
+          rm -rf .lake/build/cert-cache
+          cd ..
+          tar -cf - a b | zstd -3 -T0 -o ab-round8.tzst
+          ls -lh ab-round8.tzst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ab-round8
+          path: ab-round8.tzst
+          compression-level: 0
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prep-out
+          path: out
+          retention-days: 10
+
+  rounds:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { round: 1, order: "a b" }
+          - { round: 2, order: "b a" }
+          - { round: 3, order: "a b" }
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ab-round8
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          tar --zstd -xf ab-round8.tzst
+          rm -f ab-round8.tzst
+          lscpu | grep -E 'Model name|CPU\(s\):' | tee out/hw.txt
+          free -h | tee -a out/hw.txt
+          for t in ${{ matrix.order }}; do
+            (
+              cd "$t"
+              lake build lean-svm > /dev/null 2>&1
+              rm -rf .lake/build/cert-cache
+              sudo sh -c 'free -s 2 -m > /tmp/free.log' &
+              sleep 1
+              rc=0
+              /usr/bin/time -o "../out/$t.time" -f '%e %U %S %M' bash scripts/check-certify-kernel.sh > "../out/$t.log" 2>&1 || rc=$?
+              sudo pkill -x free || true
+              m=$(awk '/^Mem/{if($3>m)m=$3} END{print m}' /tmp/free.log)
+              mods=0; certs=0
+              for d in .lake/build/cert-cache/*/*/; do
+                ls "$d" | grep -qE '^LsvmKernelCert_[0-9a-f]+\.olean$' || continue
+                certs=$((certs+1)); mods=$((mods + $(ls "$d"*.lean | wc -l)))
+              done
+              pass=$(grep -c 'kernel-proof PASS' "../out/$t.log" || true)
+              ref=$(grep -c 'refused: OK' "../out/$t.log" || true)
+              echo "ROUND=${{ matrix.round }} tree=$t rc=$rc wall_user_sys_kb=$(tail -1 "../out/$t.time") mem_mb=$m certs=$certs modules=$mods pass=$pass refused=$ref" | tee "../out/$t.sum"
+              [ "$rc" = 0 ] || { tail -40 "../out/$t.log"; exit 1; }
+            )
+          done
+          for t in a b; do
+            grep -oE 'PASS: LsvmKernelCert_[0-9a-f]*\.[A-Za-z_]* .*' "out/$t.log" | sed -E 's/Cert_[0-9a-f]+//' | sort > "out/$t.st"
+          done
+          na=$(wc -l < out/a.st); nb=$(wc -l < out/b.st)
+          [ "$na" -ge 50 ] && cmp out/a.st out/b.st && echo "SAME statements and .so hashes: a=$na b=$nb" | tee out/same
+          # Also measure --native on Examples.Counter and redeemEntry in round 1
+          if [ "${{ matrix.round }}" = "1" ]; then
+            for item in "Examples.Counter:Examples.Counter.entrypoint" "LeanSVM.Verify.HandlerClosesTest:LeanSVM.Verify.HandlerClosesTest.redeemEntry"; do
+              mod="${item%%:*}"; decl="${item#*:}"; tag="${decl##*.}"
+              for t in a b; do
+                (
+                  cd "$t"
+                  rm -rf .lake/build/cert-cache
+                  /usr/bin/time -o "../out/native-${tag}-${t}.time" -f '%e %U %S %M' \
+                    lake env .lake/build/bin/lean-svm certify "$mod" "$decl" --kernel-proof --jobs 4 --native > "../out/native-${tag}-${t}.log" 2>&1
+                  echo "NATIVE ${tag} tree=$t: $(tail -1 "../out/native-${tag}-${t}.time") $(grep 'kernel-proof PASS' "../out/native-${tag}-${t}.log")" | tee -a ../out/native.sum
+                )
+              done
+            done
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: "round-${{ matrix.round }}"
+          path: out
+          retention-days: 10
+
+  dump:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [a, b]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ci
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ab-round8
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          tar --zstd -xf ab-round8.tzst
+          rm -f ab-round8.tzst
+          bash ci/v/dump.sh "${{ matrix.tree }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: "dump-${{ matrix.tree }}"
+          path: out
+          retention-days: 10
+
+  diff:
+    needs: [dump]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dump-*
+          merge-multiple: true
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          export LC_ALL=C
+          for k in all text; do
+            zstd -dq a.$k.zst -o a.$k
+            zstd -dq b.$k.zst -o b.$k
+          done
+          cat a.count b.count | tee out/diff.txt
+          na=$(wc -l < a.all); nb=$(wc -l < b.all)
+          nthm=$(cut -f3 a.all | grep -cx thm)
+          only_a=$(comm -23 a.all b.all | wc -l)
+          only_b=$(comm -13 a.all b.all | wc -l)
+          dup_b=$(cut -f1,2,4 b.all | uniq -d | wc -l)
+          ta=$(wc -l < a.text); tb=$(wc -l < b.text)
+          tonly_a=$(comm -23 a.text b.text | wc -l)
+          tonly_b=$(comm -13 a.text b.text | wc -l)
+          echo "statements a=$na b=$nb theorems=$nthm only-a=$only_a only-b=$only_b names-with-two-statements=$dup_b" | tee -a out/diff.txt
+          echo "text a=$ta b=$tb only-a=$tonly_a only-b=$tonly_b" | tee -a out/diff.txt
+          comm -23 a.all b.all | cut -f1,3,4 | head -20 | sed 's/^/only-a /' | tee -a out/diff.txt
+          comm -13 a.all b.all | cut -f1,3,4 | head -20 | sed 's/^/only-b /' | tee -a out/diff.txt
+          comm -23 a.text b.text | head -20 | sed 's/^/text-only-a /' | tee -a out/diff.txt
+          comm -13 a.text b.text | head -20 | sed 's/^/text-only-b /' | tee -a out/diff.txt
+          [ "$na" -gt 10000 ] && [ "$nb" -gt 10000 ] && [ "$ta" -gt 100000 ] && [ "$tb" -gt 100000 ]
+          [ "$only_a" = "0" ] && [ "$only_b" = "0" ] && [ "$tonly_a" = "0" ] && [ "$tonly_b" = "0" ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diff-out
+          path: out
+          retention-days: 10
+
+  suite:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ab-round8
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          tar --zstd -xf ab-round8.tzst b
+          rm -f ab-round8.tzst
+          cd b
+          python3 -B scripts/check_reach.py
+          python3 -B scripts/check_docs.py
+          python3 -B scripts/check_tactics.py
+          python3 -B scripts/verify_gate.py \
+            LeanSVM/Svm/Checker.lean \
+            LeanSVM/Svm/CheckerDeclTest.lean \
+            LeanSVM/Svm/CheckerTest.lean \
+            LeanSVM/Verify/DslCheckedResultTest.lean
+          bash scripts/check-certify-examples.sh > ../out/cert-ex.log 2>&1
+          echo "check-certify-examples: PASS" | tee -a ../out/suite.sum
+          lake env lean --run scripts/perf89_scaling.lean > ../out/perf89.log 2>&1
+          echo "perf89_scaling: PASS" | tee -a ../out/suite.sum
+          bash scripts/check-kernel.sh \
+            LeanSVM.Svm.CheckerDeclTest \
+            LeanSVM.Svm.CheckerTest \
+            LeanSVM.Verify.DslCheckedResultTest > ../out/check-kernel.log 2>&1
+          echo "check-kernel: PASS" | tee -a ../out/suite.sum
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-out
+          path: out
+          retention-days: 10
+
+  percolator-ab:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ab-round8
+      - uses: actions/download-artifact@v4
+        with:
+          name: plean-4fa84501
+          run-id: "52920608666"
+          github-token: "${{ github.token }}"
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          lscpu | grep -E 'Model name|CPU\(s\):' | tee out/hw.txt
+          tar --zstd -xf ab-round8.tzst
+          rm -f ab-round8.tzst
+          tar --zstd -xf plean-4fa84501.tzst
+          rm -f plean-4fa84501.tzst
+          # Build Percolator.PropAmm and Percolator.LimitBook against lean-svm 0b32dc0c (a) and perf/round8-cert-imports (b)
+          cp -al plean plean-a
+          cp -al plean plean-b
+          rm -rf plean
+          for t in a b; do
+            rm -rf "plean-$t/.lake/packages/lean-svm"
+            mv "$t" "plean-$t/.lake/packages/lean-svm"
+            (
+              cd "plean-$t"
+              lake build Percolator.PropAmm Percolator.LimitBook Percolator.GovernanceModule > "../out/plean-$t-build.log" 2>&1 || { tail -40 "../out/plean-$t-build.log"; exit 1; }
+            )
+          done
+          # 3 rounds A/B (order swapped) on PropAmm and LimitBook (real Percolator programs!)
+          for round in 1 2 3; do
+            if [ "$round" = "2" ]; then order="b a"; else order="a b"; fi
+            for t in $order; do
+              for item in "Percolator.PropAmm:Percolator.PropAmm.entry" "Percolator.LimitBook:Percolator.LimitBook.entry"; do
+                mod="${item%%:*}"; decl="${item#*:}"; tag="${mod##*.}"
+                (
+                  cd "plean-$t"
+                  rm -rf .lake/build/cert-cache
+                  sudo sh -c 'free -s 2 -m > /tmp/free.log' &
+                  sleep 1
+                  /usr/bin/time -o "../out/p-r${round}-${tag}-${t}.time" -f '%e %U %S %M' \
+                    lake env .lake/packages/lean-svm/.lake/build/bin/lean-svm certify "$mod" "$decl" --kernel-proof --jobs 4 > "../out/p-r${round}-${tag}-${t}.log" 2>&1
+                  sudo pkill -x free || true
+                  m=$(awk '/^Mem/{if($3>m)m=$3} END{print m}' /tmp/free.log)
+                  pass=$(grep 'kernel-proof PASS' "../out/p-r${round}-${tag}-${t}.log" | sed -E 's/Cert_[0-9a-f]+//')
+                  echo "PLEAN round=$round prog=$tag tree=$t wall_user_sys_kb=$(tail -1 "../out/p-r${round}-${tag}-${t}.time") mem_mb=$m | $pass" | tee -a ../out/plean-ab.sum
+                )
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: percolator-ab-out
+          path: out
+          retention-days: 10
