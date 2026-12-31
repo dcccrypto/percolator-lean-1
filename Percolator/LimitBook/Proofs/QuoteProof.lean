@@ -229,7 +229,7 @@ theorem gate_eval (m : Held s d book) (size : book.size = 896) (slot time i : UI
   simp only [bne] at c4
   simp only [c4, Bool.not_true, Bool.false_eq_true, ↓reduceIte, SolanaM.bind, w.takerBuys, l2]
   by_cases c5 : ((!(r.buys == 0)) == (!(row.takerBuys == 0))) = true
-  · simp [openQ, bne, c1, c2, c3, c4, c5, SolanaM.pure]
+  · simp [openQ, bne, c1, c2, c3, c5, SolanaM.pure]
   simp only [c5, Bool.false_eq_true, ↓reduceIte]
   rw [Bool.not_eq_true] at c5
   -- "only reduce": the maker's position is on the other side

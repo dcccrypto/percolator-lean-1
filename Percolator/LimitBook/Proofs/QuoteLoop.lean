@@ -146,14 +146,14 @@ theorem gateQ_priceE {slot time : UInt64} {r : Order} {a : MatcherRow} {p : UInt
       rw [wide] at h
       change (if (if a.mark ≤ price then price - a.mark else a.mark - price) > widest then _ else _) = _ at h
       by_cases far : (if a.mark ≤ price then price - a.mark else a.mark - price) > widest
-      · rw [if_pos far] at h
+      · rw [ite_eq_left far] at h
         exact absurd (Except.ok.inj h).symm some_
-      rw [if_neg far] at h
+      rw [ite_eq_right far] at h
       change (if (capQ r a == 0) = true then _ else _) = _ at h
       by_cases empty : (capQ r a == 0) = true
-      · rw [if_pos empty] at h
+      · rw [ite_eq_left empty] at h
         exact absurd (Except.ok.inj h).symm some_
-      rw [if_neg empty] at h
+      rw [ite_eq_right empty] at h
       exact congrArg Except.ok (Except.ok.inj h)
 
 theorem bestE_error (takerBuys : UInt8) (price : Nat → Except UInt64 UInt64) (n m : Nat) (e : UInt64) (le : n ≤ m)
