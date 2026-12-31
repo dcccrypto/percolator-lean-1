@@ -83,6 +83,20 @@ fn alive(w: &World, k: Address, tag: &[u8; 4]) -> bool {
 fn blank(w: &mut World, prog: Address, size: usize) -> Keypair { create_prog_acc_kp(&mut w.svm, &prog, size) }
 fn coins(w: &World, k: Address) -> u64 { word(w, k, 64) }
 
+/// As `note_marks`, with every real price at this many ten-thousandths of the mark.
+fn note_off(w: &mut World, amm: &Amm, part: u64) {
+    let context = w.data(amm.context);
+    let word = |at: usize| u64::from_le_bytes(context[at..at + 8].try_into().unwrap());
+    let key = |at: usize| Address::new_from_array(context[at..at + 32].try_into().unwrap());
+    for place in 0..context[201] as usize {
+        let Some(market) = w.markets.iter().copied().find(|m| w.of_market(*m, "marketId") == word(208 + 8 * place)) else { continue };
+        let adapter = key(328 + 32 * place);
+        let record = adapter_record(word(208 + 8 * place), 0, w.of_market(market, "markPrice") * part / 10_000, get_slot(&w.svm));
+        set_record(w, adapter, key(296), record);
+        w.send(note_ix(amm, adapter, place as u8), &[]).unwrap();
+    }
+}
+
 /// Contracts now, signed, in millionths.
 fn contracts(w: &World, o: &Owner, m: Address) -> i128 {
     let units = w.of_position(o, m, "rawBasis") as i128;
@@ -785,6 +799,14 @@ impl Game {
                     let m2 = r.one(&markets);
                     if m2 != m && Some(m2) != own { let p = self.w.of_market(m2, "markPrice"); asks.push(Ask { mkt: m2, buys: !buys, units: size / 2 + 1, limit: if buys { 1 } else { 10 * p }, only_reduces: false }); }
                 }
+                if kind == Kind::Bad && markets.len() > 1 && r.below(3) == 0 {
+                    let m2 = r.one(&markets);
+                    if m2 != m && (Some(m2) != own || !honest[a]) {
+                        let (p, up) = (self.w.of_market(m2, "markPrice"), r.below(2) == 0);
+                        let gap = p * (if honest[a] { 40 + r.below(260) } else { r.below(490) }) / 10_000;
+                        asks.push(Ask { mkt: m2, buys: up, units: size / (1 + r.below(3)) + 1, limit: if up { p + gap } else { (p - gap).max(1) }, only_reduces: false });
+                    }
+                }
                 if kind == Kind::Prop { for q in &mut asks { q.units = q.units.min(20 * U); } }
                 let context = self.ds[d].men[b].a.context;
                 let mut says = "";
@@ -803,20 +825,35 @@ impl Game {
                     x.data[..4].copy_from_slice(b"MRET");
                     x.data[4..8].copy_from_slice(&(if r.below(20) == 0 { 7u32 } else { 0 }).to_le_bytes());
                     for (at, v) in [(200, price), (208, units), (216, next)] { x.data[at..at + 8].copy_from_slice(&v.to_le_bytes()); }
+                    if asks.len() > 1 {
+                        let (mut price, mut units) = (asks[1].limit, asks[1].units);
+                        match r.below(6) { 0 => price = if asks[1].buys { price + 1 } else { price.max(2) - 1 }, 1 => units += 1, 2 => units = r.below(units + 1), 3 => price = self.w.of_market(asks[1].mkt, "markPrice"), _ => {} }
+                        // the request names the markets in the order of their numbers
+                        if self.w.of_market(asks[1].mkt, "marketId") < self.w.of_market(m, "marketId") {
+                            let first = [200, 208].map(|at| u64::from_le_bytes(x.data[at..at + 8].try_into().unwrap()));
+                            for (at, v) in [(200, price), (208, units)] { x.data[at..at + 8].copy_from_slice(&v.to_le_bytes()); }
+                            [price, units] = first;
+                        }
+                        for (at, v) in [(32, price), (40, units)] { x.data[at..at + 8].copy_from_slice(&v.to_le_bytes()); }
+                    }
                     self.w.svm.set_account(context, x).unwrap();
                 }
-                { let amm = &self.ds[d].men[b].a; note_marks(&mut self.w, amm); }
+                { let amm = &self.ds[d].men[b].a; note_marks(&mut self.w, amm);
+                    // the real price is not always the mark: up to 1% off, and then the PropAMM quotes the worse of the two
+                    if kind == Kind::Prop && r.below(2) == 0 { let off = r.below(201); note_off(&mut self.w, amm, 9_900 + off); } }
                 let ix = { let men = &self.ds[d].men; fill_ix(&self.w, &men[b].a, &men[a].a.owner, &asks) };
                 let had: Vec<[i128; 2]> = asks.iter().map(|q| [a, b].map(|i| contracts(&self.w, self.owner(i), q.mkt))).collect();
                 let (ixs, who) = (vec![self.fresh(a), self.fresh(b), ix], [self.kp(a)]);
                 s.done = self.act(r, honest[a], ixs, &who);
+                let t = self.tally.entry(format!("  {kind:?} {says} x{}{}", asks.len(), if self.swapped.is_some() { " (call changed)" } else { "" })).or_default();
+                if s.done.is_ok() { t.0 += 1 } else { t.1 += 1 }
                 for (q, had) in asks.iter().zip(had) {
                     let p = self.w.of_market(q.mkt, "markPrice") as i128;
                     let moved = [a, b].iter().zip(had).map(|(i, h)| (contracts(&self.w, self.owner(*i), q.mkt) - h).abs()).max().unwrap() + 2;
                     let fee = moved * p / U as i128 * self.w.of_market(q.mkt, "tradeFeeBps") as i128 / 10_000 + 3;
                     // the taker agreed to his limit
                     let worse = if q.buys { q.limit as i128 - p } else { p - q.limit as i128 }.max(0) * moved / U as i128 + 2;
-                    s.loss_ok[a] += fee + if q.limit == 1 || q.limit as i128 >= 5 * p { p * moved / U as i128 / 10 } else { worse };
+                    s.loss_ok[a] += fee + if q.limit == 1 || q.limit as i128 >= 5 * p { p * moved / U as i128 * (self.w.of_market(q.mkt, "imBps") - self.w.of_market(q.mkt, "mmBps")) as i128 / 10_000 } else { worse };
                     if honest[a] && !honest[b] { s.gain_ok += worse; }
                     // the limit book agreed to the prices of its orders; the PropAMM only sells dearer and buys cheaper than the mark
                     let resting = self.ds[d].orders.iter().flatten().filter(|o| o.0 == q.mkt && o.1 != q.buys)
@@ -1041,7 +1078,7 @@ impl Game {
                 if s.kind != "price" || s.steps.is_empty() { return false; }
                 let m = s.steps[0].0;
                 if self.w.of_market(m, "oiLong") < 60 * U { return false; }
-                poke(&mut self.w, m, 304, -40_000); poke(&mut self.w, m, 312, 40_000);
+                let by = env("BY", 40_000) as i64 * if env("TURN", 0) == 1 { -1 } else { 1 }; poke(&mut self.w, m, 304, -by); poke(&mut self.w, m, 312, by);
             }
             11 => { let Some(p) = self.g.props.iter().find(|p| !p.honest && p.kind < 3 && self.w.data(p.key)[4] == 0) else { return false };
                 let k = p.key; let mut a = self.w.svm.get_account(&k).unwrap(); a.data[4] = 1; self.w.svm.set_account(k, a).unwrap(); }
@@ -1110,6 +1147,11 @@ impl Game {
             let x = new[i] - old[i] - expected[i];
             if x < -TOL - s.loss_ok[i] && !(cut && s.kind == "resolve") { self.note(if any { "HONEST LOSES, SOMEBODY BROKE" } else { "HONEST LOSES" }, format!("{i} loses {} (agreed {})", -x, s.loss_ok[i])); }
         }
+        // funding and price, both ways: everybody whom nobody touched has what the model says
+        if s.kind == "price" && env("ONESIDED", 0) == 0 { for i in (0..n).filter(|i| !hit[*i] && !bad[*i] && !now_bad[*i]) {
+            let x = new[i] - old[i] - expected[i];
+            if x.abs() > TOL { self.note("PRICE STEP OFF", format!("{i} has {x} more than the model says")); }
+        } }
         let paid: i128 = before.iter().zip(self.shares()).map(|(a, b)| (a.0 as i128 - b.0 as i128).max(0)).sum();
         // a closing: the traders get what the buffers pay, and not more
         let mut fell = 0;
@@ -1192,7 +1234,7 @@ impl Game {
                     }
                     let (had, ix) = (coins(&self.w, self.men[i].tok), self.pool_ix(d, p, i, if bk { 8 } else { 2 }, &[held, 1]));
                     match self.w.send(ix, &[&me]) { Err(e) => self.note("END", format!("pool{d}.{p}: {i} cannot leave {e}")),
-                        Ok(_) => { let got = coins(&self.w, self.men[i].tok) - had; let v = mul(held, cash, total); if got + 2 < v { self.note("END", format!("pool{d}.{p}: {i} gets {got} of {v}")); } } }
+                        Ok(_) => { let got = coins(&self.w, self.men[i].tok) - had; let v = mul(held, cash, total); if got + if delay > 0 { TOL as u64 } else { 2 } < v { self.note("END", format!("pool{d}.{p}: {i} gets {got} of {v}")); } } }
                 } }
                 self.wait(wait);
             }
