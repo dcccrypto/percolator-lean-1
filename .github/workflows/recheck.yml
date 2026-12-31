@@ -1,5 +1,5 @@
-name: ci/recheck-1231-svm2
-on: { push: { branches: ["ci/recheck-1231-svm2"] } }
+name: ci/recheck-1231-flag
+on: { push: { branches: ["ci/recheck-1231-flag"] } }
 permissions: { contents: read }
 jobs:
   flag-on-main:
@@ -15,30 +15,3 @@ jobs:
       - name: the same example on the repair
         run: |
           cd svm && git fetch -q --depth 1 origin 489c754a165f988fcfa00b8348aad4e50e5a366c && git checkout -q FETCH_HEAD && bash .recheck/faults.sh
-  merges:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: "283-flag-join", ref: "489c754a165f988fcfa00b8348aad4e50e5a366c", kernel: "kernel" }
-    name: "merge-${{ matrix.name }}"
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "${{ matrix.ref }}" }
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: build-and-test.sh, unchanged
-        run: |
-          set -o pipefail
-          ./scripts/build-and-test.sh 2>&1 | tee all.log | grep -E "^===|^error|^✖|FAIL|panicked|^test result|PASS" | cut -c1-400 | tail -150
-      - name: all VM tests
-        if: always()
-        run: |
-          cargo test --release --manifest-path svm-runner/Cargo.toml --no-fail-fast > t.log 2>&1; rc=$?
-          grep -E "^test result|FAILED|panicked|^error|^    [a-z_0-9:]+$" t.log | head -120; exit $rc
-      - name: kernel proofs of certified files
-        if: always() && matrix.kernel == 'kernel'
-        run: |
-          set -o pipefail
-          ./scripts/check-certify-kernel.sh 2>&1 | grep -E "PASS|FAIL|^error" | cut -c1-300
