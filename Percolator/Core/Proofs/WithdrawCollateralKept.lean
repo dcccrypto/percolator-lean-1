@@ -20,7 +20,7 @@ theorem withdraw_kept (d : Call) (ok : d.ok) (funded : FundedTransfer d.vault.ol
   by_cases pfl : k = d.pfl.key
   · subst pfl
     refine .portfolio ⟨live, owned, size, marker⟩
-      ⟨?_, ?_, stays.2.2.trans size, capital_marker (p.pflAfter ok) marker⟩ p.linked.dexIs ?_
+      ⟨?_, ?_, stays.2.2.trans size, capital_marker (p.pflAfter ok) p.isPortfolio.2.2.1⟩ p.linked.dexIs ?_
     · change d.pfl.new.lamports ≠ 0
       rw [stays.2.1]
       exact live

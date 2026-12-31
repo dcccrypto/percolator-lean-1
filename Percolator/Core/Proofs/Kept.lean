@@ -20,15 +20,17 @@ open Percolator.Core.Audit (MarketOf Fits PortfolioAt MarketAt dexAt marketAt po
 /-- `s` owns the token account, or its owner gave `s` an allowance. -/
 def MaySpend (a : ChainAcct) (s : Pubkey) : Prop := a.splOwner = s ∨ (a.splDelegateOpt = 1 ∧ a.splDelegateKey = s)
 
-/-- The insurance does not fall, and what is lent stays. -/
-theorem insurance_more {sg : List Pubkey} {m m' : Rec.Market} (more : m.insurance.toNat ≤ m'.insurance.toNat)
-    (lent : m'.insFronted = m.insFronted) : Audit.Headline.InsuranceStays sg m m' :=
+/-- The cross-margin buffer does not fall, and what is lent stays. -/
+theorem crossMarginBuffer_more {sg : List Pubkey} {m m' : Rec.Market} (more : m.crossMarginBuffer.toNat ≤
+    m'.crossMarginBuffer.toNat)
+    (lent : m'.crossMarginLent = m.crossMarginLent) : Audit.Headline.CrossMarginBufferStays sg m m' :=
   fun _ => ⟨fun _ => Nat.add_le_add more (Nat.le_of_eq (congrArg UInt64.toNat lent.symm)), fun _ _ => more⟩
 
-/-- The market is not resolved afterwards, and its insurance with what it has lent does not fall. -/
-theorem insurance_open {sg : List Pubkey} {m m' : Rec.Market}
-    (sum : Audit.Headline.insurers m ≤ Audit.Headline.insurers m') (status : m'.status ≠ STATUS_RESOLVED) :
-    Audit.Headline.InsuranceStays sg m m' :=
+/-- The market is not resolved afterwards, and its cross-margin buffer with what it has lent does not fall. -/
+theorem crossMarginBuffer_open {sg : List Pubkey} {m m' : Rec.Market}
+    (sum : Audit.Headline.crossMarginTotal m ≤ Audit.Headline.crossMarginTotal m') (status : m'.status ≠
+        STATUS_RESOLVED) :
+    Audit.Headline.CrossMarginBufferStays sg m m' :=
   fun _ => ⟨fun _ => sum, fun resolved => absurd resolved status⟩
 
 inductive Changed (pid dex : Pubkey) (sg : List Pubkey) (vault k : Pubkey) (a a' : ChainAcct) : Prop where
@@ -37,7 +39,7 @@ inductive Changed (pid dex : Pubkey) (sg : List Pubkey) (vault k : Pubkey) (a a'
   | paid (eq : a' = { a with lamports := a'.lamports }) (more : a.lamports.toNat ≤ a'.lamports.toNat)
   /-- A record of the DEX is closed: no data is left. -/
   | closedMarket (was : MarketAt a pid) (mine : (Rec.Market.readBytes a.data).dex = dex) (gone : a'.data.size = 0)
-      (money : Audit.Headline.InsuranceStays sg (Rec.Market.readBytes a.data)
+      (money : Audit.Headline.CrossMarginBufferStays sg (Rec.Market.readBytes a.data)
         (Rec.Market.readBytes a'.data))
   | closedPortfolio (was : PortfolioAt a pid) (mine : (Rec.Portfolio.readBytes a.data).dex = dex)
       (gone : a'.data.size = 0)
@@ -45,7 +47,7 @@ inductive Changed (pid dex : Pubkey) (sg : List Pubkey) (vault k : Pubkey) (a a'
   | removed (empty : a.lamports = 0) (gone : a'.data.size = 0)
   | market (was : MarketAt a pid) (now : MarketAt a' pid) (mine : (Rec.Market.readBytes a.data).dex = dex)
       (rules : OnlyMarketCounters (Rec.Market.readBytes a.data) (Rec.Market.readBytes a'.data))
-      (money : Audit.Headline.InsuranceStays sg (Rec.Market.readBytes a.data)
+      (money : Audit.Headline.CrossMarginBufferStays sg (Rec.Market.readBytes a.data)
         (Rec.Market.readBytes a'.data))
   | portfolio (was : PortfolioAt a pid) (now : PortfolioAt a' pid) (mine : (Rec.Portfolio.readBytes a.data).dex = dex)
       (stays : (Rec.Portfolio.readBytes a'.data).dex = dex)
@@ -206,22 +208,22 @@ theorem Kept.other_portfolio (h : Kept pid dex sg c c') (was : PortfolioAt (c.ac
   | dex pre _ _ _ _ _ => exact absurd (pre.2.symm.trans was.2.2.1) sizes.2.2.1
   | token pre _ _ => exact absurd (pre.2.symm.trans was.2.2.1) token_size.2.1
 
-/-- 4e: without the insurance key, or without one at all, a market's insurance stays. -/
-theorem Kept.insurance (h : Kept pid dex sg c c') (was : MarketAt (c.acctOrEmpty k) pid) :
-    Audit.Headline.InsuranceStays sg (Audit.marketAt c k) (Audit.marketAt c' k) := by
+/-- 4e: without the cross-margin buffer key, or without one at all, a market's cross-margin buffer stays. -/
+theorem Kept.crossMarginBuffer (h : Kept pid dex sg c c') (was : MarketAt (c.acctOrEmpty k) pid) :
+    Audit.Headline.CrossMarginBufferStays sg (Audit.marketAt c k) (Audit.marketAt c' k) := by
   cases h k with
   | same eq =>
     have same : Audit.marketAt c' k = Audit.marketAt c k := by
       unfold Audit.marketAt
       rw [eq]
     rw [same]
-    exact insurance_more (Nat.le_refl _) rfl
+    exact crossMarginBuffer_more (Nat.le_refl _) rfl
   | paid eq _ =>
     have same : Audit.marketAt c' k = Audit.marketAt c k := by
       unfold Audit.marketAt
       rw [eq]
     rw [same]
-    exact insurance_more (Nat.le_refl _) rfl
+    exact crossMarginBuffer_more (Nat.le_refl _) rfl
   | closedMarket _ _ _ money => exact money
   | closedPortfolio p _ _ => exact absurd (p.2.2.1.symm.trans was.2.2.1) sizes.1
   | removed empty _ => exact absurd empty was.1

@@ -188,14 +188,14 @@ def oneBroke : World := ⟨0, [lost 1 9, lost 2 0]⟩
 def twoBroke : World := ⟨0, [lost 1 9, lost 2 9]⟩
 def ending : World := ⟨0, [{ lost 1 9 with status := STATUS_WINDDOWN, last := 50 }]⟩
 def newerBroke : World := ⟨4, [lost 1 9, lost 2 9]⟩
-/-- A position that lost 9 and has 5, in a market whose buffer has 10. -/
-def short : Spec := { lost 1 9 with buffer := 10 }
-def bufferPays : World := ⟨0, [short]⟩
-/-- The same for who is short: once the buffer pays, once there is none. -/
+/-- A position that lost 9 and has 5, in a market whose bankruptcy buffer has 10. -/
+def short : Spec := { lost 1 9 with bankruptcyBuffer := 10 }
+def bankruptcyBufferPays : World := ⟨0, [short]⟩
+/-- The same for who is short: once the bankruptcy buffer pays, once there is none. -/
 def shortSide : Spec := { short with side := SIDE_SHORT }
-def shortNoBuffer : Spec := { shortSide with buffer := 0 }
-/-- A gain of 4 in a resolved market that pays in full, and whose buffer has a key. -/
-def keyed : Spec := { claim 1 with pool := 4, num := 4, den := 4, buffer := 10, bufferKey := 8 }
+def shortNoBankruptcyBuffer : Spec := { shortSide with bankruptcyBuffer := 0 }
+/-- A gain of 4 in a resolved market that pays in full, and whose bankruptcy buffer has a key. -/
+def keyed : Spec := { claim 1 with pool := 4, num := 4, den := 4, bankruptcyBuffer := 10, bankruptcyBufferKey := 8 }
 
 /-! Reading through a function is much faster for the kernel than walking the list of bytes each time. -/
 
@@ -271,9 +271,9 @@ theorem oneBroke_ : Holds oneBroke := holds!
 theorem twoBroke_ : Holds twoBroke := holds!
 theorem ending_ : Holds ending := holds!
 theorem newerBroke_ : Holds newerBroke := holds!
-theorem bufferPays_ : Holds bufferPays := holds!
+theorem bankruptcyBufferPays_ : Holds bankruptcyBufferPays := holds!
 theorem shortSide_ : Holds ⟨0, [shortSide]⟩ := holds!
-theorem shortNoBuffer_ : Holds ⟨0, [shortNoBuffer]⟩ := holds!
+theorem shortNoBankruptcyBuffer_ : Holds ⟨0, [shortNoBankruptcyBuffer]⟩ := holds!
 theorem keyed_ : Holds ⟨0, [keyed]⟩ := holds!
 
 /-- The position of `s`, a member of the list. -/

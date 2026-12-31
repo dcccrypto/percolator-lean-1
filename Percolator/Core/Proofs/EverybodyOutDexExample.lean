@@ -95,16 +95,23 @@ theorem premisesMet : Reached Percolator.Core.program dep (chain silent) ∧ Dex
     simp only [List.map_cons, List.map_nil, one, two, three]
     decide +kernel
 
-/-- The sentence at these premises: calls that nobody signs release both markets, then the three withdraw, and none of
-them has a position or money left in the DEX. -/
-theorem allLeave : ∃ calls c₁ c', Unsigned dep.progId (chain silent) calls c₁ ∧
+/-- The next slot is later: the wind-downs start now, and the markets are resolved then. -/
+private theorem next : (chain silent).slot ≤ (chain silent).slot + 1 ∧
+    (chain silent).slot < (chain silent).slot + 1 := by
+  decide +kernel
+
+/-- The sentence at these premises: calls that nobody signs release both markets, one slot apart, then the three
+withdraw, and none of them has a position or money left in the DEX. -/
+theorem allLeave : ∃ first calls c₀ c₁ c', Unsigned dep.progId (chain silent) first c₀ ∧
+    Unsigned dep.progId { c₀ with slot := (chain silent).slot + 1 } calls c₁ ∧
     (∀ m ∈ [market, second], Released c₁ dep.progId dex m) ∧
     Leave dep.progId dex c₁ (asking c₁ ([ann, bob, cleo].map fun p => (p, into p))) c' ∧
     ∀ p ∈ [ann, bob, cleo], positions c' p = [] ∧ Headline.money c' p = 0 := by
   obtain ⟨reached, is, signs, few, order, over, holders, can, -⟩ := premisesMet
-  obtain ⟨calls, c₁, c', -, run, released, -, leave, -, all⟩ := everybodyLeavesTheDex dep (chain silent) dex
-    [market, second] [ann, bob, cleo] into reached is signs few order over holders can
-  exact ⟨calls, c₁, c', run, released, leave, fun p member => ⟨(all p member).1, (all p member).2.1⟩⟩
+  obtain ⟨first, calls, c₀, c₁, c', -, -, wound, run, released, -, leave, -, all⟩ := everybodyLeavesTheDex dep
+    (chain silent) dex [market, second] [ann, bob, cleo] into _ reached is signs few order over holders can next.1
+    (.inl next.2)
+  exact ⟨first, calls, c₀, c₁, c', wound, run, released, leave, fun p member => ⟨(all p member).1, (all p member).2.1⟩⟩
 
 end Percolator.Core.Proofs.EverybodyOutDexExample
 

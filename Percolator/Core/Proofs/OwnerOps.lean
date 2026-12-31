@@ -445,7 +445,7 @@ theorem market_meets_iff (d : CloseMkt) : d.Meets (closeMarketBase d.c.slot) ↔
     UInt64.ofNat d.ix.size = 1 ∧ d.mkt.before.status = STATUS_RESOLVED ∧
     d.mkt.before.rentTo = d.dest.key ∧ (d.mkt.before.activeLegs = 0 ∧ d.mkt.before.totalPosPnl = 0 ∧
         d.mkt.before.realizedPool = 0 ∧
-      d.mkt.before.insurance = 0 ∧ d.mkt.before.buffer = 0 ∧ d.mkt.before.rewardAccrued = 0) := by
+      d.mkt.before.crossMarginBuffer = 0 ∧ d.mkt.before.bankruptcyBuffer = 0 ∧ d.mkt.before.rewardAccrued = 0) := by
   have specs : (∀ p ∈ (closeMarketBase d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
       d.mkt.writable ∧ MarketAt d.mkt.old d.pid ∧ d.dest.writable := by
     spec_facts [closeMarketBase, Rec.Market.account, Rec.Market.accountOf]
@@ -454,10 +454,10 @@ theorem market_meets_iff (d : CloseMkt) : d.Meets (closeMarketBase d.c.slot) ↔
       UInt64.ofNat d.ix.size = 1 ∧ d.mkt.before.status = STATUS_RESOLVED ∧
       d.mkt.before.rentTo = d.dest.key ∧ (d.mkt.before.activeLegs = 0 ∧ d.mkt.before.totalPosPnl = 0 ∧
           d.mkt.before.realizedPool = 0 ∧
-        d.mkt.before.insurance = 0 ∧ d.mkt.before.buffer = 0 ∧ d.mkt.before.rewardAccrued = 0) := by
+        d.mkt.before.crossMarginBuffer = 0 ∧ d.mkt.before.bankruptcyBuffer = 0 ∧ d.mkt.before.rewardAccrued = 0) := by
     simp only [closeMarketBase]
     reads_ok [Rec.Market.eval_q.status, Rec.Market.eval_q.activeLegs, Rec.Market.eval_q.totalPosPnl,
-      Rec.Market.eval_q.realizedPool, Rec.Market.eval_q.insurance, Rec.Market.eval_q.buffer,
+      Rec.Market.eval_q.realizedPool, Rec.Market.eval_q.crossMarginBuffer, Rec.Market.eval_q.bankruptcyBuffer,
       Rec.Market.eval_q.rewardAccrued,
       Rec.Market.q.rentTo]
     simp only [and_assoc]
@@ -478,19 +478,19 @@ theorem market_met (d : CloseMkt) (ok : d.ok) : d.Meets (closeMarketBase d.c.slo
 theorem market_onlyIf : CloseMkt.OnlyIf := by
   intro d ok
   obtain ⟨meets, room⟩ := market_met d ok
-  obtain ⟨count, distinct, ⟨wm, record, wd⟩, len, status, rent, legs, gains, pool, ins, buffer, rewards⟩ :=
+  obtain ⟨count, distinct, ⟨wm, record, wd⟩, len, status, rent, legs, gains, pool, ins, bankruptcyBuffer, rewards⟩ :=
     (market_meets_iff d).mp meets
   exact ⟨count, distinct, (d.ix_size_iff 1 (by decide)).mp len, wm, wd, record, status, rent, legs, gains, pool, ins,
-    buffer, rewards, room⟩
+    bankruptcyBuffer, rewards, room⟩
 
 theorem market_works : CloseMkt.Works := by
-  intro d ⟨count, distinct, one, wm, wd, record, status, rent, legs, gains, pool, ins, buffer, rewards, room⟩
+  intro d ⟨count, distinct, one, wm, wd, record, status, rent, legs, gains, pool, ins, bankruptcyBuffer, rewards, room⟩
   exact d.meets_closes_routed closeMarketBase 0 CloseMarket.dest routes_market (market_safe _)
     (market_bounded _) ⟨_, List.Mem.head _, rfl, rfl⟩ ⟨_, List.Mem.tail _ (List.Mem.head _), rfl, rfl⟩
     (by change (0 : Fin 2) ≠ 1; decide) (fun _ _ _ => rfl) (fun _ => ⟨_, List.Mem.head _, rfl, rfl⟩)
     (fun p listed => (List.not_mem_nil listed).elim) (show UInt64.toNat 1 ≤ d.ix.size by rw [one]; decide)
     ((market_meets_iff d).mpr ⟨count, distinct, ⟨wm, record, wd⟩, (d.ix_size_iff 1 (by decide)).mpr one, status,
-      rent, legs, gains, pool, ins, buffer, rewards⟩) room
+      rent, legs, gains, pool, ins, bankruptcyBuffer, rewards⟩) room
 
 /-- What a successful close left. -/
 theorem market_closed (d : CloseMkt) (ok : d.ok) :
@@ -518,7 +518,7 @@ theorem market_money :
     ∀ dex vault, vault ≠ d.mkt.key → MoneyBooked d.pid dex vault [d.mkt.key] d.c d.after := by
   intro d ok dex vault apart
   obtain ⟨closed, paid, _, only⟩ := market_closed d ok
-  obtain ⟨_, _, ⟨_, record, _⟩, _, _, _, _, _, pool, ins, buffer, rewards⟩ :=
+  obtain ⟨_, _, ⟨_, record, _⟩, _, _, _, _, _, pool, ins, bankruptcyBuffer, rewards⟩ :=
     (market_meets_iff d).mp (market_met d ok).1
   obtain ⟨_, _, size, _⟩ := record
   have size' : (d.c.acctOrEmpty d.mkt.key).data.size = Rec.Market.size.toNat := size
@@ -527,9 +527,9 @@ theorem market_money :
     have := h.2.1
     rw [size'] at this
     exact absurd this (by decide)
-  have sum : d.mkt.before.realizedPool.toNat + d.mkt.before.insurance.toNat + d.mkt.before.rewardAccrued.toNat +
-      d.mkt.before.buffer.toNat = 0 := by
-    rw [pool, ins, rewards, buffer]
+  have sum : d.mkt.before.realizedPool.toNat + d.mkt.before.crossMarginBuffer.toNat + d.mkt.before.rewardAccrued.toNat +
+      d.mkt.before.bankruptcyBuffer.toNat = 0 := by
+    rw [pool, ins, rewards, bankruptcyBuffer]
     rfl
   unfold owedBy
   dsimp only

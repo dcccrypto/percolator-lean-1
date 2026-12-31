@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.MarketRows
 import Percolator.Core.Proofs.CoveredStays
 import Percolator.Core.Proofs.PaysStep
@@ -5,9 +6,9 @@ import Percolator.Core.Proofs.PaysStep
 /-!
 # Never 7 and 8, for every row of the table: a market lends only up to its limit, and its prices move only in Op 4
 
-Only the refresh and mode 0 lend: they pay a gain only when the market's funds, which count no more of the insurance
-than the limit leaves, cover all gains. Every other row leaves what is lent or repays it. Only the price row changes
-the price, its slot or an index (`PricesStay`). The table and the sentences are in `RowTables.lean`.
+Only the refresh and mode 0 lend: they pay a gain only when the market's funds, which count no more of the cross-margin
+buffer than the limit leaves, cover all gains. Every other row leaves what is lent or repays it. Only the price row
+changes the price, its slot or an index (`PricesStay`). The table and the sentences are in `RowTables.lean`.
 -/
 set_option autoImplicit false
 
@@ -18,9 +19,9 @@ open Percolator.Core.Audit Percolator.Core.Audit.Never Percolator.Core.Audit.Pos
 open Percolator.Core.Proofs.Never
 
 /-- What a market has lent. -/
-def lent (c : Chain) (k : Pubkey) : Nat := (marketAt c k).insFronted.toNat
+def lent (c : Chain) (k : Pubkey) : Nat := (marketAt c k).crossMarginLent.toNat
 def limitOf (m : Rec.Market) : Nat :=
-  min (m.insurance.toNat + m.insFronted.toNat) Positions.most * m.maxFrontBps.toNat / BPS_DEN.toNat
+  min (m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) Positions.most * m.maxFrontBps.toNat / BPS_DEN.toNat
 /-- What is lent did not grow, or is within the limit. -/
 def Lends (c c' : Chain) (k : Pubkey) : Prop := lent c k < lent c' k → lent c' k ≤ limitOf (marketAt c' k)
 
@@ -155,11 +156,27 @@ theorem closePortfolio_lend : LendStep IxOp.closeAccount :=
     · rw [List.mem_singleton.mp m]
       exact .data (congrArg (·.data) paid)
 
+open Percolator.Core.Audit Percolator.Core.Audit.OwnerOps in
+theorem closeEmptied_lend : LendStep IxOp.closeEmptied :=
+  of_within Percolator.Core.itself fun d ok _ dex k is => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+    have done : call.ok := ok
+    have old := (CloseEmptiedText.onlyIf call done).2.2.2.2.2.1
+    obtain ⟨-, paid, -, only⟩ := CloseEmptiedText.closed call done
+    refine of_keys [call.pfl.key, call.taker.key]
+      (fun x out => call.after_of_onlyChanges done only out) fun m => ?_
+    rcases List.mem_cons.mp m with here | m
+    · exact absurd here (not_size is old.2.2.1 sizes.2.1)
+    · rw [List.mem_singleton.mp m]
+      exact .data (congrArg (·.data) paid)
+
 /-! ### Rows that change one market -/
 
 /-- The market's record afterwards lends no more. -/
 theorem of_record {c c' : Chain} {k x : Pubkey} {a b : Rec.Market} (before : marketAt c x = a)
-    (after : marketAt c' x = b) (le : b.insFronted.toNat ≤ a.insFronted.toNat) (prices : SamePrices a b)
+    (after : marketAt c' x = b) (le : b.crossMarginLent.toNat ≤ a.crossMarginLent.toNat) (prices : SamePrices a b)
     (here : k = x) : Within c c' k := by
   refine ⟨.le ?_, fun _ => ?_⟩
   · unfold lent
@@ -179,7 +196,7 @@ theorem price_lend : LendStep IxOp.updateOracle :=
     obtain ⟨_, -, now, -, -, only⟩ := price_written call done
     by_cases here : k = call.mkt.key
     · refine .inr ⟨.le (Nat.le_of_eq ?_), rfl, ?_, ?_⟩
-      · change (marketAt call.after k).insFronted.toNat = (marketAt call.c k).insFronted.toNat
+      · change (marketAt call.after k).crossMarginLent.toNat = (marketAt call.c k).crossMarginLent.toNat
         rw [here, show marketAt call.after call.mkt.key = call.mkt.after from rfl, now]
         rfl
       · change (marketAt call.c k).oracleAuth ∈ call.sg
@@ -206,7 +223,7 @@ theorem windDown_lend : LendStep IxOp.startWindDown :=
       exact ⟨rfl, rfl, rfl, rfl⟩
 
 open Percolator.Core.Audit.Resolve in
-theorem settled_lent (m : Rec.Market) : (settled m).insFronted = m.insFronted ∧ SamePrices m (settled m) := by
+theorem settled_lent (m : Rec.Market) : (settled m).crossMarginLent = m.crossMarginLent ∧ SamePrices m (settled m) := by
   unfold settled Percolator.Core.Audit.Resolve.handOn
   split
   · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -260,13 +277,13 @@ theorem deposit_lend (kind : Audit.PayIn.Goal) :
     rcases m with here | here | here
     · cases kind with
       | portfolio => exact absurd here (not_size is takes.1.2.2.1 sizes.2.1)
-      | insurance =>
+      | crossMarginBuffer =>
         have gained : marketAt call.after call.goal.key = { marketAt call.c call.goal.key with
-            insurance := (marketAt call.c call.goal.key).insurance + call.amount } := got
+            crossMarginBuffer := (marketAt call.c call.goal.key).crossMarginBuffer + call.amount } := got
         exact of_record rfl gained (Nat.le_refl _) ⟨rfl, rfl, rfl, rfl⟩ here
-      | buffer =>
+      | bankruptcyBuffer =>
         have gained : marketAt call.after call.goal.key = { marketAt call.c call.goal.key with
-            buffer := (marketAt call.c call.goal.key).buffer + call.amount } := got
+            bankruptcyBuffer := (marketAt call.c call.goal.key).bankruptcyBuffer + call.amount } := got
         exact of_record rfl gained (Nat.le_refl _) ⟨rfl, rfl, rfl, rfl⟩ here
     · exact absurd here (not_size is moves.source.2.1 sizes.1)
     · exact absurd here (not_size is moves.destination.2.1 sizes.1)
@@ -352,22 +369,23 @@ theorem portfolio_within {op : UInt8} (r : PortfolioText.Call op) (which : r.isR
   have money := Proofs.PortfolioMoney.marketMoney r which happ l inside
   have shape : (marketAt r.after l.market).maxFrontBps = (r.m l).maxFrontBps ∧
       SamePrices (r.m l) (marketAt r.after l.market) := by
-    by_cases broke : r.Broke l
-    · have close : r.isClose := which.resolve_left fun refresh =>
-        Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke
-      obtain ⟨moved, -⟩ := Proofs.PortfolioMoney.othersInTheMarket r close happ l inside broke
+    by_cases goes : r.Goes l
+    · have close : r.isClose := goes.elim And.left And.left
+      obtain ⟨moved, -⟩ := Proofs.PortfolioMoney.othersInTheMarket r close happ l inside goes
       unfold OnlyMoneyAndSides at moved
       rw [moved]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · have moved := ((Proofs.PortfolioThen.positionsStay r which happ).1 l inside broke).1
+    · have broke : ¬ r.Broke l := fun broke => goes (.inl ⟨which.resolve_left fun refresh =>
+        Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke, broke⟩)
+      have moved := ((Proofs.PortfolioThen.positionsStay r which happ).1 l inside broke fun s => goes (.inr s)).1
       unfold OnlyMoneyMoved at moved
       rw [moved]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   rw [← here]
-  obtain ⟨-, insurance, fronted, -⟩ := money
+  obtain ⟨-, crossMarginBuffer, loan, -⟩ := money
   refine ⟨fun grew => ?_, fun _ => shape.2⟩
-  have before : lent r.c l.market = (r.m l).insFronted.toNat := rfl
-  have after : lent r.after l.market = (marketAt r.after l.market).insFronted.toNat := rfl
+  have before : lent r.c l.market = (r.m l).crossMarginLent.toNat := rfl
+  have after : lent r.after l.market = (marketAt r.after l.market).crossMarginLent.toNat := rfl
   have view : marketAt r.after l.market = marketAt r.after l.market := rfl
   rw [before, after] at grew
   rw [after, view]
@@ -380,11 +398,12 @@ theorem portfolio_within {op : UInt8} (r : PortfolioText.Call op) (which : r.isR
     split
     · exact .inr (by omega)
     · exact .inr (by omega)
-  have insured : (marketAt r.after l.market).insurance.toNat + (marketAt r.after l.market).insFronted.toNat =
-      (r.m l).insurance.toNat + (r.m l).insFronted.toNat := by omega
+  have crossMarginBacked : (marketAt r.after l.market).crossMarginBuffer.toNat + (marketAt r.after
+      l.market).crossMarginLent.toNat =
+      (r.m l).crossMarginBuffer.toNat + (r.m l).crossMarginLent.toNat := by omega
   unfold funds at paid
   unfold limitOf
-  rw [shape.1, insured, show BPS_DEN.toNat = 10000 from rfl] at *
+  rw [shape.1, crossMarginBacked, show BPS_DEN.toNat = 10000 from rfl] at *
   omega
 
 theorem refresh_lend : LendStep IxOp.refreshLeg :=

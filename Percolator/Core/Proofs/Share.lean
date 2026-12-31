@@ -6,9 +6,8 @@ import Percolator.Core.Proofs.PortfolioClose
 
 A side has `contracts` open and its traders hold `units`. `Shared` says that there are at most 1000 units for a
 contract, or that the side has no contract left. A fill keeps it (`move_keeps_share`), and so does closing a broke
-position in a market that stays active (`close_keeps_share`). Where it would not, the market leaves `active` in the
-same call. The side whose own units change never loses its last contract while units are left; only the OTHER side of a
-closing can. -/
+position in a market that stays active (`close_keeps_share`): where a side would keep too few, neither side keeps
+any. -/
 set_option autoImplicit false
 
 namespace Percolator.Core.Proofs.Share
@@ -17,7 +16,7 @@ open Percolator Percolator.Core Percolator.Core.Impl
 open Percolator.Core.Impl.Settle (Side)
 open Percolator.Core.Impl.TradeSides (move)
 open Percolator.Core.Impl.Portfolio
-open Percolator.Core.Audit.Positions (ShareKept UNITS_PER_CONTRACT CutTooFar)
+open Percolator.Core.Audit.Positions (ShareKept UNITS_PER_CONTRACT)
 open Percolator.Core.Proofs.Portfolio Percolator.Core.Proofs.Settle
 
 /-- A side is never larger in contracts than in units, and has at most 1000 units for a contract unless it has no
@@ -27,15 +26,12 @@ def Shared (contracts units : Nat) : Prop := contracts ≤ units ∧ ShareKept c
 theorem _root_.Percolator.Core.Audit.Positions.ShareKept.fewer {c u u' : Nat} (h : ShareKept c u) (le : u' ≤ u) :
     ShareKept c u' := Or.imp id (Nat.le_trans le) h
 
-/-- The program's test says so: where it does not end `active`, both sides keep their share. -/
-theorem shareKept_of_not_cut {n own other : Nat} (h : ¬ CutTooFar n own other) :
-    ShareKept n own ∧ ShareKept n other := by
-  have one : ADL_ONE.toNat = 1000000000 := rfl
-  have min : ADL_MIN.toNat = 1000000 := rfl
-  unfold CutTooFar at h
-  rw [one, min] at h
+/-- What `Portfolio` (13) says both sides keep has the share on both sides. -/
+theorem shareKept_kept (n own other : Nat) :
+    ShareKept (if n * UNITS_PER_CONTRACT < max own other then 0 else n) own ∧
+      ShareKept (if n * UNITS_PER_CONTRACT < max own other then 0 else n) other := by
   unfold ShareKept UNITS_PER_CONTRACT
-  omega
+  split <;> omega
 
 /-- The ratio of units to contracts does not get worse, so the limit holds again. -/
 theorem of_ratio {U C U' C' : Nat} (s : Shared C U) (pos : 0 < C) (le : C' ≤ U') (r : U' * C ≤ U * C') :
@@ -163,12 +159,9 @@ theorem close_keeps_share {q q' : Position} (h : (close q).eval = .ok q')
     (own : Shared q.side.contracts.toNat q.side.units.toNat)
     (other : Shared q.rest.contracts.toNat q.rest.units.toNat)
     (part : q.trader.units.toNat ≤ q.side.units.toNat) (stays : q'.terms.active = true) :
-    Shared q'.side.contracts.toNat q'.side.units.toNat ∧
-      Shared q'.rest.contracts.toNat q'.rest.units.toNat ∧
-      (0 < q.side.contracts.toNat → q'.side.contracts.toNat = 0 → q'.side.units.toNat = 0) := by
-  obtain ⟨-, -, -, -, -, -, -, -, few, left, units, -, -, others, act, rest⟩ := close_ok small h
-  rw [ite_eq_left stays] at rest
-  obtain ⟨-, -, fine⟩ := act.mp stays
+    Shared q'.side.contracts.toNat q'.side.units.toNat ∧ Shared q'.rest.contracts.toNat q'.rest.units.toNat := by
+  obtain ⟨-, -, -, -, -, -, -, -, few, left, units, -, -, others, -, rest⟩ := close_ok small h
+  rw [ite_eq_left stays] at left rest
   have le := own.1
   have W : contractsDown q.side q.trader.units + q.side.units.toNat ≤
       q.side.contracts.toNat + q.side.units.toNat ∧
@@ -179,22 +172,11 @@ theorem close_keeps_share {q q' : Position} (h : (close q).eval = .ok q')
     · omega
     · have := held_bounds le part rfl (by omega)
       omega
-  rw [same] at other rest
-  unfold TooFar at fine
-  unfold Shared ShareKept UNITS_PER_CONTRACT at *
-  refine ⟨⟨by omega, by omega⟩, ⟨?_, by rw [others]; omega⟩, fun pos gone => ?_⟩
-  · rw [others]
-    have := other.1
-    omega
-  · have le := own.1
-    have whole : q.side.units.toNat ≤ q.trader.units.toNat := by
-      have closed : contractsDown q.side q.trader.units = q.side.contracts.toNat := by omega
-      unfold contractsDown at closed
-      split at closed <;> rename_i full <;> rw [UInt64.le_iff_toNat_le] at full
-      · omega
-      · have low := (held_bounds own.1 part rfl (by omega)).1
-        rw [closed, Nat.mul_comm q.side.contracts.toNat] at low
-        exact Nat.le_of_mul_le_mul_right low pos
-    omega
+  rw [same] at other
+  have both := shareKept_kept (q.side.contracts.toNat - contractsDown q.side q.trader.units)
+    q'.side.units.toNat q.rest.units.toNat
+  have whole := other.1
+  rw [left, rest, others]
+  refine ⟨⟨?_, both.1⟩, ⟨?_, both.2⟩⟩ <;> unfold bothKeep <;> split <;> omega
 
 end Percolator.Core.Proofs.Share

@@ -36,7 +36,7 @@ def posWords (at_ : UInt64) (x : TradeFill.Position) : Contract.Words :=
 /-- What `fillWords` stores. -/
 def fillOut (v : Filled) : Contract.Words :=
   [(0, v.book.long.contracts), (8, v.book.long.units), (16, v.book.short.contracts), (24, v.book.short.units),
-    (32, v.book.pool.cash), (40, v.book.pool.insurance), (48, v.book.pool.owed), (56, v.book.pool.lent),
+    (32, v.book.pool.cash), (40, v.book.pool.crossMarginBuffer), (48, v.book.pool.owed), (56, v.book.pool.lent),
     (64, v.book.openLegs), (72, v.book.fees), (80, v.book.premium), (88, v.book.premiumSlot),
     (96, v.book.fundingOwed)] ++
   posWords 160 v.a ++ posWords 240 v.b ++

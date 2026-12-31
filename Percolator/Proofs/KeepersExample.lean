@@ -7,9 +7,9 @@ import Percolator.Core.Proofs.PortfolioAgain
 /-!
 # An example that meets all premises of `PaidMeansSameResult`
 
-One market with an empty pool and no insurance to lend, two winners (7 each) and one loser (14). In the order winner A,
-loser, winner B, A, the first refresh pays A nothing: the market cannot. In the order loser, A, B it is paid at once.
-In both, everybody is paid at the end.
+One market with an empty pool and no cross-margin buffer to lend, two winners (7 each) and one loser (14). In the order
+winner A, loser, winner B, A, the first refresh pays A nothing: the market cannot. In the order loser, A, B it is paid
+at once. In both, everybody is paid at the end.
 -/
 set_option autoImplicit false
 
@@ -440,7 +440,7 @@ theorem place_at {d : Chain} {S : List Pubkey} (x : At d S) (p : Pubkey) (m : p 
 
 /-- The market's money, from what is unpaid. -/
 theorem money_at {d : Chain} {S : List Pubkey} (x : At d S) :
-    OnlyMoneyMoved M (marketAt d mk) ∧ (marketAt d mk).insurance.toNat = 0 ∧
+    OnlyMoneyMoved M (marketAt d mk) ∧ (marketAt d mk).crossMarginBuffer.toNat = 0 ∧
     (marketAt d mk).totalPosPnl.toNat = (S.map fun q => unpaid d q 0).sum ∧
     (marketAt d mk).realizedPool.toNat + (S.map fun q => paidSoFar start d q 0).sum =
       (S.map fun q => loss start q 0).sum := by
@@ -468,8 +468,8 @@ theorem money_at {d : Chain} {S : List Pubkey} (x : At d S) :
     have off (i : Nat) (h : i < 4) := x.inv.off mk out i (by
       intro o mo
       simp only [List.mem_cons, List.not_mem_nil, or_false] at mo
-      have : Rec.Market.realizedPoolOff.toNat = 360 ∧ Rec.Market.insuranceOff.toNat = 368 ∧
-          Rec.Market.totalPosPnlOff.toNat = 376 ∧ Rec.Market.insFrontedOff.toNat = 384 := by decide
+      have : Rec.Market.realizedPoolOff.toNat = 360 ∧ Rec.Market.crossMarginBufferOff.toNat = 368 ∧
+          Rec.Market.totalPosPnlOff.toNat = 376 ∧ Rec.Market.crossMarginLentOff.toNat = 384 := by decide
       omega)
     refine ⟨owner.trans market.2.1.1, (x.inv.size mk out).trans market.2.1.2.1, ?_, ?_⟩
     · have : byteArrayReadU32 (d.acctOrEmpty mk).data 0 = byteArrayReadU32 (start.acctOrEmpty mk).data 0 := by
@@ -482,14 +482,15 @@ theorem money_at {d : Chain} {S : List Pubkey} (x : At d S) :
   have lim := (x.sane.2.2.1 mk is).1
   have limits := lim.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   have zero : (marketAt d mk).maxFrontBps = 0 := by rw [only]; rfl
-  have lent : (marketAt d mk).insFronted.toNat = 0 := by
+  have lent : (marketAt d mk).crossMarginLent.toNat = 0 := by
     rw [limits.2.1 zero]
     rfl
-  have ins := a.insured
+  have ins := a.crossMarginBacked
   have cash := a.cash
   have owed := a.owed
   rw [market.1] at ins cash owed
-  have m0 : M.insurance.toNat = 0 ∧ M.insFronted.toNat = 0 ∧ M.realizedPool.toNat = 0 ∧ M.totalPosPnl.toNat = 0 := by
+  have m0 : M.crossMarginBuffer.toNat = 0 ∧ M.crossMarginLent.toNat = 0 ∧ M.realizedPool.toNat = 0 ∧
+      M.totalPosPnl.toNat = 0 := by
     decide +kernel
   have u0 : (S.map fun q => unpaid start q 0).sum = 0 := by
     refine List.sum_eq_zero_iff_forall_eq_nat.mpr fun v mv => ?_
@@ -538,8 +539,8 @@ theorem step {d : Chain} {S : List Pubkey} (x : At d S) (p : Pubkey) (m : p ∈ 
     have off (i : Nat) (h : i < 4) := x.inv.off mk out i (by
       intro o mo
       simp only [List.mem_cons, List.not_mem_nil, or_false] at mo
-      have : Rec.Market.realizedPoolOff.toNat = 360 ∧ Rec.Market.insuranceOff.toNat = 368 ∧
-          Rec.Market.totalPosPnlOff.toNat = 376 ∧ Rec.Market.insFrontedOff.toNat = 384 := by decide
+      have : Rec.Market.realizedPoolOff.toNat = 360 ∧ Rec.Market.crossMarginBufferOff.toNat = 368 ∧
+          Rec.Market.totalPosPnlOff.toNat = 376 ∧ Rec.Market.crossMarginLentOff.toNat = 384 := by decide
       omega)
     refine ⟨⟨owner.trans market.2.1.1, (x.inv.size mk out).trans market.2.1.2.1, ?_, ?_⟩, ?_⟩
     · have : byteArrayReadU32 (d.acctOrEmpty mk).data 0 = byteArrayReadU32 (start.acctOrEmpty mk).data 0 := by
@@ -707,6 +708,8 @@ theorem step {d : Chain} {S : List Pubkey} (x : At d S) (p : Pubkey) (m : p ∈ 
     obtain ⟨i, hi, ha, isL, isA⟩ := table.records 0 (by decide) taken
     have mem : L[i] ∈ r.mine := table.perm.mem_iff.mp (List.getElem_mem hi)
     have notBroke := Percolator.Core.Proofs.PortfolioMoney.brokeIsRefused r rfl happened _ mem
+    have notGoes : ¬ r.Goes L[i] := fun goes => goes.elim (fun broke => notBroke broke.2)
+      (fun spent => absurd spent.1 (show IxOp.refreshLeg ≠ IxOp.liquidate by decide))
     have isL : L[i] = slot d p 0 := isL
     have isA : A[i] = slot r.after p 0 := isA
     unfold unpaid
@@ -715,7 +718,7 @@ theorem step {d : Chain} {S : List Pubkey} (x : At d S) (p : Pubkey) (m : p ∈ 
       rw [← isA, none]
       change 0 = gn - pays cash (owed - unpaid d p 0 + gn) gn
       rw [← paid, ← result.1, ← isL, done.2, Nat.sub_self]
-    · have now := (table.stays i hi ha notBroke done).unpaid
+    · have now := (table.stays i hi ha notGoes done).unpaid
       rw [isA, isL] at now
       rw [now, result.1, paid]
       rfl

@@ -163,7 +163,7 @@ theorem kind_of {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (is : P
 
 theorem within_of {c : Chain} {pid dex k : Pubkey} (sane : Sane c pid dex) (isM : MarketOf c pid dex k) :
     TradeFine.Within (termsOf (marketAt c k)) (bookOf (marketAt c k)) := by
-  obtain ⟨-, oiL, oiS, -, -, -, -, notional, ⟨-, mmim⟩, imb, -, -, minm, -⟩ := sane.limits k isM
+  obtain ⟨-, oiL, oiS, -, -, -, -, notional, ⟨-, mmim, -⟩, imb, -, -, minm, -⟩ := sane.limits k isM
   have maxOi : MAX_OI.toNat = 10 ^ 13 := by decide
   have most : MAX_MKT_NOTIONAL.toNat = 10 ^ 17 := by decide
   have pos : POS_SCALE.toNat = 1000000 := by decide

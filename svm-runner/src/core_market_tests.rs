@@ -1,4 +1,5 @@
-//! Core on the real virtual machine: what a market does with fees, funding, its insurance and its buffer.
+//! Core on the real virtual machine: what a market does with fees, funding, its cross-margin buffer and its bankruptcy
+//! buffer.
 use super::*;
 use crate::new_market::Terms;
 use crate::world::*;
@@ -124,17 +125,18 @@ fn a_late_update_carries_the_rest() {
     w.check();
 }
 
-/// Insurance pays a winner before the loser has paid, up to half of it. What the loser and the buffer pay later goes to
-/// the insurance first.
+/// The cross-margin buffer pays a winner before the loser has paid, up to half of it. What the loser and the bankruptcy
+/// buffer pay later goes to the cross-margin buffer first.
 #[test]
-fn insurance_lends_to_a_winner() {
+fn cross_margin_buffer_lends_to_a_winner() {
     let mut w = World::new();
     let btc = w.market_with(&Terms { max_front_bps: 5_000, ..w.terms() });
-    w.donate(DEPOSIT_INSURANCE, btc, 80 * U);
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, btc, 80 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     let (ann, bob) = (w.owner(40 * U), w.owner(200 * U));
     w.trade(btc, &ann, &bob, 4 * U).unwrap();
-    let pots = |w: &World| ["insurance", "insFronted", "buffer", "realizedPool"].map(|p| w.of_market(btc, p) / U);
+    let pots = |w: &World| ["crossMarginBuffer", "crossMarginLent", "bankruptcyBuffer",
+        "realizedPool"].map(|p| w.of_market(btc, p) / U);
     w.prices_without_keeper(&[(btc, 91 * U)]);
     w.refresh(bob.pfl);
     assert_eq!((w.money(&bob), pots(&w)), (236 * U, [44, 36, 50, 0]));
@@ -148,7 +150,103 @@ fn insurance_lends_to_a_winner() {
     w.check();
 }
 
-/// The loser is $80 short and there is no buffer. Both winners get the same share, whoever comes first.
+/// A cross-margin buffer that a gain needs stays. What is above that can leave.
+#[test]
+fn cross_margin_buffer_stays_for_a_gain() {
+    let mut w = World::new();
+    let cross_margin_funder = Keypair::new();
+    let btc = w.market_with(&Terms { cross_margin_buffer_auth: cross_margin_funder.pubkey(), ..w.terms() });
+    let (ann, bob) = (w.owner(200 * U), w.owner(200 * U));
+    w.trade(btc, &ann, &bob, 4 * U).unwrap();
+    w.prices_without_keeper(&[(btc, 88 * U)]);
+    w.refresh(bob.pfl); // Ann has not paid: the market owes Bob $48
+    assert_eq!(w.of_market(btc, "totalPosPnl"), 48 * U);
+    w.donate(DEPOSIT_CROSS_MARGIN_BUFFER, btc, 200 * U);
+    // half of the cross-margin buffer can be lent, so $96 stay for the $48
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &cross_margin_funder.pubkey(), 0);
+    let take = |w: &World, amount| w.pay_ix(WITHDRAW_CROSS_MARGIN_BUFFER, btc, cross_margin_funder.pubkey(), tok,
+        amount);
+    w.refused(take(&w, 104 * U + 1), &[&cross_margin_funder], "the gain needs it");
+    let (units, _) = w.send(take(&w, 104 * U), &[&cross_margin_funder]).unwrap();
+    println!("       [core] cross-margin buffer above what a gain needs: {units} CU");
+    w.refused(take(&w, 1), &[&cross_margin_funder], "the gain needs the rest");
+    w.check();
+}
+
+/// While positions are open the bankruptcy buffer keeps the market's share of their worth. What is above that can
+/// leave.
+#[test]
+fn the_bankruptcy_buffer_keeps_its_share() {
+    let mut w = World::new();
+    let backer = Keypair::new();
+    let btc = w.market_with(&Terms { bankruptcy_buffer_auth: backer.pubkey(), min_bankruptcy_buffer_bps: 500,
+        ..w.terms() });
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
+    let (ann, bob) = (w.owner(200 * U), w.owner(200 * U));
+    w.trade(btc, &ann, &bob, 4 * U).unwrap();
+    // 5% of the $400 that are open
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &backer.pubkey(), 0);
+    let take = |w: &World, amount| w.pay_ix(WITHDRAW_BANKRUPTCY_BUFFER, btc, backer.pubkey(), tok, amount);
+    w.refused(take(&w, 30 * U + 1), &[&backer], "below the share");
+    let (units, _) = w.send(take(&w, 30 * U), &[&backer]).unwrap();
+    println!("       [core] bankruptcy buffer above the share: {units} CU");
+    w.refused(take(&w, 1), &[&backer], "the share stays");
+    // a new position is not refused, though the bankruptcy buffer is now below the share
+    w.trade(btc, &ann, &bob, U).unwrap();
+    w.refused(take(&w, 1), &[&backer], "below the share, nothing leaves");
+    w.trade(btc, &bob, &ann, 5 * U).unwrap();
+    assert_eq!(w.of_market(btc, "activeLegs"), 0);
+    w.send(take(&w, 20 * U), &[&backer]).unwrap();
+    assert_eq!(w.of_market(btc, "bankruptcyBuffer"), 0);
+    w.check();
+}
+
+/// A market with a share of 0 keeps nothing: the whole bankruptcy buffer leaves with positions open.
+#[test]
+fn a_share_of_nothing() {
+    let mut w = World::new();
+    let backer = Keypair::new();
+    let btc = w.market_with(&Terms { bankruptcy_buffer_auth: backer.pubkey(), ..w.terms() });
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
+    let (ann, bob) = (w.owner(200 * U), w.owner(200 * U));
+    w.trade(btc, &ann, &bob, 4 * U).unwrap();
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &backer.pubkey(), 0);
+    w.send(w.pay_ix(WITHDRAW_BANKRUPTCY_BUFFER, btc, backer.pubkey(), tok, 50 * U), &[&backer]).unwrap();
+    w.check();
+}
+
+/// Ann is long 4 coins and broke, and Dan is long one unit beside her. The one unit that would be left is too few for
+/// Bob's side, so nobody keeps a contract, and the market stays open: the bankruptcy buffer is not empty (#481).
+/// Nothing leaves the bankruptcy buffer until the units are cleared. Then positions open again.
+#[test]
+fn a_speck_does_not_end_the_market() {
+    let mut w = World::new();
+    let backer = Keypair::new();
+    let btc = w.market_with(&Terms { bankruptcy_buffer_auth: backer.pubkey(), ..w.terms() });
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
+    w.prices(&[(btc, 130 * U)]);
+    let (ann, bob, dan) = (w.owner(52 * U), w.owner(1_000 * U), w.owner(10 * U));
+    w.trade(btc, &ann, &bob, 4 * U).unwrap();
+    w.trade(btc, &dan, &bob, 1).unwrap();
+    w.prices_without_keeper(&[(btc, 112 * U)]);
+    w.send(w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap();
+    let left = w.of_market(btc, "bankruptcyBuffer");
+    assert_eq!(["status", "oiLong", "oiShort"].map(|p| w.of_market(btc, p)), [ACTIVE, 0, 0]);
+    assert!(left > 0);
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &backer.pubkey(), 0);
+    let take = |w: &World, amount| w.pay_ix(WITHDRAW_BANKRUPTCY_BUFFER, btc, backer.pubkey(), tok, amount);
+    w.refused(take(&w, 1), &[&backer], "units without a contract are not cleared");
+    for o in [&dan, &bob] {
+        w.refresh(o.pfl);
+        w.send(w.clear_ix(btc, o.pfl), &[]).unwrap();
+    }
+    w.trade(btc, &dan, &bob, U / 100).unwrap();
+    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "bankruptcyBuffer")), (ACTIVE, left));
+    w.send(take(&w, left), &[&backer]).unwrap();
+    w.check();
+}
+
+/// The loser is $80 short and there is no bankruptcy buffer. Both winners get the same share, whoever comes first.
 #[test]
 fn a_shortfall_is_shared() {
     for first in [0, 1] {
@@ -168,6 +266,8 @@ fn a_shortfall_is_shared() {
             w.refresh(o.pfl);
             assert_eq!(w.money(o), 200 * U, "nobody is paid before the end");
         }
+        w.refused(w.market_ix(RESOLVE, btc), &[], "in the slot of the wind-down");
+        w.wait(1);
         w.send(w.market_ix(RESOLVE, btc), &[]).unwrap();
         for o in order {
             w.send(w.claim_ix(btc, o.pfl), &[]).unwrap();
@@ -178,11 +278,11 @@ fn a_shortfall_is_shared() {
 }
 
 /// Ann is the only long, against three shorts of Bob and one of Cat, who has only `cats` dollars. Then Ann is closed as
-/// broke, the buffer pays the $20 that are missing, and the shorts stand against nobody.
+/// broke, the bankruptcy buffer pays the $20 that are missing, and the shorts stand against nobody.
 fn shorts_against_nobody(cats: u64) -> (World, Address, Owner, Owner) {
     let mut w = World::new();
     let btc = w.market();
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     w.prices(&[(btc, 130 * U)]);
     let (ann, bob, cat) = (w.owner(52 * U), w.owner(1_000 * U), w.owner(cats * U));
     w.trade(btc, &ann, &bob, 4 * U).unwrap();
@@ -190,7 +290,8 @@ fn shorts_against_nobody(cats: u64) -> (World, Address, Owner, Owner) {
     w.trade(btc, &bob, &cat, U).unwrap();
     w.prices_without_keeper(&[(btc, 112 * U)]);
     w.send(w.whole_portfolio_ix(vec![12], ann.pfl), &[]).unwrap();
-    assert_eq!(["status", "buffer", "oiLong", "oiShort"].map(|p| w.of_market(btc, p)), [ACTIVE, 30 * U, 0, 0]);
+    assert_eq!(["status", "bankruptcyBuffer", "oiLong", "oiShort"].map(|p| w.of_market(btc, p)), [ACTIVE, 30 * U, 0,
+        0]);
     (w, btc, bob, cat)
 }
 
@@ -204,22 +305,22 @@ fn a_side_without_the_other() {
     }
     assert_eq!((w.money(&cat), w.money(&bob)), (88 * U, 1_084 * U));
     w.trade(btc, &cat, &bob, U).unwrap();
-    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "buffer")), (ACTIVE, 30 * U));
+    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "bankruptcyBuffer")), (ACTIVE, 30 * U));
     w.check();
 }
 
-/// The same with a short that is broke itself. The buffer pays the $2 and the market stays open: a side that had no
-/// contract before cannot be cut further (#56, item 10).
+/// The same with a short that is broke itself. The bankruptcy buffer pays the $2 and the market stays open: a side that
+/// had no contract before cannot be cut further (#56, item 10).
 #[test]
 fn a_broke_side_without_the_other() {
     let (mut w, btc, bob, cat) = shorts_against_nobody(10);
     w.send(w.whole_portfolio_ix(vec![12], cat.pfl), &[]).unwrap();
-    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "buffer")), (ACTIVE, 28 * U));
+    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "bankruptcyBuffer")), (ACTIVE, 28 * U));
     w.refresh(bob.pfl);
     w.send(w.clear_ix(btc, bob.pfl), &[]).unwrap();
     let (dan, eve) = (w.owner(100 * U), w.owner(100 * U));
     w.trade(btc, &dan, &eve, U).unwrap();
-    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "buffer")), (ACTIVE, 28 * U));
+    assert_eq!((w.of_market(btc, "status"), w.of_market(btc, "bankruptcyBuffer")), (ACTIVE, 28 * U));
     w.check();
 }
 
@@ -230,7 +331,7 @@ fn a_broke_side_without_the_other() {
 fn dust_keeps_its_margin() {
     let mut w = World::new();
     let btc = w.market_with(&Terms { min_mm: U, ..w.terms() });
-    w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
     let (ann, bob, cat) = (w.owner(40 * U), w.owner(500 * U), w.owner(300 * U));
     let (dan, eve, fay) = (w.owner(10 * U), w.owner(10 * U), w.owner(10 * U));
     w.trade(btc, &ann, &bob, 4 * U).unwrap();
@@ -282,13 +383,14 @@ fn out_at_the_real_price() {
     w.check();
 }
 
-/// The maintenance margin pays five full price moves in which no keeper comes. Eight are too many: the buffer pays.
+/// The maintenance margin pays five full price moves in which no keeper comes. Eight are too many: the bankruptcy
+/// buffer pays.
 #[test]
 fn five_moves_without_a_keeper() {
     for moves in [5, 8] {
         let mut w = World::new();
         let btc = w.market();
-        w.donate(DEPOSIT_BUFFER, btc, 50 * U);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 50 * U);
         let (ann, bob) = (w.owner(100 * U), w.owner(1_000 * U));
         w.trade(btc, &bob, &ann, 10 * U).unwrap();
         w.prices(&[(btc, 104_700_000)]); // $53 are left, and $52.35 is the maintenance margin
@@ -303,22 +405,22 @@ fn five_moves_without_a_keeper() {
         if moves == 5 {
             w.refused(close, &[], "she can pay");
             w.refresh(ann.pfl);
-            assert_eq!((w.money(&ann), w.of_market(btc, "buffer")), (100 * U - owes, 50 * U));
+            assert_eq!((w.money(&ann), w.of_market(btc, "bankruptcyBuffer")), (100 * U - owes, 50 * U));
         } else {
             w.send(close, &[]).unwrap();
-            assert_eq!((w.money(&ann), w.of_market(btc, "buffer")), (0, 150 * U - owes));
+            assert_eq!((w.money(&ann), w.of_market(btc, "bankruptcyBuffer")), (0, 150 * U - owes));
         }
         w.check();
     }
 }
 
-/// Two losses in two markets, and no keeper came. Both are paid out of the same purse, and no buffer pays for a trader
-/// who still has money. (In the old Core the order of the refreshes could make a buffer pay.)
+/// Two losses in two markets, and no keeper came. Both are paid out of the same purse, and no bankruptcy buffer pays
+/// for a trader who still has money. (In the old Core the order of the refreshes could make a bankruptcy buffer pay.)
 #[test]
 fn two_losses_and_one_purse() {
     let mut w = World::new();
     let (btc, eth) = (w.market(), w.market());
-    w.donate(DEPOSIT_BUFFER, btc, 1_000 * U);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, btc, 1_000 * U);
     let (ann, bob) = (w.owner(2_000 * U), w.owner(5_000 * U));
     w.trade(btc, &bob, &ann, 10 * U).unwrap();
     w.trade(eth, &ann, &bob, 180 * U).unwrap();
@@ -326,6 +428,6 @@ fn two_losses_and_one_purse() {
     let close = w.whole_portfolio_ix(vec![12], ann.pfl);
     w.refused(close, &[], "she can pay both");
     w.refresh(ann.pfl);
-    assert_eq!((w.money(&ann), w.of_market(btc, "buffer")), (800 * U, 1_000 * U));
+    assert_eq!((w.money(&ann), w.of_market(btc, "bankruptcyBuffer")), (800 * U, 1_000 * U));
     w.check();
 }

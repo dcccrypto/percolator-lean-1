@@ -179,7 +179,7 @@ theorem withdraw_record (d : Withdraw.Call) (ok : d.ok) :
   obtain ⟨p⟩ : Nonempty (Withdraw.Did d) := ⟨Withdraw.did ok⟩
   have new := p.pflAfter ok
   have only := (Withdraw.yourFreeMoneyPays d ok).2.1
-  refine ⟨?_, ?_, only.2.2.trans was.2.2.1, Withdraw.capital_marker new was.2.2.2⟩
+  refine ⟨?_, ?_, only.2.2.trans was.2.2.1, Withdraw.capital_marker new was.2.2.1⟩
   · rw [only.2.1]
     exact was.1
   · rw [only.2.1]
@@ -194,7 +194,7 @@ theorem withdraw_step (small : Small w) (who : Who) (to owner : Pubkey) (n : UIn
     (like : b.owner = (w.of who).owner ∧ b.lamports = (w.of who).lamports ∧ b.lamports ≠ 0)
     (will : IsBody b Rec.Portfolio.accountSize Rec.Portfolio.marker)
     (record : let old := Rec.Portfolio.readBytes (w.of who).data
-      { old with capital := old.capital - n } = Rec.Portfolio.readBytes b.data)
+      { old with bankrupt := 0, capital := old.capital - n } = Rec.Portfolio.readBytes b.data)
     (places : ∀ j < 8, positionIn b.data j = positionIn (w.of who).data j)
     (sums : left.toNat + n.toNat = held.toNat ∧ now_.toNat = had.toNat + n.toNat) (slot : w'.slot = w.slot)
     (known : ∀ m ∈ withdrawMetas who to, m.isWritable = true → m.key ∈ keys)

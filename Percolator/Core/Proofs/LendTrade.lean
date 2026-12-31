@@ -1,5 +1,5 @@
 import Percolator.Core.Proofs.LendRows
-import Percolator.Core.Proofs.InsurersStep
+import Percolator.Core.Proofs.CrossMarginTotalStep
 
 /-!
 # Never 7 and 8 for the trades and the takeover
@@ -26,11 +26,11 @@ private theorem of_fill {c c' : Chain} {k : Pubkey} {b : Book}
   refine ⟨fun grew => ?_, fun _ => view ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
   unfold lent limitOf at *
   rw [view] at grew ⊢
-  change (marketAt c k).insFronted.toNat < b.pool.lent.toNat at grew
-  change b.pool.lent.toNat ≤ min (b.pool.insurance.toNat + b.pool.lent.toNat) Positions.most *
+  change (marketAt c k).crossMarginLent.toNat < b.pool.lent.toNat at grew
+  change b.pool.lent.toNat ≤ min (b.pool.crossMarginBuffer.toNat + b.pool.lent.toNat) Positions.most *
     (marketAt c k).maxFrontBps.toNat / BPS_DEN.toNat
   rw [total]
-  change b.pool.lent.toNat ≤ max (marketAt c k).insFronted.toNat _ at most
+  change b.pool.lent.toNat ≤ max (marketAt c k).crossMarginLent.toNat _ at most
   rw [Nat.max_def] at most
   split at most
   · exact most
@@ -54,7 +54,7 @@ theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {dex k : Pu
   obtain ⟨gains, other, m', x', y', p', q', -, -, run, -, market, -, -, rest⟩ := done.calculation
   by_cases here : k = h.market
   · subst here
-    exact of_fill (Insurers.takeover_lent run) market
+    exact of_fill (CrossMarginTotal.takeover_lent run) market
   · have notOne : ∀ p, PortfolioOf h.before h.pid h.dex p → k ≠ p := fun p was e =>
       absurd (was.2.1.symm.trans (e ▸ is.2.1)) (by decide)
     refine .account (rest k ?_)

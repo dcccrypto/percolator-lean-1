@@ -13,7 +13,7 @@ open Percolator.Core.Proofs.Never
 /-- What a market of before must be afterwards. -/
 def Good (c c' : Chain) (k : Pubkey) : Prop :=
   OnlyMarketCounters (marketAt c k) (marketAt c' k) ∧ (marketAt c k).status ≤ (marketAt c' k).status ∧
-  (marketAt c' k).status ≤ STATUS_RESOLVED
+  (marketAt c' k).status ≤ STATUS_RESOLVED ∧ Dated c.slot (marketAt c k) (marketAt c' k)
 
 /-- One account: a market stays one, and a new one is active. -/
 def Last (c c' : Chain) (pid k : Pubkey) : Prop :=
@@ -21,7 +21,10 @@ def Last (c c' : Chain) (pid k : Pubkey) : Prop :=
   (∀ dex, MarketOf c' pid dex k → MarketOf c pid dex k ∨ (marketAt c' k).status = STATUS_ACTIVE)
 
 theorem markets_of {c c' : Chain} {pid : Pubkey} (each : ∀ k, Last c c' pid k) : MarketsLast pid c c' :=
-  ⟨fun dex k is => .inl ((each k).1 dex is), fun dex k is => (each k).2 dex is⟩
+  ⟨fun dex k is =>
+      have ⟨now, rules, up, most, _⟩ := (each k).1 dex is
+      .inl ⟨now, rules, up, most⟩,
+    fun dex k is => (each k).2 dex is, fun dex k is _ => ((each k).1 dex is).2.2.2.2⟩
 
 /-! ### The kinds of account -/
 
@@ -38,7 +41,7 @@ theorem Last.same {c c' : Chain} {pid k : Pubkey} (statuses : Statuses c pid)
   refine ⟨fun dex old => ⟨(is dex).mpr old, ?_⟩, fun dex new => .inl ((is dex).mp new)⟩
   unfold Good
   rw [market]
-  exact ⟨rfl, UInt8.le_refl _, statuses dex k old⟩
+  exact ⟨rfl, UInt8.le_refl _, statuses dex k old, .inl ⟨rfl, rfl⟩⟩
 
 /-- Neither before nor afterwards an account of a market's length. -/
 theorem Last.none {c c' : Chain} {pid k : Pubkey} (before : (c.acctOrEmpty k).data.size ≠ Rec.Market.size.toNat)
@@ -50,8 +53,7 @@ theorem Last.market {c c' : Chain} {pid dex k : Pubkey} (statuses : Statuses c p
     (owner : (c'.acctOrEmpty k).owner = pid) (size : (c'.acctOrEmpty k).data.size = Rec.Market.size.toNat)
     (marker : byteArrayReadU32 (c'.acctOrEmpty k).data 0 = Rec.Market.marker)
     (rules : OnlyMarketCounters (marketAt c k) (marketAt c' k))
-    (status : (marketAt c' k).status = (marketAt c k).status ∨
-      ((marketAt c k).status ≤ (marketAt c' k).status ∧ (marketAt c' k).status ≤ STATUS_RESOLVED)) :
+    (dated : Dated c.slot (marketAt c k) (marketAt c' k)) :
     Last c c' pid k := by
   have dexSame : (marketAt c' k).dex = (marketAt c k).dex := by
     change (marketAt c' k).dex = (marketAt c k).dex
@@ -59,9 +61,13 @@ theorem Last.market {c c' : Chain} {pid dex k : Pubkey} (statuses : Statuses c p
   have new : ∀ x, MarketOf c pid x k → MarketOf c' pid x k := fun x is =>
     ⟨owner, size, marker, dexSame.trans is.2.2.2⟩
   refine ⟨fun x is => ⟨new x is, rules, ?_⟩, fun x is => .inl ⟨was.1, was.2.1, was.2.2.1, dexSame ▸ is.2.2.2⟩⟩
-  rcases status with kept | both
+  refine And.imp_right (fun most => ⟨most, dated⟩) ?_
+  rcases dated with ⟨kept, -⟩ | ⟨before, after, -⟩ | ⟨before, after, -⟩
   · exact ⟨kept ▸ UInt8.le_refl _, kept ▸ statuses x k is⟩
-  · exact both
+  · rw [before, after]
+    decide
+  · rw [before, after]
+    decide
 
 /-- No market before; afterwards it is active, if it is one. -/
 theorem Last.new {c c' : Chain} {pid k : Pubkey} (none : ∀ dex, ¬ MarketOf c pid dex k)
@@ -95,12 +101,19 @@ theorem of_after {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} (d : Atte
       · have found : (removeEmptied d.c d.committed).accts k = some a := by
           simp only [removeEmptied, get, gone, ↓reduceIte]
         simp only [Chain.acctOrEmpty, found, get]
-  refine ⟨fun dex k is => .inl ?_, fun dex k is => ?_⟩
+  refine ⟨fun dex k is => .inl ?_, fun dex k is => ?_, fun dex k is _ => ?_⟩
+  rotate_left 2
+  · obtain ⟨now, -, -, -, dated⟩ := (each k).1 dex is
+    have view : marketAt d.committed k = marketAt d.after k := by
+      unfold marketAt
+      rw [there k now.2.1]
+    exact view ▸ dated
   · obtain ⟨now, good⟩ := (each k).1 dex is
     have eq := there k now.2.1
-    unfold Good MarketOf marketAt at *
+    obtain ⟨rules, up, most, -⟩ := good
+    unfold MarketOf marketAt at *
     rw [eq]
-    exact ⟨now, good⟩
+    exact ⟨now, rules, up, most⟩
   · have lives : (d.committed.acctOrEmpty k).lamports ≠ 0 := (sane dex).2.2.2 k (.inr (.inl is))
     have eq : d.after.acctOrEmpty k = d.committed.acctOrEmpty k := d.after_acct ok (.inl lives)
     have new : MarketOf d.after d.pid dex k := by

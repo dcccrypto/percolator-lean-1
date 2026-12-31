@@ -149,7 +149,7 @@ theorem after_passes {c : Chain} {pid dex p q vault : Pubkey} {maker : Bool} (sa
   · rw [walked.state]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rw [atSlot, offers, List.map_map]
-    change (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).insurance.toNat +
+    change (fills.map fun f => (f.m c).realizedPool.toNat + (f.m c).crossMarginBuffer.toNat +
       (f.m c).rewardAccrued.toNat).sum + (portfolioAt c p).capital.toNat + (portfolioAt c p).totalLockedMm.toNat +
       (portfolioAt c q).capital.toNat + (portfolioAt c q).totalLockedMm.toNat < _
     omega

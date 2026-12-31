@@ -258,7 +258,7 @@ theorem withdrawCollateral : OpMoney IxOp.withdrawCollateral := by
   have longNew : (call.after.acctOrEmpty call.pfl.key).data.size = Rec.Portfolio.accountSize.toNat :=
     stays.2.2.trans was.2.2.1
   have new : PortfolioOf call.after call.pid call.dex.key call.pfl.key := by
-    refine ⟨?_, longNew, Proofs.Withdraw.capital_marker (p.pflAfter done) was.2.2.2, dexNew⟩
+    refine ⟨?_, longNew, Proofs.Withdraw.capital_marker (p.pflAfter done) was.2.2.1, dexNew⟩
     change call.pfl.new.owner = call.pid
     rw [stays.2.1]
     exact was.2.1

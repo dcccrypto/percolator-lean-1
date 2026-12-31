@@ -3,7 +3,7 @@
 use super::*;
 
 /// The size of a market account.
-pub(crate) const MARKET_SIZE: usize = 456;
+pub(crate) const MARKET_SIZE: usize = 472;
 /// No key: "nobody".
 pub(crate) const NOBODY: Address = Address::new_from_array([0; 32]);
 
@@ -21,9 +21,10 @@ pub(crate) struct Terms {
     pub funding_cfg: u64,
     pub max_front_bps: u64,
     pub reward_recipient: Address,
-    pub insurance_auth: Address,
-    pub buffer_auth: Address,
+    pub cross_margin_buffer_auth: Address,
+    pub bankruptcy_buffer_auth: Address,
     pub rent_to: Address,
+    pub min_bankruptcy_buffer_bps: u64,
 }
 
 impl Terms {
@@ -33,7 +34,9 @@ impl Terms {
         Terms {
             im_bps: 1000, mm_bps: 500, liq_fee_bps: 100, trade_fee_bps: 0, max_move_bps: 75,
             max_oi: 1_000_000 * POS_SCALE, max_staleness: 200, min_mm: 1, funding_cfg: 0, max_front_bps: 5000,
-            reward_recipient: creator, insurance_auth: NOBODY, buffer_auth: NOBODY, rent_to: creator,
+            reward_recipient: creator, cross_margin_buffer_auth: NOBODY, bankruptcy_buffer_auth: NOBODY,
+                rent_to: creator,
+            min_bankruptcy_buffer_bps: 0,
         }
     }
 
@@ -45,9 +48,10 @@ impl Terms {
         ] {
             data.extend_from_slice(&number.to_le_bytes());
         }
-        for key in [self.reward_recipient, self.insurance_auth, self.buffer_auth, self.rent_to] {
+        for key in [self.reward_recipient, self.cross_margin_buffer_auth, self.bankruptcy_buffer_auth, self.rent_to] {
             data.extend_from_slice(key.as_ref());
         }
+        data.extend_from_slice(&self.min_bankruptcy_buffer_bps.to_le_bytes());
         data
     }
 }

@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.TakeoverRow
 import Percolator.Core.Proofs.TradeSignedRow
 import Percolator.Core.Proofs.TradeWithMatcherRow
@@ -99,8 +100,8 @@ theorem deposit_quiet (kind : Audit.PayIn.Goal) : QuietStep kind.op :=
       | portfolio =>
         rw [here]
         exact .places fun j within => legs rfl j within
-      | insurance => exact absurd here (not_size is takes.1.2.2.1 sizes.2.1)
-      | buffer => exact absurd here (not_size is takes.1.2.2.1 sizes.2.1)
+      | crossMarginBuffer => exact absurd here (not_size is takes.1.2.2.1 sizes.2.1)
+      | bankruptcyBuffer => exact absurd here (not_size is takes.1.2.2.1 sizes.2.1)
     · exact absurd here (not_size is moves.source.2.1 sizes.1)
     · exact absurd here (not_size is moves.destination.2.1 sizes.1)⟩
 
@@ -183,6 +184,23 @@ theorem closePortfolio_quiet : QuietStep IxOp.closeAccount :=
       change call.pfl.before.owner ∈ call.sg
       rw [owns]
       exact signed
+    · rw [List.mem_singleton.mp m]
+      exact .data (congrArg (·.data) paid)⟩
+
+open Percolator.Core.Audit Percolator.Core.Audit.OwnerOps in
+theorem closeEmptied_quiet : QuietStep IxOp.closeEmptied :=
+  ⟨_, Percolator.Core.itself, fun d ok dex p _ is _ => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+    have done : call.ok := ok
+    obtain ⟨shut, paid, -, only⟩ := CloseEmptiedText.closed call done
+    refine of_keys [call.pfl.key, call.taker.key]
+      (fun k out => call.after_of_onlyChanges done only out) fun m => ?_
+    rcases List.mem_cons.mp m with here | m
+    · rw [here]
+      refine .same ((CloseEmptiedText.positions_empty ?_).trans (CloseEmptiedText.positions_before call done).symm)
+      exact (gone call done _ shut.2.1 shut.2.2).1
     · rw [List.mem_singleton.mp m]
       exact .data (congrArg (·.data) paid)⟩
 
@@ -277,7 +295,7 @@ theorem quietSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, op ≠ IxOp.r
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
   rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
-    ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
+    ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
   all_goals first
     | exact absurd rfl a
     | exact absurd rfl b
@@ -290,17 +308,18 @@ theorem quietSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, op ≠ IxOp.r
     | exact newPfl_quiet
     | exact deposit_quiet .portfolio
     | exact withdraw_quiet
-    | exact deposit_quiet .insurance
-    | exact potPayout_quiet .insurance
+    | exact deposit_quiet .crossMarginBuffer
+    | exact potPayout_quiet .crossMarginBuffer
     | exact clear_quiet
     | exact windDown_quiet
     | exact resolve_quiet
     | exact claim_quiet
     | exact closePortfolio_quiet
+    | exact closeEmptied_quiet
     | exact potPayout_quiet .reward
     | exact matcher_quiet
-    | exact deposit_quiet .buffer
-    | exact potPayout_quiet .buffer
+    | exact deposit_quiet .bankruptcyBuffer
+    | exact potPayout_quiet .bankruptcyBuffer
     | exact closeMarket_quiet
 
 /-- A new row of the table makes this fail until it has its own. -/

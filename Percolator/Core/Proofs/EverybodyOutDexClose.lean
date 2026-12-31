@@ -27,7 +27,8 @@ private theorem clear_one {c : Chain} {pid dex vault p mkt : Pubkey} (h : Proofs
       ∀ m, MarketOf c pid dex m → (marketAt c' m).status = (marketAt c m).status ∧
         (∀ side, index (marketAt c' m) side = index (marketAt c m) side) ∧
         (marketAt c' m).totalPosPnl = (marketAt c m).totalPosPnl ∧
-        (marketAt c' m).realizedPool = (marketAt c m).realizedPool ∧ gainKept c' m p = gainKept c m p := by
+        (marketAt c' m).realizedPool = (marketAt c m).realizedPool ∧ gainKept c' m p = gainKept c m p ∧
+        (marketAt c' m).windDownSlot = (marketAt c m).windDownSlot := by
   have different : mkt ≠ p := fun e => absurd (is.2.1.symm.trans (e ▸ h.is.2.1)) (by decide)
   have nodup : ([writable mkt, writable p].map TxAccMeta.key).Nodup := by
     simp [writable, different]
@@ -137,11 +138,12 @@ private theorem clear_one {c : Chain} {pid dex vault p mkt : Pubkey} (h : Proofs
       (∀ side, index (marketAt r.after m) side = index (marketAt c m) side) ∧
       (marketAt r.after m).totalPosPnl = (marketAt c m).totalPosPnl ∧
       (marketAt r.after m).realizedPool = (marketAt c m).realizedPool ∧
-      gainKept r.after m p = gainKept c m p := fun m x => by
+      gainKept r.after m p = gainKept c m p ∧
+      (marketAt r.after m).windDownSlot = (marketAt c m).windDownSlot := fun m x => by
     have gain := legsNow.2.2 m (dexIs.symm ▸ x)
     by_cases same : m = mkt
     · subst same
-      exact ⟨books.2.1, books.2.2.1, books.2.2.2.1, books.2.2.2.2, gain⟩
+      exact ⟨books.2.1, books.2.2.1, books.2.2.2.1, books.2.2.2.2.1, gain, books.2.2.2.2.2⟩
     · have acct : marketAt r.after m = marketAt c m := by
         unfold marketAt
         rw [outside m fun inside => ?_]
@@ -149,7 +151,7 @@ private theorem clear_one {c : Chain} {pid dex vault p mkt : Pubkey} (h : Proofs
         · exact same first
         · exact absurd (x.2.1.symm.trans (List.mem_singleton.mp inside ▸ h.is.2.1)) (by decide)
       rw [acct]
-      exact ⟨rfl, fun _ => rfl, rfl, rfl, gain⟩
+      exact ⟨rfl, fun _ => rfl, rfl, rfl, gain, rfl⟩
   have old : ∀ x ∈ positions r.after p, x.market ≠ mkt → x ∈ positions c p := legsNow.1
   have flat : ∀ x ∈ positions r.after p, x.market = mkt → x.side = SIDE_FLAT ∧ x.lockedMm = 0 := legsNow.2.1
   refine ⟨r.after, fun m c'' next => Proofs.Exit.of_call Percolator.Core.itself r rfl ok next, holderNow, way,
@@ -177,7 +179,8 @@ private theorem clear_all {pid dex vault p : Pubkey} {markets : List Pubkey} : �
       ∀ m ∈ markets, (marketAt c' m).status = (marketAt c m).status ∧
         (∀ side, index (marketAt c' m) side = index (marketAt c m) side) ∧
         (marketAt c' m).totalPosPnl = (marketAt c m).totalPosPnl ∧
-        (marketAt c' m).realizedPool = (marketAt c m).realizedPool ∧ gainKept c' m p = gainKept c m p := by
+        (marketAt c' m).realizedPool = (marketAt c m).realizedPool ∧ gainKept c' m p = gainKept c m p ∧
+        (marketAt c' m).windDownSlot = (marketAt c m).windDownSlot := by
   intro todo
   induction todo with
   | nil =>
@@ -185,7 +188,7 @@ private theorem clear_all {pid dex vault p : Pubkey} {markets : List Pubkey} : �
     exact ⟨0, c, Nat.le_refl _, .done _, h.ready,
       ⟨rfl, fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩, legs,
       fun l m => Decidable.byContradiction fun o => List.not_mem_nil (open_ l m o), inside, rfl,
-      fun _ _ => ⟨rfl, fun _ => rfl, rfl, rfl, rfl⟩⟩
+      fun _ _ => ⟨rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩⟩
   | cons mkt rest ih =>
     intro c h legs over inside open_
     by_cases still : ∃ l ∈ positions c p, l.market = mkt ∧ l.side ≠ SIDE_FLAT
@@ -212,7 +215,7 @@ private theorem clear_all {pid dex vault p : Pubkey} {markets : List Pubkey} : �
       have one := market1 m (over m x).1
       have more := market' m x
       exact ⟨more.1.trans one.1, fun side => (more.2.1 side).trans (one.2.1 side), more.2.2.1.trans one.2.2.1,
-        more.2.2.2.1.trans one.2.2.2.1, more.2.2.2.2.trans one.2.2.2.2⟩
+        more.2.2.2.1.trans one.2.2.2.1, more.2.2.2.2.1.trans one.2.2.2.2.1, more.2.2.2.2.2.trans one.2.2.2.2.2⟩
     · obtain ⟨n, c', few, rest'⟩ := ih h legs over inside (fun x member o => by
         refine (List.mem_cons.mp (open_ x member o)).resolve_left fun e => still ⟨x, member, e, o⟩)
       exact ⟨n, c', by simp only [List.length_cons]; omega, rest'⟩
@@ -225,7 +228,8 @@ theorem one_holder {c : Chain} {pid dex vault p : Pubkey} {markets : List Pubkey
     ∃ n c', n ≤ 9 ∧ Unsigned pid c n c' ∧ Proofs.Exit.Ready c' pid dex vault ∧ Way c c' pid dex [p] ∧
       Flat c' p ∧ (∀ l' ∈ positions c' p, l'.market ∈ markets) ∧
       Headline.money c p ≤ Headline.money c' p + lossNow c p ∧
-      ∀ m ∈ markets, ((marketAt c m).status = STATUS_WINDDOWN → (marketAt c' m).status = STATUS_WINDDOWN) ∧
+      ∀ m ∈ markets, ((marketAt c m).status ≠ STATUS_ACTIVE → (marketAt c' m).status = (marketAt c m).status ∧
+          (marketAt c' m).windDownSlot = (marketAt c m).windDownSlot) ∧
         ((marketAt c' m).status = STATUS_WINDDOWN ∨ (marketAt c' m).status = STATUS_RESOLVED) ∧
         (∀ side, index (marketAt c' m) side = index (marketAt c m) side) ∧
         (marketAt c m).realizedPool.toNat ≤ (marketAt c' m).realizedPool.toNat ∧
@@ -238,10 +242,24 @@ theorem one_holder {c : Chain} {pid dex vault p : Pubkey} {markets : List Pubkey
     rcases (over _ (inside l has)).2 with down | resolved
     · exact .inl down
     · exact .inr (.inl resolved)
-  obtain ⟨op, r, which, ok, nobody, atC, atPid, atDex, atP, atKeys⟩ := refresh_call h can
+  obtain ⟨op, r, which, ok, nobody, atC, atPid, atDex, atP, atKeys, needs⟩ := refresh_call h can
   subst atC atPid atDex atP
-  obtain ⟨ready1, move, legs1, money1, paid⟩ :=
-    Proofs.Exit.moved Proofs.Exit.keepsCounts h r which ok rfl rfl rfl rfl atKeys
+  obtain ⟨ready1, move, legs1, money0, paid⟩ :=
+    Proofs.Exit.moved Proofs.Exit.keepsCounts h r which ok rfl rfl rfl rfl atKeys needs
+  have nothing : Audit.Exit.lockAtRisk r.c r.portfolio.key = 0 := by
+    unfold Audit.Exit.lockAtRisk
+    split
+    · rfl
+    rw [List.filter_eq_nil_iff.mpr]
+    · rfl
+    intro l has on
+    simp only [decide_eq_true_eq] at on
+    rcases (over _ (inside l has)).2 with down | resolved
+    · exact absurd (on.1.symm.trans down) (by decide)
+    · exact absurd (on.1.symm.trans resolved) (by decide)
+  have money1 : Headline.money r.c r.portfolio.key ≤
+      Headline.money r.after r.portfolio.key + lossNow r.c r.portfolio.key := by
+    omega
   have kept := Proofs.Exit.moved_kept h r which ok rfl rfl rfl rfl atKeys
   have h1 := h.move ready1 move is
   have inside1 : ∀ l ∈ positions r.after r.portfolio.key, l.market ∈ markets := fun l has => by
@@ -278,16 +296,14 @@ theorem one_holder {c : Chain} {pid dex vault p : Pubkey} {markets : List Pubkey
     · have is_ := paid m (over m x).1 down
       exact ⟨is_.gain, is_.owed, is_.pool⟩
     · exact resolved_paid r which ok h atKeys (over m x).1 resolved
-  refine ⟨fun down => ?_, ?_, fun side => (later.2.1 side).trans (calm.2.2.2.2.2 side), ?_, fun _ => ?_⟩
-  · rw [later.1]
-    rcases calm.2.2.2.2.1 with same | now
-    · exact same.trans down
-    · exact now
+  refine ⟨fun over_ => ?_, ?_, fun side => (later.2.1 side).trans (calm.2.2.2.2.2 side), ?_, fun _ => ?_⟩
+  · have kept_ := move.settled m (over m x).1 over_
+    exact ⟨later.1.trans kept_.1, later.2.2.2.2.2.trans kept_.2⟩
   · rw [later.1]
     exact (over1 m x).2
   · rw [later.2.2.2.1]
     exact booked.2.2
-  · rw [later.2.2.2.2, later.2.2.1, ← booked.1]
+  · rw [later.2.2.2.2.1, later.2.2.1, ← booked.1]
     exact ⟨rfl, booked.2.1⟩
 
 /-! ### Then all holders, one after the other -/
@@ -416,7 +432,8 @@ theorem settle_all {pid dex vault : Pubkey} {markets : List Pubkey} : ∀ (holde
       Way c c' pid dex holders ∧
       (∀ p ∈ holders, Flat c' p ∧ (∀ l' ∈ positions c' p, l'.market ∈ markets) ∧
         Headline.money c p ≤ Headline.money c' p + lossNow c p) ∧
-      ∀ m ∈ markets, ((marketAt c m).status = STATUS_WINDDOWN → (marketAt c' m).status = STATUS_WINDDOWN) ∧
+      ∀ m ∈ markets, ((marketAt c m).status ≠ STATUS_ACTIVE → (marketAt c' m).status = (marketAt c m).status ∧
+          (marketAt c' m).windDownSlot = (marketAt c m).windDownSlot) ∧
         ((marketAt c' m).status = STATUS_WINDDOWN ∨ (marketAt c' m).status = STATUS_RESOLVED) ∧
         (∀ side, index (marketAt c' m) side = index (marketAt c m) side) ∧
         (marketAt c m).realizedPool.toNat ≤ (marketAt c' m).realizedPool.toNat ∧
@@ -428,7 +445,8 @@ theorem settle_all {pid dex vault : Pubkey} {markets : List Pubkey} : ∀ (holde
   | nil =>
     intro c ready _ _ _ over _
     refine ⟨0, c, Nat.le_refl _, .done _, ready, ⟨rfl, fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ _ _ => rfl,
-      fun _ _ _ => rfl, fun _ _ => rfl⟩, fun _ x => absurd x List.not_mem_nil, fun m x => ⟨id, (over m x).2,
+      fun _ _ _ => rfl, fun _ _ => rfl⟩, fun _ x => absurd x List.not_mem_nil, fun m x =>
+      ⟨fun _ => ⟨rfl, rfl⟩, (over m x).2,
       fun _ => rfl, Nat.le_refl _, fun _ => ⟨fun _ y => absurd y List.not_mem_nil, by simp only [List.map_nil]⟩⟩⟩
   | cons p rest ih =>
     intro c ready there once are over inside
@@ -480,7 +498,9 @@ theorem settle_all {pid dex vault : Pubkey} {markets : List Pubkey} : ∀ (holde
         exact money
     · obtain ⟨down₁, -, index₁, pool₁, cut₁⟩ := market₁ m member
       obtain ⟨down₂, either₂, index₂, pool₂, cut₂⟩ := market₂ m member
-      refine ⟨fun x => down₂ (down₁ x), either₂, fun side => (index₂ side).trans (index₁ side),
+      refine ⟨fun x => have a := down₁ x
+        have b := down₂ (a.1.symm ▸ x)
+        ⟨b.1.trans a.1, b.2.trans a.2⟩, either₂, fun side => (index₂ side).trans (index₁ side),
         Nat.le_trans pool₁ pool₂, fun uncut => ?_⟩
       have all : (marketAt c m).totalPosPnl.toNat + (rise c m p + (rest.map (rise c m)).sum) ≤ most := uncut
       obtain ⟨keptP, sum₁⟩ := cut₁ (show (marketAt c m).totalPosPnl.toNat + (rise c m p + 0) ≤ most by omega)

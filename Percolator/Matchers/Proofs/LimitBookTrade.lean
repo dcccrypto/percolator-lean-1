@@ -124,7 +124,7 @@ theorem bands (allowed : t.Allowed) (sane : Sane t.c t.pid t.dex.key) :
     exact List.fst_mem_of_mem_zipIdx here
   have market := (passed.2.1 o.market inside).1
   obtain ⟨-, -, limits, -⟩ := sane
-  obtain ⟨⟨-, -, -, -, -, -, -, -, ⟨-, mm⟩, im, -⟩, -⟩ := limits o.market market
+  obtain ⟨⟨-, -, -, -, -, -, -, -, ⟨-, mm, -⟩, im, -⟩, -⟩ := limits o.market market
   change (marketAt t.c o.market).imBps - (marketAt t.c o.market).mmBps ≤ BPS_DEN
   rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ mm]
   have := UInt64.le_iff_toNat_le.mp im

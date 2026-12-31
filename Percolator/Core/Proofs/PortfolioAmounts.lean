@@ -18,12 +18,12 @@ open Percolator Percolator.Core.Impl.Settle Percolator.Core.Impl.Portfolio Perco
 def gain (k : UInt64) (p : Pool) (x : Trader) : Nat := (x.unpaid.toNat + booked k p x).toNat
 def loss (k : UInt64) (p : Pool) (x : Trader) : Nat := (-(x.unpaid.toNat + booked k p x)).toNat
 
-/-- The market's money after `paidIn` came in and `paid` went out. Lent insurance is given back first, and insurance is
-    lent only for what the pool lacks. -/
+/-- The market's money after `paidIn` came in and `paid` went out. Lent cross-margin buffer is given back first, and
+    cross-margin buffer is lent only for what the pool lacks. -/
 structure Flows (p p' : Pool) (paidIn paid : Nat) : Prop where
   cash : p'.cash.toNat = p.cash.toNat + (paidIn - min paidIn p.lent.toNat) - paid
-  insurance : p'.insurance.toNat + (paid - (p.cash.toNat + (paidIn - min paidIn p.lent.toNat))) =
-    p.insurance.toNat + min paidIn p.lent.toNat
+  crossMarginBuffer : p'.crossMarginBuffer.toNat + (paid - (p.cash.toNat + (paidIn - min paidIn p.lent.toNat))) =
+    p.crossMarginBuffer.toNat + min paidIn p.lent.toNat
   lent : p'.lent.toNat + min paidIn p.lent.toNat =
     p.lent.toNat + (paid - (p.cash.toNat + (paidIn - min paidIn p.lent.toNat)))
 
@@ -73,9 +73,10 @@ theorem settle_exact {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
     dsimp only
     omega
 
-/-- What the market can pay now: its pool, and insurance up to the limit. -/
+/-- What the market can pay now: its pool, and cross-margin buffer up to the limit. -/
 def fundsOf (t : Terms) (p : Pool) : Nat := p.cash.toNat +
-  min p.insurance.toNat (min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 - p.lent.toNat)
+  min p.crossMarginBuffer.toNat (min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) * t.lendBps.toNat / 10000 -
+      p.lent.toNat)
 
 /-- Paying gains: all of the gain, a part of it, or nothing. -/
 theorem payGains_exact {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trader} (h : (payGains inPart t p x).eval = .ok (p', x')) :
@@ -86,13 +87,13 @@ theorem payGains_exact {inPart : Bool} {t : Terms} {p p' : Pool} {x x' : Trader}
   intro paid
   simp only [payGains, Impl.Settle.poolFunds, Scalar.eval_ok_bind, Scalar.eval_ok_pure, Prod.mk.injEq] at h
   obtain ⟨funds, ⟨limit, h1, h2⟩, ins, h3, owed, h4, cash, h5, rfl, rfl⟩ := h
-  have b := p.insurance.toNat_lt
-  have m := sub_toNat (a := most) (b := p.insurance) (by rw [most_toNat]; omega)
+  have b := p.crossMarginBuffer.toNat_lt
+  have m := sub_toNat (a := most) (b := p.crossMarginBuffer) (by rw [most_toNat]; omega)
   rw [most_toNat] at m
-  have l := least_toNat p.lent (most - p.insurance)
-  have a := add_toNat (a := p.insurance) (b := least p.lent (most - p.insurance)) (by omega)
-  have full : (p.insurance + least p.lent (most - p.insurance)).toNat =
-      min (p.insurance.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
+  have l := least_toNat p.lent (most - p.crossMarginBuffer)
+  have a := add_toNat (a := p.crossMarginBuffer) (b := least p.lent (most - p.crossMarginBuffer)) (by omega)
+  have full : (p.crossMarginBuffer + least p.lent (most - p.crossMarginBuffer)).toNat =
+      min (p.crossMarginBuffer.toNat + p.lent.toNat) (2 ^ 64 - 1) := by omega
   have e1 := (bpsFloor_exact h1).2.1
   rw [full] at e1
   have e2 := (checkedAdd_exact h2).2.2
@@ -240,7 +241,7 @@ theorem settleOne_exact {w w' : Purse} {q q' : Position} (h : (settleOne w q).ev
       have pool : p1.cash.toNat = q.pool.cash.toNat := by omega
       have still : fundsOf q.terms p1 = fundsOf q.terms q.pool := by
         unfold fundsOf
-        rw [pool, show p1.insurance.toNat = q.pool.insurance.toNat by omega,
+        rw [pool, show p1.crossMarginBuffer.toNat = q.pool.crossMarginBuffer.toNat by omega,
           show p1.lent.toNat = q.pool.lent.toNat by omega]
       have here : p1.owed.toNat = q.pool.owed.toNat + gainOf q - q.trader.unpaid.toNat := by
         change _ = _ + gainOf q at owed
@@ -470,15 +471,16 @@ theorem paid_exact {free free' : UInt64} {l s t : List Position} {w : Purse}
       omega
     exact amount ▸ done
 
-/-- What the buffer pays for the part of a debt that is missing when a position is closed. -/
+/-- What the bankruptcy buffer pays for the part of a debt that is missing when a position is closed. -/
 theorem close_exact {q q' : Position} (h : (close q).eval = .ok q') :
-    let paid := min q.debt.toNat q.rest.buffer.toNat
-    Flows q.pool q'.pool paid 0 ∧ q'.pool.owed = q.pool.owed ∧ q'.rest.buffer.toNat + paid = q.rest.buffer.toNat := by
+    let paid := min q.debt.toNat q.rest.bankruptcyBuffer.toNat
+    Flows q.pool q'.pool paid 0 ∧ q'.pool.owed = q.pool.owed ∧
+        q'.rest.bankruptcyBuffer.toNat + paid = q.rest.bankruptcyBuffer.toNat := by
   simp only [close, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
   obtain ⟨_, -, p, h1, _, -, _, -, _, -, _, -, _, -, rfl⟩ := h
   obtain ⟨flows, owed⟩ := collect_flows h1
-  have m := least_toNat q.debt q.rest.buffer
-  have s := sub_toNat (a := q.rest.buffer) (b := least q.debt q.rest.buffer) (by omega)
+  have m := least_toNat q.debt q.rest.bankruptcyBuffer
+  have s := sub_toNat (a := q.rest.bankruptcyBuffer) (b := least q.debt q.rest.bankruptcyBuffer) (by omega)
   refine ⟨m ▸ flows, owed, ?_⟩
   dsimp only
   omega
@@ -525,24 +527,5 @@ theorem refreshAll_exact {free free' : UInt64} {l r : List Position} (h : (refre
   refine ⟨debt, flows, owed, unpaid, ?_, mm, im, index, same⟩
   rw [amount, lock, mm, left, lacks]
   rfl
-
-/-- **Closing in plain numbers.** The free money does not cover all debts, and nothing of it is left. A position with a
-    missing part is closed, every other one is as `paid_exact` says. -/
-theorem closeAll_exact {free free' : UInt64} {l r : List Position} (h : (closeAll free l).eval = .ok (free', r)) :
-    freeOf free l < total debtOf l ∧ free' = 0 ∧ ∃ same : r.length = l.length, ∀ (i : Nat) (hi : i < l.length),
-      ∃ q : Position, q.debt.toNat = missingOf free l i hi ∧
-        BookedTo l[i] q (lossOf l[i] - missingOf free l i hi) (keptOf l[i]) ∧
-        (q.debt = 0 → r[i] = q) ∧ (q.debt ≠ 0 → (close q).eval = .ok r[i]) := by
-  obtain ⟨none, w, s, t, h1, h2, -, broke, h3⟩ := closeAll_ok h
-  obtain ⟨isFree, -, left, len, each⟩ := paid_exact h1 h2
-  obtain ⟨len', closed⟩ := closeBroke_ok h3
-  refine ⟨?_, none, len'.trans len, fun i hi => ?_⟩
-  · refine Nat.lt_of_not_le fun enough => ?_
-    obtain ⟨q, member, owes⟩ := broke
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp member
-    refine owes (eq_zero ((each i (len ▸ hi)).1.trans (missing_none enough _ _)))
-  · obtain ⟨debt, b⟩ := each i hi
-    obtain ⟨stays, closes⟩ := closed i (len ▸ hi)
-    exact ⟨t[i], debt, b, stays, closes⟩
 
 end Percolator.Core.Proofs.Portfolio

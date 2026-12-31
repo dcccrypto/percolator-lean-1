@@ -51,9 +51,18 @@ def Finalize.Effect : Prop := ∀ d : Finalize, d.ok →
 
 /-! ### A veto cancels a proposal that passed -/
 
+/-- Enough votes for a veto `v` against `p`. More than half of all coins. And, unless it is all coins, a larger share of
+them than the share that `p` had: the yes votes of `p` over the supply when `p` was opened. So coins that were burned
+after that do not raise the share that a veto needs. Coins burned while the veto runs still count for it (`coins`).
+If the supply is not below what it was then, this is: more votes than `p` got, or all coins. -/
+def Veto.Enough (p v : GovProposal) (mint : ChainAcct) : Prop :=
+  0 < coins v mint ∧ coins v mint < 2 * v.yesVotes.toNat ∧ 0 < p.snapshotSupply ∧
+  (p.yesVotes.toNat * min (coins v mint) p.snapshotSupply.toNat < v.yesVotes.toNat * p.snapshotSupply.toNat ∨
+    coins v mint ≤ v.yesVotes.toNat)
+
 /-- What the program asks. The veto names the proposal by its address and by its number, because an address can get
-another proposal after a close. A realm never gives the same number twice (`OneProposalPerNumber`). The veto needs more
-than half of all coins, and more votes than the proposal got, or all coins. Nobody has to sign. -/
+another proposal after a close. A realm never gives the same number twice (`OneProposalPerNumber`). The votes must be
+`Veto.Enough`. Nobody has to sign. -/
 structure Veto.Allowed (d : Veto) : Prop where
   accounts : d.metas.length = 4 ∧ d.Distinct
   veto : d.veto.writable ∧ IsRecord d.veto.old d.pid GovProposal.size GOV_PROP_MAGIC
@@ -65,10 +74,7 @@ structure Veto.Allowed (d : Veto) : Prop where
   undecided : d.veto.before.passed = 0 ∧ d.veto.before.actionKind = VETO
   passed : d.proposal.before.passed = 1 ∧ d.proposal.before.actionKind ≠ VETO
   time : InTime d.veto.before d.realm.before d.c.slot
-  majority : 0 < coins d.veto.before d.mint.old ∧
-    coins d.veto.before d.mint.old < 2 * d.veto.before.yesVotes.toNat ∧
-    (d.proposal.before.yesVotes < d.veto.before.yesVotes ∨
-      coins d.veto.before d.mint.old ≤ d.veto.before.yesVotes.toNat)
+  majority : Veto.Enough d.proposal.before d.veto.before d.mint.old
 
 /-- 3. A veto cancels a proposal exactly when this holds. -/
 def Veto.WhoCan : Prop := ∀ d : Veto, d.ok ↔ d.Allowed
@@ -80,7 +86,14 @@ def Veto.Effect : Prop := ∀ d : Veto, d.ok →
   d.proposal.after = { d.proposal.before with passed := 2 } ∧
   d.veto.OnlyDataChanges ∧ d.proposal.OnlyDataChanges ∧ d.OnlyChanges [d.veto.key, d.proposal.key] ∧ d.calls = []
 
-def DecidePromises : Prop := Finalize.WhoCan ∧ Finalize.Effect ∧ Veto.WhoCan ∧ Veto.Effect
+/-- 5. Whoever has more than half of all coins, and a larger share of them than the target had, has enough votes for a
+veto, however many coins were burned before the veto was opened. -/
+def Veto.LargerShareIsEnough : Prop := ∀ (p v : GovProposal) (mint : ChainAcct),
+  0 < coins v mint → coins v mint < 2 * v.yesVotes.toNat →
+  p.yesVotes.toNat * coins v mint < v.yesVotes.toNat * p.snapshotSupply.toNat → Veto.Enough p v mint
+
+def DecidePromises : Prop :=
+  Finalize.WhoCan ∧ Finalize.Effect ∧ Veto.WhoCan ∧ Veto.Effect ∧ Veto.LargerShareIsEnough
 
 /-- A proposal that passes and one that is vetoed exist. -/
 def DecidePromisesNV : Prop := (∃ d : Finalize, d.ok) ∧ ∃ d : Veto, d.ok

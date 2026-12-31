@@ -20,10 +20,10 @@ open Percolator.Core.Proofs.TradeEffects (hasUnits)
 
 /-! ### The market's money -/
 
-/-- What a booking leaves of the lent insurance: nothing is made or lost between insurance and loan, a loan exists only
-    while the pool is empty, and the loan does not grow. -/
+/-- What a booking leaves of the lent cross-margin buffer: nothing is made or lost between cross-margin buffer and loan,
+    a loan exists only while the pool is empty, and the loan does not grow. -/
 structure Kept11 (p p' : Impl.Settle.Pool) : Prop where
-  total : p'.insurance.toNat + p'.lent.toNat = p.insurance.toNat + p.lent.toNat
+  total : p'.crossMarginBuffer.toNat + p'.lent.toNat = p.crossMarginBuffer.toNat + p.lent.toNat
   empty : (p.cash = 0 ∨ p.lent = 0) → (p'.cash = 0 ∨ p'.lent = 0)
 
 theorem Kept11.trans {p q r : Impl.Settle.Pool} (a : Kept11 p q) (b : Kept11 q r) : Kept11 p r :=
@@ -34,7 +34,7 @@ private theorem zero_of {x : UInt64} (h : x.toNat = 0) : x = 0 := UInt64.toNat_i
 theorem collect_kept {p p' : Impl.Settle.Pool} {money : UInt64} (h : (Impl.Settle.collect p money).eval = .ok p') :
     Kept11 p p' ∧ p'.lent.toNat ≤ p.lent.toNat := by
   simp only [Impl.Settle.collect, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
-  obtain ⟨insurance, h1, cash, h2, rfl⟩ := h
+  obtain ⟨crossMarginBuffer, h1, cash, h2, rfl⟩ := h
   have e1 := (checkedAdd_exact h1).2.2
   have e2 := (checkedAdd_exact h2).2.2
   have least_ := Proofs.Settle.least_toNat money p.lent
@@ -68,17 +68,17 @@ theorem book_kept {k : UInt64} {p p' : Impl.Settle.Pool} {x x' : Impl.Settle.Tra
   have a' : Kept11 p q := ⟨a.1.total, a.1.empty⟩
   exact ⟨a'.trans b.1, Nat.le_trans b.2 a.2⟩
 
-/-- Paying gains: insurance may be lent, up to the market's share of all insurance. -/
+/-- Paying gains: cross-margin buffer may be lent, up to the market's share of all cross-margin buffer. -/
 theorem payGains_kept {t : Impl.Settle.Terms} {p : Impl.Settle.Pool} {x : Impl.Settle.Trader}
     {r : Impl.Settle.Pool × Impl.Settle.Trader} (h : (Impl.Settle.payGains false t p x).eval = .ok r) :
     Kept11 p r.1 ∧ r.1.lent.toNat ≤
-      max p.lent.toNat ((p.insurance.toNat + p.lent.toNat) * t.lendBps.toNat / 10000) := by
+      max p.lent.toNat ((p.crossMarginBuffer.toNat + p.lent.toNat) * t.lendBps.toNat / 10000) := by
   obtain ⟨limit, funds, paid, l1, l2, l3, l4, l5, -, l7⟩ := (Proofs.TradeBook.payGains_iff ..).mp h
   subst l7
   rw [Proofs.Settle.payable_full] at l3
   have share := (bpsFloor_exact l1).2.1
   have back := Proofs.TradeBook.backing_toNat p
-  have most : limit.toNat ≤ (p.insurance.toNat + p.lent.toNat) * t.lendBps.toNat / 10000 := by
+  have most : limit.toNat ≤ (p.crossMarginBuffer.toNat + p.lent.toNat) * t.lendBps.toNat / 10000 := by
     rw [share]
     exact Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))
   have covered : paid.toNat ≤ funds.toNat := by
@@ -92,8 +92,8 @@ theorem payGains_kept {t : Impl.Settle.Terms} {p : Impl.Settle.Pool} {x : Impl.S
   have least_ := Proofs.Settle.least_toNat paid p.cash
   have s1 := Proofs.Settle.sub_toNat (a := paid) (b := Impl.Settle.least paid p.cash) (by omega)
   have s2 := Proofs.Settle.sub_toNat (a := p.cash) (b := Impl.Settle.least paid p.cash) (by omega)
-  have s3 := Proofs.Settle.sub_toNat (a := p.insurance) (b := paid - Impl.Settle.least paid p.cash) (by omega)
-  have bound := p.insurance.toNat_lt
+  have s3 := Proofs.Settle.sub_toNat (a := p.crossMarginBuffer) (b := paid - Impl.Settle.least paid p.cash) (by omega)
+  have bound := p.crossMarginBuffer.toNat_lt
   have bound2 := p.lent.toNat_lt
   have lim := limit.toNat_lt
   have s4 := Proofs.Settle.add_toNat (a := p.lent) (b := paid - Impl.Settle.least paid p.cash) (by omega)
@@ -114,7 +114,7 @@ theorem bookBoth_kept {t : Impl.Settle.Terms} {kA kB : UInt64} {p p' : Impl.Sett
     {a b a' b' : Impl.Settle.Trader} {dA dB : UInt64}
     (h : (Impl.TradeBook.bookBoth t kA kB p a b).eval = .ok (p', a', b', dA, dB)) :
     Kept11 p p' ∧ p'.lent.toNat ≤
-      max p.lent.toNat ((p.insurance.toNat + p.lent.toNat) * t.lendBps.toNat / 10000) := by
+      max p.lent.toNat ((p.crossMarginBuffer.toNat + p.lent.toNat) * t.lendBps.toNat / 10000) := by
   simp only [Impl.TradeBook.bookBoth, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
   obtain ⟨⟨p1, a1, d1⟩, h1, ⟨p2, b1, d2⟩, h2, ⟨p3, a2, b2⟩, h3, h⟩ := h
   simp only [Prod.mk.injEq] at h
@@ -228,10 +228,11 @@ theorem limits_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
       (bookOf (f.m d.before)) (read d.before f.buyer f.market) (read d.before f.seller f.market)).eval =
           .ok (m', (a', ta), (b', tb))) :
     (Limits (marketWith (f.m d.before) m') ∧ m'.premiumSlot.toNat ≤ d.before.slot.toNat) ∧
-    (marketWith (f.m d.before) m').insurance.toNat + (marketWith (f.m d.before) m').insFronted.toNat =
-      (f.m d.before).insurance.toNat + (f.m d.before).insFronted.toNat ∧
-    (marketWith (f.m d.before) m').insFronted.toNat ≤ max (f.m d.before).insFronted.toNat
-      (((f.m d.before).insurance.toNat + (f.m d.before).insFronted.toNat) * (f.m d.before).maxFrontBps.toNat /
+    (marketWith (f.m d.before) m').crossMarginBuffer.toNat + (marketWith (f.m d.before) m').crossMarginLent.toNat =
+      (f.m d.before).crossMarginBuffer.toNat + (f.m d.before).crossMarginLent.toNat ∧
+    (marketWith (f.m d.before) m').crossMarginLent.toNat ≤ max (f.m d.before).crossMarginLent.toNat
+      (((f.m d.before).crossMarginBuffer.toNat + (f.m d.before).crossMarginLent.toNat) * (f.m
+          d.before).maxFrontBps.toNat /
         BPS_DEN.toNat) := by
   have so := sound done sane mem
   have header := done.header f mem
@@ -394,10 +395,11 @@ theorem limits_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
   have kept := bookBoth_kept book
   have lendBps : (termsOf (f.m d.before)).toTerms.lendBps.toNat = (f.m d.before).maxFrontBps.toNat :=
     UInt16.toNat_toUInt64 _
-  have total : m'.pool.insurance.toNat + m'.pool.lent.toNat =
-      (f.m d.before).insurance.toNat + (f.m d.before).insFronted.toNat := kept.1.total
-  have most : m'.pool.lent.toNat ≤ max (f.m d.before).insFronted.toNat
-      (((f.m d.before).insurance.toNat + (f.m d.before).insFronted.toNat) * (f.m d.before).maxFrontBps.toNat /
+  have total : m'.pool.crossMarginBuffer.toNat + m'.pool.lent.toNat =
+      (f.m d.before).crossMarginBuffer.toNat + (f.m d.before).crossMarginLent.toNat := kept.1.total
+  have most : m'.pool.lent.toNat ≤ max (f.m d.before).crossMarginLent.toNat
+      (((f.m d.before).crossMarginBuffer.toNat + (f.m d.before).crossMarginLent.toNat) * (f.m
+          d.before).maxFrontBps.toNat /
         BPS_DEN.toNat) := by
     have := kept.2
     rw [lendBps] at this
@@ -409,7 +411,7 @@ theorem limits_after {d : Deal} {matcher : List Pubkey} (done : Done d matcher) 
       change (f.m d.before).maxFrontBps = 0 at none
       rw [none]
       rfl
-    have l1 : (f.m d.before).insFronted.toNat = 0 := by rw [l0]; rfl
+    have l1 : (f.m d.before).crossMarginLent.toNat = 0 := by rw [l0]; rfl
     rw [l1, b0, Nat.mul_zero, Nat.zero_div] at most
     exact UInt64.toNat_inj.mp (show m'.pool.lent.toNat = 0 by omega)
   refine ⟨⟨⟨fun active => ?_, UInt64.le_iff_toNat_le.mpr (show m'.long.contracts.toNat ≤ MAX_OI.toNat by omega),
@@ -1035,11 +1037,12 @@ theorem nothingElseChanges {d : Deal} {matcher : List Pubkey} (done : Done d mat
                     rawBasisShort := m'.rawBasisShort,
                     activeLegs := m'.activeLegs, rewardAccrued := m'.rewardAccrued, premiumEwma := m'.premiumEwma,
                     premiumSlot := m'.premiumSlot, fundingOwed := m'.fundingOwed,
-                    realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl, insurance := m'.insurance,
-                    insFronted := m'.insFronted } ∧
-      m'.insurance.toNat + m'.insFronted.toNat = m.insurance.toNat + m.insFronted.toNat ∧
-      m'.insFronted.toNat ≤ max m.insFronted.toNat
-        ((m.insurance.toNat + m.insFronted.toNat) * m.maxFrontBps.toNat / BPS_DEN.toNat) := by
+                    realizedPool := m'.realizedPool, totalPosPnl := m'.totalPosPnl,
+                    crossMarginBuffer := m'.crossMarginBuffer,
+                    crossMarginLent := m'.crossMarginLent } ∧
+      m'.crossMarginBuffer.toNat + m'.crossMarginLent.toNat = m.crossMarginBuffer.toNat + m.crossMarginLent.toNat ∧
+      m'.crossMarginLent.toNat ≤ max m.crossMarginLent.toNat
+        ((m.crossMarginBuffer.toNat + m.crossMarginLent.toNat) * m.maxFrontBps.toNat / BPS_DEN.toNat) := by
   refine ⟨fun p hp => ?_, fun f mem => ?_⟩
   · have two : p = d.a ∨ p = d.b := by simpa using hp
     obtain ⟨-, sums, others, -⟩ := trader_of done two

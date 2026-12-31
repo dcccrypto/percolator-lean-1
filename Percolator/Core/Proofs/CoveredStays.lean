@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.ThinLock
 import Percolator.Core.Proofs.PortfolioTotals
 import Percolator.Core.Proofs.PortfolioWorkable
 import Percolator.Core.Proofs.PortfolioMoney
@@ -111,11 +112,13 @@ private theorem checked {op : UInt8} (r : PortfolioText.Call op) (which : r.isRe
     ∀ a ∈ r.markets, MarketOf r.c r.pid r.dex.key a.key := by
   rcases which with h | h
   · cases h
-    obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.refresh.wellFormed r
+    obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := (·.c)) (mk := fun _ next => next)
+        Impl.PortfolioProgram.refresh.wellFormed r
       (Proofs.PortfolioRan.refresh_ran ok)
     exact ⟨f.pfl, fun a m => (f.market a m).1⟩
   · cases h
-    obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.closeBroken.wellFormed r
+    obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := fun _ => 0) (mk :=
+        Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0)) Impl.PortfolioProgram.closeBroken.wellFormed r
       (Proofs.PortfolioRan.close_ran ok)
     exact ⟨f.pfl, fun a m => (f.market a m).1⟩
 
@@ -200,11 +203,13 @@ private theorem sided_margin (c : Chain) (L : List Rec.Leg)
       rw [flat l List.mem_cons_self f, rest, Nat.zero_add]
     · simp only [f, ne_eq, not_false_eq_true, decide_true, ite_true, List.map_cons, List.sum_cons, rest]
 
-/-- **Covered and no gain waiting: no position is broke.** -/
-theorem not_broke {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
+/-- **Covered and no gain waiting:** what the free money and the kept locks make up pays every debt and every
+    margin. -/
+private theorem cover {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
     (free : NoGainWaits r.c r.portfolio.key)
-    (covered : (marginNow r.c r.portfolio.key : Int) ≤ worthNow r.c r.portfolio.key) {l : Rec.Leg}
-    (member : l ∈ r.mine) : ¬ r.Broke l := by
+    (covered : (marginNow r.c r.portfolio.key : Int) ≤ worthNow r.c r.portfolio.key) :
+    sum r.debt r.mine + (r.mine.map fun x => mm x (marketAt r.c x.market)).sum ≤
+      r.free + (r.mine.map r.kept).sum := by
   have isP := (checked r which h.1).1
   have held : ∀ x ∈ r.mine, x.posPnl.toNat ≤ (r.m x).totalPosPnl.toNat := by
     intro x m
@@ -232,14 +237,61 @@ theorem not_broke {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh 
     change ((r.h.capital.toNat + r.h.totalLockedMm.toNat : Nat) : Int) + _ = _
     push_cast
     rfl
-  have enough : sum r.debt r.mine ≤ r.free := by
-    unfold PortfolioText.Call.free PortfolioText.Call.sum
-    omega
+  unfold PortfolioText.Call.free PortfolioText.Call.sum
+  omega
+
+private theorem kept_le {op : UInt8} (r : PortfolioText.Call op) :
+    (r.mine.map r.kept).sum ≤ (r.mine.map fun x => mm x (marketAt r.c x.market)).sum :=
+  Proofs.PortfolioWorkable.sum_le _ fun _ _ => Nat.min_le_right _ _
+
+/-- **Covered and no gain waiting: no position is broke.** -/
+theorem not_broke {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
+    (free : NoGainWaits r.c r.portfolio.key)
+    (covered : (marginNow r.c r.portfolio.key : Int) ≤ worthNow r.c r.portfolio.key) {l : Rec.Leg}
+    (member : l ∈ r.mine) : ¬ r.Broke l := by
+  have both := cover r which h free covered
+  have small := kept_le r
+  have enough : sum r.debt r.mine ≤ r.free := by omega
   have one := with_one r.debt (fun x => decide (x.marketId < l.marketId)) (x := l)
     (decide_eq_false (UInt64.lt_irrefl _)) member
   unfold PortfolioText.Call.Broke PortfolioText.Call.missing
   unfold PortfolioText.Call.sum at enough ⊢
   unfold PortfolioText.Call.older
+  omega
+
+private theorem each_full (f g : Rec.Leg → Nat) : ∀ (L : List Rec.Leg), (∀ x, f x ≤ g x) →
+    (L.map g).sum ≤ (L.map f).sum → ∀ x ∈ L, f x = g x
+  | [], _, _, _, m => (List.not_mem_nil m).elim
+  | y :: L, le, sums, x, m => by
+    have head := le y
+    have rest := Proofs.PortfolioWorkable.sum_le L fun z _ => le z
+    simp only [List.map_cons, List.sum_cons] at sums
+    rcases List.mem_cons.mp m with rfl | m
+    · omega
+    · exact each_full f g L le (by omega) x m
+
+/-- **Covered and no gain waiting: Op 12 closes no thin position**, because every lock it keeps is a whole margin. -/
+theorem not_spent {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
+    (free : NoGainWaits r.c r.portfolio.key)
+    (covered : (marginNow r.c r.portfolio.key : Int) ≤ worthNow r.c r.portfolio.key) {l : Rec.Leg}
+    (member : l ∈ r.mine) : ¬ r.Spent l := by
+  rintro ⟨close, ⟨live, -, -, thin, -, -⟩, -⟩
+  have isP := (checked r which h.1).1
+  have both := cover r which h free covered
+  have short : r.free ≤ sum r.debt r.mine := by
+    have is : op = IxOp.liquidate := close
+    subst is
+    exact (Proofs.PortfolioMoney.close_each h close).1
+  have full : r.kept l = mm l (marketAt r.c l.market) :=
+    each_full r.kept (fun x => mm x (marketAt r.c x.market)) r.mine (fun _ => Nat.min_le_right _ _)
+      (by omega) l member
+  have facts := (h.2.2.1 _ isP).2.2.2 l member
+  have limits := (h.2.2.2.1 l.market facts.1).1
+  obtain ⟨-, -, -, -, -, -, -, -, ⟨fee, -, least, -⟩, -⟩ := limits
+  have below := Proofs.Thin.thin_is_below_margin (marketAt r.c l.market) l (r.kept l)
+    (UInt64.le_iff_toNat_le.mp fee) (UInt64.lt_iff_toNat_lt.mp least)
+    (fun none => live (facts.2.2.2.2.1.mpr none)) thin
+  change r.kept l < mm l (marketAt r.c l.market) at below
   omega
 
 theorem portfolio_stays {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (ok : r.ok)
@@ -257,6 +309,7 @@ theorem portfolio_stays {op : UInt8} (r : PortfolioText.Call op) (which : r.isRe
     obtain ⟨member, side⟩ := List.mem_filter.mp listed
     have stays := (Proofs.PortfolioThen.positionsStay r which h).1 l member
       (not_broke r which h free covered member)
+      (not_spent r which h free covered member)
     obtain ⟨l', now, eq⟩ := stays.2 fun done => by
       simp only [done.1, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true] at side
     refine ⟨l', now, ?_, ?_, ?_⟩ <;> rw [eq]

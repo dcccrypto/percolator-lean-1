@@ -14,6 +14,13 @@ namespace Percolator.Core.Proofs.Never
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Never
 
+/-- What one step does with the date of the wind-down: the status and the date stay, or the wind-down starts and is
+dated with the slot of the step, or the market is resolved in a later slot than the date. -/
+def Dated (now : UInt64) (a b : Rec.Market) : Prop :=
+  (b.status = a.status ∧ b.windDownSlot = a.windDownSlot) ∨
+  (a.status = STATUS_ACTIVE ∧ b.status = STATUS_WINDDOWN ∧ b.windDownSlot = now) ∨
+  (a.status = STATUS_WINDDOWN ∧ b.status = STATUS_RESOLVED ∧ a.windDownSlot < now)
+
 structure MarketsLast (pid : Pubkey) (c c' : Chain) : Prop where
   stays : ∀ dex k, MarketOf c pid dex k →
     (MarketOf c' pid dex k ∧ OnlyMarketCounters (marketAt c k) (marketAt c' k) ∧
@@ -21,6 +28,7 @@ structure MarketsLast (pid : Pubkey) (c c' : Chain) : Prop where
     (Ended (marketAt c k) ∧ (c'.acctOrEmpty k).data.size = 0)
   /-- A new market is active. -/
   opens : ∀ dex k, MarketOf c' pid dex k → MarketOf c pid dex k ∨ (marketAt c' k).status = STATUS_ACTIVE
+  dated : ∀ dex k, MarketOf c pid dex k → MarketOf c' pid dex k → Dated c.slot (marketAt c k) (marketAt c' k)
 
 /-- Every market has one of the three statuses. -/
 def Statuses (c : Chain) (pid : Pubkey) : Prop :=

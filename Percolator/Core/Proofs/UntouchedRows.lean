@@ -1,3 +1,4 @@
+import Percolator.Core.Proofs.CloseEmptied
 import Percolator.Core.Proofs.UntouchedStep
 import Percolator.Core.Proofs.PaysRows
 import Percolator.Core.Proofs.PortfolioSteps
@@ -161,6 +162,29 @@ theorem closePortfolio_left : UntouchedOpStep IxOp.closeAccount :=
     · rw [List.mem_singleton.mp m] at is ⊢
       exact after_same ok is (congrArg (·.data) paid)
 
+open Percolator.Core.Audit Percolator.Core.Audit.OwnerOps in
+theorem closeEmptied_left : UntouchedOpStep IxOp.closeEmptied :=
+  of_handler Percolator.Core.itself fun d ok dex p sane is _ => by
+    obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed CloseEmptiedText.routes ok
+    have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
+    let call : CloseEmptiedText.Call := { d with enough := Nat.le_of_eq count.symm }
+    have done : call.ok := ok
+    obtain ⟨shut, paid, -, only⟩ := CloseEmptiedText.closed call done
+    refine of_keys (d := d) [call.pfl.key, call.taker.key] only fun m => ?_
+    rcases List.mem_cons.mp m with same | m
+    · rw [same]
+      have size : (d.committed.acctOrEmpty call.pfl.key).data.size = 0 := shut.2.1
+      obtain ⟨-, -, -, -, -, -, -, capital, locked, -⟩ := CloseEmptiedText.onlyIf call done
+      refine ⟨(CloseEmptiedText.positions_empty size).trans (CloseEmptiedText.positions_before call done).symm, ?_⟩
+      have zero : money d.c call.pfl.key = 0 := by
+        change call.pfl.before.capital.toNat + call.pfl.before.totalLockedMm.toNat = 0
+        rw [capital, locked]
+        rfl
+      rw [zero]
+      exact Nat.zero_le _
+    · rw [List.mem_singleton.mp m] at is ⊢
+      exact after_same ok is (congrArg (·.data) paid)
+
 open Percolator.Core.Audit.OwnerOps in
 theorem closeMarket_same : SameOpStep IxOp.closeMarket :=
   same_of_handler Percolator.Core.itself fun d ok dex p sane is => by
@@ -223,12 +247,12 @@ theorem deposit_same (kind : Audit.PayIn.Goal) : SameOpStep kind.op :=
     simp only [List.mem_cons, List.not_mem_nil, or_false] at m
     rcases m with first | same | same
     · cases kind with
-      | insurance => exact (not_sized is first takes.1.2.2.1 (by decide)).elim
-      | buffer => exact (not_sized is first takes.1.2.2.1 (by decide)).elim
+      | crossMarginBuffer => exact (not_sized is first takes.1.2.2.1 (by decide)).elim
+      | bankruptcyBuffer => exact (not_sized is first takes.1.2.2.1 (by decide)).elim
       | portfolio =>
         rw [first] at is ⊢
         have gained : portfolioAt d.after call.goal.key = { portfolioAt d.c call.goal.key with
-            capital := (portfolioAt d.c call.goal.key).capital + call.amount } := got
+            capital := (portfolioAt d.c call.goal.key).capital + call.amount, bankrupt := 0 } := got
         have room : (portfolioAt d.c call.goal.key).capital.toNat + call.amount.toNat < 2 ^ 64 := fits
         have size : (d.after.acctOrEmpty call.goal.key).data.size = 904 := after.1.2.2.1
         have eq := Pays.committed_after ok (k := call.goal.key) (by rw [size]; decide)
@@ -271,9 +295,10 @@ theorem potPayout_same (pot : Audit.PotPayout.Pot) : SameOpStep pot.op :=
 /-! ### The refresh and mode 0 -/
 
 /-- With no position before or after, the walk leaves the portfolio's money. -/
-private theorem only_capital (mine mine' : List Rec.Leg) (result : Rec.Leg → Int) (missing : Rec.Leg → Nat)
+private theorem only_capital (mine mine' : List Rec.Leg) (result : Rec.Leg → Int) (missing forfeit : Rec.Leg → Nat)
     (h h' : Rec.Portfolio) (none : mine = []) (none' : mine' = [])
-    (books : (h'.capital.toNat + h'.totalLockedMm.toNat + PortfolioText.Call.sum (·.posPnl.toNat) mine' : Int) =
+    (books : (h'.capital.toNat + h'.totalLockedMm.toNat + PortfolioText.Call.sum (·.posPnl.toNat) mine' : Int) +
+        PortfolioText.Call.sum forfeit mine =
       (h.capital.toNat + h.totalLockedMm.toNat + PortfolioText.Call.sum (·.posPnl.toNat) mine : Int) +
         (mine.map result).sum + PortfolioText.Call.sum missing mine) :
     h'.capital.toNat + h'.totalLockedMm.toNat = h.capital.toNat + h.totalLockedMm.toNat := by
@@ -296,11 +321,13 @@ theorem portfolio_left {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
       ∀ a ∈ r.markets, (r.c.acctOrEmpty a.key).data.size = Rec.Market.size.toNat := by
     rcases which with h | h
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.refresh.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := (·.c)) (mk := fun _ next => next)
+          Impl.PortfolioProgram.refresh.wellFormed r
         (Proofs.PortfolioRan.refresh_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1.2.1⟩
     · cases h
-      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts Impl.PortfolioProgram.closeBroken.wellFormed r
+      obtain ⟨f, -⟩ := Proofs.PortfolioAttempt.facts (cap := fun _ => 0) (mk :=
+          Percolator.Core.Proofs.PortfolioAttempt.markIf (·.c != 0)) Impl.PortfolioProgram.closeBroken.wellFormed r
         (Proofs.PortfolioRan.close_ran ok)
       exact ⟨f.pfl, fun a m => (f.market a m).1.2.1⟩
   refine of_keys (d := r) (r.portfolio.key :: r.markets.map (·.key)) only fun m => ?_
@@ -330,7 +357,7 @@ theorem portfolio_left {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
   have books := Proofs.PortfolioThen.booksOnlyTheResults r which happ
   dsimp only at books
   unfold PortfolioText.Call.mine' PortfolioText.Call.mine at books
-  have kept := only_capital _ _ r.result r.missing r.h r.h' none none' books
+  have kept := only_capital _ _ r.result r.missing r.forfeit r.h r.h' none none' books
   have now : (r.after.acctOrEmpty r.portfolio.key).data.size = 904 := data.2.2.trans facts.1.2.1
   have eq := Pays.committed_after ok (k := r.portfolio.key) (by rw [now]; decide)
   refine of_after (mid := r.after) eq ?_ ?_

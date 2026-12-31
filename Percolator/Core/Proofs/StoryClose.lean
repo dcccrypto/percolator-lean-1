@@ -21,9 +21,9 @@ open Percolator.Core.Audit.Never (Next Ended)
 
 /-! ### The stages -/
 
-/-- The second market with this status. Everything else is as it was made. -/
+/-- The second market with this status, winding down since slot 1200. Everything else is as it was made. -/
 def unusedMarket (status : UInt8) : Body := marketWith 2 status.toNat
-  [(288, 1010), (296, 4611686018427387904), (304, 4611686018427387904), (312, 4611686018427387904)]
+  [(288, 1010), (296, 4611686018427387904), (304, 4611686018427387904), (312, 4611686018427387904), (456, 1200)]
 
 /-- Time passes, and the second market never got a price. -/
 def waited : World := { withSecond with slot := 1200 }
@@ -31,8 +31,11 @@ def waited : World := { withSecond with slot := 1200 }
 /-- Op 14. -/
 def winding : World := { waited with second := unusedMarket STATUS_WINDDOWN }
 
+/-- One slot later. A market is not resolved in the slot in which it started to wind down. -/
+def dayAfter : World := { winding with slot := 1201 }
+
 /-- Op 16. -/
-def resolved : World := { winding with second := unusedMarket STATUS_RESOLVED }
+def resolved : World := { dayAfter with second := unusedMarket STATUS_RESOLVED }
 
 /-- Op 26: the market is gone, and the payer has its lamports. -/
 def closed : World := { resolved with
@@ -41,10 +44,11 @@ def closed : World := { resolved with
 
 theorem small_waited : Small waited := small_of (by decide +kernel)
 theorem small_winding : Small winding := small_of (by decide +kernel)
+theorem small_dayAfter : Small dayAfter := small_of (by decide +kernel)
 theorem small_resolved : Small resolved := small_of (by decide +kernel)
 
 macro "record_of" : tactic => `(tactic| (
-  simp only [waited, winding, resolved, withSecond, marketOf, unusedMarket, marketWith, poolWords]
+  simp only [waited, winding, dayAfter, resolved, withSecond, marketOf, unusedMarket, marketWith, poolWords]
   rw [market_read, market_read]
   exact of_numbers (by decide +kernel)))
 
@@ -77,13 +81,14 @@ theorem alone_step {w : World} (small : Small w) (op : UInt8) (b : Body)
   exact ⟨setMkt_in .two b, data_now (o := w.second) ok (holds (mkt_in .two)) only like (market_is is will record)⟩
 
 def downCall : WindDown := alone small_waited IxOp.startWindDown
-def resolveCall : ResolveCall := alone small_winding IxOp.resolveMarket
+def resolveCall : ResolveCall := alone small_dayAfter IxOp.resolveMarket
 
 theorem down_ok : downCall.ok := by
   refine (windDown_works _).mpr ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩
   all_goals decided
 
-theorem down_record : { Rec.Market.readBytes waited.second.data with status := STATUS_WINDDOWN } =
+theorem down_record : { Rec.Market.readBytes waited.second.data with
+      status := STATUS_WINDDOWN, windDownSlot := 1200 } =
     Rec.Market.readBytes winding.second.data := by record_of
 
 theorem seen {w : World} : Rec.Market.readBytes ((chain w).acctOrEmpty second).data =
@@ -94,7 +99,8 @@ theorem to_winding : Leads waited [⟨second, true⟩] [] ⟨⟨[IxOp.startWindD
   obtain ⟨record, data, isM, others_⟩ := windDown_effect _ down_ok
   refine alone_step small_waited IxOp.startWindDown winding.second ⟨by decide +kernel, by decide +kernel⟩
     ⟨rfl, rfl, by decide⟩ down_ok isM data.2.1 others_ (record.trans ?_)
-  exact (congrArg (fun m : Rec.Market => { m with status := STATUS_WINDDOWN }) seen).trans down_record
+  exact (congrArg (fun m : Rec.Market => { m with status := STATUS_WINDDOWN, windDownSlot := 1200 })
+    seen).trans down_record
 
 theorem resolve_ok : resolveCall.ok := by
   refine Resolve.resolve_works _ ⟨rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -102,15 +108,15 @@ theorem resolve_ok : resolveCall.ok := by
 
 /-- What a resolving makes of a market. -/
 def resolvedOf (m : Rec.Market) : Rec.Market := settled { m with
-  status := STATUS_RESOLVED, insFronted := 0, resolvedNum := min m.realizedPool m.totalPosPnl
+  status := STATUS_RESOLVED, crossMarginLent := 0, resolvedNum := min m.realizedPool m.totalPosPnl
   resolvedDen := m.totalPosPnl }
 
 theorem resolve_record : resolvedOf (Rec.Market.readBytes winding.second.data) =
     Rec.Market.readBytes resolved.second.data := by record_of
 
-theorem to_resolved : Leads winding [⟨second, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ resolved := by
+theorem to_resolved : Leads dayAfter [⟨second, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ resolved := by
   obtain ⟨record, data, isM, others_⟩ := Resolve.resolve_effect _ resolve_ok
-  refine alone_step small_winding IxOp.resolveMarket resolved.second ⟨by decide +kernel, by decide +kernel⟩
+  refine alone_step small_dayAfter IxOp.resolveMarket resolved.second ⟨by decide +kernel, by decide +kernel⟩
     ⟨rfl, rfl, by decide⟩ resolve_ok isM data.2.1 others_ (record.trans ?_)
   exact (congrArg resolvedOf seen).trans resolve_record
 
@@ -167,8 +173,9 @@ theorem to_closed : Leads resolved closeMetas [] ⟨⟨[IxOp.closeMarket]⟩⟩ 
 theorem way_waited : Way withMarket waited := way_withSecond.wait (by decide) rfl
 theorem way_winding : Way withMarket winding :=
   way_waited.step (fits_as_out (by decide +kernel) rfl rfl rfl rfl) to_winding
+theorem way_dayAfter : Way withMarket dayAfter := way_winding.wait (by decide) rfl
 theorem way_resolved : Way withMarket resolved :=
-  way_winding.step (fits_as_out (by decide +kernel) rfl rfl rfl rfl) to_resolved
+  way_dayAfter.step (fits_as_out (by decide +kernel) rfl rfl rfl rfl) to_resolved
 
 /-- **2d**, where the market has ended and goes. -/
 theorem shown2d : ∃ e, Next dep dex (chain resolved) e (chain closed) ∧

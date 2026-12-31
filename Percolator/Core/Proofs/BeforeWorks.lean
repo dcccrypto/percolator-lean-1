@@ -195,7 +195,8 @@ theorem fresh_held {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (isP
 /-- The credit of the gain in a passed market can be computed, and it is `creditIn`. -/
 theorem look_credit {c : Chain} {pid dex : Pubkey} (sane : Sane c pid dex) {e : TrailEntry}
     (acct : e.acct = c.acctOrEmpty e.key) (isM : MarketOf c pid dex e.key)
-    (money : (marketAt c e.key).insurance.toNat + (marketAt c e.key).realizedPool.toNat < 2 ^ 64) (d : ByteArray) :
+    (money : (marketAt c e.key).crossMarginBuffer.toNat + (marketAt c e.key).realizedPool.toNat < 2 ^ 64) (d :
+        ByteArray) :
     ∃ t, (creditOf (marketAsk.eval e.acct.data) (held d (idAt e)).unpaid).eval = .ok t ∧
       t.toNat = creditIn d e := by
   have limits := (sane.2.2.1 _ isM).1
@@ -209,7 +210,7 @@ theorem look_credit {c : Chain} {pid dex : Pubkey} (sane : Sane c pid dex) {e : 
 /-- **What the passed markets hold is in the vault**, so its sum fits in 64 bits. -/
 theorem money_fits {c : Chain} {pid dex vault : Pubkey} (backed : VaultCovers c pid dex vault) {ks : List Pubkey}
     (once : ks.Nodup) (markets : ∀ k ∈ ks, MarketOf c pid dex k) :
-    (ks.map fun k => (marketAt c k).insurance.toNat + (marketAt c k).realizedPool.toNat).sum < 2 ^ 64 := by
+    (ks.map fun k => (marketAt c k).crossMarginBuffer.toNat + (marketAt c k).realizedPool.toNat).sum < 2 ^ 64 := by
   have fit := Proofs.MoneyFits.recorded_fits backed once
   unfold owedByAll at fit
   refine Nat.lt_of_le_of_lt (TradeCalls.sum_mono fun k hk => ?_) fit
@@ -222,7 +223,7 @@ theorem credit_le {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (isP 
     (key : ∀ j < 8, (positionIn (c.acctOrEmpty p).data j).active ≠ 0 →
       (positionIn (c.acctOrEmpty p).data j).marketId = idAt e → (positionIn (c.acctOrEmpty p).data j).market = e.key) :
     creditIn (c.acctOrEmpty p).data e ≤
-      (marketAt c e.key).insurance.toNat + (marketAt c e.key).realizedPool.toNat := by
+      (marketAt c e.key).crossMarginBuffer.toNat + (marketAt c e.key).realizedPool.toNat := by
   have m : Rec.Market.readBytes e.acct.data = marketAt c e.key := by rw [acct]; rfl
   unfold creditIn
   dsimp only
@@ -243,7 +244,7 @@ theorem credit_le {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (isP 
         (List.mem_filter.mpr ⟨mine, decide_eq_true at_⟩)
     · exact Nat.zero_le _
   have bound : Positions.funds (marketAt c e.key) ≤
-      (marketAt c e.key).insurance.toNat + (marketAt c e.key).realizedPool.toNat := by
+      (marketAt c e.key).crossMarginBuffer.toNat + (marketAt c e.key).realizedPool.toNat := by
     unfold Positions.funds
     omega
   refine Nat.le_trans ?_ bound
