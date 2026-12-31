@@ -1,44 +1,50 @@
-name: ci/recheck-1231-svm2
-on: { push: { branches: ["ci/recheck-1231-svm2"] } }
+name: ci/recheck-1231-rows
+on: { push: { branches: ["ci/recheck-1231-rows"] } }
 permissions: { contents: read }
 jobs:
-  flag-on-main:
+  flag:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", path: svm }
+        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", fetch-depth: 0, path: svm }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: cp -r .recheck svm/ && cd svm && bash .recheck/faults.sh
-      - name: the same example on the repair
-        run: |
-          cd svm && git fetch -q --depth 1 origin 489c754a165f988fcfa00b8348aad4e50e5a366c && git checkout -q FETCH_HEAD && bash .recheck/faults.sh
-  merges:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: "283-flag-join", ref: "489c754a165f988fcfa00b8348aad4e50e5a366c", kernel: "kernel" }
-    name: "merge-${{ matrix.name }}"
+      - run: |
+          cp -r .recheck svm/ && cd svm
+          bash .recheck/faults.sh
+          git fetch -q origin 489c754a165f988fcfa00b8348aad4e50e5a366c && git checkout -q 489c754a165f988fcfa00b8348aad4e50e5a366c
+          bash .recheck/faults.sh
+          lake build LeanSVM.Verify.MeaningJoinTest > j.log 2>&1; echo "MeaningJoinTest exit $?"; grep -E "^error" -A8 j.log | head -20
+          lake build > all.log 2>&1; echo "lake build exit $?"; grep -E "^error" -A8 all.log | head -20
+  r281:
+    needs: flag
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "${{ matrix.ref }}" }
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "698f80360ad490f56660436d3145c84f0f139229", fetch-depth: 0, path: svm }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: build-and-test.sh, unchanged
-        run: |
-          set -o pipefail
-          ./scripts/build-and-test.sh 2>&1 | tee all.log | grep -E "^===|^error|^✖|FAIL|panicked|^test result|PASS" | cut -c1-400 | tail -150
-      - name: all VM tests
-        if: always()
-        run: |
-          cargo test --release --manifest-path svm-runner/Cargo.toml --no-fail-fast > t.log 2>&1; rc=$?
-          grep -E "^test result|FAILED|panicked|^error|^    [a-z_0-9:]+$" t.log | head -120; exit $rc
-      - name: kernel proofs of certified files
-        if: always() && matrix.kernel == 'kernel'
-        run: |
-          set -o pipefail
-          ./scripts/check-certify-kernel.sh 2>&1 | grep -E "PASS|FAIL|^error" | cut -c1-300
+      - run: |
+          cp -r .recheck svm/ && cd svm
+          lake build > all.log 2>&1; echo "lake build exit $?"; grep -E "^error" -A8 all.log | head -20
+          cargo test --release --manifest-path svm-runner/Cargo.toml --test model_gaps > t.log 2>&1; echo "model_gaps exit $?"; grep -E "^test |test result|panicked" t.log | head -40
+  r280:
+    needs: r281
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "6f23703bae49a52e869ec6243f11452cca1807db", fetch-depth: 0, path: svm }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          cp -r .recheck svm/ && cd svm
+          lake build > all.log 2>&1; echo "lake build exit $?"; grep -E "^error" -A8 all.log | head -20
+          cargo test --release --manifest-path svm-runner/Cargo.toml --test lddw_second_slot > t.log 2>&1; echo "lddw_second_slot exit $?"; grep -E "^test |test result|panicked" t.log | head -40
