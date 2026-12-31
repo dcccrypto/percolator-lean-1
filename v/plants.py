@@ -36,15 +36,17 @@ code = r'''  let has (t : String) : Bool := (t.splitOn "by decide +kernel").leng
     | "false_side" => { parts with side := onNth 1 (add bad) parts.side }
     | "false_chunk" => { parts with chunks := onNth 0 (add bad) parts.chunks }
     | "clash_two_modules" =>
-      { parts with side := onNth 2 (add "theorem plant_clash : (1 : _root_.Nat) = 1 := rfl\n")
-          (onNth 1 (add "theorem plant_clash : _root_.True := _root_.True.intro\n") parts.side) }
+      let inner := onNth 1 (add "theorem plant_clash : _root_.True := _root_.True.intro\n") parts.side
+      let outer := onNth 2 (add "theorem plant_clash : (1 : _root_.Nat) = 1 := rfl\n") inner
+      { parts with side := outer }
     | "clash_chunk_side" =>
       { parts with chunks := onNth 0 (add "theorem plant_clash : (1 : _root_.Nat) = 1 := rfl\n") parts.chunks,
                    side := onNth 1 (add "theorem plant_clash : _root_.True := _root_.True.intro\n") parts.side }
     | "clash_with_real" => { parts with side := onNth 1 (add "theorem certHex : _root_.True := _root_.True.intro\n") parts.side }
     | "dup_statement_one_sorried" =>
-      { parts with side := onNth 2 (add "theorem plant_dup : (2 : _root_.Nat) = 2 := rfl\n")
-          (onNth 1 (add "theorem plant_dup : (2 : _root_.Nat) = 2 := by\n  sorry\n") parts.side) }
+      let inner := onNth 1 (add "theorem plant_dup : (2 : _root_.Nat) = 2 := by\n  sorry\n") parts.side
+      let outer := onNth 2 (add "theorem plant_dup : (2 : _root_.Nat) = 2 := rfl\n") inner
+      { parts with side := outer }
     | "unused_sorry" => { parts with side := onNth 1 (add "theorem plant_unused : _root_.False := by\n  sorry\n") parts.side }
     | _ => parts
 '''
