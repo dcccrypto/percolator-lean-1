@@ -1,0 +1,48 @@
+name: ci/recheck-1231-svm
+on: { push: { branches: ["ci/recheck-1231-svm"] } }
+permissions: { contents: read }
+jobs:
+  faults:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", path: svm }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: cp -r .recheck svm/ && cd svm && bash .recheck/faults.sh
+  merges:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "main", ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", kernel: "no" }
+          - { name: "272-colouring-allocator", ref: "0269ee3f20719d7aaf646b32392ce5aee9944984", kernel: "kernel" }
+          - { name: "280-lddw-second-slot", ref: "6f23703bae49a52e869ec6243f11452cca1807db", kernel: "no" }
+          - { name: "281-transfer-of-zero", ref: "698f80360ad490f56660436d3145c84f0f139229", kernel: "no" }
+          - { name: "282-hot-helpers", ref: "fb5d360ce021c4ee93be45c2c68bd26baca4ea1e", kernel: "no" }
+          - { name: "287-live-regions", ref: "6e2ea4a06eefa35f48488bedf104929046fa028e", kernel: "no" }
+          - { name: "289-kernel-replay-once", ref: "a5b4ccc223d145f6da901f14a06a123bbef0d52e", kernel: "no" }
+          - { name: "273-stray-loads", ref: "90e1278278bbb3de75f2f8234595eeb9f7b00bab", kernel: "no" }
+    name: "merge-${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "${{ matrix.ref }}" }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: build-and-test.sh, unchanged
+        run: |
+          set -o pipefail
+          ./scripts/build-and-test.sh 2>&1 | tee all.log | grep -E "^===|^error|^✖|FAIL|panicked|^test result|PASS" | cut -c1-400 | tail -150
+      - name: all VM tests
+        if: always()
+        run: |
+          cargo test --release --manifest-path svm-runner/Cargo.toml --no-fail-fast > t.log 2>&1; rc=$?
+          grep -E "^test result|FAILED|panicked|^error|^    [a-z_0-9:]+$" t.log | head -120; exit $rc
+      - name: kernel proofs of certified files
+        if: always() && matrix.kernel == 'kernel'
+        run: |
+          set -o pipefail
+          ./scripts/check-certify-kernel.sh 2>&1 | grep -E "PASS|FAIL|^error" | cut -c1-300
