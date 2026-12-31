@@ -1,0 +1,22 @@
+name: play-1231
+on: { push: { branches: ["ci/play-1231"] } }
+permissions: { contents: read }
+concurrency: { group: play-1231, cancel-in-progress: true }
+jobs:
+  so:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: a3e2efe61b8d38a71fa351bb04223ab964d1eb66 }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -euo pipefail
+          m=Percolator.IncentivesModule
+          lake build lean-svm:lean-svm $m > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build $m Percolator.Incentives.entry -o build/incentives_module.so --certify
+          sha256sum build/incentives_module.so
+          grep -q "$(sha256sum build/incentives_module.so | cut -c1-64)" programs.json && echo MATCHES programs.json
+      - uses: actions/upload-artifact@v4
+        with: { name: so-incentives, path: build/incentives_module.so }
