@@ -38,7 +38,8 @@ def Goal.op : Goal → UInt8
 /-- The account `acct` is a portfolio of this dex, or a market of this dex that is not resolved. -/
 def Goal.Takes (kind : Goal) (acct : ChainAcct) (pid dex : Pubkey) : Prop :=
   match kind with
-  | .portfolio => IsRecord acct pid Rec.Portfolio.accountSize Rec.Portfolio.marker ∧ (Rec.Portfolio.readBytes acct.data).dex = dex
+  | .portfolio => IsRecord acct pid Rec.Portfolio.accountSize Rec.Portfolio.marker ∧
+      (Rec.Portfolio.readBytes acct.data).dex = dex
   | _ => IsRecord acct pid Rec.Market.size Rec.Market.marker ∧ (Rec.Market.readBytes acct.data).dex = dex ∧
       ((Rec.Market.readBytes acct.data).status = STATUS_ACTIVE ∨
         (Rec.Market.readBytes acct.data).status = STATUS_WINDDOWN)
@@ -104,10 +105,10 @@ def NothingElseChanges : Prop := ∀ (kind : Goal) (d : Call kind), d.ok →
   d.OnlyChanges [d.goal.key, d.source.key, d.vault.key] ∧
   PaysIn d.calls d.source.key d.mint.key d.vault.key d.payer.key d.amount d.dex.before.decimals
 
-/-- 5. Exactly the amount leaves the paying account and arrives in the vault, in the token of the dex. `Transferred` also
-    says that the payer owns the paying account, or is its delegate with an allowance that covers the amount, and what
-    stays the same in both accounts. It speaks of the chain right after the instruction (`committed`), before Solana
-    removes accounts without lamports. -/
+/-- 5. Exactly the amount leaves the paying account and arrives in the vault, in the token of the dex. `Transferred`
+    also says that the payer owns the paying account, or is its delegate with an allowance that covers the amount, and
+    what stays the same in both accounts. It speaks of the chain right after the instruction (`committed`), before
+    Solana removes accounts without lamports. -/
 def TokensArrive : Prop := ∀ (kind : Goal) (d : Call kind), d.ok →
   Transferred d.c d.committed d.dex.before.quoteMint d.source.key d.vault.key d.payer.key d.amount
 

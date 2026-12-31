@@ -2,6 +2,7 @@ import LeanSVM.Verify.CreateHandlerForm
 import LeanSVM.Verify.DslPubkeyQuery
 import LeanSVM.Verify.TypedRecordForm
 import Percolator.Incentives.Impl.Errors
+import Percolator.Incentives.Impl.OpenPool
 import Percolator.Incentives.Impl.Veto
 
 /-!
@@ -82,7 +83,7 @@ open AddAcc in
     let deadline ← Scalar.add v.votingEnd span
     Scalar.require (slot < deadline) refused
     let now := (slot - v.genesis) / v.len
-    let activate ← Scalar.add now v.delay
+    let activate ← startEpoch now v.delay
     Scalar.require (v.value <= 10000 && v.kind <= 2) refused
     Scalar.require (v.count < v.maxTargets && v.maxTargets <= 1024) refused
     let count ← Scalar.add v.count 1

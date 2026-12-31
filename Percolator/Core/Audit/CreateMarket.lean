@@ -54,7 +54,8 @@ def Sound (t : Terms) : Prop :=
   CoversFiveMoves t.maxMoveBps.toNat t.liqFeeBps.toNat t.mmBps.toNat ∧
   -- but for rounding, no new position is taken over after one move. The last term is for a short one: when the price
   -- moves against it, the margin to keep grows too
-  t.mmBps.toNat + t.maxMoveBps.toNat + divUp (t.mmBps.toNat * t.maxMoveBps.toNat) 10000 ≤ t.imBps.toNat ∧ t.imBps ≤ 10000 ∧
+  t.mmBps.toNat + t.maxMoveBps.toNat + divUp (t.mmBps.toNat * t.maxMoveBps.toNat) 10000 ≤ t.imBps.toNat ∧
+  t.imBps ≤ 10000 ∧
   -- the price can move, at most by 15% in one update
   1 ≤ t.maxMoveBps ∧ t.maxMoveBps ≤ 1500 ∧
   1 ≤ t.maxStaleness ∧ t.maxStaleness ≤ MAX_STALENESS ∧

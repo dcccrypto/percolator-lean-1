@@ -1155,7 +1155,8 @@ theorem pastBound_entry (dep : Deployment) (c a b : Chain) (cfg : Pubkey) (epoch
     IsRecord (b.acctOrEmpty cfg) dep.progId IncentiveConfig.size CONFIG ∧
       Kept (configAt a cfg) (configAt b cfg) :=
     by
-    have h_use := step_fixed dep hsame hnotSys a b e step cfg pb.active
+    have h_use := step_fixed (Rel := fun _ _ => True) (fun _ _ _ => trivial) dep hsame hnotSys a b e step cfg
+      (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ => trivial) pb.active
     simp_all only [ne_eq, and_self]
   have hschedAB : SameSchedule (configAt a cfg) (configAt b cfg) :=
     by

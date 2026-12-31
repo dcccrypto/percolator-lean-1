@@ -127,7 +127,8 @@ structure Row where
 
 /-- The row for a market in which the taker asks for `qty`, `q` the maker's position: `takerBuys`, `oldPrice` (the
 market is not active or its price not young), the maker's side and contracts, the
-market's number and mark, and the band around it. The limit is not told. -/
+market's number and mark, and the band around it. Not the limit: Core does not pass it on, but a matcher can read it
+in the instructions sysvar. -/
 @[inline] def offerCalc (buys : UInt8) (qty limit slot : UInt64) (m : MarketAsk) (q : Position) : Scalar Row := do
   Scalar.require (limit != 0) Err.invalidInstructionData
   let side := sideOf m q
