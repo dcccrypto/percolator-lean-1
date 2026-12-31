@@ -1,10 +1,10 @@
-name: ci/recheck-1231-svm
-on: { push: { branches: ["ci/recheck-1231-svm"] } }
+name: ci/recheck-1231-svm2
+on: { push: { branches: ["ci/recheck-1231-svm2"] } }
 permissions: { contents: read }
 jobs:
-  faults:
+  flag-on-main:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -12,19 +12,15 @@ jobs:
         with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", path: svm }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: cp -r .recheck svm/ && cd svm && bash .recheck/faults.sh
+      - name: the same example on the repair
+        run: |
+          cd svm && git fetch -q --depth 1 origin 489c754a165f988fcfa00b8348aad4e50e5a366c && git checkout -q FETCH_HEAD && bash .recheck/faults.sh
   merges:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "main", ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", kernel: "no" }
-          - { name: "272-colouring-allocator", ref: "0269ee3f20719d7aaf646b32392ce5aee9944984", kernel: "kernel" }
-          - { name: "280-lddw-second-slot", ref: "6f23703bae49a52e869ec6243f11452cca1807db", kernel: "no" }
-          - { name: "281-transfer-of-zero", ref: "698f80360ad490f56660436d3145c84f0f139229", kernel: "no" }
-          - { name: "282-hot-helpers", ref: "fb5d360ce021c4ee93be45c2c68bd26baca4ea1e", kernel: "no" }
-          - { name: "287-live-regions", ref: "6e2ea4a06eefa35f48488bedf104929046fa028e", kernel: "no" }
-          - { name: "289-kernel-replay-once", ref: "a5b4ccc223d145f6da901f14a06a123bbef0d52e", kernel: "no" }
-          - { name: "273-stray-loads", ref: "90e1278278bbb3de75f2f8234595eeb9f7b00bab", kernel: "no" }
+          - { name: "283-flag-join", ref: "489c754a165f988fcfa00b8348aad4e50e5a366c", kernel: "kernel" }
     name: "merge-${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
