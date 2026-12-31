@@ -1,0 +1,36 @@
+name: gov-1231
+on: { push: { branches: ["ci/gov-1231"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: be20f92b596b5ed8779714cc9aa4f4eb62838234, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - name: compile
+        working-directory: src
+        run: |
+          set -euo pipefail
+          d=.lake/packages/lean-svm/.lake/build; mkdir -p build
+          b() { LEAN_PATH="$d/lib/lean:.lake/build/lib/lean" "$d/bin/lean-svm" build Percolator.GovernanceModule Percolator.GovernanceModule.dispatch -o build/$1.so --certify < /dev/null | tail -3; }
+          lake build Percolator.GovernanceModule lean-svm:lean-svm
+          b governance_module
+          h=$(sha256sum build/governance_module.so | cut -d' ' -f1); echo "$h"; grep "$h" programs.json
+          python3 - <<'P'
+          p='Percolator/Governance/Impl/Decide.lean'; s=open(p).read()
+          a="    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, ← Query.word proposal GovProposal.yesVotesOff,\n"
+          assert s.count(a)==1
+          s=s.replace(a,"    let kind ← Query.byte proposal GovProposal.actionKindOff\n    let yes ← Query.word proposal GovProposal.yesVotesOff\n    return ⟨b, ← Query.word proposal GovProposal.magicOff, number, if kind == ADD_TARGET then 0 else yes,\n")
+          open(p,'w').write(s)
+          P
+          git diff | cat
+          lake build Percolator.GovernanceModule
+          b governance_two; sha256sum build/*.so
+      - uses: actions/upload-artifact@v4
+        with: { name: gov, path: src/build/*.so }
