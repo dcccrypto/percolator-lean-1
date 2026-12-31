@@ -21,7 +21,8 @@ cases:
   Then every crank is refused until the feed is good again, so the market's price gets old, and anybody can start to
   wind the market down (Core Op 14).
 
-A mark at $0.01 stays there while a good feed says less. Then every crank is refused too, so this price gets old as well.
+A mark at $0.01 stays there while a good feed says less. Then every crank is refused too,
+so this price gets old as well.
 
 In a market with open positions the mark goes there in steps. All prices are in millionths of a dollar. So
 `BPS_DEN ≤ p` (10,000) says that the price `p` is at least $0.01.

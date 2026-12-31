@@ -121,7 +121,7 @@ theorem reached_statuses (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, M
 def NotAhead (c : Chain) (pid : Pubkey) : Prop :=
   ∀ dex k, MarketOf c pid dex k → (marketAt c k).status = STATUS_WINDDOWN → (marketAt c k).windDownSlot ≤ c.slot
 
-private theorem view_of_accounts {a b : Chain} (same : ∀ k, b.acctOrEmpty k = a.acctOrEmpty k) (pid dex k : Pubkey) :
+theorem view_of_accounts {a b : Chain} (same : ∀ k, b.acctOrEmpty k = a.acctOrEmpty k) (pid dex k : Pubkey) :
     marketAt b k = marketAt a k ∧ (MarketOf b pid dex k ↔ MarketOf a pid dex k) := by
   have view : marketAt b k = marketAt a k := by
     unfold marketAt
@@ -131,7 +131,7 @@ private theorem view_of_accounts {a b : Chain} (same : ∀ k, b.acctOrEmpty k = 
   exact ⟨rfl, Iff.rfl⟩
 
 /-- A market that is still one after the removal of empty accounts is the account that it was. -/
-private theorem reap_view {a : Chain} {pid dex k : Pubkey} (is : MarketOf (reapZeroLamportAccounts a) pid dex k) :
+theorem reap_view {a : Chain} {pid dex k : Pubkey} (is : MarketOf (reapZeroLamportAccounts a) pid dex k) :
     marketAt (reapZeroLamportAccounts a) k = marketAt a k ∧ MarketOf a pid dex k := by
   have same : (reapZeroLamportAccounts a).acctOrEmpty k = a.acctOrEmpty k := by
     have size := is.2.1

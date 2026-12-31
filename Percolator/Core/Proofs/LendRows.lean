@@ -28,9 +28,17 @@ def Lends (c c' : Chain) (k : Pubkey) : Prop := lent c k < lent c' k → lent c'
 /-- The price, its slot and both indices are the same. -/
 def SamePrices (m m' : Rec.Market) : Prop :=
   m'.markPrice = m.markPrice ∧ m'.lastOracleSlot = m.lastOracleSlot ∧ m'.kLong = m.kLong ∧ m'.kShort = m.kShort
-/-- A market that is still there has the same prices. -/
-def PricesStay (c c' : Chain) (k : Pubkey) : Prop :=
-  (c'.acctOrEmpty k).data.size = Rec.Market.size.toNat → SamePrices (marketAt c k) (marketAt c' k)
+/-- The three words of the premium are as before. -/
+def SamePremium (m m' : Rec.Market) : Prop :=
+  m'.premiumEwma = m.premiumEwma ∧ m'.premiumSlot = m.premiumSlot ∧ m'.fundingOwed = m.fundingOwed
+/-- The premium is as before, or it was set in the slot `slot`, and what was owed until then was written down (or
+    dropped). -/
+def Stamped (m m' : Rec.Market) (slot : Nat) : Prop := SamePremium m m' ∨
+  (m'.premiumSlot.toNat = slot ∧
+    (Audit.Funding.owed m' = 0 ∨ Audit.Funding.owed m' = Audit.Funding.owedAt m slot))
+/-- A market that is still there has the same prices, and its premium is stamped. -/
+def PricesStay (c c' : Chain) (k : Pubkey) : Prop := (c'.acctOrEmpty k).data.size = Rec.Market.size.toNat →
+  SamePrices (marketAt c k) (marketAt c' k) ∧ Stamped (marketAt c k) (marketAt c' k) c.slot.toNat
 def Within (c c' : Chain) (k : Pubkey) : Prop := Lends c c' k ∧ PricesStay c c' k
 /-- What only a price update may do. -/
 def Signed (op : UInt8) (sg : List Pubkey) (m : Rec.Market) : Prop :=
@@ -52,7 +60,7 @@ theorem Within.data {c c' : Chain} {k : Pubkey} (same : (c'.acctOrEmpty k).data 
   have view : marketAt c' k = marketAt c k := by
     unfold marketAt
     rw [same]
-  exact ⟨.le (Nat.le_of_eq (by unfold lent; rw [view])), fun _ => view ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
+  exact ⟨.le (Nat.le_of_eq (by unfold lent; rw [view])), fun _ => view ▸ ⟨⟨rfl, rfl, rfl, rfl⟩, .inl ⟨rfl, rfl, rfl⟩⟩⟩
 
 theorem Within.account {c c' : Chain} {k : Pubkey} (same : c'.acctOrEmpty k = c.acctOrEmpty k) : Within c c' k :=
   .data (congrArg (·.data) same)
@@ -177,13 +185,13 @@ theorem closeEmptied_lend : LendStep IxOp.closeEmptied :=
 /-- The market's record afterwards lends no more. -/
 theorem of_record {c c' : Chain} {k x : Pubkey} {a b : Rec.Market} (before : marketAt c x = a)
     (after : marketAt c' x = b) (le : b.crossMarginLent.toNat ≤ a.crossMarginLent.toNat) (prices : SamePrices a b)
-    (here : k = x) : Within c c' k := by
+    (premium : SamePremium a b) (here : k = x) : Within c c' k := by
   refine ⟨.le ?_, fun _ => ?_⟩
   · unfold lent
     rw [here, before, after]
     exact le
   · rw [here, before, after]
-    exact prices
+    exact ⟨prices, .inl premium⟩
 
 open Percolator.Core.Audit.Cranks in
 theorem price_lend : LendStep IxOp.updateOracle :=
@@ -216,11 +224,20 @@ theorem windDown_lend : LendStep IxOp.startWindDown :=
     have done : call.ok := ok
     obtain ⟨now, -, -, only⟩ := windDown_effect call done
     refine of_keys [call.mkt.key] (fun x out => call.after_of_onlyChanges done only out) fun m => ?_
-    refine of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl ?_ ?_ (List.mem_singleton.mp m)
+    refine of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl ?_ ?_ ?_ (List.mem_singleton.mp m)
     · rw [now]
       exact Nat.le_refl _
     · rw [now]
       exact ⟨rfl, rfl, rfl, rfl⟩
+    · rw [now]
+      exact ⟨rfl, rfl, rfl⟩
+
+open Percolator.Core.Audit.Resolve in
+theorem settled_premium (m : Rec.Market) : SamePremium m (settled m) := by
+  unfold settled Percolator.Core.Audit.Resolve.handOn SamePremium
+  split
+  · split <;> exact ⟨rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl⟩
 
 open Percolator.Core.Audit.Resolve in
 theorem settled_lent (m : Rec.Market) : (settled m).crossMarginLent = m.crossMarginLent ∧ SamePrices m (settled m) := by
@@ -238,11 +255,13 @@ theorem resolve_lend : LendStep IxOp.resolveMarket :=
     have done : call.ok := ok
     obtain ⟨now, -, -, only⟩ := resolve_effect call done
     refine of_keys [call.mkt.key] (fun x out => call.after_of_onlyChanges done only out) fun m => ?_
-    refine of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl ?_ ?_ (List.mem_singleton.mp m)
+    refine of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl ?_ ?_ ?_ (List.mem_singleton.mp m)
     · rw [now, (settled_lent _).1]
       exact Nat.zero_le _
     · rw [now]
       exact (settled_lent call.resolved).2
+    · rw [now]
+      exact settled_premium call.resolved
 
 open Percolator.Core.Audit.Resolve in
 theorem claim_lend : LendStep IxOp.claimResolved :=
@@ -255,11 +274,13 @@ theorem claim_lend : LendStep IxOp.claimResolved :=
     obtain ⟨-, now, -, -, -, -, -, -, only⟩ := claim_effect call done
     refine of_keys [call.mkt.key, call.pfl.key] (fun x out => call.after_of_onlyChanges done only out) fun m => ?_
     rcases List.mem_cons.mp m with here | m
-    · refine of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl ?_ ?_ here
+    · refine of_record (a := call.mkt.before) (b := call.mkt.after) rfl rfl ?_ ?_ ?_ here
       · rw [now, (settled_lent _).1]
         exact Nat.le_refl _
       · rw [now]
         exact (settled_lent call.paid).2
+      · rw [now]
+        exact settled_premium call.paid
     · exact absurd (List.mem_singleton.mp m) (not_size is old.2.2.1 sizes.2.1)
 
 theorem deposit_lend (kind : Audit.PayIn.Goal) :
@@ -280,11 +301,11 @@ theorem deposit_lend (kind : Audit.PayIn.Goal) :
       | crossMarginBuffer =>
         have gained : marketAt call.after call.goal.key = { marketAt call.c call.goal.key with
             crossMarginBuffer := (marketAt call.c call.goal.key).crossMarginBuffer + call.amount } := got
-        exact of_record rfl gained (Nat.le_refl _) ⟨rfl, rfl, rfl, rfl⟩ here
+        exact of_record rfl gained (Nat.le_refl _) ⟨rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ here
       | bankruptcyBuffer =>
         have gained : marketAt call.after call.goal.key = { marketAt call.c call.goal.key with
             bankruptcyBuffer := (marketAt call.c call.goal.key).bankruptcyBuffer + call.amount } := got
-        exact of_record rfl gained (Nat.le_refl _) ⟨rfl, rfl, rfl, rfl⟩ here
+        exact of_record rfl gained (Nat.le_refl _) ⟨rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩ here
     · exact absurd here (not_size is moves.source.2.1 sizes.1)
     · exact absurd here (not_size is moves.destination.2.1 sizes.1)
 
@@ -302,9 +323,10 @@ theorem potPayout_lend (pot : Audit.PotPayout.Pot) : LendStep pot.op :=
     simp only [List.mem_cons, List.not_mem_nil, or_false] at m
     rcases m with here | here | here
     · have moved : marketAt call.after call.mkt.key = pot.take (marketAt call.c call.mkt.key) call.amount := now
-      refine of_record rfl moved ?_ ?_ here
+      refine of_record rfl moved ?_ ?_ ?_ here
       · cases pot <;> exact Nat.le_refl _
       · cases pot <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      · cases pot <;> exact ⟨rfl, rfl, rfl⟩
     · exact absurd here (not_size is moves.destination.2.1 sizes.1)
     · exact absurd here (not_size is moves.source.2.1 sizes.1)
 
@@ -346,11 +368,13 @@ theorem clear_lend : LendStep IxOp.clearDeadLeg :=
     obtain ⟨⟨l, -, -, theirs⟩, market, -, -, -, rest, -⟩ := Proofs.ClearPosition.closesOnePosition r happened
     by_cases mine : k ∈ [r.mkt.key, r.pfl.key]
     · rcases List.mem_cons.mp mine with first | second
-      · refine of_record (a := r.m) (b := r.m') rfl rfl ?_ ?_ first
+      · refine of_record (a := r.m) (b := r.m') rfl rfl ?_ ?_ ?_ first
         · rw [theirs.1]
           exact Nat.le_refl _
         · rw [theirs.1]
           exact ⟨rfl, rfl, rfl, rfl⟩
+        · rw [theirs.1]
+          exact ⟨rfl, rfl, rfl⟩
       · exact absurd (List.mem_singleton.mp second) (not_size is isPfl.2.1 sizes.2.1)
     · exact .account (r.after_of_onlyChanges ok rest mine)
 
@@ -368,22 +392,22 @@ theorem portfolio_within {op : UInt8} (r : PortfolioText.Call op) (which : r.isR
   obtain ⟨l, inside, here⟩ := List.mem_map.mp (whole.2.2.1.mem_iff.mp listed)
   have money := Proofs.PortfolioMoney.marketMoney r which happ l inside
   have shape : (marketAt r.after l.market).maxFrontBps = (r.m l).maxFrontBps ∧
-      SamePrices (r.m l) (marketAt r.after l.market) := by
+      SamePrices (r.m l) (marketAt r.after l.market) ∧ SamePremium (r.m l) (marketAt r.after l.market) := by
     by_cases goes : r.Goes l
     · have close : r.isClose := goes.elim And.left And.left
       obtain ⟨moved, -⟩ := Proofs.PortfolioMoney.othersInTheMarket r close happ l inside goes
       unfold OnlyMoneyAndSides at moved
       rw [moved]
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     · have broke : ¬ r.Broke l := fun broke => goes (.inl ⟨which.resolve_left fun refresh =>
         Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke, broke⟩)
       have moved := ((Proofs.PortfolioThen.positionsStay r which happ).1 l inside broke fun s => goes (.inr s)).1
       unfold OnlyMoneyMoved at moved
       rw [moved]
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   rw [← here]
   obtain ⟨-, crossMarginBuffer, loan, -⟩ := money
-  refine ⟨fun grew => ?_, fun _ => shape.2⟩
+  refine ⟨fun grew => ?_, fun _ => ⟨shape.2.1, .inl shape.2.2⟩⟩
   have before : lent r.c l.market = (r.m l).crossMarginLent.toNat := rfl
   have after : lent r.after l.market = (marketAt r.after l.market).crossMarginLent.toNat := rfl
   have view : marketAt r.after l.market = marketAt r.after l.market := rfl

@@ -11,7 +11,8 @@ open Percolator.Core.Impl.Settle (least excess)
 /-- Numbers of the market that a trade only reads. -/
 structure Terms extends Settle.Terms where
   (feeBps maxContracts : UInt64)
-  /-- The largest premium, what it loses in a slot, and the slot of the last price update (`Core/Audit/Funding.lean`). -/
+  /-- The largest premium, what it loses in a slot, and the slot of the last price update
+  (`Core/Audit/Funding.lean`). -/
   (premTop premSpeed lastSlot : UInt64)
   /-- The market keeps a premium average. -/
   premium : Bool

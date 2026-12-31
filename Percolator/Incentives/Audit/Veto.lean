@@ -70,8 +70,8 @@ def VetoWeight.Effect : Prop := ∀ d : VetoWeight, d.ok →
   d.cfg.OnlyDataChanges ∧ d.target.OnlyDataChanges ∧ d.OnlyChanges [d.cfg.key, d.target.key]
 
 /-- The record of an added target is named by its fields: the config, the key the proposal names, the number of the
-proposal that added it, and that it has never had a weight in force. If a later passed proposal has already changed the
-target's weight, the target stays, with that later weight; that proposal has its own veto. -/
+proposal that added it, and that it has never had a weight in force. While that first weight waits, no other proposal
+changes it (see `ApplyWeight.Allowed`). Once it has started, the target stays. -/
 def VetoAdd.Allowed (d : VetoAdd) : Prop :=
   let t := d.target.before
   d.Distinct ∧ d.metas.length = 4 ∧ d.ix.size = 1 ∧ Vetoed d.cfg d.prop d.pid d.c.slot ADD_TARGET ∧

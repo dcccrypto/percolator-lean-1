@@ -96,6 +96,9 @@ checks() {
   if [ -f scripts/check_orphans.py ]; then
     python3 -B scripts/check_orphans.py || { echo "import the modules above in Percolator.lean"; exit 1; }
   fi
+  if [ -f scripts/check_lines.py ]; then
+    python3 -B scripts/check_lines.py || { echo "break the lines above"; exit 1; }
+  fi
   if [ -f scripts/check_docs.py ]; then
     python3 -B scripts/check_docs.py || { echo "scripts/check_docs.py refuses the Markdown files"; exit 1; }
   fi
