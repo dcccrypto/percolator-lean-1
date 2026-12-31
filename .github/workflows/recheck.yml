@@ -1,17 +1,7 @@
-name: ci/recheck-1231-svm
-on: { push: { branches: ["ci/recheck-1231-svm"] } }
+name: ci/recheck-1231-svm3
+on: { push: { branches: ["ci/recheck-1231-svm3"] } }
 permissions: { contents: read }
 jobs:
-  faults:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", path: svm }
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: cp -r .recheck svm/ && cd svm && bash .recheck/faults.sh
   merges:
     strategy:
       fail-fast: false
@@ -25,6 +15,7 @@ jobs:
           - { name: "287-live-regions", ref: "6e2ea4a06eefa35f48488bedf104929046fa028e", kernel: "no" }
           - { name: "289-kernel-replay-once", ref: "a5b4ccc223d145f6da901f14a06a123bbef0d52e", kernel: "no" }
           - { name: "273-stray-loads", ref: "90e1278278bbb3de75f2f8234595eeb9f7b00bab", kernel: "no" }
+          - { name: "283-flag-join", ref: "489c754a165f988fcfa00b8348aad4e50e5a366c", kernel: "kernel" }
     name: "merge-${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -32,6 +23,13 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "${{ matrix.ref }}" }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Solana platform tools for the Rust baselines of the runner
+        run: |
+          set -euo pipefail
+          d=$HOME/.cache/solana/v1.58/platform-tools; mkdir -p $d
+          curl -sSfL -o /tmp/pt.tar.bz2 https://github.com/anza-xyz/platform-tools/releases/download/v1.58/platform-tools-linux-x86_64.tar.bz2
+          echo "7b82eb420b5aebd1e5590db0ae25c523eca06724d4238ae02139690535636c37  /tmp/pt.tar.bz2" | sha256sum -c
+          tar -xjf /tmp/pt.tar.bz2 -C $d
       - name: build-and-test.sh, unchanged
         run: |
           set -o pipefail
