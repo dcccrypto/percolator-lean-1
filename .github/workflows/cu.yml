@@ -1,0 +1,19 @@
+name: cu
+on: { push: { branches: ["ci/cu-1231"] } }
+permissions: { contents: read }
+jobs:
+  cu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { CARGO_INCREMENTAL: 0 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sudo fallocate -l 16G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: mkdir -p out && bash build.sh
+      - if: always()
+        run: bash measure.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: cu, path: "out/\nelfs/" }
