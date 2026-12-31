@@ -15,7 +15,7 @@ fn story_a() {
     let m = market_without_price(&mut w.svm, &w.payer, w.core, w.dex, w.mint, pda, &terms);
     w.markets.push(m);
     publish(&mut w, live, publisher, 10_200);
-    let data = init_data(CUSTOM, [300, 60, 10_000, 100, 10_000], [0; 32]);
+    let data = init_data(CUSTOM, [300, 60, 10_000, 10_000, 10_000], [0; 32]);
     let accounts = vec![
         AccountMeta::new(cfg, true),
         AccountMeta::new_readonly(pda, false),
