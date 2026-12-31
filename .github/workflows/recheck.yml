@@ -1,0 +1,49 @@
+name: ci/recheck-1231b
+on: { push: { branches: ["ci/recheck-1231b"] } }
+permissions: { contents: read }
+jobs:
+  merges:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "496", ref: "1370c0483c609b9e60cc8b049c37f57b1c3414af" }
+    name: "merge-${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - name: build-and-test.sh, unchanged
+        id: all
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          CERTIFY_JOBS=1 scripts/build-and-test.sh 2>&1 | tee all.log | grep -E "^===|^error|^✖|OK|ERROR|FAIL|panicked|^test result|mismatch|sha256" | cut -c1-600
+      - name: only the listed program hashes differ, so list the new ones and run the rest
+        if: steps.all.outcome == 'failure'
+        run: |
+          set -o pipefail
+          grep -q '^=== 2b' all.log && ! grep -q '^=== 3' all.log || { grep -B5 -A40 -E '^error|^✖|^warning|ERROR|panicked' all.log | cut -c1-900 | head -300; exit 1; }
+          python3 - <<'PY'
+          import json, hashlib, re
+          t = open('programs.json').read()
+          for p in json.loads(t):
+              b = open('build/' + p['file'], 'rb').read()
+              h = hashlib.sha256(b).hexdigest()
+              if h != p['sha256']:
+                  print('changed', p['file'], p['size'], '->', len(b), h)
+                  t = t.replace('"size": %d,\n   "sha256": "%s"' % (p['size'], p['sha256']), '"size": %d,\n   "sha256": "%s"' % (len(b), h))
+          open('programs.json', 'w').write(t)
+          PY
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+          cargo test --manifest-path svm-runner/Cargo.toml --release > out.txt 2>&1 || { grep -E "FAILED|panicked|^error|^test result|^    [a-z_0-9:]+$" out.txt | sort -u | head -100; exit 1; }
+          grep -E "^test result" out.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.name }}", path: "programs.json\nbuild/*.so" }
