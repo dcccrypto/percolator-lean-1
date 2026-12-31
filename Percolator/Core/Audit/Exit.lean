@@ -296,10 +296,10 @@ def gainsPaid (c c' : Chain) (markets : List Pubkey) (p : Pubkey) : Nat :=
 nobody has to sign resolve every market and close every position: now they start the wind-downs, at most one for each
 market, and everything else happens in any slot `later` (this one, if every wind-down started before it). Then each
 holder takes out all their money with one withdrawal, in any order, in that slot, and the last one is still paid.
-If no gain is cut in any market (`NoGainCut`), all their money is then at least what they had, less `lossNow`, plus their
-gain in each market at that market's fixed ratio, rounded down. For a market that is not resolved yet, the ratio is at
-least what its pool holds now over all that it owes (`owedThen`), so a lower bound is known before the first call. A
-market that is resolved already keeps the ratio that it has.
+If no gain is cut in any market (`NoGainCut`), all their money is then at least what they had, less `lossNow`, plus
+their gain in each market at that market's fixed ratio, rounded down. For a market that is not resolved yet, the ratio
+is at least what its pool holds now over all that it owes (`owedThen`), so a lower bound is known before the first call.
+A market that is resolved already keeps the ratio that it has.
 ASSUMED: nobody but the program can sign for the vault, the vault holds fewer than 2^64 - 1 tokens, no account is larger
 than Solana allows, and every holder can receive the money at `into` (as at `EverybodyLeavesADeadMarket`).
 `Proofs/EverybodyOutDexExample.lean` meets the premises on a chain that the program reached: two dead markets, three

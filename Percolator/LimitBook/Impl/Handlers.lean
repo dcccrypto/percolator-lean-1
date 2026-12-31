@@ -126,7 +126,8 @@ structure Ask where
   let qty ← Query.argAt 30
   let expiry ← Query.argAt 38
   let param ← Query.argAt 46
-  return ⟨slot.toUInt64, kind, if buys != 0 then 1 else 0, flags &&& USER_FLAGS, link, slot, market, limit, trigger, qty,
+  return ⟨slot.toUInt64, kind, if buys != 0 then 1 else 0, flags &&& USER_FLAGS, link, slot, market, limit,
+    trigger, qty,
     expiry, param⟩
 
 /-- The numbers that each kind of order needs. -/

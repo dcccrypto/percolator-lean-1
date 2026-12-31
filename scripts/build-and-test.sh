@@ -3,6 +3,7 @@ set -euo pipefail
 
 echo "=== 0. Check for orphaned Lean modules and the lean-svm pin ==="
 python3 -B scripts/check_orphans.py
+python3 -B scripts/check_lines.py
 # build/ may still hold the previous round's files here; step 2b checks the new ones.
 python3 -B scripts/check_certified_artifacts.py --no-build-dir
 
