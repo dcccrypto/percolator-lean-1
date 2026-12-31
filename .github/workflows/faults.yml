@@ -1,0 +1,24 @@
+name: faults-1231
+on: { push: { branches: ["ci/faults-1231"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  faults:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: the certified programs of his main, from the so-main job
+        env: { GH_TOKEN: "${{ github.token }}", RUN: "52920644321" }
+        run: |
+          for i in $(seq 1 300); do
+            gh run download $RUN -R $GITHUB_REPOSITORY -n so-main -D build 2>/dev/null && break
+            s=$(gh run view $RUN -R $GITHUB_REPOSITORY --json jobs -q '.jobs[]|select(.name=="so-main")|.conclusion')
+            [ -n "$s" ] && [ "$s" != success ] && { echo "so-main: $s"; exit 1; }
+            sleep 30
+          done
+          sha256sum build/*.so; python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+      - run: bash .recheck/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: faults-out, path: out }
