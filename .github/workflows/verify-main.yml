@@ -1,0 +1,88 @@
+name: verify-main-1231
+on:
+  push:
+    branches: ["ci/verify-main-1231*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: d9168d58    # his newest main
+  NEW: d6580800    # the same + packing
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: trees, run-id: "52820333458", github-token: "${{ github.token }}" }
+      - run: tar --zstd -xf trees.tzst && rm trees.tzst
+      - run: |
+          set -euo pipefail
+          for p in "a $BASE" "b $NEW"; do set -- $p; cd $1; git fetch -q https://github.com/dcccrypto/lean-svm perf/cert-pack-1231; git checkout -q -f $2; git log --oneline -1; git diff --stat HEAD~1
+            T=$(tr '\n' ' ' < scripts/check-certify-kernel.sh | sed 's/\\//g' | grep -oE 'lake build lean-svm [A-Za-z0-9_. ]*' | head -1 | sed 's/ *bin$//'); $T > ../$1.build.log 2>&1 || { tail -30 ../$1.build.log; exit 1; }; cd ..; done
+          tar -cf - a b | zstd -3 -T0 -o main.tzst
+      - uses: actions/upload-artifact@v4
+        with: { name: main, path: main.tzst, compression-level: 0, retention-days: 3 }
+  rounds:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ round: 1, order: "a b" }, { round: 2, order: "b a" }, { round: 3, order: "a b" }] }
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: main }
+      - run: tar --zstd -xf main.tzst && rm main.tzst && nproc && mkdir -p out
+      - run: |
+          for t in ${{ matrix.order }}; do (cd $t; lake build lean-svm > /dev/null 2>&1; rm -rf .lake/build/cert-cache
+              sudo sh -c 'free -s 2 -m > /tmp/free.log' & sleep 1
+              /usr/bin/time -o ../out/$t.time -f '%e %U %S %M' bash scripts/check-certify-kernel.sh > ../out/$t.log 2>&1; rc=$?
+              sudo pkill -x free; m=$(awk '/^Mem/{if($3>m)m=$3} END{print m}' /tmp/free.log)
+              mods=0; certs=0; for d in .lake/build/cert-cache/*/*/; do ls "$d" | grep -qE '^LsvmKernelCert_[0-9a-f]+\.olean$' || continue; certs=$((certs+1)); mods=$((mods + $(ls "$d"*.lean | wc -l))); done
+              echo "MAIN round=${{ matrix.round }} tree=$t rc=$rc wall_user_sys_kb=$(tail -1 ../out/$t.time) mem_mb=$m certs=$certs modules=$mods pass=$(grep -c 'kernel-proof PASS' ../out/$t.log) refused=$(grep -c 'refused: OK' ../out/$t.log)" | tee ../out/$t.sum); done
+          for t in a b; do grep -oE 'PASS: LsvmKernelCert_[0-9a-f]*\.[A-Za-z_]* .*' out/$t.log | sed -E 's/Cert_[0-9a-f]+//' | sort > out/$t.st; done
+          cmp out/a.st out/b.st && echo "MAIN same statements and .so hashes" | tee out/same
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "main-${{ matrix.round }}", path: out, retention-days: 10 }
+  dump:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix: { tree: [a, b] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: main }
+      - run: tar --zstd -xf main.tzst && rm main.tzst && nproc && mkdir -p out
+      - run: bash ci/v/dump.sh ${{ matrix.tree }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "v-dump-${{ matrix.tree }}", path: out, retention-days: 10 }
+  diff:
+    needs: [dump]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: v-dump-*, merge-multiple: true }
+      - run: |
+          set -euo pipefail
+          mkdir out; export LC_ALL=C
+          for k in all text; do
+            zstd -dq a.$k.zst -o a.$k; zstd -dq b.$k.zst -o b.$k
+          done
+          cat a.count b.count | tee out/diff.txt
+          echo "statements a=$(wc -l < a.all) b=$(wc -l < b.all) theorems=$(cut -f3 a.all | grep -cx thm) only-a=$(comm -23 a.all b.all | wc -l) only-b=$(comm -13 a.all b.all | wc -l) names-with-two-statements=$(cut -f1,2,4 b.all | uniq -d | wc -l)" | tee -a out/diff.txt
+          echo "text a=$(wc -l < a.text) b=$(wc -l < b.text) only-a=$(comm -23 a.text b.text | wc -l) only-b=$(comm -13 a.text b.text | wc -l)" | tee -a out/diff.txt
+          comm -23 a.all b.all | cut -f1,3,4 | head -10 | sed 's/^/only-a /' | tee -a out/diff.txt
+          comm -13 a.all b.all | cut -f1,3,4 | head -10 | sed 's/^/only-b /' | tee -a out/diff.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: v-diff, path: out, retention-days: 10 }
