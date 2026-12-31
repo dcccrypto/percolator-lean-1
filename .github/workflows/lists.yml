@@ -1,0 +1,36 @@
+name: lists-1231
+on: { push: { branches: ["ci/lists-1231"] } }
+permissions: { contents: read }
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/lean-svm, ref: 7280d20918437f930b173dd1587b5ee08767c313, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - name: compile
+        working-directory: src
+        run: |
+          set -euo pipefail
+          t=LeanSVM.Verify.DslPassedTest; w=LeanSVM.Svm.CheckerWalkFixtures.Program
+          lake build lean-svm $t $w Examples.Noop
+          mkdir -p ../elfs
+          b() { lake env .lake/build/bin/lean-svm build "$1" "$2" -o ../elfs/$3.so --certify | tail -2; }
+          b $t $t.unsignedEntry unsigned; b $t $t.signedForward signed; b $t $t.signedUpTo signed_up_to
+          b $t $t.entry closes; b $t $t.signedClosesUpTo closes_up_to; b $w $w.entry walk; b Examples.Noop Examples.Noop.entrypoint noop
+          sha256sum ../elfs/*
+      - uses: actions/upload-artifact@v4
+        with: { name: lists, path: elfs }
+      - name: the theorem about the same bytes
+        if: always()
+        working-directory: src
+        run: |
+          set -uo pipefail
+          t=LeanSVM.Verify.DslPassedTest; w=LeanSVM.Svm.CheckerWalkFixtures.Program
+          c() { timeout 2400 lake env .lake/build/bin/lean-svm certify "$1" "$2" --so ../elfs/$3.so --kernel-proof 2>&1 | grep -E "PASS|FAIL|refus|error" | tail -3; }
+          c $t $t.unsignedEntry unsigned; c $t $t.signedForward signed; c $w $w.entry walk
