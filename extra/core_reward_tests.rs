@@ -1,0 +1,42 @@
+
+#[test]
+fn story_e() {
+    let mut r = Reward::new();
+    for op in [0, 5, 1, 2, 3] {
+        r.step(op);
+    }
+    let owed = read_u64(&r.w.svm, &r.config.pubkey(), 312);
+    let held = token_amount(&r.w.svm, &r.quote);
+    // the Core of this reward and the owner of its market are now a program that does nothing
+    let other = Address::new_unique();
+    r.w.svm.add_program(other, &elf("noop.so")).unwrap();
+    let mut config = r.w.svm.get_account(&r.config.pubkey()).unwrap();
+    assert_eq!(&config.data[8..40], r.w.core.as_ref());
+    config.data[8..40].copy_from_slice(other.as_ref());
+    r.w.svm.set_account(r.config.pubkey(), config).unwrap();
+    let mut market = r.w.svm.get_account(&r.mkt).unwrap();
+    market.owner = other;
+    r.w.svm.set_account(r.mkt, market).unwrap();
+    r.w.core = other;
+    let collected = r.send(5);
+    println!("story_e: collect {collected:?} held {held} owed {owed} now {}", token_amount(&r.w.svm, &r.quote));
+    assert_eq!(token_amount(&r.w.svm, &r.quote), held);
+    let next = create_prog_acc_kp(&mut r.w.svm, &r.program, EPOCH_SIZE);
+    let first = std::mem::replace(&mut r.epoch, next);
+    // the address that owns the vault is not taken in place of the claim address
+    let mut wrong = r.ix(1);
+    for meta in wrong.accounts.iter_mut() {
+        if meta.pubkey == r.claim {
+            meta.pubkey = r.authority;
+        }
+    }
+    let signer = r.epoch.insecure_clone();
+    r.w.send(wrong, &[&signer]).expect_err("the vault owner as claim address");
+    let started = r.send(1);
+    let pot = read_u64(&r.w.svm, &r.epoch.pubkey(), 48);
+    println!("story_e: start {started:?} pot {pot}");
+    assert!(pot <= held - owed);
+    let _second = std::mem::replace(&mut r.epoch, first);
+    r.step(4);
+    assert_eq!(token_amount(&r.w.svm, &r.paid), owed);
+}

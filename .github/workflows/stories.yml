@@ -1,0 +1,41 @@
+name: stories-1231
+on: { push: { branches: ["ci/stories-1231"] } }
+permissions: { contents: read }
+jobs:
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: 8935543e16f196edcd6a8e9b9b5f5ecf8b041649, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - name: compile the programs of the listed hashes
+        working-directory: src
+        run: |
+          set -euo pipefail
+          awk "/<<'EOF'\$/{f=1;next} /^EOF\$/{f=0} f" scripts/build-and-test.sh > ../cmds
+          wc -l ../cmds
+          lake build $(awk '{print $2}' ../cmds) lean-svm:lean-svm
+          d=.lake/packages/lean-svm/.lake/build
+          mkdir -p build
+          while read -r line; do
+            echo "== $line"
+            LEAN_PATH="$d/lib/lean:.lake/build/lib/lean" "$d/bin/lean-svm" $line < /dev/null | tail -3
+          done < ../cmds
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+      - name: stories
+        working-directory: src
+        run: |
+          set -euo pipefail
+          for f in ../kit/extra/*.rs; do cat "$f" >> "svm-runner/src/$(basename "$f")"; done
+          cargo test --manifest-path svm-runner/Cargo.toml --release story_ -- --nocapture --test-threads=1
+      - name: his stories
+        if: always()
+        working-directory: src
+        run: cargo test --manifest-path svm-runner/Cargo.toml --release 2>&1 | grep -E "^test result|FAILED|panicked" | head -40
