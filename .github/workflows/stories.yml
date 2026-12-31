@@ -1,6 +1,6 @@
 name: stories-1231
 on: { push: { branches: ["ci/stories-1231"] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
   stories:
     runs-on: ubuntu-latest
@@ -15,26 +15,28 @@ jobs:
         run: |
           f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
           sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - uses: actions/download-artifact@v4
+        with: { name: built, path: src/build, run-id: 53005042104, github-token: "${{ github.token }}" }
       - name: compile the programs of the listed hashes
         working-directory: src
         run: |
           set -euo pipefail
-          awk "/<<'EOF'\$/{f=1;next} /^EOF\$/{f=0} f" scripts/build-and-test.sh | grep -E "build/(percolator|ewma_oracle)\.so" > ../cmds
+          awk "/<<'EOF'\$/{f=1;next} /^EOF\$/{f=0} f" scripts/build-and-test.sh | grep -E "build/(reward_module|noop)\.so" > ../cmds
           test "$(wc -l < ../cmds)" = 2
           lake build $(awk '{print $2}' ../cmds) lean-svm:lean-svm
           d=.lake/packages/lean-svm/.lake/build
-          mkdir -p build
+          mkdir -p build; ls build
           while read -r line; do
             echo "== $line"
             LEAN_PATH="$d/lib/lean:.lake/build/lib/lean" "$d/bin/lean-svm" $line < /dev/null | tail -3
           done < ../cmds
-          for f in percolator.so ewma_oracle.so; do h=$(sha256sum build/$f | cut -d' ' -f1); echo "$f $h"; grep -q "$h" programs.json; done
+          for f in percolator.so reward_module.so; do h=$(sha256sum build/$f | cut -d' ' -f1); echo "$f $h"; grep -q "$h" programs.json; done
       - name: stories
         working-directory: src
         run: |
           set -euo pipefail
           for f in ../kit/extra/*.rs; do cat "$f" >> "svm-runner/src/$(basename "$f")"; done
-          cargo test --manifest-path svm-runner/Cargo.toml --release story_a -- --nocapture --test-threads=1
+          cargo test --manifest-path svm-runner/Cargo.toml --release story_e -- --nocapture --test-threads=1
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: built, path: src/build/*.so }
