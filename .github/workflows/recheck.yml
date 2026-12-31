@@ -1,44 +1,39 @@
-name: ci/recheck-1231-svm2
-on: { push: { branches: ["ci/recheck-1231-svm2"] } }
+name: ci/recheck-1231-cu
+on: { push: { branches: ["ci/recheck-1231-cu"] } }
 permissions: { contents: read }
 jobs:
-  flag-on-main:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116", path: svm }
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: cp -r .recheck svm/ && cd svm && bash .recheck/faults.sh
-      - name: the same example on the repair
-        run: |
-          cd svm && git fetch -q --depth 1 origin 489c754a165f988fcfa00b8348aad4e50e5a366c && git checkout -q FETCH_HEAD && bash .recheck/faults.sh
-  merges:
+  cu:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "283-flag-join", ref: "489c754a165f988fcfa00b8348aad4e50e5a366c", kernel: "kernel" }
-    name: "merge-${{ matrix.name }}"
+          - { name: "pin", rev: "8393f43f591e5caf7a0b4e68725d0d231bc7bc44" }
+          - { name: "272", rev: "907a208767e82dce9c1c146a3b7dc971bb400ac9" }
+          - { name: "282", rev: "393fccddbbc59ee7d611e8edd63c4d0cb56ba27d" }
+          - { name: "272-282", rev: "1cb42fc54ce6cc494bc98a148f51bc942435dbad" }
+    name: "cu-${{ matrix.name }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, repository: dcccrypto/lean-svm, ref: "${{ matrix.ref }}" }
+        with: { persist-credentials: false, repository: aeyakovenko/percolator-lean, ref: "4fa84501af681bbc5aa1116a145b09f96e6ecb05" }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: build-and-test.sh, unchanged
+      - name: programs with this compiler
+        env: { REV: "${{ matrix.rev }}" }
         run: |
-          set -o pipefail
-          ./scripts/build-and-test.sh 2>&1 | tee all.log | grep -E "^===|^error|^✖|FAIL|panicked|^test result|PASS" | cut -c1-400 | tail -150
-      - name: all VM tests
+          set -euo pipefail
+          sed -i "s#aeyakovenko/lean-svm.git#dcccrypto/lean-svm.git#; s#8393f43f591e5caf7a0b4e68725d0d231bc7bc44#$REV#" lakefile.toml
+          lake update lean-svm > up.log 2>&1 || { tail -30 up.log; exit 1; }
+          grep -E '^build \S+ \S+ -o ' scripts/build-and-test.sh > /tmp/lines
+          lake build lean-svm:lean-svm $(cut -d' ' -f2 /tmp/lines) > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" xargs -P 2 -L 1 $D/bin/lean-svm < /tmp/lines > /tmp/cert.log 2>&1 || { tail -40 /tmp/cert.log; exit 1; }
+          sha256sum build/*.so; ls -l build/*.so
+      - name: stories, with their compute units
+        run: |
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --test-threads=1 --nocapture > out.txt 2>&1; rc=$?
+          grep -E "^test result|FAILED|panicked" out.txt | head -40
+          grep -E "CU" out.txt > cu.txt; wc -l cu.txt; exit $rc
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: |
-          cargo test --release --manifest-path svm-runner/Cargo.toml --no-fail-fast > t.log 2>&1; rc=$?
-          grep -E "^test result|FAILED|panicked|^error|^    [a-z_0-9:]+$" t.log | head -120; exit $rc
-      - name: kernel proofs of certified files
-        if: always() && matrix.kernel == 'kernel'
-        run: |
-          set -o pipefail
-          ./scripts/check-certify-kernel.sh 2>&1 | grep -E "PASS|FAIL|^error" | cut -c1-300
+        with: { name: "cu-${{ matrix.name }}", path: cu.txt }
