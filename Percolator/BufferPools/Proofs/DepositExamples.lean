@@ -51,8 +51,7 @@ def accounts (first : Bool) : List ChainAcct :=
    mkSysAcct source 1, mkMintAcct, mkSysAcct vault 1, mkCoreProgAcct]
 
 def metas : List TxAccMeta :=
-  [⟨poolKey, true⟩, ⟨poolsReceiptKey, true⟩, ⟨poolsOwnerKey, false⟩, ⟨poolsDexKey, true⟩, ⟨poolsMktKey, true⟩, ⟨source,
-      true⟩,
+  [⟨poolKey, true⟩, ⟨poolsReceiptKey, true⟩, ⟨poolsOwnerKey, false⟩, ⟨poolsDexKey, false⟩, ⟨poolsMktKey, true⟩, ⟨source, true⟩,
    ⟨poolsMintKey, false⟩, ⟨vault, true⟩, ⟨splTokenProgId, false⟩, ⟨poolsCoreProgKey, false⟩]
 
 /-- The owner pays 5,000 and accepts nothing less than 1,000 shares. -/
@@ -95,7 +94,7 @@ theorem allowed (first : Bool) : (attempt first).Allowed := by
   all_goals
     intro used
     exact ⟨⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel, used, by decide +kernel,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
+      ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- A program that takes every call and changes nothing accepts, whatever accounts it gets. -/
@@ -134,7 +133,7 @@ theorem accepts (first : Bool) : (attempt first).CoreAccepts := by
     all_goals decide +kernel
   · rw [(same a.1).2]
     have passed : a.1 ∈ metas.map TxAccMeta.key := by
-      change a ∈ [(poolsDexKey, true, false), (poolsMktKey, true, false), (poolsOwnerKey, false, true),
+      change a ∈ [(poolsDexKey, false, false), (poolsMktKey, true, false), (poolsOwnerKey, false, true),
         (source, true, false), (poolsMintKey, false, false), (vault, true, false),
         (splTokenProgId, false, false)] at listed
       simp only [List.mem_cons, List.not_mem_nil, or_false] at listed

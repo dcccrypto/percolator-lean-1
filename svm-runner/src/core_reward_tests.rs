@@ -64,7 +64,7 @@ impl Reward {
         let accounts = match op {
             0 => vec![AccountMeta::new(config, true), read(w.core), read(w.dex), read(self.mkt), read(self.authority),
                 read(w.mint), read(self.quote), read(self.target), read(self.escrow), read(TOKEN_PROGRAM_ID)],
-            1 => vec![changed(config), AccountMeta::new(self.epoch.pubkey(), true), changed(w.dex), changed(self.mkt),
+            1 => vec![changed(config), AccountMeta::new(self.epoch.pubkey(), true), read(w.dex), changed(self.mkt),
                 read(self.authority), read(w.mint), changed(w.vault), changed(self.quote), read(TOKEN_PROGRAM_ID),
                 read(w.core)],
             2 => vec![read(config), changed(self.epoch.pubkey()), AccountMeta::new(self.receipt.pubkey(), true),

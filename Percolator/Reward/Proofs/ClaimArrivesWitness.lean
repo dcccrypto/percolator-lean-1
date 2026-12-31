@@ -49,7 +49,7 @@ def chain : Chain :=
      mkTokAcct abiWDestKey wAuthority 0]
 
 def claimAccounts : List (Pubkey × Bool × Bool) :=
-  [(abiDexKey, true, false), (abiWMktKey, true, false), (wAuthority, false, true), (abiWDestKey, true, false),
+  [(abiDexKey, false, false), (abiWMktKey, true, false), (wAuthority, false, true), (abiWDestKey, true, false),
     (abiWMintKey, false, false), (abiVaultKey, true, false), (splTokenProgId, false, false)]
 
 def claimData : List UInt8 := IxOp.claimReward :: u64ToLeBytes 500000

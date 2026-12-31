@@ -112,7 +112,7 @@ theorem opened (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVau
           c.acctOrEmpty k = c₂.acctOrEmpty k := by
   have claimed : start.claim ≠ 0 := by rw [claims]; decide
   have frame := (Percolator.Reward.Proofs.StartEpoch.nothingElseChanges _ startOk)
-  have same (k : Pubkey) (out : k ∉ [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey]) :
+  have same (k : Pubkey) (out : k ∉ [wConfig, wEpoch, abiWMktKey, abiVaultKey, abiWDestKey]) :
       start.committed.acctOrEmpty k = c₂.acctOrEmpty k := by
     refine frame.2.2.2.2 k ?_
     rw [ite_eq_right claimed]
@@ -160,9 +160,9 @@ theorem opened (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVau
   have began : Began dep c₂ := ⟨rfl, notSystem, notToken, c₀, es, nobody, forget path⟩
   have blank := Percolator.Reward.Proofs.History.step_blank rfl notSystem (EntryStepWhere.step step.1)
     (Percolator.Reward.Proofs.History.inv_of_began began)
-  have mine : ∀ k ∈ [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey],
+  have mine : ∀ k ∈ [wConfig, wEpoch, abiWMktKey, abiVaultKey, abiWDestKey],
       k ∈ ourKeys ∨ (c₂.acctOrEmpty k).owner ≠ wPid := by kinds
-  have owns := owns_after (keys := [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey]) blank same
+  have owns := owns_after (keys := [wConfig, wEpoch, abiWMktKey, abiVaultKey, abiWDestKey]) blank same
     mine fun g owned => .inl (ownedByUs₂ g owned)
   have slot : start.committed.slot.toNat = 60 := by
     rw [keeps_slot start startOk]
@@ -170,7 +170,7 @@ theorem opened (vault : ∀ seeds, DslPdaQuery.pdaMatchesBytes seeds wPid abiVau
   have others : ∀ k ∈ [tMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, wReceipt, wReceipt2,
       Audit.SettleEpoch.incinerator], start.committed.acctOrEmpty k = c₂.acctOrEmpty k := fun k listed => by
     have apart : ∀ k ∈ [tMint, splTokenProgId, wBidder, wAuthority, abiWMintKey, wReceipt, wReceipt2,
-        Audit.SettleEpoch.incinerator], k ∉ [wConfig, wEpoch, abiDexKey, abiWMktKey, abiVaultKey, abiWDestKey] := by
+        Audit.SettleEpoch.incinerator], k ∉ [wConfig, wEpoch, abiWMktKey, abiVaultKey, abiWDestKey] := by
           kinds
     exact same k (apart k listed)
   have blankNotReward : ∀ k ∈ [wReceipt, wReceipt2], ¬ IsRecord (c₂.acctOrEmpty k) wPid Rec.Reward.size

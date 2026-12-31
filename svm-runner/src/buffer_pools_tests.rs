@@ -110,7 +110,7 @@ impl Pool {
     fn deposit(&self, receipt: Address, who: Address, from: Address, amount: u64) -> Instruction {
         let w = &self.w;
         self.ix(1, &[amount, 0], vec![write(self.pool), AccountMeta::new(receipt, true),
-            AccountMeta::new_readonly(who, true), write(w.dex), write(self.mkt), write(from), read(w.mint),
+            AccountMeta::new_readonly(who, true), read(w.dex), write(self.mkt), write(from), read(w.mint),
             write(w.vault), read(TOKEN_PROGRAM_ID), read(w.core)])
     }
 
