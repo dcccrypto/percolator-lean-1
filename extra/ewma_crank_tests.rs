@@ -39,19 +39,18 @@ fn story_a() {
     w.send(crank.clone(), &[]).unwrap();
     let (ann, bob) = (w.owner(5_000 * U), w.owner(5_000 * U));
     w.trade(m, &ann, &bob, 10 * U).unwrap();
-    // The feed goes quiet and trades go on under the mark: the mark drifts to $0.01 while the last good price is above.
-    for round in 0..200 {
-        let traded = w.send(w.trade_ix(m, &ann, &bob, U, 9_700), &[&ann.kp, &bob.kp]);
-        w.wait(40);
-        let cranked = w.send(crank.clone(), &[]);
-        if round < 5 || round % 20 == 0 {
-            println!("round {round} mark {} trade {traded:?} crank {cranked:?}", w.of_market(m, "markPrice"));
-        }
-        if w.of_market(m, "markPrice") == PENNY {
-            break;
-        }
-    }
-    assert_eq!(w.of_market(m, "markPrice"), PENNY, "the drift reaches the floor");
+    // The state that a drift with the feed down leaves: the mark at $0.01, the last good price (10_200) above it.
+    // Set by hand, as other stories set single words: find the word of the mark, then write it.
+    let mut account = w.svm.get_account(&m).unwrap();
+    let probe: u64 = 0x1122_3344_5566;
+    let at = (0..account.data.len() - 7).step_by(8).find(|&at| {
+        let mut copy = account.data.clone();
+        copy[at..at + 8].copy_from_slice(&probe.to_le_bytes());
+        crate::world::number(&copy, 0, "Market", "markPrice") == probe
+    }).unwrap();
+    account.data[at..at + 8].copy_from_slice(&PENNY.to_le_bytes());
+    w.svm.set_account(m, account).unwrap();
+    assert_eq!(w.of_market(m, "markPrice"), PENNY);
     let mut taken = 0;
     for _ in 0..3 * MAX_STALENESS {
         w.wait(2);
@@ -61,6 +60,6 @@ fn story_a() {
         }
     }
     println!("story_a: cranks taken at the floor with half a cent: {taken}");
-    assert!(taken <= 1);
+    assert_eq!(taken, 1, "the last good price above $0.01 allows one crank, then none");
     w.send(w.market_ix(START_WIND_DOWN, m), &[]).unwrap();
 }

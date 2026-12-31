@@ -35,3 +35,6 @@ jobs:
           set -euo pipefail
           for f in ../kit/extra/*.rs; do cat "$f" >> "svm-runner/src/$(basename "$f")"; done
           cargo test --manifest-path svm-runner/Cargo.toml --release story_a -- --nocapture --test-threads=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: built, path: src/build/*.so }
