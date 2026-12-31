@@ -3,20 +3,40 @@ on: { push: { branches: ["ci/play-1231"] } }
 permissions: { contents: read }
 concurrency: { group: play-1231, cancel-in-progress: true }
 jobs:
-  so:
+  play:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: a3e2efe61b8d38a71fa351bb04223ab964d1eb66 }
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: |
+        with: { persist-credentials: false }
+      - name: the certified files
+        run: |
+          python3 - <<'P'
+          import hashlib, json, glob
+          have = {hashlib.sha256(open(f, 'rb').read()).hexdigest() for f in glob.glob('build/*.so')}
+          want = json.load(open('programs.json'))
+          missing = [p for p in want if p['sha256'] not in have]
+          assert not missing, missing
+          print(len(want), 'files as in programs.json')
+          P
+      - name: play
+        run: |
           set -euo pipefail
-          m=Percolator.IncentivesModule
-          lake build lean-svm:lean-svm $m > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
-          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
-          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" $D/bin/lean-svm build $m Percolator.Incentives.entry -o build/incentives_module.so --certify
-          sha256sum build/incentives_module.so
-          grep -q "$(sha256sum build/incentives_module.so | cut -c1-64)" programs.json && echo MATCHES programs.json
+          rustup toolchain install 1.97.1 --profile minimal >/dev/null 2>&1
+          cd svm-runner && cargo +1.97.1 test --release --no-run 2>&1 | tail -3
+          BIN=$PWD/$(ls -t target/release/deps/svm_runner-* | grep -v '\.d$' | head -1)
+          export CARGO_MANIFEST_DIR=$PWD MINUTES=25 RUNS=1000000 SHOW=20
+          for i in 1 2 3 4; do
+            S=$((${{ matrix.shard }} * 1000000 + i * 100000))
+            STEPS=$([ $((i % 2)) = 0 ] && echo 1500 || echo 600) SEED=$S $BIN play_all_tests::play_all --exact --test-threads 1 --nocapture > $RUNNER_TEMP/out$i.txt 2>&1 || true &
+          done
+          wait
+          mkdir -p $RUNNER_TEMP/sealed
+          tar -C $RUNNER_TEMP -czf $RUNNER_TEMP/out.tgz out1.txt out2.txt out3.txt out4.txt
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in $RUNNER_TEMP/out.tgz -out $RUNNER_TEMP/sealed/out.cms ../.github/play-cert.pem
+          grep -h "^games " $RUNNER_TEMP/out*.txt || true
       - uses: actions/upload-artifact@v4
-        with: { name: so-incentives, path: build/incentives_module.so }
+        with: { name: "play-${{ matrix.shard }}", path: "${{ runner.temp }}/sealed/out.cms" }
