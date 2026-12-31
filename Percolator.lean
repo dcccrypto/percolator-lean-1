@@ -100,6 +100,7 @@ import Percolator.Incentives.Proofs.Twice
 import Percolator.Incentives.Proofs.Unknown
 import Percolator.Incentives.Proofs.VetoAdd
 import Percolator.Incentives.Proofs.VetoAddEffect
+import Percolator.Incentives.Proofs.VetoInTime
 import Percolator.Incentives.Proofs.VetoAddWorks
 import Percolator.Incentives.Proofs.VetoRate
 import Percolator.Incentives.Proofs.VetoRateWorks
@@ -449,6 +450,7 @@ import Percolator.Core.Proofs.LentPortfolio
 import Percolator.Core.Proofs.LentSteps
 import Percolator.Core.Proofs.LentTrade
 import Percolator.Core.Proofs.LentArith
+import Percolator.Core.Proofs.FundingUnderTheCap
 import Percolator.Core.Proofs.QuickKeeperShown
 import Percolator.Core.Proofs.TradeLock
 import Percolator.Core.Proofs.TradeBooked

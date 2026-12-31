@@ -305,7 +305,7 @@ theorem lendsOnlyUpToTheLimit : LendsOnlyUpToTheLimit := by
 /-- **Sentence 8 of the never page.** -/
 theorem pricesMoveOnlyInAPriceUpdate : PricesMoveOnlyInAPriceUpdate := by
   intro dep dex k c c' e next is now
-  exact (step next is now).imp (fun h => h.2 now.2.1) fun ⟨_, metas, sg, data, calls, eq, signed⟩ =>
+  exact (step next is now).imp (fun h => (h.2 now.2.1).1) fun ⟨_, metas, sg, data, calls, eq, signed⟩ =>
     ⟨metas, sg, data, calls, eq, signed⟩
 
 end Percolator.Core.Proofs.Lend

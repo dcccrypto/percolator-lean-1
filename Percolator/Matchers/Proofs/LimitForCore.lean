@@ -6,8 +6,9 @@ import Percolator.Matchers.Proofs.LimitSentences
 `accepted` puts the quote's sentences together for one request: it goes through, and the answer is one that
 Percolator takes. It is a theorem about the matcher's own instruction; how Percolator calls it is Percolator's side.
 
-The book never sees the taker's limit. What it promises is a price inside the band of the request, so a limit at or
-beyond the band's far edge is kept. `one_row` says what "there is a fitting order" means for one row.
+The book does not use the taker's limit: Core does not pass it on, though a matcher can read
+it in the instructions sysvar. What it promises is a price inside the band of the request, so a limit at or beyond the
+band's far edge is kept. `one_row` says what "there is a fitting order" means for one row.
 -/
 set_option autoImplicit false
 

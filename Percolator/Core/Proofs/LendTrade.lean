@@ -19,11 +19,13 @@ open Percolator.Core.Proofs.TradeDone
 /-- What a fill leaves in the market at `k`. -/
 private theorem of_fill {c c' : Chain} {k : Pubkey} {b : Book}
     (lends : Proofs.TradeEffects.Lent (marketAt c k).maxFrontBps.toNat (bookOf (marketAt c k)).pool b.pool)
-    (now : marketAt c' k = marketWith (marketAt c k) b) : Within c c' k := by
+    (now : marketAt c' k = marketWith (marketAt c k) b)
+    (stamped : Stamped (marketAt c k) (marketAt c' k) c.slot.toNat) : Within c c' k := by
   have view : marketAt c' k = marketWith (marketAt c k) b := now
   have total := lends.total
   have most := lends.most
-  refine ⟨fun grew => ?_, fun _ => view ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
+  have prices : SamePrices (marketAt c k) (marketAt c' k) := view ▸ ⟨rfl, rfl, rfl, rfl⟩
+  refine ⟨fun grew => ?_, fun _ => ⟨prices, stamped⟩⟩
   unfold lent limitOf at *
   rw [view] at grew ⊢
   change (marketAt c k).crossMarginLent.toNat < b.pool.lent.toNat at grew
@@ -37,13 +39,22 @@ private theorem of_fill {c c' : Chain} {k : Pubkey} {b : Book}
   · exact absurd grew (Nat.not_lt.mpr most)
 
 /-- **Op 11 and 23.** -/
-theorem trade {d : TradeText.Deal} {matcher : List Pubkey} (done : Done d matcher) {dex k : Pubkey}
-    (is : MarketOf d.before d.pid dex k) : Within d.before d.after k := by
+theorem trade {d : TradeText.Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : Sane d.before d.pid d.dex)
+    {dex k : Pubkey} (is : MarketOf d.before d.pid dex k) : Within d.before d.after k := by
   by_cases traded : k ∈ d.fills.map (·.market)
   · obtain ⟨f, mem, rfl⟩ := List.mem_map.mp traded
     obtain ⟨m', a', b', ta, tb, lockB, lockS, fd⟩ := filled done mem
     have lends := Proofs.TradeEffects.fill_lent fd.run
-    exact of_fill lends fd.market
+    refine of_fill lends fd.market ?_
+    have moved := TradeDone.premiumMoves done sane f mem
+    dsimp only at moved
+    split at moved
+    · exact .inl moved
+    · obtain ⟨-, since, owed⟩ := moved
+      refine .inr ⟨congrArg UInt64.toNat since, ?_⟩
+      split at owed
+      · exact .inl owed
+      · exact .inr owed
   · have notOne : ∀ p, PortfolioOf d.before d.pid d.dex p → k ≠ p := fun p was e =>
       absurd (was.2.1.symm.trans (e ▸ is.2.1)) (by decide)
     exact .account (kept done (.inl is.1) (notOne _ done.records.1) (notOne _ done.records.2) traded)
@@ -54,7 +65,11 @@ theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) {dex k : Pu
   obtain ⟨gains, other, m', x', y', p', q', -, -, run, -, market, -, -, rest⟩ := done.calculation
   by_cases here : k = h.market
   · subst here
-    exact of_fill (CrossMarginTotal.takeover_lent run) market
+    refine of_fill (CrossMarginTotal.takeover_lent run) market (.inl ?_)
+    have same := CrossMarginTotal.takeover_premium run
+    have view : marketAt h.after h.market = marketWith (marketAt h.before h.market) m' := market
+    rw [view]
+    exact same
   · have notOne : ∀ p, PortfolioOf h.before h.pid h.dex p → k ≠ p := fun p was e =>
       absurd (was.2.1.symm.trans (e ▸ is.2.1)) (by decide)
     refine .account (rest k ?_)

@@ -195,9 +195,9 @@ python3 -B scripts/check_certified_artifacts.py --check-build-dir build
 The kernel check of the compiled bytes takes long and is run apart. With `./scripts/certify-programs.sh`, Lean's kernel
 checks that a program's `.so` does what its Lean entry does: where the `.so` succeeds, the entry succeeds with the same
 account memory and calls, and where the entry succeeds, so does the `.so`, given enough compute units (they are not
-counted), on lean-svm's model of the runtime and of the programs it calls. PropAMM and Incentives
-have passed it. Governance, BufferPools, Reward, both oracles and the limit order book had passed it too, but their
-bytes changed with #456, #478 and #485; the run on the new bytes follows. Core is open work
+counted), on lean-svm's model of the runtime and of the programs it calls. PropAMM has passed it. Governance,
+Incentives, BufferPools, Reward, both oracles and the limit order book had passed it too, but their bytes changed with
+#456, #478, #485 and #492; the run on the new bytes follows. Core is open work
 ([lean-svm#173](https://github.com/aeyakovenko/lean-svm/issues/173)). It takes 10 to 45 minutes a
 program on a 64-core machine, and up to 14 GB a process.
 
