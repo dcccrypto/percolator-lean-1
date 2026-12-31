@@ -7,7 +7,7 @@ permissions:
   actions: read
 env:
   BASE: 0b32dc0c09d5f5ec51a697dd24cb2e4e4bb0a116
-  NEW: 7207273740eaab0baf39436137f22bc58e2d7ccb
+  NEW: 7e5b36f37999bd54c61cf531fe9f2af4c06069ca
 jobs:
   prep:
     runs-on: ubuntu-latest
@@ -38,13 +38,19 @@ jobs:
           python3 -B scripts/check_tactics.py
           /usr/bin/time -o ../out/b-build.time -f '%e %U %S %M' lake build > ../out/b-build.log 2>&1 || { tail -50 ../out/b-build.log; exit 1; }
           echo "b-inc-build: $(tail -1 ../out/b-build.time)" | tee ../out/prep.sum
-          echo "=== Smoke test Examples.Counter (default + --native) ==="
+          echo "=== Smoke test RealBytesChainProg + Examples.Counter (default + --native) + redeemEntry ==="
+          rm -rf .lake/build/cert-cache
+          lake env .lake/build/bin/lean-svm certify LeanSVM.Svm.RealBytesChainProg LeanSVM.Svm.RealBytesChainProg.helperCertFixtureEntry --kernel-proof --jobs 4 > ../out/smoke-rb.log 2>&1 || { tail -40 ../out/smoke-rb.log; exit 1; }
+          grep 'kernel-proof PASS' ../out/smoke-rb.log | tee -a ../out/prep.sum
           rm -rf .lake/build/cert-cache
           lake env .lake/build/bin/lean-svm certify Examples.Counter Examples.Counter.entrypoint --kernel-proof --jobs 4 > ../out/smoke-default.log 2>&1 || { tail -40 ../out/smoke-default.log; exit 1; }
           grep 'kernel-proof PASS' ../out/smoke-default.log | tee -a ../out/prep.sum
           rm -rf .lake/build/cert-cache
           lake env .lake/build/bin/lean-svm certify Examples.Counter Examples.Counter.entrypoint --kernel-proof --jobs 4 --native > ../out/smoke-native.log 2>&1 || { tail -40 ../out/smoke-native.log; exit 1; }
           grep 'kernel-proof PASS' ../out/smoke-native.log | tee -a ../out/prep.sum
+          rm -rf .lake/build/cert-cache
+          lake env .lake/build/bin/lean-svm certify LeanSVM.Verify.HandlerClosesTest LeanSVM.Verify.HandlerClosesTest.redeemEntry --kernel-proof --jobs 4 > ../out/smoke-redeem.log 2>&1 || { tail -40 ../out/smoke-redeem.log; exit 1; }
+          grep 'kernel-proof PASS' ../out/smoke-redeem.log | tee -a ../out/prep.sum
           rm -rf .lake/build/cert-cache
           cd ..
           tar -cf - a b | zstd -3 -T0 -o ab-round8.tzst
@@ -221,8 +227,8 @@ jobs:
       - run: |
           set -euo pipefail
           mkdir -p out
-          tar --zstd -xf ab-round8.tzst b
-          rm -f ab-round8.tzst
+          tar --zstd -xf ab-round8.tzst
+          rm -rf ab-round8.tzst a
           cd b
           python3 -B scripts/check_reach.py
           python3 -B scripts/check_docs.py
