@@ -1,0 +1,25 @@
+name: one-1231
+on: { push: { branches: ["ci/one-1231"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: be20f92b596b5ed8779714cc9aa4f4eb62838234, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - name: compile and compare with the listed hash
+        working-directory: src
+        run: |
+          set -euo pipefail
+          lake build Percolator.RewardModule lean-svm:lean-svm
+          d=.lake/packages/lean-svm/.lake/build; mkdir -p build
+          LEAN_PATH="$d/lib/lean:.lake/build/lib/lean" "$d/bin/lean-svm" build Percolator.RewardModule Percolator.Reward.Handlers.dispatch -o build/reward_module.so --certify < /dev/null | tail -3
+          h=$(sha256sum build/reward_module.so | cut -d' ' -f1); echo "$h"; grep "$h" programs.json
+      - uses: actions/upload-artifact@v4
+        with: { name: one, path: src/build/*.so }
