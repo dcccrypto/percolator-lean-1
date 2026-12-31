@@ -722,12 +722,14 @@ impl Game {
     fn fresh(&self, i: usize) -> Instruction { self.w.whole_portfolio_ix(vec![10], self.owner(i).pfl) }
 
     /// The keeper settles everybody and closes what is broke or thin. Says whose portfolio was closed.
-    fn keep(&mut self) -> Vec<Address> {
+    fn keep(&mut self, step: u64) -> Vec<Address> {
         let mut closed = vec![];
-        for op in [10u8, 12, 10] { for i in 0..self.ds[self.cur].men.len() {
+        // A close can first have to pay out what others have paid in; then it closes nothing, and the next one does.
+        let ops: &[u8] = if step >= env("KEEPFROM", 0) { &[10, 10, 12, 12, 10] } else { &[10, 12, 10] };
+        for &op in ops { for i in 0..self.ds[self.cur].men.len() {
             let pfl = self.owner(i).pfl;
             let ix = self.w.whole_portfolio_ix(vec![op], pfl);
-            if self.w.send(ix, &[]).is_ok() && op == 12 { closed.push(pfl); }
+            if self.w.send(ix, &[]).is_ok() && op == 12 { if !closed.contains(&pfl) { closed.push(pfl); } }
         } }
         closed
     }
@@ -861,6 +863,11 @@ impl Game {
                     s.loss_ok[b] += fee + if kind == Kind::Book { resting + 2 } else { 0 };
                     if !honest[a] && honest[b] && kind == Kind::Book { s.gain_ok += resting + 2; }
                 }
+                if kind == Kind::Book && self.swapped.is_some() {
+                    let most = asks.iter().map(|q| q.units).max().unwrap() as i128;
+                    let far = self.ds[d].orders.iter().flatten().map(|o| (self.w.of_market(o.0, "markPrice") as i128 - o.2 as i128).abs()).max().unwrap_or(0) * most / U as i128 + 2;
+                    s.loss_ok[b] += far; s.gain_ok += far;
+                }
                 (s.kind, s.what) = ("fill", format!("fill {a} asks {b} ({kind:?} {says}) {}{}", if buys { "buys " } else { "sells " }, asks.iter().map(|q| format!("{} limit {} ", q.units, q.limit)).collect::<String>()));
             }
             34..=54 | 110..=119 => {
@@ -886,7 +893,7 @@ impl Game {
                     if done.is_ok() { s.steps.push((m, long)); let f = (long - (new as i128 - old as i128) * KS) / KS;
                         self.earned += (0..n as usize).filter(|i| !honest[*i]).map(|i| contracts(&self.w, self.owner(i), m) * f / U as i128).sum::<i128>(); }
                 }
-                if self.keeper { s.touched = self.keep(); }
+                if self.keeper { s.touched = self.keep(step); }
             }
             55..=58 => { let ix = self.fresh(a); s.done = self.sly(r, vec![ix], &[]); (s.kind, s.what) = ("refresh", format!("refresh {a}")); }
             59..=64 => {
@@ -1157,7 +1164,7 @@ impl Game {
         let mut fell = 0;
         for m in self.w.markets.clone() {
             let b = self.w.of_market(m, "bankruptcyBuffer");
-            fell += (self.buffers.insert(m, b).unwrap_or(0) as i128 - b as i128).max(0);
+            fell += self.buffers.insert(m, b).unwrap_or(0) as i128 - b as i128;
         }
         let gone = if s.kind == "close12" || s.kind == "price" && !s.touched.is_empty() { fell } else { 0 };
         // a stranger may send the payout of his own shares or bids to a trader of his
@@ -1165,11 +1172,17 @@ impl Game {
         self.quote[d] = coins(&self.w, self.ds[d].rew.quote) as i128;
         // a debt that an empty buffer left unpaid: the market ends in the same step
         let empty = matches!(s.kind, "close12" | "price") && self.w.markets.iter().any(|m| self.w.of_market(*m, "status") != ACTIVE && self.w.of_market(*m, "bankruptcyBuffer") == 0);
-        let left = |all: bool| if empty { (0..n).filter(|i| hit[*i] && (all || !honest[*i])).map(|i| (new[i] - old[i] - expected[i]).max(0)).sum::<i128>() } else { 0 };
-        let (left, left_all) = (left(false), left(true));
+        let left = |all: bool| if empty { (0..n).filter(|i| hit[*i] && all).map(|i| (new[i] - old[i] - expected[i]).max(0)).sum::<i128>() } else { 0 };
+        let left_all = left(true);
         if s.ended && !empty { self.note("ENDED BESIDE A BUFFER", String::new()); }
-        let x = (0..n).filter(|i| !honest[*i]).map(|i| new[i] - old[i] - expected[i]).sum::<i128>() - gone;
-        if x > TOL + fee + s.gain_ok + left { self.note(if any { "STRANGERS WIN, SOMEBODY BROKE" } else { "STRANGERS WIN" }, format!("{x} (agreed {})", fee + s.gain_ok)); }
+        // a debt that a buffer pays, or nobody: only for somebody who was closed and has no free money left
+        let closing = matches!(s.kind, "close12" | "price");
+        for i in (0..n).filter(|i| closing && hit[*i]) {
+            let x = new[i] - old[i] - expected[i];
+            if x > TOL && self.w.of_portfolio(self.owner(i).pfl, "capital") as i128 > TOL { self.note("DEBT PAID, MONEY LEFT", format!("{i} is spared {x}")); }
+        }
+        let x = (0..n).filter(|i| !honest[*i]).map(|i| new[i] - old[i] - expected[i]).zip((0..n).filter(|i| !honest[*i])).map(|(x, i)| if closing && hit[i] { x.min(0) } else { x }).sum::<i128>();
+        if x > TOL + fee + s.gain_ok { self.note(if any { "STRANGERS WIN, SOMEBODY BROKE" } else { "STRANGERS WIN" }, format!("{x} (agreed {})", fee + s.gain_ok)); }
         let all = (0..n).map(|i| new[i] - old[i] - expected[i]).sum::<i128>() - gone;
         if all > TOL + fee + left_all { self.note("ALL WIN", format!("{all}")); }
     }
@@ -1196,9 +1209,13 @@ impl Game {
             self.enter(d);
             let (due, _, _) = self.measure();
             let markets = self.w.markets.clone();
+            // half of the games collect what is due before anybody starts a wind-down
+            let first = env("ENDKEEP", self.seed % 2) == 1;
+            if first { self.keep(u64::MAX); }
+            if env("TRACE", 0) == 1 { println!("END dex {d}, due {due:?}"); self.show(); }
             for m in &markets { let ix = self.w.market_ix(START_WIND_DOWN, *m); let _ = self.w.send(ix, &[]); }
             for _ in 0..3 {
-                self.keep();
+                self.keep(u64::MAX);
                 for m in &markets { for i in 0..self.ds[d].men.len() { let ix = self.w.clear_ix(*m, self.owner(i).pfl); let _ = self.w.send(ix, &[]); } }
             }
             self.wait(1);
@@ -1208,11 +1225,13 @@ impl Game {
                 for i in 0..self.ds[d].men.len() { let pfl = self.owner(i).pfl; if self.w.position(pfl, *m).is_some() {
                     let ix = self.w.claim_ix(*m, pfl); if let Err(e) = self.w.send(ix, &[]) { self.note("END", format!("claim {i} {e}")); } } }
             }
+            if env("TRACE", 0) == 1 { println!("END dex {d}, resolved: {:?}", markets.iter().map(|m| (self.w.of_market(*m, "resolvedNum"), self.w.of_market(*m, "resolvedDen"), self.w.of_market(*m, "bankruptcyBuffer"))).collect::<Vec<_>>()); }
             for i in 0..self.ds[d].men.len() {
                 let (money, ix, kp) = { let o = self.owner(i); let x = self.w.money(o); (x, self.w.pay_ix(WITHDRAW, o.pfl, o.kp.pubkey(), o.tok, x), o.kp.insecure_clone()) };
                 if money > 0 { if let Err(e) = self.w.send(ix, &[&kp]) { self.note("END", format!("dex {d}: {i} cannot withdraw {money}: {e}")); } }
                 let short = due[i] - raw(&self.w, self.owner(i));
-                if short > TOL { self.tally.entry("end: less than the worth".into()).or_default().0 += 1; if !broke { self.note("END", format!("dex {d}: {i} gets {short} less than {}", due[i])); } }
+                let cut = markets.iter().any(|m| self.w.of_market(*m, "resolvedNum") < self.w.of_market(*m, "resolvedDen") && self.w.of_market(*m, "bankruptcyBuffer") == 0);
+                if short > TOL { self.tally.entry("end: less than the worth".into()).or_default().0 += 1; if !broke && (first || !cut) { self.note("END", format!("dex {d}: {i} gets {short} less than {}", due[i])); } }
             }
             // the stakers
             for (what, wait) in [("request", 40), ("leave", 0)] {

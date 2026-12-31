@@ -30,7 +30,7 @@ jobs:
           BIN=$PWD/$(ls -t target/release/deps/svm_runner-* | grep -v '\.d$' | head -1)
           export CARGO_MANIFEST_DIR=$PWD MINUTES=25 RUNS=1000000 SHOW=20
           for i in 1 2 3 4; do
-            S=$((${{ matrix.shard }} * 1000000 + 50000000 + i * 100000))
+            S=$((${{ matrix.shard }} * 1000000 + 90000000 + i * 100000))
             STEPS=$([ $((i % 2)) = 0 ] && echo 1500 || echo 600) SEED=$S $BIN play_all_tests::play_all --exact --test-threads 1 --nocapture > $RUNNER_TEMP/out$i.txt 2>&1 || true &
           done
           wait
