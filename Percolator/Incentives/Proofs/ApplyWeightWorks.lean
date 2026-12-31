@@ -82,7 +82,8 @@ theorem applyWeight_full (d : ApplyWeight) (h : d.ok) : (d.Allowed ∧
   obtain ⟨⟨cfgW, cfgRec⟩, propSat, appliedW, ⟨payerW, payerS⟩, targetW, targetRec⟩ := (weightApply_specs_iff d).mp sat
   obtain ⟨propSize, magic⟩ := (weightProp_sat_iff d).mp propSat
   obtain ⟨len, owner, live, realm, passed, kind, tcfg, tkey, newer, rfl⟩ := (weightApply_reads_iff d v).mp read
-  obtain ⟨delay, span, start, fits, soon, next, part, held, room, rfl⟩ := (weightApply_computed_iff d new).mp computed
+  obtain ⟨delay, span, start, fits, soon, next, part, waits, held, room, rfl⟩ :=
+    (weightApply_computed_iff d new).mp computed
   have distinct : d.Distinct := by
     unfold Attempt.Distinct
     rw [List.nodup_iff_pairwise_ne, List.pairwise_iff_getElem]
@@ -156,7 +157,7 @@ theorem applyWeight_full (d : ApplyWeight) (h : d.ok) : (d.Allowed ∧
   refine ⟨?_, cfgMark, targetMark⟩
   refine ⟨⟨distinct, six, size, sys, cfgW, appliedW, payerS, payerW, cfgRec,
     ⟨owner, propSize, live, magic, realm, passed, soon⟩, at', fresh.1, delay, span, start, fits, next, kind, part,
-    targetW, targetRec, tcfg, tkey.symm, held, room, newer⟩,
+    targetW, targetRec, tcfg, tkey.symm, held, room, newer, waits⟩,
     fresh, stays, ?_, ?_, ?_, d.onlyData h writes listedCfg freeCfg cfgRec.1 _, ?_,
     d.onlyData h writes listedTarget freeTarget targetRec.1 _, paid, ?_⟩
   · rw [bytes]
@@ -205,7 +206,7 @@ theorem applyWeight_marks : ApplyWeight.Marks := fun d h => by
 
 theorem applyWeight_weight : ApplyWeight.Weight := fun d h => by
   obtain ⟨allowed, _, _, _, _, cfgAfter, cfgOnly, after, only, paid, changes⟩ := applyWeight_both d h
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, next, _, part, _, _, _, _, held, room, _⟩ := allowed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, next, _, part, _, _, _, _, held, room, -⟩ := allowed
   dsimp only
   have activate : (weightOut d).activate.toNat =
       epochAt d.cfg.before d.c.slot + d.cfg.before.activationDelayEpochs.toNat := by
@@ -230,7 +231,7 @@ theorem applyWeight_weight : ApplyWeight.Weight := fun d h => by
 theorem applyWeight_works : ApplyWeight.Works := fun d plain plainPayer usual pays allowed => by
   obtain ⟨distinct, six, size, sys, cfgW, appliedW, payerS, payerW, cfgRec,
     ⟨owner, propSize, live, magic, realm, passed, soon⟩, address, unused, delay, span, start, fits, next, kind, part,
-    targetW, targetRec, tcfg, tkey, held, room, newer⟩ := allowed
+    targetW, targetRec, tcfg, tkey, held, room, newer, waits⟩ := allowed
   have long : UInt64.toNat 1 ≤ d.ix.size := by rw [size]; decide
   have len : UInt64.ofNat d.ix.size = 1 := by rw [size]; rfl
   have different : d.payer.key ≠ d.applied.key := by
@@ -263,7 +264,7 @@ theorem applyWeight_works : ApplyWeight.Works := fun d plain plainPayer usual pa
       rcases List.mem_singleton.mp member with rfl
       exact apart) (v := weightView d)
     ((weightApply_reads_iff d _).mpr ⟨len, owner, live, realm, passed, kind, tcfg, tkey.symm, newer, rfl⟩)
-    ((weightApply_computed_iff d _).mpr ⟨delay, span, start, fits, soon, next, part, held, room, rfl⟩) ?_
+    ((weightApply_computed_iff d _).mpr ⟨delay, span, start, fits, soon, next, part, waits, held, room, rfl⟩) ?_
   exact {
     atItsAddress := (weightMark_accepted_iff d.inputs).mpr address
     seedsInside := ⟨trivial, trivial, trivial, trivial⟩
