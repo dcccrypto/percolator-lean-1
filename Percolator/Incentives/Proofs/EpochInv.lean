@@ -45,6 +45,10 @@ def rsv (pid : Pubkey) (c : Chain) (g k : Pubkey) : Nat :=
     reserved (targetAt c k).activeWeight (targetAt c k).pendingWeight (targetAt c k).pendingActivateEpoch
   else 0
 
+/-- What the target `k` adds to the number of targets of `g`. -/
+def cnt (pid : Pubkey) (c : Chain) (g k : Pubkey) : Nat :=
+  if IsTarget pid c k ∧ (targetAt c k).cfg = g then 1 else 0
+
 /-- The schedule of a config: what never changes once it is active. -/
 def SameSchedule (a b : IncentiveConfig) : Prop :=
   b.initEpochMint = a.initEpochMint ∧ b.rampStep = a.rampStep ∧ b.terminalEpochMint = a.terminalEpochMint ∧
@@ -115,6 +119,9 @@ structure EpochInv (pid : Pubkey) (c : Chain) : Prop where
     (∀ k ∈ L, IsPool pid c k ∧ (poolAt c k).cfg = g ∧ (poolAt c k).epoch = e) →
     (L.map fun k => (poolAt c k).epochMintCap.toNat).sum ≤ scheduled (configAt c g) e.toNat
   bounds : ∀ g, IsCfg pid c g → Bounded (configAt c g)
+  /-- A config counts every one of its targets, so the count is not 0 while there is one. -/
+  counted : ∀ g, IsCfg pid c g → ∀ L : List Pubkey, L.Nodup →
+    (L.map (cnt pid c g)).sum ≤ (configAt c g).targetCount.toNat
   covered : ∀ g, IsCfg pid c g → ∃ L : List Pubkey, L.Nodup ∧ wr c g ≤ (L.map (rsv pid c g)).sum
 
 /-! ### Sums -/

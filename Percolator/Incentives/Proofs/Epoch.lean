@@ -57,7 +57,7 @@ theorem epochInv_start {pid : Pubkey} {c : Chain} (fresh : ∀ k, (c.acctOrEmpty
   have cfg : ∀ k, ¬IsCfg pid c k := fun k h => h.elim (none _ _ _) (none _ _ _)
   refine ⟨fun k a => a.elim (fun a => absurd a (cfg k)) (fun a => absurd a (none _ _ _)),
     fun k a => absurd a (none _ _ _), fun k a => absurd a (none _ _ _), fun g a => absurd a (cfg g), ?_,
-    fun g a => absurd a (cfg g), fun g a => absurd a (cfg g)⟩
+    fun g a => absurd a (cfg g), fun g a => absurd a (cfg g), fun g a => absurd a (cfg g)⟩
   intro g e L _ here
   cases L with
   | nil => exact Nat.zero_le _

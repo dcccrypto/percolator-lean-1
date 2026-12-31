@@ -168,7 +168,8 @@ def Deposit.OpensAgain : Prop := ∃ (f : Forfeit) (shut again : Deposit), f.ok 
   shut.WellFormed ∧ shut.MarketTakesMoney ∧ 0 < shut.minted ∧ ¬ shut.ok ∧
   again.pool.before = f.pool.after ∧ again.mkt.before = f.mkt.before ∧ again.ok
 
-/-- 10. A deposit never pushes the pool below the floor: once `amount` has arrived, `newTotal ≤ 1000 * (cash + amount)`. -/
+/-- 10. A deposit never pushes the pool below the floor: once `amount` has arrived,
+    `newTotal ≤ 1000 * (cash + amount)`. -/
 def Deposit.StaysAboveFloor : Prop := ∀ d : Deposit, d.ok → d.newTotal ≤ 1000 * (d.cash + d.amount)
 
 def Deposit.Promises : Prop :=

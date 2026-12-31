@@ -4,8 +4,8 @@ import Percolator.Matchers.Audit.LimitBook
 /-!
 # Percolator.Matchers.Audit.MatchersAll
 
-Audit bundle of the two companion matchers: the sentences of the PropAMM (`Percolator.Matchers.Audit.PropAmm`) and of the
-Limit order book (`Percolator.Matchers.Audit.LimitBook`). Zero transitive imports of `Percolator.Core.*`.
+Audit bundle of the two companion matchers: the sentences of the PropAMM (`Percolator.Matchers.Audit.PropAmm`) and of
+the Limit order book (`Percolator.Matchers.Audit.LimitBook`). Zero transitive imports of `Percolator.Core.*`.
 -/
 namespace Percolator.Matchers.Audit
 

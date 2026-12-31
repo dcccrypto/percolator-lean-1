@@ -19,11 +19,15 @@ open LeanSVM LeanSVM.Verify
 svm_call ApplyWeight accounts WeightApplyAcc entry entry opcode 12 records cfg : IncentiveConfig, prop : GovProposal,
   applied : AppliedProposal, target : IncentiveTarget
 
-/-- A proposal never replaces one with a higher number (the last line of `Allowed`): the voters' later word stands. The
-number stays when the weight takes force. A veto sets it to 0 again, so an older passed proposal can be applied after
-the veto of a newer one. An equal number that is not 0 is the same proposal, which the mark stops; 0 stands both for
-nothing pending and for the realm's first proposal. A later passed proposal replaces one that is still pending, which
-then never takes force. -/
+/-- A proposal never replaces one with a higher number: the voters' later word stands. The number stays when the weight
+takes force. A veto sets it to 0 again, so an older passed proposal can be applied after the veto of a newer one. An
+equal number that is not 0 is the same proposal, which the mark stops; 0 stands both for nothing pending and for the
+realm's first proposal. A later passed proposal replaces one that is still pending, which then never takes force.
+
+One weight is not replaced while it waits: that of a target with no weight in force (the last line of `Allowed`). So
+the first weight of an added target waits untouched, and the veto of the proposal that added the target finds it. The
+record does not tell such a target from one that was cut to 0 and has a raise waiting, so that raise is not replaced
+either. -/
 def ApplyWeight.Allowed (d : ApplyWeight) : Prop :=
   let c := d.cfg.before
   let p := d.prop.before
@@ -41,7 +45,8 @@ def ApplyWeight.Allowed (d : ApplyWeight) : Prop :=
   applyDeadline c p < 2 ^ 64 ∧ now + c.activationDelayEpochs.toNat < 2 ^ 64 ∧
   p.actionKind = SET_WEIGHT ∧ p.newValue.toNat ≤ FULL ∧ d.target.writable ∧
   IsRecord d.target.old d.pid IncentiveTarget.size TARGET ∧ t.cfg = d.cfg.key ∧ d.target.key = p.targetKey ∧
-  held ≤ c.weightReserve.toNat ∧ c.weightReserve.toNat - held + held' ≤ FULL ∧ t.pendingPropId ≤ p.proposalId
+  held ≤ c.weightReserve.toNat ∧ c.weightReserve.toNat - held + held' ≤ FULL ∧ t.pendingPropId ≤ p.proposalId ∧
+  (t.activeWeight = 0 → t.pendingActivateEpoch.toNat ≤ now)
 
 def ApplyWeight.OnlyIf : Prop := ∀ d : ApplyWeight, d.ok → d.Allowed
 /-- That the payer can pay the rent is asked here only: a success shows that they paid. -/

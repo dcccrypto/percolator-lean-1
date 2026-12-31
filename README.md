@@ -78,6 +78,7 @@ lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
 
 # Check module reachability, the lean-svm pin, and doc anchors
 python3 -B scripts/check_orphans.py
+python3 -B scripts/check_lines.py
 python3 -B scripts/check_certified_artifacts.py --no-build-dir
 python3 -B scripts/check_docs.py
 

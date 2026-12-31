@@ -101,8 +101,8 @@ def Cancel.Allowed (d : Cancel) : Prop :=
 def Cancel.OnlyAndAlwaysIfAllowed : Prop := Cancel.ExactlyThisManyAccounts ∧ ∀ d : Cancel, d.ok ↔ d.Allowed
 
 /-- 2. The request is gone, and a new one has to wait the full time again. `startSlot` becomes now: whoever cancels
-    loses the reward time that was not claimed yet, so collect from the Incentives program first. Shares, pool, owner and
-    the slot of the last deposit stay. -/
+    loses the reward time that was not claimed yet, so collect from the Incentives program first. Shares, pool, owner
+    and the slot of the last deposit stay. -/
 def Cancel.RequestIsGone : Prop := ∀ d : Cancel, d.ok → d.receipt.after = { d.receipt.before with
   pendingWithdrawShares := 0, withdrawUnlockSlot := 0, exitCapPayout := 0
   startSlot := d.c.slot }

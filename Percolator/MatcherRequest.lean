@@ -8,7 +8,8 @@ import Percolator.Layout
 One description, imported by Core and by every matcher. A head of 16 bytes,
 `[2, how many markets, 0 × 6, number : u64]`, then 48 bytes for each asked market:
 `[taker buys, old price, maker's side, 0 × 5, market number, quantity, mark, band, maker's contracts]`, the last
-five `u64`. There is no limit of the taker: the matcher names its own price, and Core refuses what is worse.
+five `u64`. The taker's limit is not in it: the matcher names its own price. A matcher can read the limit all the same,
+in the instructions sysvar, where the taker's instruction stands. Core still refuses every price that is worse.
 -/
 set_option autoImplicit false
 
