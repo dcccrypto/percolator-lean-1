@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# stands in for `lake` inside `certify --kernel-proof`: the same command, with its time and memory written down
+n=$(basename "${@: -1}" .lean)
+s=$(date +%s.%N)
+/usr/bin/time -o $SHIM_OUT/$$.t -f '%e %U %S %M' "$REAL_LAKE" "$@"; rc=$?
+echo "$n $s $(tail -1 $SHIM_OUT/$$.t) rc=$rc" >> $SHIM_OUT/modules.txt
+rm -f $SHIM_OUT/$$.t
+exit $rc

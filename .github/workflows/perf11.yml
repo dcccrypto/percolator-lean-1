@@ -1,0 +1,82 @@
+name: perf11-measure
+on: { push: { branches: ["ci/perf11-measure"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  build:
+    strategy: { fail-fast: false, matrix: { arm: [pin, before, after, main] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - &kit
+        uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - &elan
+        run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: bash kit/build.sh ${{ matrix.arm }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "tree-${{ matrix.arm }}", path: "tree-${{ matrix.arm }}.tar.zst", compression-level: 0, retention-days: 3 }
+  quick:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: others-certify, args: "certify 3 propamm adapter reward pools limitbook ewma governance incentives" }
+          - { id: others-build, args: "build 3 propamm adapter reward pools limitbook ewma governance incentives" }
+          - { id: core-certify, args: "certify 3 core" }
+          - { id: core-build, args: "build 3 core" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - *kit
+      - *elan
+      - &trees
+        uses: actions/download-artifact@v4
+        with: { pattern: tree-*, merge-multiple: true }
+      - &unpack
+        run: for t in tree-*.tar.zst; do tar -I zstd -xf $t && rm $t; done; (command -v /usr/bin/time || sudo apt-get install -y time) >/dev/null; for a in pin before after main; do [ -d $a ] && (cd $a && lake env true); done; df -h .
+      - run: bash kit/quick.sh ${{ matrix.args }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "quick-${{ matrix.id }}", path: out }
+  kernel:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: propamm, args: "9600 after before" }
+          - { name: adapter, args: "9600 after before" }
+          - { name: reward, args: "9600 after before" }
+          - { name: pools, args: "9600 after before" }
+          - { name: limitbook, args: "9600 after before" }
+          - { name: ewma, args: "9600 after before" }
+          - { name: governance, args: "9600 after before" }
+          - { name: incentives, args: "9600 after before" }
+          - { name: core, args: "18600 after" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - *kit
+      - *elan
+      - *trees
+      - *unpack
+      - run: sudo fallocate -l 32G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 && sudo swapon /swap2; free -g
+      - run: bash kit/kernel.sh ${{ matrix.name }} ${{ matrix.args }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "kernel-${{ matrix.name }}", path: out }
+  prof:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - *kit
+      - *elan
+      - uses: actions/download-artifact@v4
+        with: { name: tree-main }
+      - *unpack
+      - run: bash kit/prof.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: prof, path: out }
