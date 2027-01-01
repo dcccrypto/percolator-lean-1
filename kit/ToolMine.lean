@@ -38,14 +38,21 @@ partial def follow (env : Environment) (n : Name) : StateM (NameSet × NameSet) 
     if isCode m then modify fun (a, b) => (a, b.insert u)
     else if m.getRoot == `Percolator && !entries.contains m then follow env u
 
+def last : Name → String
+  | .str _ s => s
+  | _ => ""
+
+/-- Written by Lean or by the record syntax, not by the author of the program. -/
+def made : List String := ["casesOn", "recOn", "rec", "noConfusion", "noConfusionType", "readBytes", "ctorIdx", "toCtorIdx"]
+
 /-- What a constant is: a calculation (a function that is not a field, a place, a type or a proof), a fixed value, or
 only the shape of data. -/
 def kind (env : Environment) (n : Name) : MetaM String := do
   let some (.defnInfo d) := env.find? n | return "shape"
-  if env.isProjectionFn n || n.isInternal then return "shape"
+  if env.isProjectionFn n || n.isInternal || made.contains (last n) then return "shape"
   forallTelescopeReducing d.type fun xs r => do
     if r.isSort && !r.isProp then return "shape"
-    let head := (r.getAppFn.constName?.getD .anonymous).getString!
+    let head := last (r.getAppFn.constName?.getD .anonymous)
     if head == "Fin" || (head.startsWith "inst") || (← isClass? d.type).isSome then return "shape"
     return if xs.isEmpty then "value" else "calculation"
 
