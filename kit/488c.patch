@@ -1,0 +1,1058 @@
+diff --git a/Percolator/EwmaOracle.lean b/Percolator/EwmaOracle.lean
+index 0f99c701..b772d963 100644
+--- a/Percolator/EwmaOracle.lean
++++ b/Percolator/EwmaOracle.lean
+@@ -23,8 +23,8 @@ def crankCustom (input : Ptr) : SolanaM Unit := do
+       keyPtrExt] (Handler.entry (crank customRead) getClockSlot PErr.aliasedAccounts input)
+ 
+ def crankChainlink (input : Ptr) : SolanaM Unit := do
+-  unroll_entry [CallSigner.write, PdaSpecN.write,
+-      keyPtrExt] (Handler.entry (crank chainlinkRead) getClockSlot PErr.aliasedAccounts input)
++  unroll_entry [CallSigner.write, PdaSpecN.write, keyPtrExt] (Handler.entryTimed
++    (fun now => crank (chainlinkRead now.unixTime) now.slot) Handler.getClockNow PErr.aliasedAccounts input)
+ 
+ def crankSwitchboard (input : Ptr) : SolanaM Unit := do
+   unroll_entry [CallSigner.write, PdaSpecN.write,
+diff --git a/Percolator/Matchers/Audit/PropAmm.lean b/Percolator/Matchers/Audit/PropAmm.lean
+index edc6a9f5..25f9931c 100644
+--- a/Percolator/Matchers/Audit/PropAmm.lean
++++ b/Percolator/Matchers/Audit/PropAmm.lean
+@@ -13,8 +13,8 @@ each of its markets. A quote is made from two prices: the mark that the request
+ oracle adapter recorded from a feed. Who trades with you gets the worse of the two, and then your spread.
+ 
+ The spread grows with the age of the noted price: `staleCentiBps` hundredths of a basis point for each second of a Pyth
+-feed, for each slot of another feed. Example: with a half-spread of 2 basis points and `staleCentiBps = 50` (that is,
+-0.5), a price that is 4 seconds old costs 2 + 0.5 * 4 = 4 basis points.
++or Chainlink feed, for each slot of another feed. Example: with a half-spread of 2 basis points and `staleCentiBps = 50`
++(that is, 0.5), a price that is 4 seconds old costs 2 + 0.5 * 4 = 4 basis points.
+ 
+ Whoever trades may note a price in any earlier transaction. A fresh one costs less: post the Pyth price, record it in
+ the adapter (`AdapterRecord`), note it in the context, trade.
+@@ -43,10 +43,13 @@ serves, with its age added to the spread, until it is older than `maxAge`. A pri
+ uncertain or stopped serves that long too. Your protection is the age part of the spread and a short `maxAge`.
+ WARNING: two publications can be used one after the other. That gains only if the price moved by more than both
+ half-spreads and the age part.
+-WARNING: ages are as exact as Solana's clock, which can be some seconds off. A Pyth publication dated ahead of that
+-clock counts as 0 seconds old.
+-WARNING: `maxAge` and `staleCentiBps` count seconds for a Pyth feed and slots for the others. With both kinds of feed
+-in one context, one number means two different lengths of time.
++WARNING: ages are as exact as Solana's clock, which can be some seconds off. A Pyth or Chainlink publication dated
++ahead of that clock (up to 30 seconds) counts as 0 seconds old; one more than 30 seconds ahead is refused.
++WARNING: `maxAge` and `staleCentiBps` count seconds for a Pyth or Chainlink feed and slots for Custom and Switchboard.
++With both kinds of feed in one context, one number means two different lengths of time.
++WARNING: after a halt of the chain, a noted price from before it can still be quoted: with Switchboard or Custom until
++`maxAge` slots have passed, with Pyth or Chainlink as long as the clock still shows the time before the halt (see
++`AdapterRead`). A newer note ends it.
+ -/
+ 
+ set_option autoImplicit false
+@@ -66,9 +69,9 @@ def IsContext (a : ChainAcct) (pid : Pubkey) : Prop := IsRecord a pid 776 Contex
+ def marketOf (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (208 + 8 * i)
+ def adapterOf (data : ByteArray) (i : Nat) : Pubkey := byteArrayReadPubkey data (328 + 32 * i)
+ def notedPrice (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (584 + 8 * i)
+-/-- The publication's own time: a Unix time in seconds for a Pyth feed, a slot for the others. -/
++/-- The publication's own time: a Unix time in seconds for a Pyth or Chainlink feed, a slot for the others. -/
+ def notedTime (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (648 + 8 * i)
+-/-- 1 if that time counts in seconds (a Pyth feed), 0 if in slots. -/
++/-- 1 if that time counts in seconds (a Pyth or Chainlink feed), 0 if in slots. -/
+ def notedClock (data : ByteArray) (i : Nat) : UInt64 := byteArrayReadU64 data (712 + 8 * i)
+ 
+ /-- **The age** of a publication: now, on its clock, minus its own time; 0 if that time is ahead. -/
+@@ -354,7 +357,7 @@ def Note.settings (d : Note) : Context := view d.context.old.data
+ (a Pyth feed) or in slots. -/
+ def Note.price (d : Note) : UInt64 := d.adapter.before.basePrice
+ def Note.time (d : Note) : UInt64 := d.adapter.before.baseTime
+-def Note.pyth (d : Note) : Bool := d.adapter.before.feedType == Percolator.OracleAdapter.FEED_PYTH_V2
++def Note.pyth (d : Note) : Bool := Percolator.OracleAdapter.usesUnixTime d.adapter.before.feedType
+ 
+ /-- **When a price can be noted.** The adapter is the one listed at that place, and its account holds a plain
+ adapter of the context's adapter program for that market. Its price is live, meets the context's own limits of
+diff --git a/Percolator/Matchers/Proofs/PropAmmExample.lean b/Percolator/Matchers/Proofs/PropAmmExample.lean
+index 702c51bd..cb624550 100644
+--- a/Percolator/Matchers/Proofs/PropAmmExample.lean
++++ b/Percolator/Matchers/Proofs/PropAmmExample.lean
+@@ -222,7 +222,7 @@ theorem note_call_works (c : Chain) (fresh : Fresh (c.acctOrEmpty contextKey))
+     rw [before]
+     decide +kernel
+   have pyth : n.pyth = true := by
+-    change (n.adapter.before.feedType == Percolator.OracleAdapter.FEED_PYTH_V2) = true
++    change Percolator.OracleAdapter.usesUnixTime n.adapter.before.feedType = true
+     rw [before]
+     decide +kernel
+   have settings : n.settings = view (c.acctOrEmpty contextKey).data := congrArg (fun a : ChainAcct => view a.data) old
+diff --git a/Percolator/Matchers/Proofs/PropAmmNote.lean b/Percolator/Matchers/Proofs/PropAmmNote.lean
+index 434951d7..347fa339 100644
+--- a/Percolator/Matchers/Proofs/PropAmmNote.lean
++++ b/Percolator/Matchers/Proofs/PropAmmNote.lean
+@@ -11,7 +11,7 @@ open LeanSVM.Verify.DslLifecycle (applyWordsBytes)
+ open Percolator.Declared
+ open LeanSVM.Verify.Handler (ClockNow getClockNow)
+ open Percolator.Oracle (Now freshAt)
+-open Percolator.OracleAdapter (FLAG_HAS_QUOTE FEED_PYTH_V2)
++open Percolator.OracleAdapter (FLAG_HAS_QUOTE FEED_PYTH_V2 usesUnixTime)
+ 
+ namespace Percolator.PropAmm.Steps
+ 
+@@ -21,9 +21,9 @@ abbrev indexOf (x : Inputs (Fin 2)) : Nat := (byteArrayRead x.ix 1).toNat
+ /-- What the adapter holds at byte `off`. -/
+ abbrev held (x : Inputs (Fin 2)) (off : UInt64) : UInt64 := byteArrayReadU64 (x.acct 1).data off.toNat
+ 
+-/-- Whether the adapter's base feed is a Pyth feed. -/
++/-- Whether the adapter's base feed counts age in Unix seconds (Pyth or Chainlink). -/
+ abbrev pythOf (x : Inputs (Fin 2)) : Bool :=
+-  byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat == FEED_PYTH_V2
++  usesUnixTime (byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat)
+ 
+ /-- What the read gives. -/
+ def notingOf (x : Inputs (Fin 2)) : Noting :=
+@@ -83,15 +83,8 @@ theorem note_read (at_ : Now) (x : Inputs (Fin 2)) (v : Noting) :
+           held x Oracle.Rec.Adapter.baseTimeOff) ∧
+       { index := (byteArrayRead x.ix 1).toUInt64, price := held x Oracle.Rec.Adapter.basePriceOff,
+         published := held x Oracle.Rec.Adapter.baseTimeOff,
+-        clock := if byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat = FEED_PYTH_V2 then 1
+-          else 0 } = v) ↔ Noteable at_ x ∧ v = notingOf x
+-  have clock : (if byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat = FEED_PYTH_V2 then (1 : UInt64)
+-      else 0) = if pythOf x then 1 else 0 := by
+-    unfold pythOf
+-    by_cases h : byteArrayRead (x.acct 1).data Oracle.Rec.Adapter.feedTypeOff.toNat = FEED_PYTH_V2
+-    · simp [h]
+-    · simp [h]
+-  rw [counted, clock]
++        clock := if pythOf x then 1 else 0 } = v) ↔ Noteable at_ x ∧ v = notingOf x
++  rw [counted]
+   -- with a listed place, the program's addresses are the page's
+   have addresses : indexOf x < 8 →
+       (328 + (byteArrayRead x.ix 1).toUInt64 * 32).toNat = 328 + 32 * indexOf x ∧
+diff --git a/Percolator/Oracle/Impl/AdapterCrank.lean b/Percolator/Oracle/Impl/AdapterCrank.lean
+index 222876b6..1fa56402 100644
+--- a/Percolator/Oracle/Impl/AdapterCrank.lean
++++ b/Percolator/Oracle/Impl/AdapterCrank.lean
+@@ -84,7 +84,7 @@ structure CrankState where
+   let oiS ← Query.word 1 Percolator.Rec.Market.oiShortOff
+   let rL ← Query.word 1 Percolator.Rec.Market.rawBasisLongOff
+   let rS ← Query.word 1 Percolator.Rec.Market.rawBasisShortOff
+-  return ⟨flags, feedType == FEED_PYTH_V2, quoteType == FEED_PYTH_V2, base, quote,
++  return ⟨flags, usesUnixTime feedType, usesUnixTime quoteType, base, quote,
+     value, maxAge, maxConf, alpha,
+     ⟨mark, maxMove, lastSlot, oiL == 0 && oiS == 0 && rL == 0 && rS == 0⟩, bump⟩
+ 
+diff --git a/Percolator/Oracle/Impl/Ewma.lean b/Percolator/Oracle/Impl/Ewma.lean
+index eda3d267..1342a32c 100644
+--- a/Percolator/Oracle/Impl/Ewma.lean
++++ b/Percolator/Oracle/Impl/Ewma.lean
+@@ -250,10 +250,11 @@ price is positive and at most `MAX_PRICE`. -/
+     liveFeedQ FEED_CUSTOM
+     quoteOf false ⟨now, 0⟩ c.maxAge (seeCustom (2 : Fin 5))
+ 
+-@[inline] def chainlinkRead (now : UInt64) : Query (Fin 5) 2 CrankView :=
++/-- Chainlink ages are in seconds, so the read takes the unix time. -/
++@[inline] def chainlinkRead (ts now : UInt64) : Query (Fin 5) 2 CrankView :=
+   crankViewQ now fun c => do
+     liveFeedQ FEED_CHAINLINK
+-    quoteOf false ⟨now, 0⟩ c.maxAge (seeChainlink (2 : Fin 5))
++    quoteOf true ⟨now, ts⟩ c.maxAge (seeChainlink (2 : Fin 5))
+ 
+ @[inline] def switchboardRead (now : UInt64) : Query (Fin 5) 2 CrankView :=
+   crankViewQ now fun c => do
+diff --git a/Percolator/Oracle/Impl/Feed.lean b/Percolator/Oracle/Impl/Feed.lean
+index e8f04ea6..bca44642 100644
+--- a/Percolator/Oracle/Impl/Feed.lean
++++ b/Percolator/Oracle/Impl/Feed.lean
+@@ -78,7 +78,8 @@ its publish time. -/
+   let c ← (scaleE6Shared (if conf <= price then (if fits then conf else 0) else 0) expo true).query
+   return ⟨formed, dated, time, time, p, if conf <= price then c else WIDE⟩
+ 
+-/-- The latest transmission of the ring buffer. It has no confidence; its number is the round. -/
++/-- The latest transmission of the ring buffer. It has no confidence; its number is the round, and its time is the
++transmission's Unix timestamp (`u32`). -/
+ @[inline] def seeChainlink (i : ι) (now : Now) : Query ι l Seen := do
+   let size ← Query.size i
+   Query.check (size >= ChainlinkOff.headerTotal + ChainlinkOff.entrySize) Err.accountDataTooSmall
+@@ -92,15 +93,19 @@ its publish time. -/
+   let entry := ChainlinkOff.headerTotal + index * ChainlinkOff.entrySize
+   Query.check (size >= entry + ChainlinkOff.entrySize) Err.accountDataTooSmall
+   let pub ← Query.word i (entry + ChainlinkOff.entrySlot)
++  let ts ← Query.tag i (entry + ChainlinkOff.entryTimestamp)
++  let time := ts.toUInt64
+   let lo ← Query.word i (entry + ChainlinkOff.entryAnswerLo)
+   let hi ← Query.word i (entry + ChainlinkOff.entryAnswerHi)
+   let formed := disc == DISC_CHAINLINK && version == 2 && round != 0 && len != 0 && (hi >>> 63) == 0 &&
+     (hi != 0 || lo != 0) && dec <= 18
++  let dated := (now.time >>> 63) == 0 &&
++    (if time > now.time then time - now.time else 0) <= 30 && pub <= now.slot
+   let d := dec.toUInt64
+   let fits := formed && (if d <= 6 then hi == 0 && lo <= pow10 (6 + d) else hi < pow10 (d - 6))
+   let p ← (scaleU128Shared (if fits then hi else 0) (if fits then lo else 0)
+     (0 - dec.toUInt32) false).query
+-  return ⟨formed, pub <= now.slot, round.toUInt64, pub, p, 0⟩
++  return ⟨formed, dated, round.toUInt64, time, p, 0⟩
+ 
+ /-- A result with 18 decimals; its number is its slot. -/
+ @[inline] def seeSwitchboard (i : ι) (now : Now) : Query ι l Seen := do
+diff --git a/Percolator/Oracle/Impl/Formats.lean b/Percolator/Oracle/Impl/Formats.lean
+index 17d488c8..81f3f007 100644
+--- a/Percolator/Oracle/Impl/Formats.lean
++++ b/Percolator/Oracle/Impl/Formats.lean
+@@ -24,6 +24,10 @@ def FEED_PYTH_V2     : UInt8 := 1
+ def FEED_CHAINLINK   : UInt8 := 2
+ def FEED_SWITCHBOARD : UInt8 := 3
+ 
++/-- Feeds whose age is counted in Unix seconds (Pyth and Chainlink); Custom and Switchboard count in slots. -/
++@[inline] def usesUnixTime (kind : UInt8) : Bool :=
++  kind == FEED_PYTH_V2 || kind == FEED_CHAINLINK
++
+ /-- Exact Anchor 8-byte account discriminators (`sha256("account:<Name>")[..8]` LE). -/
+ def DISC_PYTH_V2     : UInt64 := 0xCDF47E9D6323F122 -- sha256("account:PriceUpdateV2")[..8]
+ def DISC_CHAINLINK   : UInt64 := 0x754981804245B360 -- sha256("account:Transmissions")[..8]
+@@ -72,9 +76,10 @@ namespace ChainlinkOff
+   def latestRoundId : UInt64 := 143 -- u32
+   def liveLength    : UInt64 := 148 -- u32
+   def liveCursor    : UInt64 := 152 -- u32
+-  def entrySlot     : UInt64 := 0   -- u64 inside Transmission
+-  def entryAnswerLo : UInt64 := 16  -- i128 low 64 bits
+-  def entryAnswerHi : UInt64 := 24  -- i128 high 64 bits
++  def entrySlot      : UInt64 := 0   -- u64 inside Transmission
++  def entryTimestamp : UInt64 := 8   -- u32 inside Transmission (followed by 4 B padding)
++  def entryAnswerLo  : UInt64 := 16  -- i128 low 64 bits
++  def entryAnswerHi  : UInt64 := 24  -- i128 high 64 bits
+ end ChainlinkOff
+ 
+ /- Exact Switchboard On-Demand `PullFeedAccountData` offsets (`PRECISION = 18`). -/
+diff --git a/Percolator/Oracle/Impl/Now.lean b/Percolator/Oracle/Impl/Now.lean
+index bec465d5..870b840d 100644
+--- a/Percolator/Oracle/Impl/Now.lean
++++ b/Percolator/Oracle/Impl/Now.lean
+@@ -10,7 +10,7 @@ structure Now where
+   slot : UInt64
+   time : UInt64
+ 
+-/-- Age by the feed's own time: seconds for Pyth (at most 30 ahead), slots for the other formats. -/
++/-- Age by the feed's own time: seconds for Pyth and Chainlink (at most 30 ahead), slots for the other formats. -/
+ @[inline] def freshAt (pyth : Bool) (now : Now) (time maxAge : UInt64) : Bool :=
+   if pyth then
+     let ahead := if time > now.time then time - now.time else 0
+diff --git a/Percolator/OracleAdapter.lean b/Percolator/OracleAdapter.lean
+index 0bea2238..3a339f26 100644
+--- a/Percolator/OracleAdapter.lean
++++ b/Percolator/OracleAdapter.lean
+@@ -51,12 +51,12 @@ def recordPythQuote (input : Ptr) : SolanaM Unit := do
+ 
+ def recordChainlinkBase (input : Ptr) : SolanaM Unit := do
+   unroll_entry (Handler.entryTimed
+-    (fun now => recordHandler false FEED_CHAINLINK (judged false (seeChainlink 1)) now.unixTime now.slot)
++    (fun now => recordHandler false FEED_CHAINLINK (judged true (seeChainlink 1)) now.unixTime now.slot)
+     Handler.getClockNow PErr.aliasedAccounts input)
+ 
+ def recordChainlinkQuote (input : Ptr) : SolanaM Unit := do
+   unroll_entry (Handler.entryTimed
+-    (fun now => recordHandler true FEED_CHAINLINK (judged false (seeChainlink 1)) now.unixTime now.slot)
++    (fun now => recordHandler true FEED_CHAINLINK (judged true (seeChainlink 1)) now.unixTime now.slot)
+     Handler.getClockNow PErr.aliasedAccounts input)
+ 
+ def recordSwitchboardBase (input : Ptr) : SolanaM Unit := do
+diff --git a/Percolator/Oracles/Audit/AdapterCrank.lean b/Percolator/Oracles/Audit/AdapterCrank.lean
+index f9259864..c549c91d 100644
+--- a/Percolator/Oracles/Audit/AdapterCrank.lean
++++ b/Percolator/Oracles/Audit/AdapterCrank.lean
+@@ -19,6 +19,11 @@ Core knows no dollars: it counts in the DEX's token. A market on a USDC DEX with
+ USDC/USD.
+ 
+ Accounts: adapter, market (writable), the adapter's signing address, Percolator Core. Data: `[1]`.
++
++WARNING: `maxFeedAge` counts Unix seconds for Pyth and Chainlink, and slots for Custom and Switchboard.
++In a ratio market
++with one feed of each kind, the one number means two different lengths of time. After a halt of the chain a price from
++before it can still crank Core: see `AdapterRead`.
+ -/
+ set_option autoImplicit false
+ 
+@@ -37,7 +42,7 @@ svm_call Crank accounts CrankAccounts entry Percolator.Oracle.Adapter.dispatch o
+ /-- All that decides the price. For the sides `false` is the base and `true` the quote. -/
+ structure Facts where
+   side       : Bool → Side
+-  /-- The feed is a Pyth feed. -/
++  /-- The feed counts age in Unix seconds (Pyth or Chainlink). -/
+   pyth       : Bool → Bool
+   hasQuote   : Bool
+   average    : UInt64
+@@ -119,7 +124,7 @@ variable (d : Crank)
+ def facts : Facts :=
+   let a := d.adapter.before
+   let m := d.market.before
+-  { side := side a, pyth := fun quote => (feedOf a quote).1 == FEED_PYTH_V2, hasQuote := a.flags &&& FLAG_HAS_QUOTE != 0
++  { side := side a, pyth := fun quote => usesUnixTime (feedOf a quote).1, hasQuote := a.flags &&& FLAG_HAS_QUOTE != 0
+     average := a.average, now := ⟨d.c.slot, d.c.unixTimestamp⟩
+     limits := {
+       maxAge := a.maxFeedAge, maxConf := a.maxConfBps, smoothed := a.ewmaAlphaBps != 0 }
+diff --git a/Percolator/Oracles/Audit/AdapterRead.lean b/Percolator/Oracles/Audit/AdapterRead.lean
+index 0a85802e..bb56c926 100644
+--- a/Percolator/Oracles/Audit/AdapterRead.lean
++++ b/Percolator/Oracles/Audit/AdapterRead.lean
+@@ -8,6 +8,14 @@ What both oracle programs read from a feed account, per format: `see…` gives a
+ the account's bytes say. Each sentence also says that reading never fails once the account is large
+ enough, so no content can block a record. `judge` and the last two sentences are the adapter's; its
+ account is 0 and its feed account 1.
++
++WARNING: Switchboard and Custom feeds count age in slots only. After a halt of the chain, a price from before the halt
++is as old as the few slots since the restart. Solana's `LastRestartSlot` would tell; no program here reads it.
++WARNING: Pyth and Chainlink count age in Unix seconds against Solana's clock, which after a restart still shows the
++time before the halt for a while (two blocks on 6 February 2024). Until it moves, a price from before the halt is
++fresh.
++WARNING: a clock more than 30 seconds behind real time refuses a new publication as ahead of it. An older Pyth
++publication can then be brought and reads as 0 seconds old; a Chainlink feed holds only its newest report.
+ -/
+ 
+ set_option autoImplicit false
+@@ -66,8 +74,9 @@ def Pyth : Prop :=
+         (DslArithU128.scaleE6SpecNat conf.toNat expo true)
+ 
+ /-- The newest report of a Chainlink ring buffer: version 2, a positive answer with at most 18
+-decimals. In time: published by now. Its number is the round; it has no confidence. The account has
+-to hold that report. -/
++decimals. In time: clock not before 1970, the report's Unix timestamp (`u32`) at most 30 s ahead,
++and posted by now. Its number is the round; its time is that Unix timestamp; it has no confidence.
++The account has to hold that report. -/
+ def Chainlink : Prop :=
+   ∀ (n l : Nat) (i : Fin n) (now : Now) (x : Inputs (Fin n)),
+     let data := (x.acct i).data
+@@ -78,13 +87,15 @@ def Chainlink : Prop :=
+     let dec := byteArrayRead data 138
+     let round := byteArrayReadU32 data 143
+     let slot := byteArrayReadU64 data entry.toNat
++    let time := (byteArrayReadU32 data (entry + 8).toNat).toUInt64
+     let lo := byteArrayReadU64 data (entry + 16).toNat
+     let hi := byteArrayReadU64 data (entry + 24).toNat
+     ∃ s, (seeChainlink (l := l) i now).eval x = .ok s ∧
+       Says s
+         (byteArrayReadU64 data 0 = DISC_CHAINLINK ∧ byteArrayRead data 8 = 2 ∧ round ≠ 0 ∧
+           len ≠ 0 ∧ hi.toNat < 2 ^ 63 ∧ (hi ≠ 0 ∨ lo ≠ 0) ∧ dec ≤ 18)
+-        (slot ≤ now.slot) round.toUInt64 slot
++        (now.time.toNat < 2 ^ 63 ∧ time.toNat ≤ now.time.toNat + 30 ∧ slot ≤ now.slot)
++        round.toUInt64 time
+         (DslArithU128.scaleE6SpecNat (hi.toNat * 2 ^ 64 + lo.toNat) (0 - dec.toUInt32) false) 0
+ 
+ /-- A Switchboard result: samples, a positive value and a non-negative deviation in 18 decimals,
+@@ -105,8 +116,8 @@ def Switchboard : Prop :=
+         (slot ≤ now.slot) slot slot ((hi.toNat * 2 ^ 64 + lo.toNat) / 10 ^ 12)
+         ((stdHi.toNat * 2 ^ 64 + stdLo.toNat + 10 ^ 12 - 1) / 10 ^ 12)
+ 
+-/-- A price of this time is at most `maxAge` old. A Pyth feed counts in seconds, and may be 30 ahead. The others count
+-in slots, and are never ahead. -/
++/-- A price of this time is at most `maxAge` old. A Pyth or Chainlink feed counts in seconds, and may be 30 ahead.
++Custom and Switchboard count in slots, and are never ahead. -/
+ def Young (pyth : Bool) (now : Now) (maxAge time : UInt64) : Prop :=
+   if pyth then time.toNat ≤ now.time.toNat + 30 ∧ now.time.toNat ≤ time.toNat + maxAge.toNat
+   else time.toNat ≤ now.slot.toNat ∧ now.slot.toNat ≤ time.toNat + maxAge.toNat
+@@ -131,8 +142,8 @@ def Reads : Prop :=
+   ∀ (l : Nat) (lim : Limits) (x : Inputs (Fin 2)),
+     (judged (l := l) false (seeCustom 1) lim).eval x =
+       ((seeCustom (l := l) 1 lim.now).eval x).map (judge false lim) ∧
+-    (judged (l := l) false (seeChainlink 1) lim).eval x =
+-      ((seeChainlink (l := l) 1 lim.now).eval x).map (judge false lim) ∧
++    (judged (l := l) true (seeChainlink 1) lim).eval x =
++      ((seeChainlink (l := l) 1 lim.now).eval x).map (judge true lim) ∧
+     (judged (l := l) false (seeSwitchboard 1) lim).eval x =
+       ((seeSwitchboard (l := l) 1 lim.now).eval x).map (judge false lim) ∧
+     ∀ quote : Bool,
+diff --git a/Percolator/Oracles/Audit/AdapterRecord.lean b/Percolator/Oracles/Audit/AdapterRecord.lean
+index 22882c11..a85a6ede 100644
+--- a/Percolator/Oracles/Audit/AdapterRecord.lean
++++ b/Percolator/Oracles/Audit/AdapterRecord.lean
+@@ -11,7 +11,9 @@ looks at one of them and notes what it finds. Anybody can record, at any time an
+ * A price is `live` only as long as it is the newest publication that was ever seen (7).
+ * The crank takes a price only if it is live and was looked at in the same slot (`AdapterCrank`).
+ 
+-What the bytes of each kind of feed account mean is on the page `AdapterRead`.
++What the bytes of each kind of feed account mean is on the page `AdapterRead`. Pyth and Chainlink count age in Unix
++seconds; Custom and Switchboard count in slots (WARNING on `AdapterRead`: after a halt of the chain, a slot-timed feed
++is one slot old).
+ 
+ ACCEPTED RISK: whoever records chooses which publications the average sees. Skipping some makes the average lag behind
+ the feed. It can never take a price that the feed did not publish.
+@@ -48,7 +50,7 @@ def feedOf (a : Rec.Adapter) (quote : Bool) : UInt8 × Pubkey × Pubkey :=
+ def reader (quote : Bool) (format : UInt8) (limits : Limits) : Query (Fin 2) 2 Reading :=
+   if format = 0 then judged false (seeCustom 1) limits
+   else if format = 1 then pythReading limits quote
+-  else if format = 2 then judged false (seeChainlink 1) limits
++  else if format = 2 then judged true (seeChainlink 1) limits
+   else judged false (seeSwitchboard 1) limits
+ 
+ namespace Record
+diff --git a/Percolator/Oracles/Audit/EwmaCrank.lean b/Percolator/Oracles/Audit/EwmaCrank.lean
+index 05c0b6c2..e20c5e83 100644
+--- a/Percolator/Oracles/Audit/EwmaCrank.lean
++++ b/Percolator/Oracles/Audit/EwmaCrank.lean
+@@ -34,6 +34,9 @@ The oracle takes the feed's price as it is: it has no ratio.
+ 
+ Accounts: oracle (writable), market (writable), feed, the oracle's signing address, Percolator Core.
+ Data: `[1, format of the feed]`.
++
++WARNING: `maxFeedAge` counts Unix seconds for Pyth and Chainlink, and slots for Custom and Switchboard. After a halt of
++the chain a price from before it can still crank Core: see `AdapterRead`.
+ -/
+ set_option autoImplicit false
+ 
+@@ -196,7 +199,7 @@ def Reads (q : Quote) : Prop :=
+   let now : Now := ⟨d.c.slot, d.c.unixTimestamp⟩
+   (o.feedKind, o.liveFeed, o.liveFeedOwner) = (d.kind, d.feed.key, d.feed.old.owner) ∧
+     ∃ s, (reader d.kind 2 (.field 0 Rec.Oracle.liveFeedIdOff) now).eval d.inputs = .ok s ∧
+-      Judged (d.kind == FEED_PYTH_V2) now o.maxFeedAge s q
++      Judged (usesUnixTime d.kind) now o.maxFeedAge s q
+ 
+ /-- What it reads in the oracle and in the market, with what the feed says. The premium is what is left of it at this
+     slot after the market's fade. -/
+diff --git a/Percolator/Oracles/Audit/EwmaInit.lean b/Percolator/Oracles/Audit/EwmaInit.lean
+index 4bcf9f58..d33db550 100644
+--- a/Percolator/Oracles/Audit/EwmaInit.lean
++++ b/Percolator/Oracles/Audit/EwmaInit.lean
+@@ -18,6 +18,8 @@ and every crank of it refuses.
+ WARNING: no instruction of this program checks who owns a feed. A crank takes the owner that the feed account had at
+ Init, so a "Pyth" feed may be any program's account in Pyth's format. Whoever uses a market has to look at `liveFeed`,
+ `liveFeedOwner` and `liveFeedId` in the oracle's record.
++WARNING: Switchboard and Custom feeds count `maxAge` in slots, not seconds. After a halt of the chain, a pre-halt
++price from one of those feeds is one slot old at restart. Pyth and Chainlink count `maxAge` in Unix seconds.
+ 
+ WARNING: a market on a token whose price is near $0.01 is a bad idea. This oracle cannot say a price under $0.01: the
+ market then goes old and can be wound down, and whoever holds a position ends at $0.01, also if the token would come
+@@ -49,8 +51,8 @@ structure Accepted (a : InitArgs) (m : InitMkt) : Prop where
+   /-- The market has a price that a crank can move, or none yet. Then it gets its first one from the feed. -/
+   market   : (m.mark = 0 ∨ BPS_DEN ≤ m.mark) ∧ m.mark ≤ MAX_PRICE ∧ 2 ≤ m.maxMove ∧ m.maxMove ≤ BPS_DEN
+   feed     : a.feedKind ≤ FEED_SWITCHBOARD
+-  /-- In slots, for a Pyth feed in seconds. Within the limit the creator chooses, and bears the risk of a wide one:
+-      whoever cranks may pick among all publications that it admits. -/
++  /-- In seconds for a Pyth or Chainlink feed, in slots for Custom and Switchboard. Within the limit the creator
++      chooses, and bears the risk of a wide one: whoever cranks may pick among all publications that it admits. -/
+   ages     : 1 ≤ a.maxAge ∧ a.maxAge ≤ 9000
+   conf     : a.maxConf ≤ BPS_DEN
+   horizon  : 1 ≤ a.horizon ∧ a.horizon ≤ MAX_MARK_HORIZON_SLOTS
+diff --git a/Percolator/Oracles/Proofs/AdapterReadU128.lean b/Percolator/Oracles/Proofs/AdapterReadU128.lean
+index 5b2191e6..ee1821c8 100644
+--- a/Percolator/Oracles/Proofs/AdapterReadU128.lean
++++ b/Percolator/Oracles/Proofs/AdapterReadU128.lean
+@@ -164,10 +164,12 @@ theorem chainlink : Chainlink := by
+   generalize (if len.toUInt64 = 0 then (0 : UInt64)
+     else (cur.toUInt64 + len.toUInt64 - 1) % len.toUInt64) = idx at fits' ⊢
+   generalize entryE : (200 : UInt64) + idx * 48 = entry at fits' ⊢
+-  rw [check_step x (decide_eq_true fits'), word_step, word_step, word_step]
+-  rw [show ChainlinkOff.entrySlot = 0 by decide, show ChainlinkOff.entryAnswerLo = 16 by decide,
+-    show ChainlinkOff.entryAnswerHi = 24 by decide, show entry + 0 = entry from UInt64.add_zero entry]
++  rw [check_step x (decide_eq_true fits'), word_step, tag_step, word_step, word_step]
++  rw [show ChainlinkOff.entrySlot = 0 by decide, show ChainlinkOff.entryTimestamp = 8 by decide,
++    show ChainlinkOff.entryAnswerLo = 16 by decide, show ChainlinkOff.entryAnswerHi = 24 by decide,
++    show entry + 0 = entry from UInt64.add_zero entry]
+   generalize byteArrayReadU64 (x.acct i).data entry.toNat = slot
++  generalize byteArrayReadU32 (x.acct i).data (entry + 8).toNat = ts
+   generalize byteArrayReadU64 (x.acct i).data (entry + 16).toNat = lo
+   generalize byteArrayReadU64 (x.acct i).data (entry + 24).toNat = hi
+   generalize byteArrayReadU64 (x.acct i).data 0 = disc
+@@ -209,8 +211,25 @@ theorem chainlink : Chainlink := by
+     cases h : fit
+     · simp [spec_zero]
+     · exact (facts (noFit h)).2 h
++  have datedIff : ((now.time >>> 63 == 0 &&
++      decide ((if ts.toUInt64 > now.time then ts.toUInt64 - now.time else 0) ≤ 30) &&
++      decide (slot ≤ now.slot)) = true) ↔
++      (now.time.toNat < 2 ^ 63 ∧ ts.toUInt64.toNat ≤ now.time.toNat + 30 ∧ slot ≤ now.slot) := by
++    have ahead : decide ((if ts.toUInt64 > now.time then ts.toUInt64 - now.time else 0) ≤ 30) = true ↔
++        ts.toUInt64.toNat ≤ now.time.toNat + 30 := by
++      rw [decide_eq_true_eq, UInt64.le_iff_toNat_le, show (30 : UInt64).toNat = 30 by decide]
++      split
++      · rename_i h
++        have h' := UInt64.lt_iff_toNat_lt.mp h
++        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt h)]
++        omega
++      · rename_i h
++        rw [gt_iff_lt, UInt64.not_lt, UInt64.le_iff_toNat_le] at h
++        rw [UInt64.toNat_zero]
++        omega
++    simp only [Bool.and_eq_true, top, ahead, decide_eq_true_eq, and_assoc]
+   rw [scalar_step x _ ((scaleU128Shared_eval _ _ _ _).trans (scaleU128_eval pv)), pure_step]
+-  refine ⟨_, rfl, ⟨okIff, fun _ => decide_eq_true_iff, fun _ => ⟨rfl, rfl⟩, fun w => ?_, fun w u => ?_⟩⟩
++  refine ⟨_, rfl, ⟨okIff, fun _ => datedIff, fun _ => ⟨rfl, rfl⟩, fun w => ?_, fun w u => ?_⟩⟩
+   · have o := okIff.mpr w
+     cases h : fit
+     · simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_zero, Nat.zero_mul, Nat.add_zero, spec_zero]
+diff --git a/Percolator/Oracles/Proofs/AdapterRecordHandler.lean b/Percolator/Oracles/Proofs/AdapterRecordHandler.lean
+index 1cdce296..a0171fdd 100644
+--- a/Percolator/Oracles/Proofs/AdapterRecordHandler.lean
++++ b/Percolator/Oracles/Proofs/AdapterRecordHandler.lean
+@@ -193,7 +193,7 @@ theorem pythRead_bounded (quote : Bool) (x : Query.Inputs (Fin 2)) (adapter : ad
+   exact ⟨flags, fun _ _ => ⟨FeedBounds.seePyth_bounded x 1 _ _ _ id, fun _ _ => trivial⟩⟩
+ 
+ theorem chainlinkRead_bounded (x : Query.Inputs (Fin 2)) (_ : adapterSpec.Sat x 0) (lim : Limits) :
+-    (judged (l := 2) false (seeChainlink 1) lim).bounded x :=
++    (judged (l := 2) true (seeChainlink 1) lim).bounded x :=
+   ⟨FeedBounds.seeChainlink_bounded x 1 _, fun _ _ => trivial⟩
+ 
+ theorem switchboardRead_bounded (x : Query.Inputs (Fin 2)) (_ : adapterSpec.Sat x 0) (lim : Limits) :
+@@ -213,10 +213,10 @@ theorem pythQuote_bounded (time now : UInt64) :
+     (recordHandler true FEED_PYTH_V2 (fun lim => pythReading lim true) time now).toUpdateN.Bounded :=
+   record_bounded _ _ _ (pythRead_bounded true) _ _
+ theorem chainlinkBase_bounded (time now : UInt64) :
+-    (recordHandler false FEED_CHAINLINK (judged false (seeChainlink 1)) time now).toUpdateN.Bounded :=
++    (recordHandler false FEED_CHAINLINK (judged true (seeChainlink 1)) time now).toUpdateN.Bounded :=
+   record_bounded _ _ _ chainlinkRead_bounded _ _
+ theorem chainlinkQuote_bounded (time now : UInt64) :
+-    (recordHandler true FEED_CHAINLINK (judged false (seeChainlink 1)) time now).toUpdateN.Bounded :=
++    (recordHandler true FEED_CHAINLINK (judged true (seeChainlink 1)) time now).toUpdateN.Bounded :=
+   record_bounded _ _ _ chainlinkRead_bounded _ _
+ theorem switchboardBase_bounded (time now : UInt64) :
+     (recordHandler false FEED_SWITCHBOARD (judged false (seeSwitchboard 1)) time now).toUpdateN.Bounded :=
+diff --git a/Percolator/Oracles/Proofs/AdapterRuns.lean b/Percolator/Oracles/Proofs/AdapterRuns.lean
+index 5c58640e..e76ff436 100644
+--- a/Percolator/Oracles/Proofs/AdapterRuns.lean
++++ b/Percolator/Oracles/Proofs/AdapterRuns.lean
+@@ -67,7 +67,7 @@ def pythData : ByteArray :=
+ 
+ def chainlinkData : ByteArray :=
+   bytes 248 [(0, u64 DISC_CHAINLINK), (8, [2]), (138, [6]), (143, u32ToLeBytes 1), (148, u32ToLeBytes 1),
+-    (152, u32ToLeBytes 1), (200, u64 100), (216, u64 100_000_000)]
++    (152, u32ToLeBytes 1), (200, u64 100), (208, u32ToLeBytes 1000), (216, u64 100_000_000)]
+ 
+ def switchboardData : ByteArray :=
+   bytes 2392 [(0, u64 DISC_SWITCHBOARD), (2264, u64 100), (2272, u64 0x56BC75E2D6310), (2360, [1]),
+diff --git a/Percolator/Oracles/Proofs/EwmaCrankHandler.lean b/Percolator/Oracles/Proofs/EwmaCrankHandler.lean
+index 0b1a7376..35618dae 100644
+--- a/Percolator/Oracles/Proofs/EwmaCrankHandler.lean
++++ b/Percolator/Oracles/Proofs/EwmaCrankHandler.lean
+@@ -65,14 +65,14 @@ theorem custom_bounded (now : UInt64) : (crank customRead now).toUpdateN.Bounded
+     | exact cfg.fits (by decide) (by decide)
+     | exact mkt.fits (by decide) (by decide)
+ 
+-theorem chainlink_bounded (now : UInt64) : (crank chainlinkRead now).toUpdateN.Bounded := by
+-  refine (crank chainlinkRead now).toVerifiedHandlerN.bounded (fun p hp => ?_) (fun x _ sat _ => ?_)
++theorem chainlink_bounded (ts now : UInt64) : (crank (chainlinkRead ts) now).toUpdateN.Bounded := by
++  refine (crank (chainlinkRead ts) now).toVerifiedHandlerN.bounded (fun p hp => ?_) (fun x _ sat _ => ?_)
+   · simp only [crank, List.mem_cons, List.not_mem_nil, or_false] at hp
+     rcases hp with rfl | rfl
+     all_goals exact ⟨trivial, by decide⟩
+   have cfg := sat _ (List.Mem.head _)
+   have mkt := sat _ (List.Mem.tail _ (List.Mem.head _))
+-  change (chainlinkRead now).bounded x
++  change (chainlinkRead ts now).bounded x
+   unfold chainlinkRead crankViewQ crankMarketQ crankCfgQ crankMktQ liveFeedQ
+   svm_query_bounds [LeanSVM.Verify.DslIxSysvar.queryU16, FeedBounds.chainlinkQuote_bounded]
+   all_goals first
+@@ -120,7 +120,7 @@ def kinds : CheckedDispatch.OpcodeRows :=
+ 
+ def readOf (kind : UInt8) (time slot : UInt64) : Query (Fin 5) 2 CrankView :=
+   if kind = FEED_PYTH_V2 then pythRead time slot
+-  else if kind = FEED_CHAINLINK then chainlinkRead slot
++  else if kind = FEED_CHAINLINK then chainlinkRead time slot
+   else if kind = FEED_SWITCHBOARD then switchboardRead slot
+   else customRead slot
+ 
+@@ -136,7 +136,7 @@ theorem bounded (kind : UInt8) (time slot : UInt64) : (handler kind time slot).t
+   by_cases p : kind = FEED_PYTH_V2
+   · exact at_ (pythRead time) (funext fun _ => ite_eq_left p) (pyth_bounded _ _)
+   by_cases c : kind = FEED_CHAINLINK
+-  · exact at_ chainlinkRead (funext fun _ => (ite_eq_right p).trans (ite_eq_left c)) (chainlink_bounded _)
++  · exact at_ (chainlinkRead time) (funext fun _ => (ite_eq_right p).trans (ite_eq_left c)) (chainlink_bounded _ _)
+   by_cases s : kind = FEED_SWITCHBOARD
+   · exact at_ switchboardRead
+       (funext fun _ => (ite_eq_right p).trans ((ite_eq_right c).trans (ite_eq_left s))) (switchboard_bounded _)
+@@ -149,7 +149,7 @@ theorem kinds_are : ∀ p ∈ kinds, p.1 ≤ FEED_SWITCHBOARD ∧ Runs (handler
+   rcases member with rfl | rfl | rfl | rfl
+   · exact ⟨by decide, .inr ⟨crank customRead, fun _ => rfl, rfl⟩⟩
+   · exact ⟨by decide, .inl rfl⟩
+-  · exact ⟨by decide, .inr ⟨crank chainlinkRead, fun _ => rfl, rfl⟩⟩
++  · exact ⟨by decide, .inl rfl⟩
+   · exact ⟨by decide, .inr ⟨crank switchboardRead, fun _ => rfl, rfl⟩⟩
+ 
+ theorem small {kind : UInt8} (less : kind ≤ FEED_SWITCHBOARD) : kind = FEED_CUSTOM ∨ kind = FEED_PYTH_V2 ∨
+@@ -225,11 +225,11 @@ theorem feed_iff {kind : UInt8} : (liveFeedQ (l := 2) kind).eval d.inputs = .ok
+ theorem live_iff {see : Now → Query (Fin 5) 2 Seen} {q : Quote} {now : Now}
+     (same : (reader d.kind 2 (.field 0 Rec.Oracle.liveFeedIdOff) ⟨d.c.slot, d.c.unixTimestamp⟩).eval d.inputs =
+       (see now).eval d.inputs)
+-    (time : ∀ s, Judged (d.kind == FEED_PYTH_V2) now d.oracle.before.maxFeedAge s q ↔
+-      Judged (d.kind == FEED_PYTH_V2) ⟨d.c.slot, d.c.unixTimestamp⟩ d.oracle.before.maxFeedAge s q) :
++    (time : ∀ s, Judged (usesUnixTime d.kind) now d.oracle.before.maxFeedAge s q ↔
++      Judged (usesUnixTime d.kind) ⟨d.c.slot, d.c.unixTimestamp⟩ d.oracle.before.maxFeedAge s q) :
+     (do
+       liveFeedQ d.kind
+-      quoteOf (d.kind == FEED_PYTH_V2) now d.oracle.before.maxFeedAge see : Query (Fin 5) 2 Quote).eval d.inputs =
++      quoteOf (usesUnixTime d.kind) now d.oracle.before.maxFeedAge see : Query (Fin 5) 2 Quote).eval d.inputs =
+         .ok q ↔ d.Reads q := by
+   unfold Crank.Reads
+   simp only [Query.query_bind, quote_iff, time, same]
+@@ -266,12 +266,9 @@ theorem read_iff {v : CrankView} (less : d.kind ≤ FEED_SWITCHBOARD) :
+   · rw [ite_eq_right (other is), ite_eq_left is]
+     refine (view_iff d).trans (and_congr_right fun _ => exists_congr fun q =>
+       and_congr_left fun _ => ?_)
+-    have h := live_iff d (see := seeChainlink (2 : Fin 5)) (q := q) (now := ⟨d.c.slot, 0⟩) (by
++    have h := live_iff d (see := seeChainlink (2 : Fin 5)) (q := q) (now := ⟨d.c.slot, d.c.unixTimestamp⟩) (by
+         unfold reader
+-        rw [ite_eq_right (other is), ite_eq_left is]
+-        rfl) (by
+-        rw [is]
+-        exact fun _ => Iff.rfl)
++        rw [ite_eq_right (other is), ite_eq_left is]) (fun _ => Iff.rfl)
+     refine Iff.trans ?_ h
+     rw [is]
+     exact Iff.rfl
+diff --git a/Percolator/Oracles/Proofs/EwmaHandler.lean b/Percolator/Oracles/Proofs/EwmaHandler.lean
+index 3c639caf..fa322a91 100644
+--- a/Percolator/Oracles/Proofs/EwmaHandler.lean
++++ b/Percolator/Oracles/Proofs/EwmaHandler.lean
+@@ -106,7 +106,7 @@ theorem first_byte {op : UInt8} {run : Ptr → SolanaM Unit}
+ 
+ theorem routedCrank : Attempt.Routes EwmaOracle.dispatch 1 handleCrank := first_byte fun _ => rfl
+ 
+-/-- `entry` runs the handler `h` of the time and the slot. Only the one of Pyth reads the time. -/
++/-- `entry` runs the handler `h` of the time and the slot. Pyth and Chainlink read the unix time. -/
+ def Runs {k n : Nat} {S O : Type} (h : UInt64 → UInt64 → Handler k (Fin n) 2 S O) (entry : Ptr → SolanaM Unit) : Prop :=
+   entry = Handler.entryTimed (fun now => h now.unixTime now.slot) Handler.getClockNow PErr.aliasedAccounts ∨
+     ∃ g, (∀ time, h time = g) ∧ entry = Handler.entry g getClockSlot PErr.aliasedAccounts
+diff --git a/Percolator/Oracles/Proofs/FeedBounds.lean b/Percolator/Oracles/Proofs/FeedBounds.lean
+index 275404c2..b0de59f1 100644
+--- a/Percolator/Oracles/Proofs/FeedBounds.lean
++++ b/Percolator/Oracles/Proofs/FeedBounds.lean
+@@ -44,8 +44,13 @@ theorem seeChainlink_bounded (now : Now) : (seeChainlink (l := l) i now).bounded
+     refine ChainlinkBounds.entry_fits _ (ChainlinkBounds.ring_index_if _ _) _ ?_ within
+     svm_query_ok [Nat.add_zero, beq_iff_eq] at fits
+     exact fits
+-  refine bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨inside _ (by decide),
+-    fun _ _ => bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨trivial, fun _ _ => trivial⟩⟩⟩⟩
++  have inside4 : ∀ off : UInt64, off.toNat + 8 ≤ ChainlinkOff.entrySize.toNat →
++      (ChainlinkOff.headerTotal + (if len == 0 then 0 else (cur.toUInt64 + len.toUInt64 - 1) % len.toUInt64) *
++          ChainlinkOff.entrySize + off).toNat + 4 ≤ (UInt64.ofNat (x.acct i).data.size).toNat :=
++    fun off within => Nat.le_trans (by omega) (inside off within)
++  refine bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨inside4 _ (by decide),
++    fun _ _ => bounded_bind.mpr ⟨inside _ (by decide), fun _ _ => bounded_bind.mpr ⟨inside _ (by decide),
++    fun _ _ => bounded_bind.mpr ⟨trivial, fun _ _ => trivial⟩⟩⟩⟩⟩
+ 
+ theorem seeSwitchboard_bounded (now : Now) : (seeSwitchboard (l := l) i now).bounded x := by
+   unfold seeSwitchboard
+@@ -60,8 +65,8 @@ theorem customQuote_bounded (now maxAge : UInt64) :
+     (quoteOf (l := l) false ⟨now, 0⟩ maxAge (seeCustom i)).bounded x :=
+   quoteOf_bounded x _ _ _ _ (seeCustom_bounded x i _)
+ 
+-theorem chainlinkQuote_bounded (now maxAge : UInt64) :
+-    (quoteOf (l := l) false ⟨now, 0⟩ maxAge (seeChainlink i)).bounded x :=
++theorem chainlinkQuote_bounded (now : Now) (maxAge : UInt64) :
++    (quoteOf (l := l) true now maxAge (seeChainlink i)).bounded x :=
+   quoteOf_bounded x _ _ _ _ (seeChainlink_bounded x i _)
+ 
+ theorem switchboardQuote_bounded (now maxAge : UInt64) :
+diff --git a/Percolator/Proofs/ChecksInsideEwmaOracle.lean b/Percolator/Proofs/ChecksInsideEwmaOracle.lean
+index 1424c370..aeaea752 100644
+--- a/Percolator/Proofs/ChecksInsideEwmaOracle.lean
++++ b/Percolator/Proofs/ChecksInsideEwmaOracle.lean
+@@ -30,10 +30,11 @@ private theorem ewmaCrank : ChecksInside handleCrank := by
+       funext fun _ => DslEvent.verifiedBody_eq _ _
+     rw [run]
+     exact .timed _ _ fun now => Oracles.Proofs.EwmaCrankHandler.pyth_bounded _ _
+-  · have run : crankChainlink = Handler.entry (crank chainlinkRead) getClockSlot PErr.aliasedAccounts :=
++  · have run : crankChainlink = Handler.entryTimed (fun now => crank (chainlinkRead now.unixTime) now.slot)
++        Handler.getClockNow PErr.aliasedAccounts :=
+       funext fun _ => DslEvent.verifiedBody_eq _ _
+     rw [run]
+-    exact .handler _ _ fun now => Oracles.Proofs.EwmaCrankHandler.chainlink_bounded now
++    exact .timed _ _ fun now => Oracles.Proofs.EwmaCrankHandler.chainlink_bounded _ _
+   · have run : crankSwitchboard = Handler.entry (crank switchboardRead) getClockSlot PErr.aliasedAccounts :=
+       funext fun _ => DslEvent.verifiedBody_eq _ _
+     rw [run]
+diff --git a/Percolator/PropAmm/Impl/Handlers.lean b/Percolator/PropAmm/Impl/Handlers.lean
+index 040be7df..3eed775b 100644
+--- a/Percolator/PropAmm/Impl/Handlers.lean
++++ b/Percolator/PropAmm/Impl/Handlers.lean
+@@ -204,7 +204,7 @@ open Percolator.Oracle Percolator.OracleAdapter in
+     let maxConf ← Context.q.maxConfBps 0
+     Query.check (maxConf <= BPS_DEN) PErr.invalidParams
+     Query.check ((← Query.word 1 Rec.Adapter.baseConfOff) <= price * maxConf / BPS_DEN) PErr.oracleStale
+-    let pyth := (← Query.byte 1 Rec.Adapter.feedTypeOff) == FEED_PYTH_V2
++    let pyth := usesUnixTime (← Query.byte 1 Rec.Adapter.feedTypeOff)
+     let published ← Query.word 1 Rec.Adapter.baseTimeOff
+     Query.check (freshAt pyth at_ published (← Context.q.maxAge 0)) PErr.oracleStale
+     let noted ← Query.word 0 (584 + i * 8)
+diff --git a/Percolator/Verify/IgnoresBehind.lean b/Percolator/Verify/IgnoresBehind.lean
+index 7a335d87..63886a13 100644
+--- a/Percolator/Verify/IgnoresBehind.lean
++++ b/Percolator/Verify/IgnoresBehind.lean
+@@ -276,7 +276,7 @@ structure EwmaOps : Prop where
+   /-- 1, Crank -/
+   crankCustom (now : UInt64) : (EwmaOracle.crank EwmaOracle.customRead now).IgnoresBehind
+   crankPyth (ts now : UInt64) : (EwmaOracle.crank (EwmaOracle.pythRead ts) now).IgnoresBehind
+-  crankChainlink (now : UInt64) : (EwmaOracle.crank EwmaOracle.chainlinkRead now).IgnoresBehind
++  crankChainlink (ts now : UInt64) : (EwmaOracle.crank (EwmaOracle.chainlinkRead ts) now).IgnoresBehind
+   crankSwitchboard (now : UInt64) : (EwmaOracle.crank EwmaOracle.switchboardRead now).IgnoresBehind
+ theorem ewmaOps : EwmaOps where
+   crankCustom :=
+@@ -286,8 +286,8 @@ theorem ewmaOps : EwmaOps where
+     fun ts now => (EwmaOracle.crank (EwmaOracle.pythRead ts) now).behind_ignored
+       (Oracles.Proofs.EwmaCrankHandler.pyth_bounded ts now)
+   crankChainlink :=
+-    fun now => (EwmaOracle.crank EwmaOracle.chainlinkRead now).behind_ignored
+-      (Oracles.Proofs.EwmaCrankHandler.chainlink_bounded now)
++    fun ts now => (EwmaOracle.crank (EwmaOracle.chainlinkRead ts) now).behind_ignored
++      (Oracles.Proofs.EwmaCrankHandler.chainlink_bounded ts now)
+   crankSwitchboard :=
+     fun now => (EwmaOracle.crank EwmaOracle.switchboardRead now).behind_ignored
+       (Oracles.Proofs.EwmaCrankHandler.switchboard_bounded now)
+diff --git a/svm-runner/src/chainlink_unix_age_tests.rs b/svm-runner/src/chainlink_unix_age_tests.rs
+new file mode 100644
+index 00000000..b9333105
+--- /dev/null
++++ b/svm-runner/src/chainlink_unix_age_tests.rs
+@@ -0,0 +1,349 @@
++//! #488: Chainlink ages by the Unix time of its report (`u32` at entry + 8), not by its slot. One story per
++//! program that reads it (PropAMM, the ratio adapter, EwmaOracle), and the limits of the age in seconds.
++use super::*;
++use crate::amm::*;
++use crate::new_market::{market_without_price, Terms};
++use crate::world::*;
++
++const DISC_PYTH_V2: u64 = 0xCDF47E9D6323F122;
++const DISC_CHAINLINK: u64 = 0x754981804245B360;
++const ADAPTER_SIZE: usize = 464;
++const EWO_SIZE: usize = 264;
++
++const FEED_PYTH_V2: u8 = 1;
++const FEED_CHAINLINK: u8 = 2;
++
++// Mainnet, 6 February 2024 (getBlockTime). The restart was at slot 246464040 (`LastRestartSlot`); blocks 041 and
++// 042 still showed the time before the halt. So the last slot with the old time, and the first with the new one:
++const OLD_CLOCK_SLOT: u64 = 246_464_042;
++const OLD_CLOCK_UNIX: i64 = 1_707_213_181;
++const NEW_CLOCK_SLOT: u64 = 246_464_043;
++const NEW_CLOCK_UNIX: i64 = 1_707_231_076; // +17,895 s, +1 slot
++
++fn set_clock(svm: &mut LiteSVM, slot: u64, unix_timestamp: i64) {
++    let mut clock: Clock = svm.get_sysvar();
++    clock.slot = slot;
++    clock.unix_timestamp = unix_timestamp;
++    svm.set_sysvar(&clock);
++    svm.expire_blockhash();
++}
++
++fn make_pyth(feed_id: [u8; 32], price_e6: i64, conf_e6: u64, publish_time: i64, posted_slot: u64) -> Vec<u8> {
++    let mut d = vec![0u8; 133];
++    d[0..8].copy_from_slice(&DISC_PYTH_V2.to_le_bytes());
++    d[40] = 1;
++    d[41..73].copy_from_slice(&feed_id);
++    d[73..81].copy_from_slice(&price_e6.to_le_bytes());
++    d[81..89].copy_from_slice(&conf_e6.to_le_bytes());
++    d[89..93].copy_from_slice(&(-6i32).to_le_bytes());
++    d[93..101].copy_from_slice(&publish_time.to_le_bytes());
++    d[125..133].copy_from_slice(&posted_slot.to_le_bytes());
++    d
++}
++
++/// Chainlink store `Transmissions`, 8 decimals, a ring of one: `Transmission { slot: u64 @ 0, timestamp: u32 @ 8,
++/// _padding0: u32 @ 12, answer: i128 @ 16 }` at byte 200. The live SOL/USD feed has this shape.
++fn make_chainlink(price_e6: u64, entry_slot: u64, entry_unix: u32, round: u32) -> Vec<u8> {
++    let mut d = vec![0u8; 248];
++    d[0..8].copy_from_slice(&DISC_CHAINLINK.to_le_bytes());
++    d[8] = 2;
++    d[138] = 8;
++    d[143..147].copy_from_slice(&round.to_le_bytes());
++    d[148..152].copy_from_slice(&1u32.to_le_bytes());
++    d[152..156].copy_from_slice(&1u32.to_le_bytes());
++    d[200..208].copy_from_slice(&entry_slot.to_le_bytes());
++    d[208..212].copy_from_slice(&entry_unix.to_le_bytes());
++    let answer_i128: i128 = (price_e6 as i128) * 100;
++    d[216..232].copy_from_slice(&answer_i128.to_le_bytes());
++    d
++}
++
++fn ix_init_adapter(
++    adapter_prog: Address, adapter: Address, orac_auth: Address, core: Address, mkt: Address,
++    feed: Address, quote_feed: Option<Address>, feed_type: u8, quote_feed_type: u8,
++    max_feed_age: u64, max_conf_bps: u64, feed_id: [u8; 32], quote_feed_id: [u8; 32],
++) -> Instruction {
++    let has_quote = quote_feed.is_some();
++    let mut data = vec![0u8; 101];
++    data[0] = 0;
++    data[1] = has_quote as u8;
++    data[2] = feed_type;
++    data[3] = if has_quote { quote_feed_type } else { 0 };
++    data[4..12].copy_from_slice(&max_feed_age.to_le_bytes());
++    data[12..20].copy_from_slice(&max_conf_bps.to_le_bytes());
++    data[20..52].copy_from_slice(&feed_id);
++    data[52..84].copy_from_slice(&quote_feed_id);
++    let mut accounts = vec![
++        AccountMeta::new(adapter, true),
++        AccountMeta::new_readonly(orac_auth, false),
++        AccountMeta::new_readonly(core, false),
++        AccountMeta::new_readonly(mkt, false),
++        AccountMeta::new_readonly(feed, false),
++    ];
++    if let Some(qf) = quote_feed {
++        accounts.push(AccountMeta::new_readonly(qf, false));
++    }
++    Instruction { program_id: adapter_prog, accounts, data }
++}
++
++fn ix_adapter_record(adapter_prog: Address, adapter: Address, feed: Address, format: u8, is_quote: bool) -> Instruction {
++    Instruction {
++        program_id: adapter_prog,
++        accounts: vec![AccountMeta::new(adapter, false), AccountMeta::new_readonly(feed, false)],
++        data: vec![2, format + if is_quote { 4 } else { 0 }],
++    }
++}
++
++fn ix_adapter_crank(adapter_prog: Address, adapter: Address, mkt: Address, orac_auth: Address, core: Address) -> Instruction {
++    Instruction {
++        program_id: adapter_prog,
++        accounts: vec![
++            AccountMeta::new_readonly(adapter, false),
++            AccountMeta::new(mkt, false),
++            AccountMeta::new_readonly(orac_auth, false),
++            AccountMeta::new_readonly(core, false),
++        ],
++        data: vec![1],
++    }
++}
++
++/// Helper: single-feed Chainlink OracleAdapter + PropAMM setup at `OLD_CLOCK_SLOT`/`OLD_CLOCK_UNIX`.
++struct ChainlinkRig {
++    w: World,
++    adp_prog: Address,
++    adp: Address,
++    orac_auth: Address,
++    mkt: Address,
++    feed: Address,
++    feed_owner: Address,
++    amm: Amm,
++    bob: Owner,
++}
++
++fn setup_chainlink_propamm(adapter_max_age: u64, propamm_max_age: u64) -> ChainlinkRig {
++    let mut w = World::new();
++    let adp_prog = Address::new_unique();
++    let amm_prog = Address::new_unique();
++    w.svm.add_program(adp_prog, &elf("oracle_adapter.so")).unwrap();
++    w.svm.add_program(amm_prog, &elf("propamm.so")).unwrap();
++    let feed_owner = Address::new_unique();
++    set_clock(&mut w.svm, OLD_CLOCK_SLOT - 1, OLD_CLOCK_UNIX);
++
++    let feed = create_prog_acc(&mut w.svm, &feed_owner, 248);
++    set_record(&mut w, feed, feed_owner, make_chainlink(100 * U, OLD_CLOCK_SLOT - 1, OLD_CLOCK_UNIX as u32, 1));
++
++    let adp_kp = create_prog_acc_kp(&mut w.svm, &adp_prog, ADAPTER_SIZE);
++    let adp = adp_kp.pubkey();
++    let (orac_auth, _) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
++    let terms = Terms { max_staleness: 50, ..w.terms() };
++    let mkt = market_without_price(&mut w.svm, &w.payer, w.core, w.dex, w.mint, orac_auth, &terms);
++    w.markets.push(mkt);
++
++    w.send(
++        ix_init_adapter(adp_prog, adp, orac_auth, w.core, mkt, feed, None,
++            FEED_CHAINLINK, 0, adapter_max_age, 100, [0; 32], [0; 32]),
++        &[&adp_kp],
++    ).unwrap();
++
++    set_clock(&mut w.svm, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX);
++    set_record(&mut w, feed, feed_owner, make_chainlink(100 * U, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX as u32, 2));
++    w.send_all(&[
++        ix_adapter_record(adp_prog, adp, feed, FEED_CHAINLINK, false),
++        ix_adapter_crank(adp_prog, adp, mkt, orac_auth, w.core),
++    ], &[]).unwrap();
++
++    let alice = w.owner(5_000 * U);
++    let ctx_kp = create_prog_acc_kp(&mut w.svm, &amm_prog, PROP_AMM_SIZE);
++    let mid = w.of_market(mkt, "marketId");
++    w.send(
++        ix_init_prop_amm(amm_prog, ctx_kp.pubkey(), alice.kp.pubkey(), 0, 5, 0, 100 * U,
++            &[mid], adp_prog, &[adp], propamm_max_age, 200),
++        &[&alice.kp, &ctx_kp],
++    ).unwrap();
++    let amm = Amm { program: amm_prog, context: ctx_kp.pubkey(), owner: alice };
++    w.send(ix_set_portfolio_matcher(w.core, amm.owner.pfl, amm.owner.kp.pubkey(), Some(amm.context)),
++        &[&amm.owner.kp]).unwrap();
++    w.send(note_ix(&amm, adp, 0), &[]).unwrap();
++
++    let bob = w.owner(5_000 * U);
++    ChainlinkRig { w, adp_prog, adp, orac_auth, mkt, feed, feed_owner, amm, bob }
++}
++
++/// Helper: Chainlink EwmaOracle setup at `OLD_CLOCK_SLOT`/`OLD_CLOCK_UNIX` with an open position.
++struct EwmaChainlinkRig {
++    w: World,
++    ewo: Address,
++    cfg: Address,
++    pda: Address,
++    mkt: Address,
++    cl: Address,
++    publisher: Address,
++}
++
++impl EwmaChainlinkRig {
++    fn crank_ix(&self) -> Instruction {
++        Instruction {
++            program_id: self.ewo,
++            accounts: vec![
++                AccountMeta::new(self.cfg, false),
++                AccountMeta::new(self.mkt, false),
++                AccountMeta::new_readonly(self.cl, false),
++                AccountMeta::new_readonly(self.pda, false),
++                AccountMeta::new_readonly(self.w.core, false),
++            ],
++            data: vec![1, FEED_CHAINLINK],
++        }
++    }
++}
++
++fn setup_ewma_chainlink(max_age: u64) -> EwmaChainlinkRig {
++    let mut w = World::new();
++    let ewo = Address::new_unique();
++    w.svm.add_program(ewo, &elf("ewma_oracle.so")).unwrap();
++    let publisher = Address::new_unique();
++    set_clock(&mut w.svm, OLD_CLOCK_SLOT - 1, OLD_CLOCK_UNIX);
++    let cl = create_prog_acc(&mut w.svm, &publisher, 248);
++    set_record(&mut w, cl, publisher, make_chainlink(100 * U, OLD_CLOCK_SLOT - 1, OLD_CLOCK_UNIX as u32, 1));
++    let kp = create_prog_acc_kp(&mut w.svm, &ewo, EWO_SIZE);
++    let cfg = kp.pubkey();
++    let (pda, _) = Address::find_program_address(&[b"ewma", cfg.as_ref()], &ewo);
++    let funding_cfg = pack_funding_cfg(100, 500, 80, 1800);
++    let terms = Terms { trade_fee_bps: 10, max_move_bps: 80, funding_cfg, max_staleness: 50, ..w.terms() };
++    let mkt = market_without_price(&mut w.svm, &w.payer, w.core, w.dex, w.mint, pda, &terms);
++    w.markets.push(mkt);
++    let mut init_d = vec![0, FEED_CHAINLINK];
++    for n in [300u64, max_age, 500, 72_000, 10_000] { init_d.extend(n.to_le_bytes()); }
++    init_d.extend([0u8; 32]);
++    w.send(Instruction {
++        program_id: ewo,
++        accounts: vec![
++            AccountMeta::new(cfg, true), AccountMeta::new_readonly(pda, false),
++            AccountMeta::new_readonly(w.core, false), AccountMeta::new_readonly(mkt, false),
++            AccountMeta::new_readonly(cl, false),
++        ],
++        data: init_d,
++    }, &[&kp]).unwrap();
++    let mut rig = EwmaChainlinkRig { w, ewo, cfg, pda, mkt, cl, publisher };
++    set_clock(&mut rig.w.svm, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX);
++    set_record(&mut rig.w, cl, publisher, make_chainlink(100 * U, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX as u32, 2));
++    rig.w.send(rig.crank_ix(), &[]).unwrap();
++    let (ann, bob) = (rig.w.owner(5_000 * U), rig.w.owner(5_000 * U));
++    rig.w.trade(mkt, &ann, &bob, 10 * U).unwrap();
++    rig
++}
++
++/// Alice's PropAMM allows a price of one second. The clock jumps five hours in one slot.
++#[test]
++fn chainlink_halt_propamm_refuses_the_old_price() {
++    let mut rig = setup_chainlink_propamm(60, 1);
++    // while the clock still shows the old time, no age can tell: the fill passes, before and after this change
++    set_clock(&mut rig.w.svm, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX + 1);
++    rig.w.send(fill_ix(&rig.w, &rig.amm, &rig.bob, &[buy(rig.mkt, 1 * U)]), &[&rig.bob.kp]).unwrap();
++
++    set_clock(&mut rig.w.svm, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX);
++    let err = rig.w.send(fill_ix(&rig.w, &rig.amm, &rig.bob, &[buy(rig.mkt, 100 * U)]), &[&rig.bob.kp])
++        .expect_err("the price from before the halt must not fill");
++    assert!(err.contains("Custom(106)"), "expected PErr.oracleStale (106): {err}");
++    let err = rig.w.send(note_ix(&rig.amm, rig.adp, 0), &[]).expect_err("nor be noted again");
++    assert!(err.contains("Custom(106)"), "expected PErr.oracleStale (106): {err}");
++
++    // the next report trades at once
++    set_record(&mut rig.w, rig.feed, rig.feed_owner,
++        make_chainlink(101 * U, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX as u32, 3));
++    rig.w.send_all(&[
++        ix_adapter_record(rig.adp_prog, rig.adp, rig.feed, FEED_CHAINLINK, false),
++        note_ix(&rig.amm, rig.adp, 0),
++        fill_ix(&rig.w, &rig.amm, &rig.bob, &[buy(rig.mkt, 10 * U)]),
++    ], &[&rig.bob.kp]).unwrap();
++    let exec_price = u64::from_le_bytes(rig.w.data(rig.amm.context)[16..24].try_into().unwrap());
++    assert!(exec_price >= 101 * U, "the quote must be from $101, got {exec_price}");
++}
++
++/// A ratio market ETH/SOL, ETH from Pyth and SOL from Chainlink. ETH has moved during the halt; SOL has not posted yet.
++#[test]
++fn chainlink_halt_ratio_adapter_refuses_the_old_price() {
++    let eth_fid = [0xAA; 32];
++    let mut w = World::new();
++    let adp_prog = Address::new_unique();
++    w.svm.add_program(adp_prog, &elf("oracle_adapter.so")).unwrap();
++    let feed_owner = Address::new_unique();
++    set_clock(&mut w.svm, OLD_CLOCK_SLOT - 1, OLD_CLOCK_UNIX);
++    let base_feed = create_prog_acc(&mut w.svm, &feed_owner, 133);
++    let quote_feed = create_prog_acc(&mut w.svm, &feed_owner, 248);
++    set_record(&mut w, base_feed, feed_owner,
++        make_pyth(eth_fid, 3_000 * U as i64, 0, OLD_CLOCK_UNIX, OLD_CLOCK_SLOT - 1));
++    set_record(&mut w, quote_feed, feed_owner,
++        make_chainlink(100 * U, OLD_CLOCK_SLOT - 1, OLD_CLOCK_UNIX as u32, 1));
++
++    let adp_kp = create_prog_acc_kp(&mut w.svm, &adp_prog, ADAPTER_SIZE);
++    let adp = adp_kp.pubkey();
++    let (orac_auth, _) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
++    let terms = Terms { im_bps: 1000, mm_bps: 600, liq_fee_bps: 50, max_move_bps: 100, max_staleness: 200, ..w.terms() };
++    let mkt = market_without_price(&mut w.svm, &w.payer, w.core, w.dex, w.mint, orac_auth, &terms);
++    w.markets.push(mkt);
++    w.send(
++        ix_init_adapter(adp_prog, adp, orac_auth, w.core, mkt, base_feed, Some(quote_feed),
++            FEED_PYTH_V2, FEED_CHAINLINK, 60, 100, eth_fid, [0; 32]),
++        &[&adp_kp],
++    ).unwrap();
++
++    set_clock(&mut w.svm, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX);
++    set_record(&mut w, base_feed, feed_owner,
++        make_pyth(eth_fid, 3_000 * U as i64, 0, OLD_CLOCK_UNIX, OLD_CLOCK_SLOT));
++    set_record(&mut w, quote_feed, feed_owner,
++        make_chainlink(100 * U, OLD_CLOCK_SLOT, OLD_CLOCK_UNIX as u32, 2));
++    w.send_all(&[
++        ix_adapter_record(adp_prog, adp, base_feed, FEED_PYTH_V2, false),
++        ix_adapter_record(adp_prog, adp, quote_feed, FEED_CHAINLINK, true),
++        ix_adapter_crank(adp_prog, adp, mkt, orac_auth, w.core),
++    ], &[]).unwrap();
++
++    let alice = w.owner(350 * U);
++    let bob = w.owner(3_000 * U);
++    w.trade(mkt, &alice, &bob, 100 * U).unwrap();
++
++    set_clock(&mut w.svm, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX);
++    set_record(&mut w, base_feed, feed_owner,
++        make_pyth(eth_fid, 2_400 * U as i64, 0, NEW_CLOCK_UNIX, NEW_CLOCK_SLOT));
++    let err = w.send_all(&[
++        ix_adapter_record(adp_prog, adp, base_feed, FEED_PYTH_V2, false),
++        ix_adapter_record(adp_prog, adp, quote_feed, FEED_CHAINLINK, true),
++        ix_adapter_crank(adp_prog, adp, mkt, orac_auth, w.core),
++    ], &[]).expect_err("new ETH over old SOL must not be cranked");
++    assert!(err.contains("Custom(300)"), "expected OErr.feedStale (300): {err}");
++    assert_eq!(w.of_market(mkt, "markPrice"), 30 * U);
++    assert_eq!(w.units(&alice, mkt), 100 * U);
++}
++
++#[test]
++fn chainlink_halt_ewma_refuses_the_old_price() {
++    let mut ewo = setup_ewma_chainlink(60);
++    set_clock(&mut ewo.w.svm, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX);
++    let err = ewo.w.send(ewo.crank_ix(), &[]).expect_err("a price five hours old must not be cranked");
++    assert!(err.contains("Custom(300)"), "expected OErr.feedStale (300): {err}");
++    assert_eq!(ewo.w.of_market(ewo.mkt, "lastOracleSlot"), OLD_CLOCK_SLOT);
++}
++
++/// `maxFeedAge = 60` is 60 seconds, a report may be 30 seconds ahead of the clock, and it must be posted by now.
++/// The refusals are all in one slot, so that a count of slots cannot give these answers.
++#[test]
++fn chainlink_age_is_in_seconds() {
++    let mut rig = setup_chainlink_propamm(60, 60);
++    set_clock(&mut rig.w.svm, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX);
++    let mut round = 2;
++    let mut crank = |rig: &mut ChainlinkRig, slot: u64, unix: i64| {
++        round += 1;
++        set_record(&mut rig.w, rig.feed, rig.feed_owner, make_chainlink(101 * U, slot, unix as u32, round));
++        rig.w.send_all(&[
++            ix_adapter_record(rig.adp_prog, rig.adp, rig.feed, FEED_CHAINLINK, false),
++            ix_adapter_crank(rig.adp_prog, rig.adp, rig.mkt, rig.orac_auth, rig.w.core),
++        ], &[])
++    };
++    crank(&mut rig, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX - 61).expect_err("61 s old");
++    crank(&mut rig, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX + 31).expect_err("31 s ahead");
++    crank(&mut rig, NEW_CLOCK_SLOT + 1, NEW_CLOCK_UNIX).expect_err("posted in a later slot");
++    crank(&mut rig, NEW_CLOCK_SLOT, NEW_CLOCK_UNIX + 30).expect("30 s ahead");
++    // Core takes one price a slot
++    set_clock(&mut rig.w.svm, NEW_CLOCK_SLOT + 1, NEW_CLOCK_UNIX);
++    crank(&mut rig, NEW_CLOCK_SLOT + 1, NEW_CLOCK_UNIX - 60).expect("60 s old");
++}
+diff --git a/svm-runner/src/lib.rs b/svm-runner/src/lib.rs
+index f9008288..bd17991e 100644
+--- a/svm-runner/src/lib.rs
++++ b/svm-runner/src/lib.rs
+@@ -9,6 +9,7 @@ mod prop_amm_price_tests;
+ mod world;
+ mod incentives_kit;
+ mod canonical_address_tests;
++mod chainlink_unix_age_tests;
+ mod close_checkpoint_tests;
+ mod core_close_thin_tests;
+ mod core_create_market_tests;

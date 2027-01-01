@@ -1,0 +1,144 @@
+name: stillopen-0101
+on: { push: { branches: ["ci/stillopen-0101"] } }
+permissions: { contents: read }
+env:
+  MAIN: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f
+  SVM: ec4f3734281df65f949f94ce5dfb5b9945a4add7
+jobs:
+  lean:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: main,  ref: "",                                       repros: "488 489 493 495 496 521" }
+          - { case: fix495, ref: 4ddea9ab32157febe12144b809ee5e4c96073685, repros: "495" }
+          - { case: fix496, ref: 7cbdc4defc3e7d105ea2be618eb4db265fc54026,       repros: "496" }
+          - { case: fix488c, ref: 45af146c1fbc34a06489bb655c9415e5c69bba87, repros: "488" }
+          - { case: fix489, ref: "",                                       repros: "489" }
+    name: lean ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kitco }
+      - run: cp -r kitco/kit kit
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean src && git -C src checkout -q $MAIN
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - name: merge our branch
+        if: matrix.ref != ''
+        working-directory: src
+        run: |
+          git config user.email ci@example.invalid; git config user.name ci
+          git fetch -q https://github.com/dcccrypto/percolator-lean-1 ${{ matrix.ref }}
+          git merge --no-commit --no-ff ${{ matrix.ref }} || true
+          git checkout HEAD -- programs.json
+          git diff --name-only --diff-filter=U | tee /tmp/u; test ! -s /tmp/u
+      - name: his gate
+        if: matrix.case != 'fix489'
+        working-directory: src
+        run: |
+          set -o pipefail
+          if [ "${{ matrix.case }}" != main ]; then
+            sed -i 's#^python3 -B scripts/check_certified_artifacts.py --check-build-dir build#python3 -B ../kit/rehash.py#' scripts/build-and-test.sh
+          fi
+          bash scripts/build-and-test.sh > /tmp/gate.log 2>&1 || { tail -120 /tmp/gate.log; exit 1; }
+          grep -E '^(===|HASH|test result|\[certify\] OK)|FAILED|panicked' /tmp/gate.log
+      - name: drop the 30 seconds, build the programs only
+        if: matrix.case == 'fix489'
+        working-directory: src
+        run: |
+          set -euo pipefail
+          sed -i 's/ahead <= 30 \&\& age <= maxAge/age <= maxAge/' Percolator/Oracle/Impl/Now.lean
+          sed -i 's/(if time > now.time then time - now.time else 0) <= 30 \&\& posted <= now.slot/posted <= now.slot/' Percolator/Oracle/Impl/Feed.lean
+          git diff
+          awk "/<<'EOF'\$/{f=1;next} /^EOF\$/{f=0} f" scripts/build-and-test.sh > ../cmds
+          lake build $(awk '{print $2}' ../cmds) lean-svm:lean-svm
+          d=.lake/packages/lean-svm/.lake/build; mkdir -p build
+          while read -r line; do echo "== $line"; LEAN_PATH="$d/lib/lean:.lake/build/lib/lean" "$d/bin/lean-svm" $line < /dev/null | tail -3; done < ../cmds
+          python3 -B ../kit/rehash.py
+          cargo test --manifest-path svm-runner/Cargo.toml --release 2>&1 | grep -E '^(test result|failures)|FAILED|panicked|^error' || true
+      - name: repros
+        if: "!cancelled()"
+        working-directory: src
+        run: bash ../kit/repro.sh ${{ matrix.repros }}
+  svm:
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [gaps, flag, kernel, merged]
+    name: svm ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kitco }
+      - run: cp -r kitco/kit kit
+      - run: git clone -q https://github.com/aeyakovenko/lean-svm svm && git -C svm checkout -q $SVM
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: "180: the repro commands of the issue"
+        if: matrix.case == 'gaps'
+        working-directory: svm
+        run: |
+          set -x
+          lake build lean-svm Examples.ModelGaps 2>&1 | tail -15
+          lake exe lean-svm build Examples.ModelGaps Examples.ModelGaps.gapEntry -o build/model_gaps.so --certify 2>&1 | tail -10
+          cargo test --manifest-path svm-runner/Cargo.toml --test model_gaps -- owner_reassigned growth_split 2>&1 | grep -v Compiling | tail -20
+      - name: "283: FlagJoin on main, then with our branch"
+        if: matrix.case == 'flag'
+        working-directory: svm
+        run: |
+          cp ../kit/FlagJoin.lean Examples/
+          lake build LeanSVM.Compiler.CertKernel 2>&1 | tail -5
+          echo "##### MAIN"; lake env lean Examples/FlagJoin.lean 2>&1 | tail -20; echo "##### main exit ${PIPESTATUS[0]}"
+          git config user.email ci@example.invalid; git config user.name ci
+          git fetch -q https://github.com/dcccrypto/lean-svm 489c754a165f988fcfa00b8348aad4e50e5a366c
+          git merge --no-edit FETCH_HEAD | tail -3
+          lake build LeanSVM.Compiler.CertKernel LeanSVM.Verify.MeaningJoinTest 2>&1 | tail -5
+          echo "##### PORT"; lake env lean Examples/FlagJoin.lean 2>&1 | tail -20; echo "##### port exit ${PIPESTATUS[0]}"
+      - name: "289: a copy that the replay passes over"
+        if: matrix.case == 'kernel'
+        working-directory: svm
+        run: |
+          set -u
+          git fetch -q https://github.com/dcccrypto/lean-svm 3041072a94756511f55d52e6309d8d1a338f79d3
+          export BASE=$SVM
+          git checkout -q FETCH_HEAD -- scripts/check-kernel.sh scripts/check_copies.lean
+          lake build LeanSVM.Svm.CheckerDeclTest LeanSVM.Svm.CheckerTest LeanSVM.Verify.DslCheckedResultTest 2>&1 | tail -5
+          bash ../kit/plant.sh copy-within
+          echo "##### verify_gate.py with the bad proof in place"
+          python3 -B scripts/verify_gate.py LeanSVM/Svm/Checker.lean LeanSVM/Svm/CheckerDeclTest.lean LeanSVM/Svm/CheckerTest.lean LeanSVM/Verify/DslCheckedResultTest.lean; echo "verify_gate exit $?"
+          git diff --stat
+      - name: "272 and 282 merged into main"
+        if: matrix.case == 'merged'
+        working-directory: svm
+        run: |
+          set -euo pipefail
+          git config user.email ci@example.invalid; git config user.name ci
+          for r in 3130a9c7291027d746139713d3246ff179c2261a 3d681a9be1664660319e5f54a04bb7cd1bb7fd94; do git fetch -q https://github.com/dcccrypto/lean-svm $r; git merge --no-edit FETCH_HEAD | tail -3; done
+          lake build 2>&1 | tail -10
+          bash scripts/check-certify-examples.sh 2>&1 | tail -20
+  cold:
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ["base changed", "changed base"]
+    name: "cold build (${{ matrix.order }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          git clone -q https://github.com/aeyakovenko/lean-svm base && git -C base checkout -q $SVM
+          cp -r base changed && cd changed && git config user.email ci@example.invalid && git config user.name ci
+          for r in c9b2fa03ae6a87ebb1f473725f7aba03b629ff7c f2501e608b5b2df317dfde0c59289e49b4246550; do git fetch -q https://github.com/dcccrypto/lean-svm $r; git merge --no-edit FETCH_HEAD | tail -3; done
+          cd ../base && lake env true
+      - name: time the cold builds
+        run: |
+          set -o pipefail
+          for v in ${{ matrix.order }}; do
+            cd $v; s=$(date +%s); lake build 2>&1 | tail -3; echo "TIME $v $(( $(date +%s) - s ))"; cd ..
+          done
