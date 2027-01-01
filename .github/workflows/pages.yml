@@ -1,0 +1,30 @@
+name: pages-0101
+on: { push: { branches: ["ci/pages-0101"] } }
+permissions: { contents: read }
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kitco }
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean src && git -C src checkout -q 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f
+      - name: the certified files, by their hashes
+        run: |
+          mkdir -p src/build && cp kitco/build/*.so src/build/
+          python3 - <<'P'
+          import json,hashlib
+          for x in json.load(open('src/programs.json')):
+              b=open('src/build/'+x['file'],'rb').read()
+              assert (len(b),hashlib.sha256(b).hexdigest())==(x['size'],x['sha256']), x['file']
+              print('same', x['file'])
+          P
+      - name: tests
+        working-directory: src
+        run: |
+          cp ../kitco/kit/pages_check.rs svm-runner/src/
+          cat ../kitco/kit/pot_check.rs >> svm-runner/src/core_reward_tests.rs
+          printf '#[cfg(test)]\nmod pages_check;\n' >> svm-runner/src/lib.rs
+          cargo test --manifest-path svm-runner/Cargo.toml --release --no-run 2>&1 | grep -E '^(error|warning: unused)|^ +-->|^ +\||^ +=|Finished' | head -150
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads 1 p0 p1 2>&1 | tail -250
+          test "${PIPESTATUS[0]}" = 0
