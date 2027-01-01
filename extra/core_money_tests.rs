@@ -680,3 +680,99 @@ fn rows_d_broke_beside_an_old_price() {
     println!("ROW old-price: closes the broke one again: {:?}, holds {}", w.send(w.whole_portfolio_ix(vec![12], bob.pfl), &[]),
         d(worth(&w, &bob, mkt)));
 }
+
+// ---- fifth part: the maker also stops when its position is worth more than half of its money, and then hands the position to a second portfolio ----
+
+/// `hand`: the maker gives its whole position to a second portfolio that holds the initial margin only. Otherwise it takes its spare money out, as `LetGo`.
+fn hands_over(name: &str, pair: u64, takes: bool, leave_at: Option<u64>, hand: bool) {
+    let mut w = World::new();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500, ..w.terms() };
+    let mkt = w.market_with(&terms);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+    let all = 50 * K;
+    let (maker, cust) = (w.owner(all), w.owner(if takes { 2_050 * U } else { 30 * K }));
+    let r = if leave_at.is_some() { w.trade(mkt, &maker, &cust, 100 * U) } else { w.trade(mkt, &cust, &maker, 100 * U) };
+    r.unwrap();
+    let mut others = vec![];
+    let mut put = 0;
+    if pair > 0 {
+        let each = pair * 100 * 2_010 / 10_000 * U + U;
+        let (bob, carl) = (w.owner(each), w.owner(each));
+        w.trade(mkt, &carl, &bob, pair * U).unwrap();
+        others = vec![bob, carl];
+        put = 2 * each;
+    }
+    if takes {
+        others.push(w.owner(30 * K));
+        put += 30 * K;
+        while !step(&mut w, mkt, 70 * U) {
+            if w.units(&cust, mkt) > 0 {
+                let _ = w.takeover(mkt, &cust, &others[0]);
+            }
+        }
+    }
+    if let Some(at) = leave_at {
+        while !step(&mut w, mkt, at) {}
+        w.trade(mkt, &cust, &maker, 100 * U).unwrap();
+    }
+    let (mut second, mut outside, mut note, mut stopped) = (None, 0, String::new(), false);
+    for _ in 0..700 {
+        let there = step(&mut w, mkt, PRICE * 10);
+        let price = w.of_market(mkt, "markPrice");
+        let has_now = has(&w, &maker, mkt);
+        let worth_now = worth(&w, &maker, mkt) * (price / 1_000) / (U / 1_000);
+        if !stopped && (has_now + 8_500 * U <= all || 2 * worth_now > has_now) {
+            stopped = true;
+            let n = worth(&w, &cust, mkt).min(worth(&w, &maker, mkt));
+            if n > 0 && leave_at.is_none() {
+                w.trade(mkt, &maker, &cust, n).unwrap();
+            }
+            let n = worth(&w, &maker, mkt);
+            note = format!("stop at price {}, maker has {} and holds {}", d(price), d(has(&w, &maker, mkt)), d(n));
+            if w.units(&maker, mkt) == 0 {
+                break;
+            }
+            w.refresh(maker.pfl);
+            if hand {
+                let value = n * (price / 1_000) / (U / 1_000);
+                let give = value / 5 + value / 1_000 + U;
+                w.withdraw(&maker, give).unwrap();
+                let other = w.owner(give);
+                let r = w.trade(mkt, &maker, &other, n).map(|_| ());
+                note += &format!(", hands over with {}: {r:?}, holds {}", d(give), d(worth(&w, &maker, mkt)));
+                let next = w.owner(5 * K);
+                let r = w.trade(mkt, &next, &maker, 10 * U).map(|_| ());
+                note += &format!(", sells 10 to a new customer: {r:?}");
+                let r = w.trade(mkt, &maker, &next, 10 * U).map(|_| ());
+                note += &format!(", buys them back: {r:?}");
+                second = Some(other);
+            } else {
+                let spare = w.money(&maker).saturating_sub(w.of_portfolio(maker.pfl, "totalIm"));
+                w.withdraw(&maker, spare).unwrap();
+                outside = spare;
+            }
+        }
+        if there {
+            break;
+        }
+    }
+    let m = outside + has(&w, &maker, mkt) + second.as_ref().map_or(0, |o| has(&w, o, mkt));
+    println!("ROW hands.{name}.{}: pair {pair}, maker 50000 -> {} (lost {:.1} %), others {} -> {}, buffer {}, status {}, price {}; {note}",
+        if hand { "hand-over" } else { "let-go" }, d(m), (1.0 - m as f64 / all as f64) * 100.0, d(put),
+        d(others.iter().map(|o| has(&w, o, mkt)).sum()), d(w.of_market(mkt, "bankruptcyBuffer")), w.of_market(mkt, "status"),
+        d(w.of_market(mkt, "markPrice")));
+    w.check();
+}
+
+#[test]
+fn rows_e_hand_over() {
+    for hand in [true, false] {
+        for pair in [25, 100, 400, 1_000, 5_000] {
+            hands_over("pair", pair, false, None, hand);
+        }
+        hands_over("takeover", 0, true, None, hand);
+        for pair in [100, 1_000, 5_000] {
+            hands_over("customer-leaves", pair, false, Some(125 * U), hand);
+        }
+    }
+}
