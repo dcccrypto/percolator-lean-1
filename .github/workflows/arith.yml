@@ -1,0 +1,20 @@
+name: arith-rows-0101
+on: { push: { branches: ["ci/arith-rows-0101"] } }
+permissions: { contents: read }
+jobs:
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f, path: src, persist-credentials: false }
+      - name: compare
+        working-directory: src
+        run: |
+          set -euo pipefail
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          lake build Percolator.Core.Impl.Portfolio Percolator.Core.Impl.TradeSides Percolator.Core.Impl.TradeFill Percolator.Core.Impl.NewPrice
+          lake env lean --run ../kit/ArithRows.lean ../kit/rows.txt
