@@ -1,126 +1,299 @@
 
-// ---- rows: what our track does in Core, on upstream's own file ----
+// ---- rows: one maker, its customers and others in one market, several ways to set it up ----
 
-fn rows_say(name: &str, ok: bool, got: String) {
-    println!("ROW {} {name}: {got}", if ok { "AS-READ" } else { "OTHER" });
+const K: u64 = 1_000 * U;
+
+fn d(x: u64) -> String {
+    format!("{:.0}", x as f64 / U as f64)
 }
 
-/// Op 0 knows two kinds of DEX, and a wallet needs nobody's signature for a portfolio.
-#[test]
-fn rows_kinds_of_dex() {
-    let mut w = World::new();
-    let before = (w.dex, w.vault);
-    for flags in [0u8, 1, 2, 3] {
-        let key = create_prog_acc_kp(&mut w.svm, &w.core, size("Dex"));
-        (w.dex, w.vault) = (key.pubkey(), derive_dex_vault(&w.core, &key.pubkey()).0);
-        let mut ix = w.new_dex_ix();
-        ix.data = vec![0, flags];
-        let r = w.send(ix, &[&key]);
-        rows_say("dex-flags", r.is_ok() == (flags < 2), format!("flags {flags}: {r:?}"));
+/// Contracts in the position now, rounded down.
+fn worth(w: &World, o: &Owner, mkt: Address) -> u64 {
+    let units = w.units(o, mkt) as u128;
+    if units == 0 {
+        return 0;
     }
-    (w.dex, w.vault) = before;
-    let ann = w.owner(U);
-    rows_say("portfolio-without-the-dex-key", w.money(&ann) == U, format!("money {}", w.money(&ann)));
+    let long = w.of_position(o, mkt, "side") == 1;
+    let (c, u) = if long { ("oiLong", "rawBasisLong") } else { ("oiShort", "rawBasisShort") };
+    let (c, u) = (w.of_market(mkt, c) as u128, w.of_market(mkt, u) as u128);
+    if u <= c { units as u64 } else { (units * c / u) as u64 }
 }
 
-/// Pool and seat trade one contract. Two wallets trade one contract beside them, and the buyer of the two goes broke.
-#[test]
-fn rows_two_wallets_beside_a_pair() {
-    for wallets in [false, true] {
-        let mut w = World::new();
-        let mkt = w.market();
-        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 100 * U);
-        let (pool, seat) = (w.owner(1_000 * U), w.owner(1_000 * U));
-        w.trade(mkt, &seat, &pool, U).unwrap();
-        let (thin, rich) = (w.owner(11 * U), w.owner(1_000 * U));
-        if wallets {
-            w.trade(mkt, &thin, &rich, U).unwrap();
+/// Paid money and booked gain.
+fn has(w: &World, o: &Owner, mkt: Address) -> u64 {
+    w.money(o) + w.of_position(o, mkt, "posPnl")
+}
+
+/// One price step towards `to`, then every portfolio is settled twice, and who is broke is closed.
+fn step(w: &mut World, mkt: Address, to: u64) -> bool {
+    let old = w.of_market(mkt, "markPrice");
+    let most = old * MAX_MOVE_BPS / 10_000;
+    let next = to.clamp(old - most, old + most);
+    w.prices_without_keeper(&[(mkt, next)]);
+    for _ in 0..2 {
+        for pfl in w.portfolios.clone() {
+            if w.markets_of(pfl).is_empty() {
+                continue;
+            }
+            if w.send(w.whole_portfolio_ix(vec![10], pfl), &[]).is_err() {
+                let _ = w.send(w.whole_portfolio_ix(vec![12], pfl), &[]);
+            }
         }
-        w.prices_without_keeper(&[(mkt, 85 * U)]);
-        if wallets {
-            w.send(w.whole_portfolio_ix(vec![12], thin.pfl), &[]).unwrap();
-        }
-        let of = |n: &str| w.of_market(mkt, n);
-        let (contracts, units) = (of("oiShort"), of("rawBasisShort"));
-        let left = (w.units(&pool, mkt) as u128 * contracts as u128 / units.max(1) as u128) as u64;
-        rows_say("wallets-beside-the-pool", if wallets { left < U } else { left == U },
-            format!("wallets {wallets}: seat long {}, pool short {left} of {U}, status {}, buffer {}",
-                w.units(&seat, mkt), of("status"), of("bankruptcyBuffer")));
-        w.check();
+    }
+    next == to || w.of_market(mkt, "status") != ACTIVE
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Plan {
+    name: &'static str,
+    /// What the maker has in all, and what of it lies in its portfolio.
+    all: u64,
+    inside: u64,
+    /// The maker's rule: after this loss it closes its customers.
+    stop: u64,
+    /// Contracts of the pair of others, 0 for none.
+    pair: u64,
+    fee_bps: u64,
+    buffer: u64,
+    stay_bps: u64,
+    guard: u64,
+    /// The price goes there first and then here.
+    way: [u64; 2],
+    /// Another wallet takes over what it can of the customer.
+    takes: bool,
+    customer_money: u64,
+}
+
+impl Plan {
+    fn of(name: &'static str) -> Plan {
+        Plan { name, all: 50 * K, inside: 50 * K, stop: 8_500 * U, pair: 0, fee_bps: 10, buffer: 5 * K, stay_bps: 0,
+            guard: 0, way: [PRICE, PRICE * 10], takes: false, customer_money: 4 * K }
     }
 }
 
-/// A buffer with a key: who may still pay in while the market winds down, and after the end.
-#[test]
-fn rows_paying_in_at_the_end() {
+/// A customer holds 100 contracts ($10,000, a fifth of the maker's money) against the maker. Returns the maker's loss.
+fn play(p: Plan) -> i64 {
     let mut w = World::new();
-    let backer = Keypair::new();
-    let terms = Terms { bankruptcy_buffer_auth: backer.pubkey(), ..w.terms() };
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: p.fee_bps, max_staleness: 1500,
+        min_bankruptcy_buffer_bps: p.stay_bps, ..w.terms() };
     let mkt = w.market_with(&terms);
-    w.wait(MAX_STALENESS + 1);
-    w.send(w.market_ix(START_WIND_DOWN, mkt), &[]).unwrap();
-    let late = Keypair::new();
-    let tok = create_tok_acc(&mut w.svm, &w.mint, &late.pubkey(), 9 * U);
-    let pay = w.pay_ix(DEPOSIT_BANKRUPTCY_BUFFER, mkt, late.pubkey(), tok, 3 * U);
-    let r = w.send(pay.clone(), &[&late]);
-    rows_say("pay-in-winding-down", r.is_ok(), format!("{r:?}"));
-    let r = w.send(w.market_ix(RESOLVE, mkt), &[]);
-    rows_say("resolve-in-the-slot-of-the-wind-down", r.is_err(), format!("{r:?}"));
-    w.wait(1);
-    w.send(w.market_ix(RESOLVE, mkt), &[]).unwrap();
-    let r = w.send(pay, &[&late]);
-    rows_say("pay-in-after-the-end", r.is_err(), format!("{r:?}"));
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, p.buffer);
+    let (maker, cust) = (w.owner(p.inside), w.owner(p.customer_money));
+    w.trade(mkt, &cust, &maker, 100 * U).unwrap();
+    let (mut put, mut others) = (0, vec![]);
+    if p.pair > 0 {
+        let each = p.pair * 100 * (2_000 + p.fee_bps) / 10_000 * U / U * U + U;
+        let (bob, carl) = (w.owner(each), w.owner(each));
+        put = 2 * each;
+        w.trade(mkt, &carl, &bob, p.pair * U).unwrap();
+        others = vec![bob, carl];
+    }
+    if p.takes {
+        others.push(w.owner(30 * K));
+        put += 30 * K;
+    }
+    let guard = (p.guard > 0).then(|| w.owner(p.guard));
+    let outside = p.all - p.inside;
+    let (mut stopped, mut note) = (false, String::new());
+    for to in p.way {
+        for _ in 0..600 {
+            let there = step(&mut w, mkt, to);
+            if let Some(g) = &guard {
+                for o in &others {
+                    let _ = w.takeover(mkt, o, g);
+                }
+            }
+            if p.takes && w.units(&cust, mkt) > 0 {
+                let _ = w.takeover(mkt, &cust, others.last().unwrap());
+            }
+            let maker_has = outside + has(&w, &maker, mkt);
+            if !stopped && maker_has + p.stop <= p.all {
+                stopped = true;
+                let n = worth(&w, &cust, mkt).min(worth(&w, &maker, mkt));
+                let r = if n > 0 { w.trade(mkt, &maker, &cust, n).map(|_| ()) } else { Ok(()) };
+                note = format!("stop at price {}, customer had {} contracts ({:?}), maker still holds {}",
+                    d(w.of_market(mkt, "markPrice")), d(n), r, d(worth(&w, &maker, mkt)));
+            }
+            if there || (w.units(&maker, mkt) == 0 && stopped) {
+                break;
+            }
+        }
+    }
+    let m = outside + has(&w, &maker, mkt);
+    let lost = p.all as i64 - m as i64;
+    let theirs: u64 = others.iter().map(|o| has(&w, o, mkt)).sum();
+    println!("ROW {}: maker {} -> {} (lost {:.1} %), others {} -> {}, customer {} -> {}, guard {} -> {}, buffer {} -> {}, \
+        fees {}, status {}, price {}, held: maker {} customer {} others {}; {note}",
+        p.name, d(p.all), d(m), lost as f64 * 100.0 / p.all as f64, d(put), d(theirs), d(p.customer_money),
+        d(has(&w, &cust, mkt)), d(p.guard), d(guard.as_ref().map_or(0, |g| has(&w, g, mkt))), d(p.buffer),
+        d(w.of_market(mkt, "bankruptcyBuffer")), d(w.of_market(mkt, "rewardAccrued")), w.of_market(mkt, "status"),
+        d(w.of_market(mkt, "markPrice")), d(worth(&w, &maker, mkt)), d(worth(&w, &cust, mkt)),
+        d(others.iter().map(|o| worth(&w, o, mkt)).sum()));
     w.check();
+    lost
 }
 
-/// Two winners are owed $10 each and the market holds $10. Ann has $20 of paid money.
-fn rows_half_paid(w: &mut World) -> (Address, Address, Owner, Owner) {
-    let (btc, eth) = (w.market(), w.market());
-    let (ann, cat, rich) = (w.owner(20 * U), w.owner(500 * U), w.owner(5_000 * U));
-    let (l1, l2) = (w.owner(500 * U), w.owner(500 * U));
-    w.trade(eth, &l1, &ann, U).unwrap();
-    w.trade(eth, &l2, &cat, U).unwrap();
-    w.prices_without_keeper(&[(btc, 90 * U), (eth, 90 * U)]);
-    w.refresh(ann.pfl);
-    w.refresh(cat.pfl);
-    w.refresh(l1.pfl);
-    w.refresh(ann.pfl);
-    println!("ROW NOTE half-paid: ann has {} paid, {} unpaid; market holds {}, owes {}", w.money(&ann),
-        w.of_position(&ann, eth, "posPnl"), w.of_market(eth, "realizedPool"), w.of_market(eth, "totalPosPnl"));
-    (btc, eth, ann, rich)
-}
-
-/// Ann's margins after the trade are more than her paid money. Our file refuses this (107).
 #[test]
-fn rows_an_unpaid_gain_and_a_new_position() {
-    for same_market in [false, true] {
-        for units in [U * 12 / 10, U * 16 / 10, U * 18 / 10] {
-            let mut w = World::new();
-            let (btc, eth, ann, rich) = rows_half_paid(&mut w);
-            let r = if same_market { w.trade(eth, &rich, &ann, units) } else { w.trade(btc, &ann, &rich, units) };
-            let (paid, asked) = (w.money(&ann), w.of_portfolio(ann.pfl, "totalIm"));
-            rows_say("opens-on-an-unpaid-gain", r.is_ok() == (units < U * 18 / 10),
-                format!("same market {same_market}, {units} units: {r:?}; paid {paid}, initial margins {asked}, \
-                    what our controller asks (paid >= margins) {}", paid >= asked));
+fn rows_a_maker_up() {
+    let base = Plan::of("up.alone");
+    play(base);
+    for pair in [100, 400, 1_000] {
+        play(Plan { name: "up.pair.all-inside", pair, ..base });
+        play(Plan { name: "up.pair.quarter-inside", pair, inside: 12_500 * U, ..base });
+        play(Plan { name: "up.pair.17pc-inside.stop-12pc", pair, inside: 8_500 * U, stop: 6_000 * U, ..base });
+        play(Plan { name: "up.pair.fee-10pc", pair, fee_bps: 1000, customer_money: 6 * K, ..base });
+        play(Plan { name: "up.pair.guard", pair, guard: 50 * K, ..base });
+        play(Plan { name: "up.pair.big-buffer", pair, buffer: 1_000 * K, stay_bps: 10_000, ..base });
+    }
+    play(Plan { name: "up.alone.quarter-inside", inside: 12_500 * U, ..base });
+    play(Plan { name: "up.alone.17pc-inside.stop-12pc", inside: 8_500 * U, stop: 6_000 * U, ..base });
+}
+
+#[test]
+fn rows_a_maker_takeover() {
+    let base = Plan { way: [70 * U, 700 * U], customer_money: 2_050 * U, ..Plan::of("takeover.none") };
+    play(base);
+    play(Plan { name: "takeover.all-inside", takes: true, ..base });
+    play(Plan { name: "takeover.quarter-inside", takes: true, inside: 12_500 * U, ..base });
+    play(Plan { name: "takeover.17pc-inside.stop-12pc", takes: true, inside: 8_500 * U, stop: 6_000 * U, ..base });
+}
+
+#[test]
+fn rows_a_maker_down() {
+    let base = Plan { way: [PRICE, 20 * U], customer_money: 12 * K, ..Plan::of("down.alone") };
+    play(base);
+    for pair in [100, 1_000] {
+        play(Plan { name: "down.pair.all-inside", pair, ..base });
+        play(Plan { name: "down.pair.quarter-inside", pair, inside: 12_500 * U, ..base });
+    }
+}
+
+/// After a bankruptcy emptied the maker's portfolio: who closes it, and can the maker pay in again?
+#[test]
+fn rows_an_emptied_portfolio() {
+    let mut w = World::new();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, ..w.terms() };
+    let mkt = w.market_with(&terms);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+    let (maker, cust) = (w.owner(2_100 * U), w.owner(4 * K));
+    w.trade(mkt, &cust, &maker, 100 * U).unwrap();
+    while w.units(&maker, mkt) > 0 {
+        step(&mut w, mkt, 200 * U);
+    }
+    println!("ROW emptied: price {}, maker money {}, buffer {}, status {}", d(w.of_market(mkt, "markPrice")),
+        d(w.money(&maker)), d(w.of_market(mkt, "bankruptcyBuffer")), w.of_market(mkt, "status"));
+    w.svm.set_account(maker.tok, { let mut a = w.svm.get_account(&maker.tok).unwrap();
+        a.data[64..72].copy_from_slice(&(3 * K).to_le_bytes()); a }).unwrap();
+    let r = w.send(w.pay_ix(DEPOSIT, maker.pfl, maker.kp.pubkey(), maker.tok, K), &[&maker.kp]);
+    println!("ROW emptied.pay-in-first: {r:?}, a stranger closes it then: {:?}",
+        w.send(w.close_emptied_ix(maker.pfl, cust.kp.pubkey()), &[]));
+    let all = w.money(&maker);
+    if all > 0 {
+        println!("ROW emptied.take-out: {:?}", w.withdraw(&maker, all));
+    }
+    println!("ROW emptied.a-stranger-closes-it: {:?}", w.send(w.close_emptied_ix(maker.pfl, cust.kp.pubkey()), &[]));
+}
+
+/// The maker holds both sides up to the market's limit, and lends pieces of a side to customers.
+#[test]
+fn rows_a_full_market() {
+    let mut w = World::new();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500,
+        max_oi: 100 * U, ..w.terms() };
+    let mkt = w.market_with(&terms);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+    let (l, s) = (w.owner(5 * K), w.owner(5 * K));
+    w.trade(mkt, &l, &s, 100 * U).unwrap();
+    let fees = |w: &World| d(w.of_market(mkt, "rewardAccrued"));
+    println!("ROW full.start: open {}, fees {}, locked {} + {}, initial {}", d(w.of_market(mkt, "oiLong")), fees(&w),
+        d(w.of_portfolio(l.pfl, "totalLockedMm")), d(w.of_portfolio(s.pfl, "totalLockedMm")),
+        d(w.of_portfolio(l.pfl, "totalIm") + w.of_portfolio(s.pfl, "totalIm")));
+    let (bob, carl) = (w.owner(50 * K), w.owner(50 * K));
+    for n in [1, U, 100 * U] {
+        println!("ROW full.others-open {n}: {:?}", w.trade(mkt, &bob, &carl, n));
+    }
+    let (a, b) = (w.owner(4 * K), w.owner(4 * K));
+    println!("ROW full.customer-buys-60-from-long-side: {:?}", w.trade(mkt, &a, &l, 60 * U));
+    println!("ROW full.customer-sells-30-to-short-side: {:?}", w.trade(mkt, &s, &b, 30 * U));
+    let held = |w: &World| format!("open {}, long side {}, short side {}, customers {} and {}, fees {}",
+        d(w.of_market(mkt, "oiLong")), d(worth(w, &l, mkt)), d(worth(w, &s, mkt)), d(worth(w, &a, mkt)),
+        d(worth(w, &b, mkt)), d(w.of_market(mkt, "rewardAccrued")));
+    println!("ROW full.after: {}; others open 1: {:?}", held(&w), w.trade(mkt, &bob, &carl, 1));
+    println!("ROW full.customer-sells-back-60: {:?}", w.trade(mkt, &l, &a, 60 * U));
+    println!("ROW full.customer-buys-back-30: {:?}", w.trade(mkt, &b, &s, 30 * U));
+    println!("ROW full.end: {}; others open 1: {:?}", held(&w), w.trade(mkt, &bob, &carl, 1));
+    // the price doubles: what both sides need
+    while !step(&mut w, mkt, 140 * U) {}
+    println!("ROW full.at-140: long side {} short side {} locked {} + {}", d(w.money(&l)), d(w.money(&s)),
+        d(w.of_portfolio(l.pfl, "totalLockedMm")), d(w.of_portfolio(s.pfl, "totalLockedMm")));
+}
+
+/// Two ways into a full market: a broke customer, and a thin one.
+#[test]
+fn rows_a_full_market_gaps() {
+    for thin in [false, true] {
+        let mut w = World::new();
+        let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500,
+            max_oi: 100 * U, ..w.terms() };
+        let mkt = w.market_with(&terms);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+        let (l, s) = (w.owner(50 * K), w.owner(50 * K));
+        w.trade(mkt, &l, &s, 100 * U).unwrap();
+        let (a, bob, carl) = (w.owner(1_250 * U), w.owner(50 * K), w.owner(50 * K));
+        w.trade(mkt, &a, &l, 60 * U).unwrap();
+        if thin {
+            w.prices_without_keeper(&[(mkt, 88 * U)]);
+            w.refresh(a.pfl);
+            let r = w.takeover(mkt, &a, &bob);
+            println!("ROW gaps.thin: {r:?}, the other wallet holds {} of 60", d(worth(&w, &bob, mkt)));
+        } else {
+            w.prices_without_keeper(&[(mkt, 75 * U)]);
+            let close = w.whole_portfolio_ix(vec![12], a.pfl);
+            let open = w.trade_ix(mkt, &bob, &carl, 60 * U, 0);
+            let r = w.send_all(&[close, open], &[&bob.kp, &carl.kp]);
+            println!("ROW gaps.broke: {r:?}, others hold {}, open {}, long side {} short side {}", d(worth(&w, &bob, mkt)),
+                d(w.of_market(mkt, "oiLong")), d(worth(&w, &l, mkt)), d(worth(&w, &s, mkt)));
         }
     }
 }
 
-/// A wallet with a portfolio and no money: it takes no trade and no thin position.
+/// A market for one pair only, a high smallest margin, and a price that is young for one slot.
 #[test]
-fn rows_a_wallet_without_money() {
+fn rows_settings_of_today() {
+    let mut w = World::new();
+    let base = Terms { im_bps: 2000, mm_bps: 1000, max_staleness: 1500, ..w.terms() };
+    let one = w.market_with(&Terms { max_oi: 100 * U, ..base.clone() });
+    let (maker, a, b, c) = (w.owner(50 * K), w.owner(4 * K), w.owner(4 * K), w.owner(4 * K));
+    w.trade(one, &a, &maker, 100 * U).unwrap();
+    println!("ROW one-pair: a second customer {:?}, others {:?}", w.trade(one, &b, &maker, U), w.trade(one, &b, &c, U));
+    println!("ROW one-pair.cost: {} lamports for the account", w.svm.get_account(&one).unwrap().lamports);
+    let high = w.market_with(&Terms { min_mm: 2_500 * U, ..base.clone() });
+    let (small, rich) = (w.owner(100 * U), w.owner(50 * K));
+    println!("ROW smallest-margin 2500: a customer with 100 buys 1: {:?}", w.trade(high, &small, &rich, U));
+    let short = w.market_with(&Terms { max_staleness: 1, ..base.clone() });
+    let (x, y) = (w.owner(4 * K), w.owner(4 * K));
+    println!("ROW young-for-1: others open in the slot of a price {:?}", w.trade(short, &x, &y, U));
+    w.wait(2);
+    println!("ROW young-for-1: two slots later {:?}", w.trade(short, &x, &y, U));
+    println!("ROW young-for-1: a stranger starts the wind-down {:?}", w.send(w.market_ix(START_WIND_DOWN, short), &[]));
+}
+
+/// A DEX on another coin: whoever does not hold that coin.
+#[test]
+fn rows_another_coin() {
     let mut w = World::new();
     let mkt = w.market();
-    let (none, rich, vic) = (w.owner(U), w.owner(1_000 * U), w.owner(20 * U));
+    let (none, rich) = (w.owner(U), w.owner(1_000 * U));
     w.withdraw(&none, U).unwrap();
-    let r = [w.trade(mkt, &none, &rich, 1), w.trade(mkt, &none, &rich, U)];
-    rows_say("no-money-no-trade", r.iter().all(|r| r.is_err()), format!("{r:?}"));
-    w.trade(mkt, &vic, &rich, 2 * U).unwrap();
-    w.prices_without_keeper(&[(mkt, 91 * U)]);
-    w.refresh(vic.pfl);
-    let r = w.takeover(mkt, &vic, &none);
-    rows_say("no-money-no-takeover", r.is_err(), format!("thin seat has {}: {r:?}", w.money(&vic)));
-    let fresh = w.owner(1_000 * U);
-    let r = w.takeover(mkt, &vic, &fresh);
-    rows_say("the-same-takeover-with-money", r.is_ok() && w.units(&fresh, mkt) > 0, format!("{r:?}, took {}", w.units(&fresh, mkt)));
+    let usdc = Address::new_unique();
+    let data = make_spl_mint(6, 100_000_000 * U, &w.admin.pubkey());
+    w.svm.set_account(usdc, Account { lamports: 10_000_000, data, owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+    let tok = create_tok_acc(&mut w.svm, &usdc, &none.kp.pubkey(), 50 * K);
+    for op in [DEPOSIT, DEPOSIT_BANKRUPTCY_BUFFER, DEPOSIT_CROSS_MARGIN_BUFFER] {
+        let place = if op == DEPOSIT { none.pfl } else { mkt };
+        println!("ROW coin.pay-in-with-dollars op {op}: {:?}", w.send(w.pay_ix(op, place, none.kp.pubkey(), tok, K), &[&none.kp]));
+    }
+    println!("ROW coin.trade-without: {:?}", w.trade(mkt, &none, &rich, 1));
+    let some = w.owner(11 * U);
+    println!("ROW coin.11-got-out: buys 1 contract of 100: {:?}", w.trade(mkt, &some, &rich, U));
 }

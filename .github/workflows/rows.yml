@@ -1,5 +1,5 @@
-name: rows-0101
-on: { push: { branches: ["ci/rows-0101"] } }
+name: rows-0101b
+on: { push: { branches: ["ci/rows-0101b"] } }
 permissions: { contents: read, actions: read }
 jobs:
   rows:
@@ -22,4 +22,4 @@ jobs:
         run: |
           set -euo pipefail
           for f in ../kit/extra/*.rs; do cat "$f" >> "svm-runner/src/$(basename "$f")"; done
-          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=1 rows_ a_share_worth_less_than_a_thousandth an_empty_market_ends
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=1 rows_
