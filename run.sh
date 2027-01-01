@@ -15,7 +15,9 @@ t() {
 }
 tree() { git init -q "$1" && git -C "$1" fetch -q --depth "$4" "https://github.com/$2" "$3" && git -C "$1" checkout -q FETCH_HEAD; }
 
-if [ "$what" = small ] || [ "$what" = kernel ]; then
+case $what in small|pairs|squares|tool|kernel) lib=1;; *) lib=;; esac
+part() { [ "$what" = small ] || [ "$what" = "$1" ]; }
+if [ -n "$lib" ]; then
   tree "$W/src" aeyakovenko/lean-svm "$REV" 200; cd "$W/src"
   t build 7200 lake build lean-svm || { tail -30 "$O/build.log"; exit 1; }
 fi
@@ -25,65 +27,68 @@ if [ "$what" = kernel ]; then
   exit 0
 fi
 
-if [ "$what" = small ]; then
+if [ -n "$lib" ]; then
   B=.lake/build/bin/lean-svm; L=.lake/build/lib/lean
   lake build LeanSVM.Compiler.MeaningSame LeanSVM.Compiler.CertifyDriver LeanSVM.Verify.MeaningHelperTest LeanSVM.Verify.MeaningJoinTest LeanSVM.Verify.MeaningLoopTest Examples.Counter 2>&1 | tail -2
   for m in Pairs Squares Chains; do t "mod-$m" 1800 lake env lean -R "$K" -o "$L/$m.olean" "$K/$m.lean" || cat "$O/mod-$m.log" | head -40; done
-  for p in cmp call twice loop near kept sum; do
+  if part pairs; then for p in cmp call twice loop near kept sum; do
     t "$p-src" 1200 lake env $B certify Pairs "LeanSVM.Lane.${p}Src" --kernel-proof --jobs 4
     [ "$side" = old ] || t "$p-swap" 1200 lake env $B certify Pairs "LeanSVM.Lane.${p}Swap" --kernel-proof --jobs 4
-  done
-  if [ "$side" = new ]; then
+  done; fi
+  if [ "$side" = new ] && part pairs; then
     for p in cmp loop; do
       lake env $B build Pairs "LeanSVM.Lane.${p}Other" -o "$O/$p.so" --certify > /dev/null 2>&1
       t "$p-file" 1200 lake env $B certify Pairs "LeanSVM.Lane.${p}Src" --so "$O/$p.so" --kernel-proof --jobs 4
     done
   fi
-  for k in 0 1 2 3 4 5 6 7; do t "tac$k" 900 lake env lean "$K/Tac$k.lean" || { [ $? -ge 124 ] && break; }; done
-  for k in 0 1 2 3 4 5 6 7 8; do t "square$k" 1500 lake env $B certify Squares "LeanSVM.Lane.Squares.s$k" --kernel-proof --jobs 4 || { [ $? -ge 124 ] && break; }; done
-  for c in 6x4 12x4 24x4 12x8 24x8 24x16; do t "chain$c" 1500 lake env $B build Chains "LeanSVM.Lane.Chain$c.entry" -o "$O/c.so" --certify; done
+  if part squares; then
+  for k in 0 1 2 3 4 5 6 7; do t "tac$k" 400 lake env lean "$K/Tac$k.lean" || { [ $? -ge 124 ] && break; }; done
+  for k in 0 1 2 3 4 5 6 7 8; do t "square$k" 400 lake env $B certify Squares "LeanSVM.Lane.Squares.s$k" --kernel-proof --jobs 4 || { [ $? -ge 124 ] && break; }; done
+  fi
+  if part tool; then for c in 6x4 12x4 24x4 12x8 24x8 24x16; do t "chain$c" 600 lake env $B build Chains "LeanSVM.Lane.Chain$c.entry" -o "$O/c.so" --certify; done; fi
   rm -f "$O"/*.so
-  if [ "$side" = new ]; then
+  if [ "$side" = new ] && part tool; then
     git show 7280d209:LeanSVM/Compiler/LowerRegFacts.lean 2>/dev/null | sed 's/LowerRegFacts/OldRegFacts/g' > LeanSVM/Compiler/OldRegFacts.lean
     cp "$K/LaneTool.lean" .; printf '\n[[lean_exe]]\nname = "lane-tool"\nroot = "LaneTool"\nsupportInterpreter = true\n' >> lakefile.toml
     t tool 3600 lake build lane-tool || tail -60 "$O/tool.log"
     T=.lake/build/bin/lane-tool
     M=LeanSVM.Verify
-    for c in 6x4 12x4 24x4 12x8 24x8; do timeout 1500 lake env $T facts Chains "LeanSVM.Lane.Chain$c.entry" 2>&1 | tail -3 | tee -a "$S"; done
+    for c in 6x4 12x4 24x4 12x8 24x8; do timeout 600 lake env $T facts Chains "LeanSVM.Lane.Chain$c.entry" 2>&1 | tail -3 | tee -a "$S"; done
     for e in "$M.MeaningHelperTest joinEntry" "$M.MeaningHelperTest boolJoinEntry" "$M.MeaningHelperTest quoteEntry" "$M.MeaningHelperTest viewEntry" "$M.MeaningJoinTest capEntry" "$M.MeaningJoinTest codeJoinEntry" "$M.MeaningLoopTest searchEntry" "$M.MeaningLoopTest pairsEntry"; do
-      set -- $e; timeout 1500 lake env $T facts "$1" "$1.$2" 2>&1 | tail -3 | tee -a "$S"
-      timeout 1500 lake env $T mutate "$1" "$1.$2" > "$O/mutate-$2.log" 2>&1; tail -1 "$O/mutate-$2.log" | tee -a "$S"
+      set -- $e; timeout 600 lake env $T facts "$1" "$1.$2" 2>&1 | tail -3 | tee -a "$S"
+      timeout 600 lake env $T mutate "$1" "$1.$2" > "$O/mutate-$2.log" 2>&1; tail -1 "$O/mutate-$2.log" | tee -a "$S"
     done
-    for p in call twice loop; do timeout 1500 lake env $T mutate Pairs "LeanSVM.Lane.${p}Src" > "$O/mutate-$p.log" 2>&1; tail -1 "$O/mutate-$p.log" | tee -a "$S"; done
+    for p in call twice loop; do timeout 600 lake env $T mutate Pairs "LeanSVM.Lane.${p}Src" > "$O/mutate-$p.log" 2>&1; tail -1 "$O/mutate-$p.log" | tee -a "$S"; done
   fi
   exit 0
 fi
 
 pin() { sed -i -E "s/(rev = \")[0-9a-f]{40}/\1$REV/" lakefile.toml; sed -i -E "/lean-svm.git/,/rev\"/ s/(\"rev\": \")[0-9a-f]{40}/\1$REV/; s/(\"inputRev\": \")[0-9a-f]{40}/\1$REV/" lake-manifest.json; grep -n "$REV" lakefile.toml lake-manifest.json; }
 
-if [ "$what" = nine ]; then
+if [ "$what" = nine ] || [ "$what" = proof ]; then
   tree "$W/p" aeyakovenko/percolator-lean 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f 1; cd "$W/p"; pin
   grep -E '^build P' scripts/build-and-test.sh > "$O/lines"
   t tool 7200 lake build lean-svm:lean-svm || tail -40 "$O/tool.log"
   t source 14400 lake build $(awk '{print $2}' "$O/lines") || grep -A12 'error' "$O/source.log" | head -80
   B=.lake/packages/lean-svm/.lake/build/bin/lean-svm; mkdir -p build
-  while read -r _ mod ent _ so rest; do
+  [ "$what" = proof ] || while read -r _ mod ent _ so rest; do
     n=$(basename "$so" .so); t "$n" 3600 lake env $B build "$mod" "$ent" -o "$so" $rest < /dev/null
     say "   $n $(grep -q "$(sha256sum "$so" | cut -c1-64)" programs.json && echo hash-listed || echo HASH-OTHER)"
   done < "$O/lines"
-  for e in "PropAmm Percolator.PropAmm.entry" "LimitBook Percolator.LimitBook.entry" "GovernanceModule Percolator.GovernanceModule.dispatch" "RewardModule Percolator.Reward.Handlers.dispatch"; do
+  [ "$what" = nine ] || for e in "PropAmm Percolator.PropAmm.entry" "LimitBook Percolator.LimitBook.entry" "GovernanceModule Percolator.GovernanceModule.dispatch" "RewardModule Percolator.Reward.Handlers.dispatch"; do
     set -- $e; t "proof-$1" 4500 lake env $B certify "Percolator.$1" "$2" --kernel-proof --jobs 3 < /dev/null
   done
   exit 0
 fi
 
-if [ "$what" = addons ]; then
+if [ "$what" = addonsa ] || [ "$what" = addonsb ]; then
   tree "$W/a" dcccrypto/percolator-lean rw/launch 1; cd "$W/a"
   [ "$side" = old ] && REV=74adc5bc1ecd9956ddeb81448785620766bfd12a; say "add-ons with lean-svm $REV"
   P=$W/a/src/percolator-lean-a653dcf; tree "$P" dcccrypto/percolator-lean 39e23e76ab5791ab434e624874b5980b65c0cad0 1
   (cd "$P" && pin && t tool 7200 lake build lean-svm:lean-svm || tail -40 "$O/tool.log")
   cd companions
-  for m in BetaGate OpeningStake Launcher FeedRelay PushFeed LongTailVault BufferTranche PositionCustody RiskController; do
+  ms="BetaGate OpeningStake Launcher FeedRelay LongTailVault"; [ "$what" = addonsb ] && ms="PushFeed BufferTranche PositionCustody RiskController"
+  for m in $ms; do
     PIN_DIR=$P t "$m" 5400 ./ci/certify-addon.sh "$m" || grep -A8 'error' "$O/$m.log" | head -40 | tee -a "$S"
     so=$(echo "$m" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
     [ -f "certified/$so" ] && say "   $m $(grep -q "$(sha256sum "certified/$so" | cut -c1-64)" ci/rw-elfs.sha256 && echo hash-listed || echo HASH-OTHER)"

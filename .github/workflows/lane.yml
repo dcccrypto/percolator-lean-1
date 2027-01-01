@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [small-old, small-new, kernel-new, nine-old, nine-new, addons-old, addons-new]
+        leg: [small-old, pairs-new, squares-new, tool-new, kernel-new, nine-old, nine-new, proof-old, proof-new, addonsa-old, addonsa-new, addonsb-old, addonsb-new]
     steps:
       - uses: actions/checkout@v4
         with: { path: kit, persist-credentials: false }
