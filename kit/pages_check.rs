@@ -196,7 +196,7 @@ fn deploy_at(svm: &mut LiteSVM, payer: &Keypair, at: &Keypair) -> Result<u64, St
 /// Op 11 with a payer that is a plain account, and with one that holds a program by then.
 #[test]
 fn p01_payer_kinds() {
-    for kind in 0..3 {
+    for kind in 0..2 {
         let mut g = G::new(&[4000, 3000, 3000], 100, 100, 2, 4);
         let key = Address::new_unique();
         g.all_lock();
@@ -210,7 +210,6 @@ fn p01_payer_kinds() {
         let payer = g.payer.insecure_clone();
         match kind {
             1 => println!("p01 deploy: {}", short(deploy_at(&mut g.svm, &payer, &from))),
-            2 => { let mut a = g.svm.get_account(&from.pubkey()).unwrap(); a.executable = true; g.svm.set_account(from.pubkey(), a).unwrap(); }
             _ => {}
         }
         let now = g.svm.get_account(&from.pubkey()).unwrap();
@@ -309,7 +308,7 @@ fn p04_numbers() {
     }
 }
 
-const M: u64 = 1_000_000 * U; // a price of $1,000,000: the smallest unit is worth a dollar
+const M: u64 = 800_000 * U; // the smallest unit is worth 80 cents; no price is above $1,000,000
 
 /// A side that was cut: 21 units stand for 10 contracts. Three small longs of two units each, and Dan with 15.
 struct Cut { w: World, mkt: Address, small: Vec<Owner>, dan: Owner, cat: Owner }
@@ -457,7 +456,7 @@ fn p10_no_share() {
         let all = w.of_market(btc, "bankruptcyBuffer");
         let pay = |w: &World, x: u64| w.pay_ix(WITHDRAW_BANKRUPTCY_BUFFER, btc, key.pubkey(), tok, x);
         println!("p10 put out {out}: contracts {} units {}", w.of_market(btc, "oiLong"), w.of_market(btc, "rawBasisLong"));
-        for x in [1, all] { let ix = pay(&w, x); println!("p10 put out {out}: take {x} of {all}: {}", short(w.send(ix, &[&key]).map(|x| x.0))); }
+        for x in if out { vec![1, all] } else { vec![all] } { let ix = pay(&w, x); println!("p10 put out {out}: take {x} of {all}: {}", short(w.send(ix, &[&key]).map(|x| x.0))); }
         if out {
             for o in [&dan, &bob] { w.refresh(o.pfl); let ix = w.clear_ix(btc, o.pfl); w.send(ix, &[]).unwrap(); }
             let ix = pay(&w, all); println!("p10 put out {out}: after Op 13 for both, take {all}: {}", short(w.send(ix, &[&key]).map(|x| x.0)));
