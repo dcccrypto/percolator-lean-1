@@ -634,3 +634,49 @@ fn rows_c_a_full_market_again() {
     println!("ROW full2.a-broke-customer: long side {} short side {} ann {} bob {}", d(worth(&w, &l, mkt)), d(worth(&w, &s, mkt)),
         d(worth(&w, &ann, mkt)), d(worth(&w, &bob, mkt)));
 }
+
+// ---- fourth part: a pair alone and the bankruptcy buffer; a broke portfolio with a second market ----
+
+/// Two wallets, no maker. The price rises by a quarter and everybody is settled at every step.
+#[test]
+fn rows_d_a_pair_and_the_buffer() {
+    for pair in [100, 1_000, 5_000, 20_000] {
+        for money_bps in [2_011, 2_060] {
+            let mut w = World::new();
+            let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500, ..w.terms() };
+            let mkt = w.market_with(&terms);
+            w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+            let (bob, carl) = (w.owner(pair * money_bps * U / 100), w.owner(pair * money_bps * U / 100));
+            w.trade(mkt, &carl, &bob, pair * U).unwrap();
+            let put = w.money(&bob) + w.money(&carl) + w.of_market(mkt, "rewardAccrued");
+            while !step(&mut w, mkt, 125 * U) && w.units(&bob, mkt) > 0 {}
+            println!("ROW buffer: pair {pair}, each {} bps: wallets {} -> {}, buffer 5000 -> {}, fees {}, status {}", money_bps, d(put),
+                d(has(&w, &bob, mkt) + has(&w, &carl, mkt)), d(w.of_market(mkt, "bankruptcyBuffer")),
+                d(w.of_market(mkt, "rewardAccrued")), w.of_market(mkt, "status"));
+            w.check();
+        }
+    }
+}
+
+/// Bob is broke here, and holds a losing position in a market of his own whose price is old.
+#[test]
+fn rows_d_broke_beside_an_old_price() {
+    let mut w = World::new();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, max_staleness: 1500, ..w.terms() };
+    let mkt = w.market_with(&terms);
+    let own = w.market_with(&Terms { max_staleness: 100, ..terms.clone() });
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, own, K);
+    let (bob, carl, dave) = (w.owner(2_100 * U), w.owner(30 * K), w.owner(30 * K));
+    w.trade(mkt, &carl, &bob, 100 * U).unwrap();
+    w.trade(own, &bob, &dave, 2 * U).unwrap();
+    w.prices_without_keeper(&[(mkt, PRICE), (own, 70 * U)]);
+    let both = w.markets.clone();
+    w.markets.retain(|m| *m == mkt);
+    w.prices_without_keeper(&[(mkt, 130 * U)]);
+    w.markets = both;
+    println!("ROW old-price: closes the broke one: {:?}", w.send(w.whole_portfolio_ix(vec![12], bob.pfl), &[]));
+    println!("ROW old-price: ends the other market first: {:?}", w.send(w.market_ix(START_WIND_DOWN, own), &[]));
+    println!("ROW old-price: closes the broke one again: {:?}, holds {}", w.send(w.whole_portfolio_ix(vec![12], bob.pfl), &[]),
+        d(worth(&w, &bob, mkt)));
+}
