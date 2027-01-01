@@ -1,9 +1,11 @@
 import LeanSVM.Compiler.CertifyDriver
 import LeanSVM.Compiler.LowerTrace
 import LeanSVM.Compiler.OldRegFacts
+import LeanSVM.Compiler.DataLenBoundsCertify
+import LeanSVM.Compiler.StackReport
 open Lean LeanSVM LeanSVM.Compiler
 
-def flip : CmpOp → CmpOp
+def otherCmp : CmpOp → CmpOp
   | .eq => .ne | .ne => .eq | .ult => .ule | .ule => .ult | .ugt => .uge | .uge => .ugt
   | .slt => .sle | .sle => .slt | .sgt => .sge | .sge => .sgt
 
@@ -13,16 +15,16 @@ def swap2 (a : Array VReg) : Option (Array VReg) := Id.run do
       if a[i]! != a[j]! then return some ((a.set! i a[j]!).set! j a[i]!)
   return none
 
-def terms (t : Term) : List (String × Term) :=
-  let edge (ta ea : Array VReg) (mk : Array VReg → Array VReg → Term) : List (String × Term) :=
+def terms (t : LeanSVM.Compiler.Term) : List (String × LeanSVM.Compiler.Term) :=
+  let edge (ta ea : Array VReg) (mk : Array VReg → Array VReg → LeanSVM.Compiler.Term) : List (String × LeanSVM.Compiler.Term) :=
     (match swap2 ta with | some a => [("args-t", mk a ea)] | none => []) ++
     (match swap2 ea with | some a => [("args-e", mk ta a)] | none => [])
   match t with
   | .jmp b a => match swap2 a with | some a => [("args", .jmp b a)] | none => []
   | .br c t ta e ea => [("targets", .br c e ea t ta)] ++ edge ta ea fun x y => .br c t x e y
-  | .brCmp o l r t ta e ea => [("cmp", .brCmp (flip o) l r t ta e ea), ("targets", .brCmp o l r e ea t ta)] ++
+  | .brCmp o l r t ta e ea => [("cmp", .brCmp (otherCmp o) l r t ta e ea), ("targets", .brCmp o l r e ea t ta)] ++
       edge ta ea fun x y => .brCmp o l r t x e y
-  | .brCmpImm o l i t ta e ea => [("cmp", .brCmpImm (flip o) l i t ta e ea), ("imm", .brCmpImm o l (i+1) t ta e ea),
+  | .brCmpImm o l i t ta e ea => [("cmp", .brCmpImm (otherCmp o) l i t ta e ea), ("imm", .brCmpImm o l (i+1) t ta e ea),
       ("targets", .brCmpImm o l i e ea t ta)] ++ edge ta ea fun x y => .brCmpImm o l i t x e y
   | _ => []
 
@@ -35,7 +37,7 @@ def stmts (near : Option VReg) (s : Stmt) : List (String × Stmt) :=
   | .constImm d v => [("const", .constImm d (v + 1))]
   | .binOp o d l r => (if o.isCommutative || l == r then [] else [("order", .binOp o d r l)]) ++ n l (.binOp o d · r) ++ n r (.binOp o d l ·)
   | .binImm o d l i => [("imm", .binImm o d l (i + 1))] ++ n l (.binImm o d · i)
-  | .cmp o d l r => [("cmp", .cmp (flip o) d l r)] ++ n l (.cmp o d · r)
+  | .cmp o d l r => [("cmp", .cmp (otherCmp o) d l r)] ++ n l (.cmp o d · r)
   | .load z d b off => [("off", .load z d b (off + 8))]
   | .store z b off v => [("off", .store z b (off + 8) v)] ++ n v (.store z b off ·)
   | .call d f a => (match swap2 a with | some a => [("args", .call d f a)] | none => [])
@@ -65,11 +67,31 @@ def changed (p : Program) : Array (String × Program) := Id.run do
         if (gives s).isSome then near := gives s
   return out
 
+@[noinline] def timed {α : Type} (what : String) (size : α → Nat) (f : Unit → α) : IO α := do
+  let t ← IO.monoMsNow
+  let a := f ()
+  let n := size a
+  if n == 987654321 then IO.println "large"
+  IO.println s!"STAGE {what} {(← IO.monoMsNow) - t} ms ({n})"
+  (← IO.getStdout).flush
+  return a
+
 def main (args : List String) : IO UInt32 := do
   let mode :: modS :: declS :: rest := args | return 2
   initSearchPath (← findSysroot)
   searchPathRef.modify ((".lake/build/lib/lean" : System.FilePath) :: ·)
   let env ← importModules #[{ module := modS.toName }] {}
+  let size {α : Type} (e : Except String α) : Nat := match e with | .ok _ => 1 | .error _ => 0
+  if mode == "stages" then
+    let .ok p ← timed "lower" size fun _ => lowerEntrypoint env declS.toName | return 1
+    discard <| timed "gate" (fun o => if o.isSome then 1 else 0) fun _ => compileGate true p
+    let .ok r ← timed "optimize, allocate, emit" size fun _ => certifyLoweredProgram declS.toName p | return 1
+    discard <| timed "register facts" List.length fun _ => LowerRegFacts.computeRegFacts p
+    discard <| timed "narrow facts" List.length fun _ => LowerNarrowMask.computeNarrowFacts p
+    discard <| timed "lowering check" size fun _ => LowerTrace.emit env declS.toName p
+    discard <| timed "read-bounds line" String.length fun _ => DataLenBounds.readBoundsStatus r.optProg
+    discard <| timed "check-spill" (fun o => if o.isSome then 1 else 0) fun _ => StackReport.refusal r
+    return 0
   let res ← match compileEntrypointCertifiedStrict env declS.toName with
     | .ok r => pure r
     | .error e => IO.println s!"{declS}: refused: {e}"; return 1

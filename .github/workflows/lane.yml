@@ -3,7 +3,8 @@ on: { push: { branches: ["ci/lsvm-0101"] } }
 permissions: { contents: read }
 env:
   OLD: 7f545795dafe1424c436162726da5c09634775c0
-  NEW: ec4f3734281df65f949f94ce5dfb5b9945a4add7
+  MID: ec4f3734281df65f949f94ce5dfb5b9945a4add7
+  NEW: 7fce2c0599000b50b3a9f7c983c5fde112c5bca5
 jobs:
   lane:
     runs-on: ubuntu-latest
@@ -11,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [small-old, pairs-new, squares-new, tool-new, kernel-new, nine-old, nine-new, proof-old, proof-new, addonsa-old, addonsa-new, addonsb-old, addonsb-new]
+        leg: [shapes-old, shapes-new, shapes-fix, squares-fix, addonsc-new, tool-mid, tool-new, stages-new, reward-new]
     steps:
       - uses: actions/checkout@v4
         with: { path: kit, persist-credentials: false }
@@ -19,7 +20,7 @@ jobs:
       - name: more memory
         run: |
           f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
-          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; nproc; free -g
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; nproc; free -g; command -v gdb || sudo apt-get install -y -q gdb > /dev/null
       - run: bash kit/run.sh ${{ matrix.leg }}
         timeout-minutes: 325
       - if: always()

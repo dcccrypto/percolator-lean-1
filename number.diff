@@ -1,0 +1,17 @@
+diff --git a/LeanSVM/Compiler/MeaningSame.lean b/LeanSVM/Compiler/MeaningSame.lean
+index 78ad355..f8ef8e4 100644
+--- a/LeanSVM/Compiler/MeaningSame.lean
++++ b/LeanSVM/Compiler/MeaningSame.lean
+@@ -2236,7 +2236,11 @@ partial def ringWord (atoms : IO.Ref (Array Expr)) (e : Expr) : MetaM Grind.Comm
+   match e.getAppFnArgs with
+   | (``HAdd.hAdd, #[_, _, _, _, x, y]) => return .add (← ringWord atoms x) (← ringWord atoms y)
+   | (``HSub.hSub, #[_, _, _, _, x, y]) => return .sub (← ringWord atoms x) (← ringWord atoms y)
+-  | (``HMul.hMul, #[_, _, _, _, x, y]) => return .mul (← ringWord atoms x) (← ringWord atoms y)
++  -- Only by a number: a product of sums multiplied out can have exponentially many terms.
++  | (``HMul.hMul, #[_, _, _, _, x, y]) =>
++    let number (t : Expr) := t.isAppOfArity ``OfNat.ofNat 3 && (t.getArg! 1).rawNatLit?.isSome
++    unless number x || number y do return ← atom
++    return .mul (← ringWord atoms x) (← ringWord atoms y)
+   | (``OfNat.ofNat, #[_, n, _]) => match n.rawNatLit? with
+     | some n => return .num n
+     | none => atom
