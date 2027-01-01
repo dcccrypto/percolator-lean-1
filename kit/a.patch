@@ -1,0 +1,42 @@
+--- a/Percolator/Core/Impl/Takeover.lean
++++ b/Percolator/Core/Impl/Takeover.lean
+@@ -26,7 +26,8 @@
+ @[inline] def enoughFor (t : Terms) (feeBps : UInt64) (s : Side) (short : UInt64) : Scalar UInt64 := do
+   let money ← checkedAdd short (rounding t.mark s)
+   let value ← shareUp money BPS_DEN (excess t.mmBps feeBps)
+-  contractsFor t.mark value
++  let honest ← contractsFor t.mark value
++  return if 1000000 < t.minMargin ∧ short ≠ 0 then most else honest
+ 
+ /-- **The smallest piece** that may be taken, and a rest must be larger. Its margin comes from its value, not from the
+     market's minimum, and taking it lowers the margin by more than its fee.
+--- a/Percolator/Core/Proofs/TakeoverHelps.lean
++++ b/Percolator/Core/Proofs/TakeoverHelps.lean
+@@ -199,8 +199,12 @@
+     (h : (enoughFor t feeBps s short).eval = .ok n) (le : n.toNat ≤ q) (hq : q ≤ 11 * 10 ^ 12) :
+     (short.toNat + roundingNat t.mark.toNat (decide (s.contracts < s.units))) * 10 ^ 4 ≤
+       valueUp t.mark.toNat q * (t.mmBps.toNat - feeBps.toNat) := by
+-  simp only [enoughFor, Scalar.eval_ok_bind] at h
+-  obtain ⟨money, h1, value, h2, h3⟩ := h
++  simp only [enoughFor, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
++  obtain ⟨money, h1, value, h2, honest, h3, h4⟩ := h
++  split at h4
++  · rw [← h4, most_toNat] at le
++    omega
++  subst h4
+   have e := (checkedAdd_exact h1).2.2
+   rw [rounding_eq] at e
+   have gap := excess_toNat t.mmBps feeBps
+--- a/Percolator/Core/Proofs/TakeoverWorks.lean
++++ b/Percolator/Core/Proofs/TakeoverWorks.lean
+@@ -30,8 +30,8 @@
+     split <;> omega
+   obtain ⟨v, h2⟩ := shareUp_always (short + rounding t.mark s) BPS_DEN (excess t.mmBps feeBps)
+   obtain ⟨n, h3⟩ := shareUp_always v POS_SCALE t.mark
+-  simp only [enoughFor, Scalar.eval_ok_bind]
+-  exact ⟨n, _, add_works (by omega) _, v, h2, h3⟩
++  simp only [enoughFor, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
++  exact ⟨_, _, add_works (by omega) _, v, h2, n, h3, rfl⟩
+ 
+ theorem smallestPiece_works {t : Terms} {feeBps : UInt64} {s : Side} (mark : t.mark.toNat ≤ 10 ^ 12) :
+     ∃ n, (smallestPiece t feeBps s).eval = .ok n := by

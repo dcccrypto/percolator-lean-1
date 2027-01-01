@@ -1,0 +1,69 @@
+name: chk-0101
+on: { push: { branches: ["ci/chk-0101"] } }
+permissions: { contents: read }
+env: { MAIN: 6caf145ebb0e9de8abf6ab0d97bf6adb0f9dd6d0 }
+jobs:
+  lib:
+    strategy: { fail-fast: false, matrix: { v: [main, a, b, c, d] } }
+    name: "lib-${{ matrix.v }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: k }
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q $MAIN
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 12G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw; free -g | head -3
+      - uses: actions/cache/restore@v4
+        with: { path: w/.lake, key: "chk-${{ matrix.v }}-${{ github.run_id }}", restore-keys: "chk-${{ matrix.v }}-" }
+      - { name: patch, if: "matrix.v != 'main'", working-directory: w, run: "git apply -v ../k/kit/${{ matrix.v }}.patch && git diff --stat" }
+      - name: whole library
+        working-directory: w
+        run: |
+          lake build --wfail Percolator > ../build.log 2>&1 || { grep -A60 -E '^error|^warning|^✖' ../build.log | cut -c1-900 | head -300; exit 1; }
+          tail -2 ../build.log
+      - { name: axiom audit, working-directory: w, run: "lake env lean -DwarningAsError=true scripts/AxiomAudit.lean" }
+      - name: documents
+        working-directory: w
+        run: |
+          for s in "check_orphans.py" "check_lines.py" "check_certified_artifacts.py --no-build-dir" "check_docs.py" "ops_table.py"; do python3 -B scripts/$s; echo "$s: exit $?"; done
+      - uses: actions/cache/save@v4
+        with: { path: w/.lake, key: "chk-${{ matrix.v }}-${{ github.run_id }}" }
+      - { name: extra, working-directory: w, run: "bash ../k/extra.sh ${{ matrix.v }}" }
+  run:
+    strategy: { fail-fast: false, matrix: { v: [main, a, b, c, d] } }
+    name: "run-${{ matrix.v }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: k }
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q $MAIN
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: f=/mnt/sw; sudo fallocate -l 24G $f || { f=/sw; sudo fallocate -l 16G $f; }; sudo chmod 600 $f && sudo mkswap $f >/dev/null && sudo swapon $f
+      - { name: patch, if: "matrix.v != 'main'", working-directory: w, run: "git apply -v ../k/kit/${{ matrix.v }}.patch" }
+      - name: programs
+        working-directory: w
+        run: |
+          set -euo pipefail
+          grep -E '^build \S+ \S+ -o ' scripts/build-and-test.sh > /tmp/lines
+          lake build lean-svm:lean-svm $(cut -d' ' -f2 /tmp/lines) > /tmp/lake.log 2>&1 || { grep -A30 -E '^error|^✖' /tmp/lake.log | head -100; exit 1; }
+          mkdir -p build; D=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$D/lib/lean:.lake/build/lib/lean" xargs -P 1 -L 1 $D/bin/lean-svm < /tmp/lines > /tmp/cert.log 2>&1 || { tail -40 /tmp/cert.log; exit 1; }
+          ls -l build/*.so; sha256sum build/*.so
+      - { name: pinned hashes, continue-on-error: true, working-directory: w, run: "python3 -B scripts/check_certified_artifacts.py --check-build-dir build" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "so-${{ matrix.v }}", path: "w/build/*.so" }
+      - name: his stories
+        continue-on-error: true
+        working-directory: w
+        run: |
+          bad=0; cargo test --manifest-path svm-runner/Cargo.toml --release > /tmp/out.txt 2>&1 || bad=1
+          grep -E "FAILED|panicked|^error|^test result|^    [a-z_0-9:]+$" /tmp/out.txt | sort -u | head -60; exit $bad
+      - name: one dollar
+        continue-on-error: true
+        working-directory: w
+        run: |
+          cp ../k/kit/story.rs svm-runner/src/core_one_dollar_tests.rs
+          sed -i 's/^mod core_takeover_tests;/mod core_one_dollar_tests;\nmod core_takeover_tests;/' svm-runner/src/lib.rs
+          cargo test --manifest-path svm-runner/Cargo.toml --release one_dollar -- --nocapture 2>&1 | grep -E "STORY|FAILED|panicked|missing|^error|^test " | head -60

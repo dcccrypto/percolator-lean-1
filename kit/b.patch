@@ -1,0 +1,25 @@
+diff --git a/Percolator/Core/Impl/Takeover.lean b/Percolator/Core/Impl/Takeover.lean
+index ef44ec7c..015d5f13 100644
+--- a/Percolator/Core/Impl/Takeover.lean
++++ b/Percolator/Core/Impl/Takeover.lean
+@@ -37,7 +37,7 @@ open Percolator.Core.Impl.TradeFill
+   let value ← shareUp t.minMargin BPS_DEN t.mmBps
+   let priced ← contractsFor t.mark value
+   let helps ← enoughFor t feeBps s 0
+-  return if t.mmBps ≤ feeBps then most else greatest 1 (greatest priced helps)
++  return if t.mmBps ≤ feeBps ∨ 1000000 < t.minMargin then most else greatest 1 (greatest priced helps)
+ 
+ /-- How many of the `held` contracts must go until the lock, which lacks `short`, is full again and the fee is paid.
+     All of them must go if the rest would be too small. -/
+diff --git a/Percolator/Core/Proofs/TakeoverHelps.lean b/Percolator/Core/Proofs/TakeoverHelps.lean
+index e7c26b99..feb5b98e 100644
+--- a/Percolator/Core/Proofs/TakeoverHelps.lean
++++ b/Percolator/Core/Proofs/TakeoverHelps.lean
+@@ -225,6 +225,7 @@ theorem smallestPiece_ok {t : Impl.TradeStep.Terms} {feeBps smallest : UInt64} {
+   · rw [← h, most_toNat] at real
+     omega
+   rename_i more
++  replace more : ¬ t.mmBps ≤ feeBps := fun x => more (Or.inl x)
+   rw [UInt64.le_iff_toNat_le] at more
+   have e : smallest.toNat = max 1 (max priced.toNat helps.toNat) := by
+     rw [← h, greatest_toNat, greatest_toNat]
