@@ -165,7 +165,7 @@ fn bench_liveness_directed_vs_random() {
         let mut first = None;
         'outer: while games < budget {
             elites.sort_by(|a, b| b.0.cmp(&a.0));
-            elites.truncate((pop / 2).max(1));
+            elites.truncate((pop as usize / 2).max(1));
             let parents: Vec<Genome> = elites.iter().map(|e| e.1.clone()).collect();
             for p in &parents {
                 if games >= budget { break; }
