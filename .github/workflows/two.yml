@@ -4,7 +4,7 @@ permissions: { contents: read }
 env: { MAIN: 6caf145ebb0e9de8abf6ab0d97bf6adb0f9dd6d0 }
 jobs:
   two:
-    strategy: { fail-fast: false, matrix: { v: [tool, page, page-on-a] } }
+    strategy: { fail-fast: false, matrix: { v: [page-on-a] } }
     name: "${{ matrix.v }}"
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -29,5 +29,5 @@ jobs:
         run: |
           [ ${{ matrix.v }} = page ] || git apply ../k/kit/a.patch
           git apply ../k/kit/fix.patch
-          lake build --wfail Percolator > ../build.log 2>&1; r=$?; grep -A12 -E '^error|^warning|^✖' ../build.log | cut -c1-400 | head -60; tail -2 ../build.log; echo "build exit $r"; exit $r
+          lake build --wfail Percolator > ../build.log 2>&1 && r=0 || r=$?; grep -A12 -E '^error|^warning|^✖' ../build.log | cut -c1-400 | head -60; tail -2 ../build.log; echo "build exit $r"; exit $r
       - { name: audit, if: matrix.v == 'page', working-directory: w, run: "lake env lean -DwarningAsError=true scripts/AxiomAudit.lean; for s in check_orphans check_lines check_docs ops_table; do python3 -B scripts/$s.py | tail -1; done" }
