@@ -1,0 +1,35 @@
+name: full-0101
+on: { push: { branches: ["ci/full-0101"] } }
+permissions: { contents: read }
+env:
+  MAIN: 6caf145ebb0e9de8abf6ab0d97bf6adb0f9dd6d0
+jobs:
+  all:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: inc, dir: "Percolator/Incentives Percolator/Governance" }
+          - { part: core, dir: "Percolator/Core" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q $MAIN
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 12G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw; free -g | head -3
+      - uses: actions/cache/restore@v4
+        id: c
+        with: { path: w/.lake, key: "full-${{ matrix.part }}-${{ env.MAIN }}-v1" }
+      - name: build
+        working-directory: w
+        run: |
+          mods=$(find ${{ matrix.dir }} -name '*.lean' | sed 's/\.lean$//; s#/#.#g')
+          time timeout 19500 lake build $mods 2>&1 | grep -vE "^(✔|ℹ)" | tail -40
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: w/.lake, key: "full-${{ matrix.part }}-${{ env.MAIN }}-v1" }
+      - if: always()
+        run: tar -C w -cf - .lake | zstd -q -3 -T0 -o lake.tzst && ls -la lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "lake-${{ matrix.part }}", path: lake.tzst, retention-days: 5, compression-level: 0 }
