@@ -4,7 +4,7 @@ declare -A REV=(
   [pin]=7f545795dafe1424c436162726da5c09634775c0
   [before]=3346cb26e24216578281e84b6567c3dc219825f7
   [after]=bd08b88529a5238d7c0fa2c015c5d62278d2cd41
-  [main]=ec4f3734
+  [main]=ec4f3734281df65f949f94ce5dfb5b9945a4add7
 )
 PROGRAMS="Percolator.Core.Program Percolator.Core.program core
 Percolator.PropAmm Percolator.PropAmm.entry propamm

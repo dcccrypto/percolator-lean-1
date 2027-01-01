@@ -10,7 +10,7 @@ for r in $(seq 1 $rounds); do
   while read -r module entry name; do
     case " $* " in *" $name "*) ;; *) continue;; esac
     for i in 0 1 2 3; do
-      arm=${arms[$(( (i + r - 1) % 4 ))]}
+      arm=${arms[$(( (i + r - 1 + ${FIRST:-0}) % 4 ))]}
       cd $arm
       if [ $what = build ]; then cmd=(build $module $entry -o $O/so/$name-$arm.so --certify)
       else cmd=(certify $module $entry); fi
