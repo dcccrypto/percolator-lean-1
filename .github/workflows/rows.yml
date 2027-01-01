@@ -22,4 +22,4 @@ jobs:
         run: |
           set -euo pipefail
           for f in ../kit/extra/*.rs; do cat "$f" >> "svm-runner/src/$(basename "$f")"; done
-          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=1 rows_
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture rows_

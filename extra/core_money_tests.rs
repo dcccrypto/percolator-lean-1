@@ -133,18 +133,54 @@ fn play(p: Plan) -> i64 {
     lost
 }
 
+/// The same seven ways for a pair of this size. Each size is a test of its own, so they run side by side.
+fn up_with(pair: u64, half: u8) {
+    let base = Plan { pair, ..Plan::of("up.pair.all-inside") };
+    if half == 0 {
+        play(base);
+        play(Plan { name: "up.pair.quarter-inside", inside: 12_500 * U, ..base });
+        play(Plan { name: "up.pair.17pc-inside.stop-12pc", inside: 8_500 * U, stop: 6_000 * U, ..base });
+    } else {
+        play(Plan { name: "up.pair.fee-10pc", fee_bps: 1000, customer_money: 6 * K, ..base });
+        play(Plan { name: "up.pair.guard", guard: 50 * K, ..base });
+        play(Plan { name: "up.pair.big-buffer", buffer: 1_000 * K, stay_bps: 10_000, ..base });
+    }
+}
+
 #[test]
-fn rows_a_maker_up() {
+fn rows_a_maker_up_100_0() {
+    up_with(100, 0);
+}
+
+#[test]
+fn rows_a_maker_up_100_1() {
+    up_with(100, 1);
+}
+
+#[test]
+fn rows_a_maker_up_400_0() {
+    up_with(400, 0);
+}
+
+#[test]
+fn rows_a_maker_up_400_1() {
+    up_with(400, 1);
+}
+
+#[test]
+fn rows_a_maker_up_1000_0() {
+    up_with(1000, 0);
+}
+
+#[test]
+fn rows_a_maker_up_1000_1() {
+    up_with(1000, 1);
+}
+
+#[test]
+fn rows_a_maker_up_alone() {
     let base = Plan::of("up.alone");
     play(base);
-    for pair in [100, 400, 1_000] {
-        play(Plan { name: "up.pair.all-inside", pair, ..base });
-        play(Plan { name: "up.pair.quarter-inside", pair, inside: 12_500 * U, ..base });
-        play(Plan { name: "up.pair.17pc-inside.stop-12pc", pair, inside: 8_500 * U, stop: 6_000 * U, ..base });
-        play(Plan { name: "up.pair.fee-10pc", pair, fee_bps: 1000, customer_money: 6 * K, ..base });
-        play(Plan { name: "up.pair.guard", pair, guard: 50 * K, ..base });
-        play(Plan { name: "up.pair.big-buffer", pair, buffer: 1_000 * K, stay_bps: 10_000, ..base });
-    }
     play(Plan { name: "up.alone.quarter-inside", inside: 12_500 * U, ..base });
     play(Plan { name: "up.alone.17pc-inside.stop-12pc", inside: 8_500 * U, stop: 6_000 * U, ..base });
 }
