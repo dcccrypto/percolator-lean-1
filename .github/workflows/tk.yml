@@ -1,0 +1,35 @@
+name: tk-0101
+on: { push: { branches: ["ci/tk-0101"] } }
+permissions: { contents: read }
+env:
+  MAIN: 6caf145ebb0e9de8abf6ab0d97bf6adb0f9dd6d0
+jobs:
+  tk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kitco }
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q $MAIN
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 12G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw; free -g | head -3
+      - uses: actions/cache/restore@v4
+        with: { path: w/.lake, key: "full-core-${{ env.MAIN }}-v1" }
+      - name: report
+        working-directory: w
+        run: |
+          mods=$(grep -h '^import Percolator' ../kitco/kit/Machine.lean | sed 's/import //')
+          time timeout 19000 lake build $mods 2>&1 | grep -vE "^(✔|ℹ)" | tail -20
+          cp ../kitco/kit/Machine.lean .
+          echo "===== report A ====="
+          lake env lean Machine.lean 2>&1 | tail -20
+      - name: patch
+        working-directory: w
+        run: git apply -v ../kitco/kit/a.patch
+      - name: check
+        working-directory: w
+        run: |
+          time timeout 19000 lake build Percolator.Core.Proofs.TakeoverCalls Percolator.Core.Proofs.TakeoverCallWorks Percolator.Core.Proofs.TakeoverExamples 2>&1 | grep -vE "^(✔|ℹ)" | tail -30
+          cp ../kitco/kit/CheckA.lean .
+          echo "===== report B ====="
+          lake env lean CheckA.lean 2>&1 | tail -40
