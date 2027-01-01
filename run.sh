@@ -23,6 +23,7 @@ if [ -n "$lib" ]; then
   t build 7200 lake build lean-svm || { tail -30 "$O/build.log"; exit 1; }
 fi
 
+[ "$what" = tool ] && { command -v gdb || { sudo apt-get update -q && sudo apt-get install -y -q gdb; }; } > "$O/gdb.log" 2>&1 || true
 if [ "$what" = kernel ]; then
   say "$(PARALLEL=2 MIN_GB=6 timeout 18000 bash scripts/check-certify-kernel.sh 2>&1 | tee "$O/kernel.log" | grep -E 'FAIL|OK|certified|ChainRefines')"
   exit 0

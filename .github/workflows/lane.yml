@@ -20,7 +20,7 @@ jobs:
       - name: more memory
         run: |
           f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
-          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; nproc; free -g; command -v gdb || sudo apt-get install -y -q gdb > /dev/null
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; nproc; free -g
       - run: bash kit/run.sh ${{ matrix.leg }}
         timeout-minutes: 325
       - if: always()
