@@ -1,0 +1,41 @@
+name: rows-0101
+on: { push: { branches: ["ci/rows-0101"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f, path: src, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
+      - uses: actions/download-artifact@v4
+        with: { name: built, path: src/build, run-id: 53010529719, github-token: "${{ github.token }}" }
+      - name: compile the pool program of the listed hash
+        working-directory: src
+        run: |
+          set -euo pipefail
+          rm -f build/reward_module.so
+          awk "/<<'EOF'\$/{f=1;next} /^EOF\$/{f=0} f" scripts/build-and-test.sh | grep -E "build/buffer_pools\.so" > ../cmds
+          cat ../cmds; test "$(wc -l < ../cmds)" = 1
+          lake build $(awk '{print $2}' ../cmds) lean-svm:lean-svm
+          d=.lake/packages/lean-svm/.lake/build
+          while read -r line; do
+            echo "== $line"
+            LEAN_PATH="$d/lib/lean:.lake/build/lib/lean" "$d/bin/lean-svm" $line < /dev/null | tail -3
+          done < ../cmds
+          for f in percolator.so buffer_pools.so; do h=$(sha256sum build/$f | cut -d' ' -f1); echo "HASH $f $h"; grep "\"$f\"" -A1 programs.json | grep -q "$h"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: built, path: src/build/*.so }
+      - name: rows
+        working-directory: src
+        run: |
+          set -euo pipefail
+          for f in ../kit/extra/*.rs; do cat "$f" >> "svm-runner/src/$(basename "$f")"; done
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- --nocapture --test-threads=1 rows_ a_share_worth_less_than_a_thousandth an_empty_market_ends
