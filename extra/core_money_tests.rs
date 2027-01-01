@@ -333,3 +333,157 @@ fn rows_another_coin() {
     let some = w.owner(11 * U);
     println!("ROW coin.11-got-out: buys 1 contract of 100: {:?}", w.trade(mkt, &some, &rich, U));
 }
+
+// ---- second part: how small a pair may be, leaving after a cut, a portfolio after its end, a coin behind a front ----
+
+/// Small pairs beside a maker with everything inside, and with a quarter.
+fn small_pairs(inside: u64) {
+    for pair in [5, 10, 25, 50] {
+        play(Plan { pair, inside, ..Plan::of(if inside == 50 * K { "small.all-inside" } else { "small.quarter-inside" }) });
+    }
+}
+
+#[test]
+fn rows_b_small_pairs_all() {
+    small_pairs(50 * K);
+}
+
+#[test]
+fn rows_b_small_pairs_quarter() {
+    small_pairs(12_500 * U);
+}
+
+/// The maker is long against a short customer. A pair beside them: the short one goes broke and the long side is cut.
+/// Then the customer leaves: the maker has to take the other side of what is left. Then the price runs on.
+fn leaves(name: &str, pair: u64, inside: u64, leave_at: u64, stop: u64) {
+    let mut w = World::new();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500, ..w.terms() };
+    let mkt = w.market_with(&terms);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+    let (maker, cust) = (w.owner(inside), w.owner(30 * K));
+    w.trade(mkt, &maker, &cust, 100 * U).unwrap();
+    let mut others = vec![];
+    if pair > 0 {
+        let each = pair * 100 * 2_010 / 10_000 * U + U;
+        let (bob, carl) = (w.owner(each), w.owner(each));
+        w.trade(mkt, &carl, &bob, pair * U).unwrap();
+        others = vec![bob, carl];
+    }
+    while !step(&mut w, mkt, leave_at) {}
+    let before = worth(&w, &maker, mkt);
+    let r = w.trade(mkt, &cust, &maker, 100 * U).map(|_| ());
+    let mut note = format!("at {} the maker held {} long, the customer leaves with all 100: {r:?}", d(leave_at), d(before));
+    if r.is_err() {
+        let most = (1..100).rev().find(|n| w.trade(mkt, &cust, &maker, n * U).is_ok());
+        note += &format!(", in one piece it gets out {most:?}");
+    }
+    note += &format!(", then the maker holds {} (long {})", d(worth(&w, &maker, mkt)), w.of_position(&maker, mkt, "side") == 1);
+    for _ in 0..600 {
+        if step(&mut w, mkt, PRICE * 10) || w.units(&maker, mkt) == 0 {
+            break;
+        }
+    }
+    let m = 50 * K - inside + has(&w, &maker, mkt);
+    println!("ROW leaves.{name}: pair {pair}, maker 50000 -> {} (lost {:.1} %), others {}, customer 30000 -> {}, price {}; {note}; stop {stop}",
+        d(m), (1.0 - m as f64 / (50 * K) as f64) * 100.0,
+        d(others.iter().map(|o| has(&w, o, mkt)).sum()), d(has(&w, &cust, mkt)), d(w.of_market(mkt, "markPrice")));
+}
+
+#[test]
+fn rows_b_leaves() {
+    for pair in [0, 100, 1_000] {
+        leaves("all-inside", pair, 50 * K, 125 * U, 0);
+        leaves("quarter-inside", pair, 12_500 * U, 125 * U, 0);
+    }
+    for at in [150, 200, 250] {
+        leaves("quarter-inside", 1_000, 12_500 * U, at * U, 0);
+        leaves("quarter-inside", 0, 12_500 * U, at * U, 0);
+    }
+}
+
+/// A portfolio that a bankruptcy emptied: a stranger comes first, or the maker pays in and goes on.
+#[test]
+fn rows_b_after_its_end() {
+    for stranger_first in [true, false] {
+        let mut w = World::new();
+        let terms = Terms { im_bps: 2000, mm_bps: 1000, ..w.terms() };
+        let mkt = w.market_with(&terms);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+        let (maker, cust, far) = (w.owner(2_100 * U), w.owner(4 * K), w.owner(50 * K));
+        w.trade(mkt, &cust, &maker, 100 * U).unwrap();
+        w.trade(mkt, &far, &cust, 100 * U).unwrap();
+        while w.units(&maker, mkt) > 0 {
+            step(&mut w, mkt, 200 * U);
+        }
+        let close = w.close_emptied_ix(maker.pfl, cust.kp.pubkey());
+        if stranger_first {
+            println!("ROW after-its-end: a stranger closes the emptied portfolio: {:?}", w.send(close.clone(), &[]));
+        }
+        let more = create_tok_acc(&mut w.svm, &w.mint, &maker.kp.pubkey(), 5 * K);
+        let r = w.send(w.pay_ix(DEPOSIT, maker.pfl, maker.kp.pubkey(), more, 3 * K), &[&maker.kp]).map(|_| ());
+        println!("ROW after-its-end: the maker pays in (stranger first {stranger_first}): {r:?}");
+        if r.is_ok() {
+            println!("ROW after-its-end: with money in it a stranger closes it: {:?}", w.send(close, &[]));
+            let dead = w.send(w.clear_ix(mkt, far.pfl), &[]).map(|_| ());
+            let fresh = w.owner(5 * K);
+            println!("ROW after-its-end: clears the dead side {dead:?}, the maker sells again: {:?}", w.trade(mkt, &fresh, &maker, 10 * U));
+        }
+    }
+}
+
+/// A DEX on a coin of a front: dollars in, coins minted, paid into the Core, and back. The front's key stands for its program.
+#[test]
+fn rows_b_a_coin_behind_a_front() {
+    let mut w = World::new();
+    let front = w.admin.insecure_clone(); // the coin's mint authority here
+    let mkt = w.market();
+    let usdc = Address::new_unique();
+    let data = make_spl_mint(6, 100_000_000 * U, &Keypair::new().pubkey());
+    w.svm.set_account(usdc, Account { lamports: 10_000_000, data, owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+    let user = Keypair::new();
+    let dollars = create_tok_acc(&mut w.svm, &usdc, &user.pubkey(), K);
+    let chest = create_tok_acc(&mut w.svm, &usdc, &front.pubkey(), 0);
+    let till = create_tok_acc(&mut w.svm, &w.mint, &front.pubkey(), 0);
+    let pfl = create_prog_acc_kp(&mut w.svm, &w.core, size("Portfolio") + MAX_LEGS * size("Leg"));
+    w.send(w.new_portfolio_ix(pfl.pubkey(), front.pubkey()), &[&pfl, &front]).unwrap();
+    let token = |op: u8, amount: u64, a: Address, b: Address, who: Address| Instruction {
+        program_id: TOKEN_PROGRAM_ID,
+        accounts: vec![AccountMeta::new(a, false), AccountMeta::new(b, false), AccountMeta::new_readonly(who, true)],
+        data: [&[op][..], &amount.to_le_bytes()].concat(),
+    };
+    let coin = w.mint;
+    let amount = 500 * U;
+    let plain = w.owner(amount);
+    let r = w.withdraw(&plain, amount);
+    println!("ROW front.core-alone: take out {r:?}");
+    let back = w.pay_ix(DEPOSIT, plain.pfl, plain.kp.pubkey(), plain.tok, amount);
+    println!("ROW front.core-alone: pay in {:?}", w.send(back, &[&plain.kp]));
+    let pay_in = [token(3, amount, dollars, chest, user.pubkey()), token(7, amount, coin, till, front.pubkey()),
+        w.pay_ix(DEPOSIT, pfl.pubkey(), front.pubkey(), till, amount)];
+    println!("ROW front.pay-in: {:?}", w.send_all(&pay_in, &[&user, &front]));
+    println!("ROW front.pay-in: chest {}, till {}, portfolio {}", d(token_amount(&w.svm, &chest)), d(token_amount(&w.svm, &till)),
+        d(w.of_portfolio(pfl.pubkey(), "capital")));
+    let pay_out = [w.pay_ix(WITHDRAW, pfl.pubkey(), front.pubkey(), till, amount), token(8, amount, till, coin, front.pubkey()),
+        token(3, amount, chest, dollars, front.pubkey())];
+    println!("ROW front.pay-out: {:?}", w.send_all(&pay_out, &[&front]));
+    println!("ROW front.pay-out: chest {}, till {}, user {}", d(token_amount(&w.svm, &chest)), d(token_amount(&w.svm, &till)),
+        d(token_amount(&w.svm, &dollars)));
+    let _ = mkt;
+}
+
+/// A market that a stranger makes in the same DEX, with a fee: who gets the fees that two of the front's own portfolios pay there.
+#[test]
+fn rows_b_a_strangers_market() {
+    let mut w = World::new();
+    let stranger = Keypair::new();
+    w.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, trade_fee_bps: 1000, reward_recipient: stranger.pubkey(), ..w.terms() };
+    let mkt = w.market_with(&terms);
+    let (a, b) = (w.owner(10 * K), w.owner(10 * K));
+    w.trade(mkt, &a, &b, 100 * U).unwrap();
+    let tok = create_tok_acc(&mut w.svm, &w.mint, &stranger.pubkey(), 0);
+    let accrued = w.of_market(mkt, "rewardAccrued");
+    let ix = ix_claim_reward(w.core, w.dex, mkt, stranger.pubkey(), tok, w.mint, w.vault, TOKEN_PROGRAM_ID, accrued);
+    let r = w.send(ix, &[&stranger]);
+    println!("ROW strangers-market: fees {}, the stranger claims {r:?} and has {} coins", d(accrued), d(token_amount(&w.svm, &tok)));
+}
