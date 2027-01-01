@@ -45,7 +45,7 @@ jobs:
           sha256sum build/ewma_oracle.so | tee ../clean.sha
           cd svm-runner
           echo "== clean build, compile check ==" > ../../bench.txt
-          BUDGET=400 SEEDS=5 POP=8 cargo +1.97.1 test --release search_b::bench_liveness_directed_vs_random -- --exact --nocapture >> ../../bench.txt 2>&1 || echo "bench(clean) returned nonzero" >> ../../bench.txt
+          BUDGET=1500 SEEDS=5 POP=8 cargo +1.97.1 test --release search_b::bench_liveness_directed_vs_random -- --exact --nocapture >> ../../bench.txt 2>&1 || echo "bench(clean) returned nonzero" >> ../../bench.txt
           if cargo +1.97.1 test --release ewma_crank_tests::a_market_under_a_penny_can_be_wound_down -- --exact --nocapture > ../../judge_clean.txt 2>&1; then echo "CLEAN shipped-judge PASS" >> ../../bench.txt; else echo "CLEAN shipped-judge FAIL" >> ../../bench.txt; fi
           echo "clean step done"
       - name: variant-A .so + bench + judge
@@ -60,7 +60,7 @@ jobs:
           sha256sum build/ewma_oracle.so | tee ../varA.sha
           cd svm-runner
           echo "== variant-A (bug present) ==" >> ../../bench.txt
-          BUDGET=400 SEEDS=5 POP=8 cargo +1.97.1 test --release search_b::bench_liveness_directed_vs_random -- --exact --nocapture >> ../../bench.txt 2>&1 || echo "bench(varA) returned nonzero" >> ../../bench.txt
+          BUDGET=1500 SEEDS=5 POP=8 cargo +1.97.1 test --release search_b::bench_liveness_directed_vs_random -- --exact --nocapture >> ../../bench.txt 2>&1 || echo "bench(varA) returned nonzero" >> ../../bench.txt
           if cargo +1.97.1 test --release ewma_crank_tests::a_market_under_a_penny_can_be_wound_down -- --exact --nocapture > ../../judge_varA.txt 2>&1; then echo "VARIANT-A shipped-judge PASS (no detect)" >> ../../bench.txt; else echo "VARIANT-A shipped-judge FAIL = detected" >> ../../bench.txt; fi
           echo "variant-A step done"
       - uses: actions/cache/save@v4

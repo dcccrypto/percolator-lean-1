@@ -49,10 +49,13 @@ struct Genome {
 
 impl Genome {
     fn random(r: &mut Rng) -> Genome {
+        // log-uniform start over [$0.01 .. ~$1.1M]: realistic token prices, sub-penny is a rare tail.
+        let k = r.below(41); // exponent, 0..40
+        let span = if k >= 63 { u64::MAX } else { 1u64 << k };
         Genome {
-            start_price: PENNY + r.below(1_000_000_000), // $0.01 .. ~$1000
-            n_steps: 1 + r.below(60),
-            down_num: 200 + r.below(1000),
+            start_price: PENNY + r.below(span),
+            n_steps: 1 + r.below(200),   // a determined player CAN crash far; each crank is ~0.8%
+            down_num: 200 + r.below(820), // 0.2x..1.02x per step (mostly down)
             wait_each: 1 + r.below(8),
             open_pos: r.below(2),
         }
@@ -115,13 +118,8 @@ fn play(g: &Genome) -> Outcome {
         publish(&mut w, live, publisher, price);
         let _ = w.send(crank.clone(), &[]);
     }
-    // judge pushes the last bit to the exact floor with sub-penny feeds (fixed, bounded)
-    for _ in 0..40 {
-        if mark(&w, m) == PENNY { break; }
-        w.wait(2);
-        publish(&mut w, live, publisher, PENNY / 2);
-        let _ = w.send(crank.clone(), &[]);
-    }
+    // reaching the exact floor is the PLAYER's burden (no judge-side push): an EWMA mark moves
+    // ~0.8%/crank, so only a start near $0.01 or a long deliberate crash gets there.
     let at_floor = mark(&w, m) == PENNY;
     // judge: wait WELL past staleness, one sub-penny crank (fixed/clean: refused; buggy: accepted =
     // fresh again), then an honest holder tries to exit.
