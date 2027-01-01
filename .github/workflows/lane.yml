@@ -1,0 +1,27 @@
+name: lsvm-0101
+on: { push: { branches: ["ci/lsvm-0101"] } }
+permissions: { contents: read }
+env:
+  OLD: 7f545795dafe1424c436162726da5c09634775c0
+  NEW: ec4f3734281df65f949f94ce5dfb5b9945a4add7
+jobs:
+  lane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [small-old, small-new, kernel-new, nine-old, nine-new, addons-old, addons-new]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit, persist-credentials: false }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: more memory
+        run: |
+          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
+          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f; nproc; free -g
+      - run: bash kit/run.sh ${{ matrix.leg }}
+        timeout-minutes: 325
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.leg }}", path: out }
