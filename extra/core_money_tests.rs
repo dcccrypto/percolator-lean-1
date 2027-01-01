@@ -487,3 +487,150 @@ fn rows_b_a_strangers_market() {
     let r = w.send(ix, &[&stranger]);
     println!("ROW strangers-market: fees {}, the stranger claims {r:?} and has {} coins", d(accrued), d(token_amount(&w.svm, &tok)));
 }
+
+// ---- third part: the price key waits at the maker's stop, and what then ends the wait ----
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Then {
+    /// No price comes any more: the market ends, by calls that nobody signs.
+    End,
+    /// The maker takes out all that its position does not need for its initial margin, and the price goes on.
+    LetGo,
+}
+
+/// Like `play`, but after the stop the price stands while the maker still holds a position. `first`: what sets it up.
+fn waits(name: &str, pair: u64, takes: bool, leave_at: Option<u64>, then: Then) {
+    let mut w = World::new();
+    let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500, ..w.terms() };
+    let mkt = w.market_with(&terms);
+    w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+    let all = 50 * K;
+    let (maker, cust) = (w.owner(all), w.owner(if takes { 2_050 * U } else { 30 * K }));
+    // the customer is long, and short where it leaves early
+    let r = if leave_at.is_some() { w.trade(mkt, &maker, &cust, 100 * U) } else { w.trade(mkt, &cust, &maker, 100 * U) };
+    r.unwrap();
+    let mut others = vec![];
+    let mut put = 0;
+    if pair > 0 {
+        let each = pair * 100 * 2_010 / 10_000 * U + U;
+        let (bob, carl) = (w.owner(each), w.owner(each));
+        w.trade(mkt, &carl, &bob, pair * U).unwrap();
+        others = vec![bob, carl];
+        put = 2 * each;
+    }
+    if takes {
+        others.push(w.owner(30 * K));
+        put += 30 * K;
+        while !step(&mut w, mkt, 70 * U) {
+            if w.units(&cust, mkt) > 0 {
+                let _ = w.takeover(mkt, &cust, &others[0]);
+            }
+        }
+    }
+    if let Some(at) = leave_at {
+        while !step(&mut w, mkt, at) {}
+        w.trade(mkt, &cust, &maker, 100 * U).unwrap();
+    }
+    let (mut outside, mut steps, mut note) = (0, 0, String::new());
+    let mut let_go = false;
+    for _ in 0..700 {
+        let there = step(&mut w, mkt, PRICE * 10);
+        steps += 1;
+        let has_now = outside + has(&w, &maker, mkt);
+        if has_now + 8_500 * U <= all && !let_go {
+            let n = worth(&w, &cust, mkt).min(worth(&w, &maker, mkt));
+            if n > 0 && leave_at.is_none() {
+                w.trade(mkt, &maker, &cust, n).unwrap();
+            }
+            note = format!("stop after {steps} steps at price {}, maker has {} and still holds {}",
+                d(w.of_market(mkt, "markPrice")), d(has_now), d(worth(&w, &maker, mkt)));
+            if w.units(&maker, mkt) == 0 || then == Then::End {
+                break;
+            }
+            w.refresh(maker.pfl);
+            let spare = w.money(&maker).saturating_sub(w.of_portfolio(maker.pfl, "totalIm"));
+            let r = w.withdraw(&maker, spare).map(|_| ());
+            note += &format!(", takes out {}: {r:?}", d(spare));
+            outside = if r.is_ok() { spare } else { 0 };
+            let_go = true;
+        }
+        if there || w.units(&maker, mkt) == 0 {
+            break;
+        }
+    }
+    if then == Then::End && w.units(&maker, mkt) > 0 {
+        w.wait(1_501);
+        let r14 = w.send(w.market_ix(START_WIND_DOWN, mkt), &[]).map(|_| ());
+        for _ in 0..3 {
+            for pfl in w.portfolios.clone() {
+                let _ = w.send(w.whole_portfolio_ix(vec![10], pfl), &[]);
+                let _ = w.send(w.clear_ix(mkt, pfl), &[]);
+            }
+        }
+        w.wait(1);
+        let r16 = w.send(w.market_ix(RESOLVE, mkt), &[]).map(|_| ());
+        for pfl in w.portfolios.clone() {
+            if w.position(pfl, mkt).is_some() {
+                let _ = w.send(w.claim_ix(mkt, pfl), &[]);
+            }
+        }
+        note += &format!("; wind-down {r14:?}, resolve {r16:?}");
+        outside = w.money(&maker);
+        note += &format!(", the maker takes out {}: {:?}", d(outside), w.withdraw(&maker, outside).map(|_| ()));
+    }
+    let m = outside + has(&w, &maker, mkt);
+    println!("ROW waits.{name}.{then:?}: pair {pair}, maker 50000 -> {} (lost {:.1} %), others {} -> {}, customer -> {}, buffer {}, \
+        status {}, price {}; {note}", d(m), (1.0 - m as f64 / all as f64) * 100.0, d(put),
+        d(others.iter().map(|o| has(&w, o, mkt)).sum()), d(has(&w, &cust, mkt)), d(w.of_market(mkt, "bankruptcyBuffer")),
+        w.of_market(mkt, "status"), d(w.of_market(mkt, "markPrice")));
+    w.check();
+}
+
+fn waits_all(then: Then) {
+    waits("alone", 0, false, None, then);
+    for pair in [25, 100, 400, 1_000] {
+        waits("pair", pair, false, None, then);
+    }
+    waits("takeover", 0, true, None, then);
+    for pair in [100, 1_000] {
+        waits("customer-leaves", pair, false, Some(125 * U), then);
+    }
+}
+
+#[test]
+fn rows_c_waits_then_end() {
+    waits_all(Then::End);
+}
+
+#[test]
+fn rows_c_waits_then_let_go() {
+    waits_all(Then::LetGo);
+}
+
+/// A full market: two customers close with each other and two others open, in one transaction. And a customer who is closed broke.
+#[test]
+fn rows_c_a_full_market_again() {
+    let start = || {
+        let mut w = World::new();
+        let terms = Terms { im_bps: 2000, mm_bps: 1000, liq_fee_bps: 50, trade_fee_bps: 10, max_staleness: 1500,
+            max_oi: 100 * U, ..w.terms() };
+        let mkt = w.market_with(&terms);
+        w.donate(DEPOSIT_BANKRUPTCY_BUFFER, mkt, 5 * K);
+        let (l, s) = (w.owner(25 * K), w.owner(25 * K));
+        w.trade(mkt, &l, &s, 100 * U).unwrap();
+        let (ann, bob) = (w.owner(1_010 * U), w.owner(1_010 * U));
+        w.trade(mkt, &ann, &l, 50 * U).unwrap();
+        w.trade(mkt, &s, &bob, 50 * U).unwrap();
+        (w, mkt, l, s, ann, bob)
+    };
+    let (mut w, mkt, _l, _s, ann, bob) = start();
+    let (x, y) = (w.owner(5 * K), w.owner(5 * K));
+    let leave = w.trade_ix(mkt, &bob, &ann, 50 * U, 0);
+    let enter = w.trade_ix(mkt, &x, &y, 50 * U, 0);
+    println!("ROW full2.two-customers-make-room: {:?}", w.send_all(&[leave], &[&bob.kp, &ann.kp]));
+    println!("ROW full2.two-others-open: {:?}, hold {}", w.send_all(&[enter], &[&x.kp, &y.kp]), d(worth(&w, &x, mkt)));
+    let (mut w, mkt, l, s, ann, bob) = start();
+    while !step(&mut w, mkt, 125 * U) {}
+    println!("ROW full2.a-broke-customer: long side {} short side {} ann {} bob {}", d(worth(&w, &l, mkt)), d(worth(&w, &s, mkt)),
+        d(worth(&w, &ann, mkt)), d(worth(&w, &bob, mkt)));
+}
