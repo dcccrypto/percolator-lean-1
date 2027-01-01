@@ -5,31 +5,6 @@ env:
   MAIN: 01a93dd3c529a0e342ade84b0f5f1d5e8ed68d4f
   SVM: dc85e2113fdbaa62a9db63305786359279913c48
 jobs:
-  chainlink:
-    name: chainlink port on main
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: kitco }
-      - run: cp -r kitco/kit kit
-      - run: git clone -q https://github.com/aeyakovenko/percolator-lean src && git -C src checkout -q $MAIN
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: more memory
-        run: |
-          f=/mnt/more; sudo fallocate -l 24G $f || { f=/more; sudo fallocate -l 16G $f; }
-          sudo chmod 600 $f && sudo mkswap $f && sudo swapon $f
-      - name: his gate with our port
-        working-directory: src
-        run: |
-          git apply ../kit/488c.patch && git diff --stat | tail -3
-          sed -i -e 's/\b464\b/456/g' -e 's/vec!\[0u8; 101\]/vec![0u8; 100]/g' svm-runner/src/chainlink_unix_age_tests.rs
-          sed -i 's#^python3 -B scripts/check_certified_artifacts.py --check-build-dir build#python3 -B ../kit/rehash.py#' scripts/build-and-test.sh
-          bash scripts/build-and-test.sh > /tmp/gate.log 2>&1 || { tail -150 /tmp/gate.log; exit 1; }
-          grep -E '^(===|HASH|test result)|FAILED|panicked' /tmp/gate.log
-      - name: repro 488 with the port
-        working-directory: src
-        run: bash ../kit/repro.sh 488p
   flag:
     name: svm 283 FlagJoin
     runs-on: ubuntu-latest
@@ -45,33 +20,9 @@ jobs:
         run: |
           cp ../kit/FlagJoin.lean Examples/
           lake build LeanSVM LeanSVM.Compiler.CertKernel 2>&1 | tail -3
-          echo "##### MAIN"; lake env lean Examples/FlagJoin.lean > /tmp/m.log 2>&1; echo "##### main exit $?"; grep -E -A6 "values differ|: error|^error" /tmp/m.log | head -30
+          echo "##### MAIN"; lake env lean Examples/FlagJoin.lean > /tmp/m.log 2>&1 || rc=$?; echo "##### main exit ${rc:-0}"; grep -E -A8 "values differ|: error|^error" /tmp/m.log | head -30 || true
           git config user.email ci@example.invalid; git config user.name ci
           git fetch -q https://github.com/dcccrypto/lean-svm 489c754a165f988fcfa00b8348aad4e50e5a366c
           git merge --no-edit FETCH_HEAD | tail -3
           lake build LeanSVM LeanSVM.Compiler.CertKernel LeanSVM.Verify.MeaningJoinTest 2>&1 | tail -3
-          echo "##### PORT"; lake env lean Examples/FlagJoin.lean > /tmp/p.log 2>&1; echo "##### port exit $?"; grep -E -A6 "values differ|: error|^error" /tmp/p.log | head -30
-  probe180:
-    name: svm 180 transaction check
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: kitco }
-      - run: cp -r kitco/kit kit
-      - run: git clone -q https://github.com/aeyakovenko/lean-svm svm && git -C svm checkout -q $SVM
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: the programs of ModelGaps through executeAgaveTxnWithStatus
-        working-directory: svm
-        run: |
-          set -o pipefail
-          python3 - <<'PY'
-          src = open('Examples/ModelGaps.lean').read().rstrip().split('\n')
-          probe = open('../kit/probe180.lean').read().rstrip().split('\n')
-          i = len(src) - 1
-          while i > 0 and not src[i].startswith('end '): i -= 1
-          if i == 0: i = len(src)
-          open('Examples/Probe180.lean', 'w').write('\n'.join(src[:i] + probe + [''] + src[i:]) + '\n')
-          PY
-          lake build lean-svm Examples.ModelGaps 2>&1 | tail -3
-          lake env lean Examples/Probe180.lean 2>&1 | grep -E "PROBE180|error" 
+          echo "##### PORT"; lake env lean Examples/FlagJoin.lean > /tmp/p.log 2>&1 || rc2=$?; echo "##### port exit ${rc2:-0}"; grep -E -A8 "values differ|: error|^error" /tmp/p.log | head -30 || true
