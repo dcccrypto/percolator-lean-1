@@ -120,6 +120,7 @@ fn rows_a_wallet_without_money() {
     w.refresh(vic.pfl);
     let r = w.takeover(mkt, &vic, &none);
     rows_say("no-money-no-takeover", r.is_err(), format!("thin seat has {}: {r:?}", w.money(&vic)));
-    let r = w.takeover(mkt, &vic, &rich);
-    println!("ROW NOTE the same takeover by somebody with money: {r:?}");
+    let fresh = w.owner(1_000 * U);
+    let r = w.takeover(mkt, &vic, &fresh);
+    rows_say("the-same-takeover-with-money", r.is_ok() && w.units(&fresh, mkt) > 0, format!("{r:?}, took {}", w.units(&fresh, mkt)));
 }
