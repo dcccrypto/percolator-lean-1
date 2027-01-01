@@ -1,0 +1,32 @@
+name: abs-0101
+on: { push: { branches: ["ci/abs-0101"] } }
+permissions: { contents: read }
+env:
+  MAIN: 6caf145ebb0e9de8abf6ab0d97bf6adb0f9dd6d0
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kitco }
+      - run: git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q $MAIN
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with: { path: w/.lake, key: "pages-${{ env.MAIN }}-v1" }
+      - name: build
+        working-directory: w
+        run: |
+          mods=$(grep -h '^import Percolator' ../kitco/kit/Abs.lean | sed 's/import //')
+          time lake build $mods 2>&1 | tail -15
+      - name: run
+        working-directory: w
+        run: |
+          cp ../kitco/kit/*.lean .
+          time lake env lean Abs.lean 2>&1 | tail -150
+      - name: pack
+        if: always()
+        run: tar -C w -cf - .lake | zstd -q -3 -T0 -o lake.tzst && ls -la lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lake-pages, path: lake.tzst, retention-days: 5, compression-level: 0 }
