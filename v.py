@@ -56,6 +56,14 @@ V.update({
  "n5": [(C+"CreateMarket.lean", "t.mmBps + t.maxMoveBps + bpsUp (t.mmBps * t.maxMoveBps) <= t.imBps", "t.mmBps + t.maxMoveBps + 0 * bpsUp (t.mmBps * t.maxMoveBps) <= t.imBps")],
  "n6": [("Percolator/Oracle/Impl/Ewma.lean", "def MAX_STOOD : UInt64 := 1_000_000_000_000_000_000", "def MAX_STOOD : UInt64 := 1_000_000")],
 })
+# a11r: a thousand dollars more, and the proof script that spells the number out follows (no page is touched)
+H = "Percolator/Core/Proofs/TakeoverHelps.lean"
+V["a11r"] = [(C+"Takeover.lean", "then 6 else 6 + 2", "then 1000000006 else 1000000006 + 2"),
+ (H, ": Nat := 6 + if cut", ": Nat := 1000000006 + if cut"),
+ (H, "show (6 : UInt64).toNat = 6 from rfl", "show (1000000006 : UInt64).toNat = 1000000006 from rfl")]
+# after round 1: one cap alone, and the funding cap as large as its 16 bits allow
+V["a20s"] = [("Percolator/Oracle/Impl/Formats.lean", ":= 9_000", ":= 18_000")]
+V["a19m"] = [("Percolator/Layout.lean", ":= 1_000         -- hard", ":= 65_535        -- hard")]
 if __name__ == "__main__":
     root = pathlib.Path(sys.argv[2])
     for f, old, new in V[sys.argv[1]]:

@@ -1,8 +1,8 @@
 name: x-0102
-on: { push: { branches: ["ci/x-0102c"] } }
+on: { push: { branches: ["ci/x-0102t"] } }
 permissions: { contents: read, actions: read }
-concurrency: { group: x-0102c, cancel-in-progress: false }
-env: { MAIN: 2c18d442 }
+concurrency: { group: x-0102t, cancel-in-progress: false }
+env: { MAIN: 430196c4 }
 jobs:
   x:
     runs-on: ubuntu-latest
@@ -12,21 +12,19 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { n: 1, v: "n3 n1" }
-          - { n: 2, v: "n4 n2 n6" }
-          - { n: 3, v: "n5" }
+          - { n: t, v: "base a19 a20s" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
-        with: { name: warm, run-id: 53318301383, github-token: "${{ github.token }}" }
+        with: { name: warm, run-id: 53309782796, github-token: "${{ github.token }}" }
       - run: tar -I zstd -xf w.tzst && rm w.tzst
       - run: |
           curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo fallocate -l 14G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
-      - run: bash run.sh ${{ matrix.v }}
+      - run: bash tests.sh ${{ matrix.v }}
       - name: seal
         if: always()
         run: |
