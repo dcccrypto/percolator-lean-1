@@ -1,0 +1,9 @@
+
+[[lean_lib]]
+name = "Gen"
+globs = ["Gen.+"]
+
+[[lean_exe]]
+name = "lane"
+root = "Lane"
+supportInterpreter = true

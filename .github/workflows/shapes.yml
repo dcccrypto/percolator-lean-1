@@ -1,0 +1,36 @@
+name: shapes
+on: { push: { branches: ["ci/shapes-0102"] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}", EPOCH: "1" }
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: diff }
+      - run: cd diff && cargo build --release 2>&1 | tail -5 && cp target/release/diff ../cmp
+      - uses: actions/upload-artifact@v4
+        with: { name: cmp, path: cmp, retention-days: 7 }
+  shapes:
+    needs: diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: { job: [1, 2, 3, 4, 5, 6, 7, 8], plant: [0], include: [ { job: 90, plant: 1 } ] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with: { name: cmp, path: c }
+      - run: cp c/cmp diff && chmod +x diff && bash kit/tree.sh 9883469e471c ${{ matrix.plant }}
+      - env: { MINS: "${{ matrix.plant == 1 && 15 || 60 }}" }
+        run: bash kit/run.sh ${{ matrix.job }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "res-${{ matrix.job }}", path: res.cms, retention-days: 14 }
