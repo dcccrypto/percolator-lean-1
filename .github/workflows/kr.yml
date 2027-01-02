@@ -1,0 +1,63 @@
+name: kr
+on: { push: { branches: ["ci/kr-0102b"] } }
+permissions: { contents: read }
+env:
+  BASE: 0135f5c79c61e004714d6f171051e82513ccda84
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: toolchain
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          [ -x /usr/bin/time ] || sudo apt-get install -y time
+          nproc; free -h; swapon --show; df -h .
+      - name: build (with swap)
+        run: |
+          sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+          rc=0; /usr/bin/time -v -o build.time lake build --wfail Percolator > build.log 2>&1 || rc=$?
+          tail -5 build.log; grep -E "Elapsed|Maximum resident" build.time; exit $rc
+      - name: swap off for the measurements
+        run: sudo swapoff -a; free -h; swapon --show
+      - name: what each target covers
+        run: |
+          cat > /tmp/cover.lean <<'EOF'
+          import Lean
+          open Lean
+          def main : IO Unit := do
+            initSearchPath (← findSysroot)
+            for t in [`Percolator, `Percolator.Core.Proofs.Program] do
+              let env ← importModules #[{ module := t }] {}
+              let ms := env.header.moduleNames
+              let ours := ms.filter (`Percolator).isPrefixOf
+              IO.println s!"{t}: {ms.size} modules, {ours.size} under Percolator, {env.constants.map₁.size} constants"
+              for n in [`Percolator.Core.Proofs.Program, `Percolator.BufferPools.Proofs.Program,
+                  `Percolator.Reward.Proofs.Program, `Percolator.Verify.TypedCertifiedIndex,
+                  `Percolator.Verify.TypedHygieneCheck] do
+                IO.println s!"  {n}: {ms.contains n}"
+              let dirs := ours.foldl (init := ({} : Std.TreeMap String Nat)) fun m n =>
+                let d := ".".intercalate ((n.toString.splitOn ".").take 2)
+                m.insert d (m.getD d 0 + 1)
+              for (d, k) in dirs do IO.println s!"  dir {d} {k}"
+          EOF
+          lake env lean --run /tmp/cover.lean
+          echo "files under Percolator/ plus the root: $(( $(git ls-files 'Percolator/*.lean' | wc -l) + 1 ))"
+          python3 -B scripts/check_orphans.py | tail -3
+      - name: old default
+        run: |
+          git show $BASE:scripts/check-kernel.sh > /tmp/old.sh
+          rc=0; /usr/bin/time -v -o t0 bash /tmp/old.sh || rc=$?
+          echo "OLD DEFAULT rc=$rc"; grep -E "Elapsed|Maximum resident" t0; exit $rc
+      - name: new default, the script itself
+        if: always()
+        run: |
+          (while sleep 5; do free -m | awk '/^Mem:/{print $3}'; done > used.txt) & s=$!
+          rc=0; /usr/bin/time -v -o t3 ./scripts/check-kernel.sh || rc=$?
+          kill $s
+          echo "NEW DEFAULT rc=$rc"; grep -E "Elapsed|Maximum resident|Swaps" t3
+          echo "highest 'used' memory of the whole runner, MiB: $(sort -n used.txt | tail -1)"; free -h; exit $rc
