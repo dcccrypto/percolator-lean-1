@@ -26,10 +26,9 @@ jobs:
         run: |
           lake build lean-svm:lean-svm 2>&1 | tail -2
           cp ../prebuilt/percolator.so build/
-          while read -r mod entry out extra; do
-            lake build "$mod" 2>&1 | tail -1
-            LEAN_PATH="$LIB:.lake/build/lib/lean" timeout 3000 "$BIN" build "$mod" "$entry" -o "build/$out" --certify $extra 2>&1 | tail -1
-          done < ../game/programs.txt
+          lake build $(cut -d' ' -f1 ../game/programs.txt) 2>&1 | tail -3
+          export LEAN_PATH="$LIB:.lake/build/lib/lean"
+          xargs -P 4 -L 1 bash -c 'timeout 3000 "$BIN" build "$0" "$1" -o "build/$2" --certify "${@:3}" 2>&1 | tail -1' < ../game/programs.txt
           python3 ../game/same.py | tee ../same.txt
       - uses: actions/cache/save@v4
         if: always()
@@ -42,7 +41,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      matrix: { v: [v0, v1, v2, v3, v4, v5, v6, v7] }
+      matrix: { v: [v0, v1, v2, v3, v4, v5, v6, v7, v8, v9] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

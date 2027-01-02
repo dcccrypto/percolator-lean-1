@@ -252,10 +252,12 @@ impl Game {
                 let receipts = (0..3).map(|_| blank(w, bp, 128)).collect();
                 pools.push((Pl { bk, m, key: pool, wait, own: own && j + 1 == n, locked: None, receipts }, cool));
             }
-            let kind = match std::env::var("ORACLE") { Ok(k) => k.parse().unwrap(), _ => r.below(4) as u8 };
+            let penny = d == 0 && j == 0 && env("PENNY", 0) == 1;
+            let start = if penny { 11_000 + r.below(40_000) } else { PRICE };
+            let kind = if penny { 3 } else { match std::env::var("ORACLE") { Ok(k) => k.parse().unwrap(), _ => r.below(4) as u8 } };
             let orc = Feed::new(w, r, m, kind, &mut t);
             w.send(ix_new_market(w.core, w.dex, m, w.mint, orc.0.auth, &t), &[&key]).unwrap();
-            if kind > 0 { orc.2(w); if orc.0.two { orc.0.write(w, orc.0.qfeed, orc.0.qfmt, 1_000_000); } let ix = orc.0.init_ix(w, &orc.1); w.send(ix, &[&orc.3]).unwrap();
+            if kind > 0 { orc.0.publish(w, start); if orc.0.two { orc.0.write(w, orc.0.qfeed, orc.0.qfmt, 1_000_000); } let ix = orc.0.init_ix(w, &orc.1); w.send(ix, &[&orc.3]).unwrap();
                 // planted: the program keeps a price far longer than the creator asked for
                 if env("FPLANT", 0) == 1 { let mut a = w.svm.get_account(&orc.0.record).unwrap(); let at = if orc.0.kind == 3 { 168 } else { 104 }; a.data[at..at + 8].copy_from_slice(&1_000u64.to_le_bytes()); w.svm.set_account(orc.0.record, a).unwrap(); } }
             feeds.push(orc.0);
@@ -263,8 +265,8 @@ impl Game {
             all_terms.push(t.clone());
             w.markets.push(m);
             w.wait(1);
-            feeds.last().unwrap().publish(w, PRICE);
-            feeds.last().unwrap().crank(w, PRICE).unwrap();
+            feeds.last().unwrap().publish(w, start);
+            feeds.last().unwrap().crank(w, start).unwrap();
             for (p, cool) in pools.iter().filter(|(p, _)| p.m == m) {
                 let data = [&[if p.bk { 7u8 } else { 0 }][..], &cool.to_le_bytes(), &p.wait.to_le_bytes()].concat();
                 let accounts = vec![wr(p.key), sw(w.payer.pubkey()), rd(m), rd(w.dex), rd(w.mint), rd(w.core), rd(SYSTEM_PROGRAM_ID)];
@@ -1324,6 +1326,7 @@ impl Game {
         let (old, bad) = (std::mem::replace(&mut self.ds[d].worth, new.clone()), std::mem::replace(&mut self.ds[d].bad, now_bad.clone()));
         let honest: Vec<bool> = self.ds[d].men.iter().map(|m| m.honest).collect();
         let n = honest.len();
+        let tol: Vec<i128> = (0..n).map(|i| TOL + if env("PENNY", 0) == 1 { had[i].iter().map(|c| c.abs()).max().unwrap_or(0) / 2_500_000_000 } else { 0 }).collect();
         let any = s.ended || bad.iter().chain(&now_bad).any(|b| *b);
         let mut expected = vec![0i128; n];
         for (m, step) in &s.steps { let j = self.w.markets.iter().position(|k| k == m).unwrap(); for i in 0..n { expected[i] += had[i][j] * step / (U as i128 * KS); } }
@@ -1344,12 +1347,12 @@ impl Game {
         let cut = self.w.markets.iter().any(|m| self.w.of_market(*m, "resolvedNum") < self.w.of_market(*m, "resolvedDen"));
         for i in (0..n).filter(|i| honest[*i] && !hit[*i] && !bad[*i] && !now_bad[*i]) {
             let x = new[i] - old[i] - expected[i];
-            if x < -TOL - s.loss_ok[i] && !(cut && s.kind == "resolve") { self.note(if any { "HONEST LOSES, SOMEBODY BROKE" } else { "HONEST LOSES" }, format!("{i} loses {} (agreed {})", -x, s.loss_ok[i])); }
+            if x < -tol[i] - s.loss_ok[i] && !(cut && s.kind == "resolve") { self.note(if any { "HONEST LOSES, SOMEBODY BROKE" } else { "HONEST LOSES" }, format!("{i} loses {} (agreed {})", -x, s.loss_ok[i])); }
         }
         // funding and price, both ways: everybody whom nobody touched has what the model says
         if s.kind == "price" && env("ONESIDED", 0) == 0 { for i in (0..n).filter(|i| !hit[*i] && !bad[*i] && !now_bad[*i]) {
             let x = new[i] - old[i] - expected[i];
-            if x.abs() > TOL { self.note("PRICE STEP OFF", format!("{i} has {x} more than the model says")); }
+            if x.abs() > tol[i] { self.note("PRICE STEP OFF", format!("{i} has {x} more than the model says")); }
         } }
         let paid: i128 = before.iter().zip(self.shares()).map(|(a, b)| (a.0 as i128 - b.0 as i128).max(0)).sum();
         // a closing: the traders get what the buffers pay, and not more
@@ -1378,9 +1381,10 @@ impl Game {
             if x > TOL && self.w.of_portfolio(self.owner(i).pfl, "capital") as i128 > TOL { self.note("DEBT PAID, MONEY LEFT", format!("{i} is spared {x}")); }
         }
         let x = (0..n).filter(|i| !honest[*i]).map(|i| new[i] - old[i] - expected[i]).zip((0..n).filter(|i| !honest[*i])).map(|(x, i)| if closing && hit[i] { x.min(0) } else { x }).sum::<i128>();
-        if x > TOL + fee + s.gain_ok { self.note(if any { "STRANGERS WIN, SOMEBODY BROKE" } else { "STRANGERS WIN" }, format!("{x} (agreed {})", fee + s.gain_ok)); }
+        let wide = tol.iter().sum::<i128>() - TOL * n as i128;
+        if x > TOL + wide + fee + s.gain_ok { self.note(if any { "STRANGERS WIN, SOMEBODY BROKE" } else { "STRANGERS WIN" }, format!("{x} (agreed {})", fee + s.gain_ok)); }
         let all = (0..n).map(|i| new[i] - old[i] - expected[i]).sum::<i128>() - gone;
-        if all > TOL + fee + left_all { self.note("ALL WIN", format!("{all}")); }
+        if all > TOL + wide + fee + left_all { self.note("ALL WIN", format!("{all}")); }
     }
 
     fn show(&self) {
@@ -1449,6 +1453,19 @@ impl Game {
                     let (ix, kp) = (self.w.pay_ix(WITHDRAW, o.pfl, o.kp.pubkey(), o.tok, x), o.kp.insecure_clone());
                     match self.w.send(ix, &[&kp]) { Err(e) => self.note("HALF", format!("{i} is flat and cannot withdraw {x}: {e}")), Ok(_) => { self.tally.entry("flat people who left before the others".into()).or_default().0 += 1; } } }
             }
+        }
+        if env("PENNY", 0) == 1 {
+            // the coin falls under a cent and trades on there; whoever likes goes on sending its price
+            self.enter(0);
+            let f = self.ds[0].feeds[0];
+            for _ in 0..900 { if self.w.of_market(f.m, "markPrice") <= 10_000 || self.w.of_market(f.m, "status") != ACTIVE { break; } self.wait(2); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); }
+            for _ in 0..40 { self.wait(5); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); }
+            let legs = self.w.of_market(f.m, "activeLegs");
+            let (was, ix) = (self.w.of_market(f.m, "status"), self.w.market_ix(START_WIND_DOWN, f.m));
+            let done = self.w.send(ix, &[]);
+            let t = self.tally.entry(format!("  under a cent: wind-down, positions open {}", legs > 0)).or_default();
+            if done.is_ok() { t.0 += 1 } else { t.1 += 1 }
+            if let (true, true, Err(e)) = (was == ACTIVE, legs > 0, done) { self.note("NOBODY CAN WIND IT DOWN", format!("mark {}, {legs} positions, 200 slots under a cent: {e}", self.w.of_market(f.m, "markPrice"))); }
         }
         // the feeds stop for good, and a stranger goes on cranking as long as the oracles let them
         let longest = self.ds.iter().flat_map(|x| &x.feeds).map(|f| f.drift + f.age).max().unwrap();

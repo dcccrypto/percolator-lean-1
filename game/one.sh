@@ -1,4 +1,4 @@
-# one.sh NAME: the file of NAME is built, then the game looks for a first alarm. v0 is the checkout as it is.
+# one.sh NAME: the file of NAME is built, then the game looks for a first alarm. v0 and v9 are the checkout as it is.
 set -u
 V=$1; OUT=$PWD/../out
 build() { # module entry file
@@ -11,6 +11,8 @@ build() { # module entry file
 CORE="Percolator.Core.Program Percolator.Core.program percolator.so"
 case $V in
   v0) build $CORE ;;
+  v8) export PENNY=1 HALF=0; python3 ../game/vary.py $V && build Percolator.EwmaOracle Percolator.EwmaOracle.dispatch ewma_oracle.so ;;
+  v9) export PENNY=1 HALF=0 ;;
   v1) python3 ../game/vary.py $V && build Percolator.LimitBook Percolator.LimitBook.entry limit_book.so ;;
   v2) python3 ../game/vary.py $V && build Percolator.RewardModule Percolator.Reward.Handlers.dispatch reward_module.so ;;
   v7) python3 ../game/vary.py $V && build Percolator.BufferPoolsModule Percolator.BufferPoolsModule.dispatch buffer_pools.so ;;
@@ -21,9 +23,9 @@ cat "$OUT/note.txt"
 cd svm-runner
 cargo +1.97.1 test --release --no-run 2>&1 | tail -2
 B=$PWD/$(ls -t target/release/deps/svm_runner-* | grep -v '\.d$' | head -1)
-export CARGO_MANIFEST_DIR=$PWD MINUTES=${MINUTES:-60}
+export CARGO_MANIFEST_DIR=$PWD MINUTES=${MINUTES:-20}
 for i in 1 2 3 4; do
-  if [ "$V" = v0 ]; then export TRIES=1 GAMES=1000000; else export TRIES=5 GAMES=400; fi
+  if [ "$V" = v0 ] || [ "$V" = v9 ]; then export TRIES=1 GAMES=1000000; else export TRIES=5 GAMES=400; fi
   SEED=$((i * 10000000 + 1)) "$B" play_all_tests::play_find --exact --test-threads 1 --nocapture > "$OUT/find$i.txt" 2>&1 &
 done
 wait

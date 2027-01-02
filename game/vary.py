@@ -15,4 +15,11 @@ V = {
       "  let active := q.terms.active && bankruptcyBuffer != 0 &&\n    (q.side.contracts == 0 || (!tooFew contracts units && (contracts == 0 || !tooFew contracts q.rest.units)))\n"),
   "v7": lambda: sub("Percolator/BufferPools/Impl/Deposit.lean", "      Scalar.require ((a.total - 1) / DEAD_POOL_SHARES < a.nav) IErr.poolWipedOut\n", ""),
 }
+def v8():
+    p = "Percolator/Oracle/Impl/Ewma.lean"
+    L = open(p).read().splitlines(keepends=True)
+    k = [i for i, l in enumerate(L) if "m.mark == BPS_DEN && i.cfg.lastLive <= BPS_DEN" in l]
+    assert len(k) == 1 and "OErr.feedStale" in L[k[0] + 1]
+    del L[k[0]:k[0] + 2]; open(p, "w").writelines(L); print("edited", p)
+V["v8"] = v8
 V[sys.argv[1]]()
