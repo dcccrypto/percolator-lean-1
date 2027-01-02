@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 100
     strategy:
       fail-fast: false
-      matrix: { v: [f0, v6, v7] }
+      matrix: { v: [v11] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
