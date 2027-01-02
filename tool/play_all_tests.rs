@@ -89,7 +89,7 @@ struct Gov { gov: Address, inc: Address, realm: Address, coin: Address, vault: A
 struct Game { w: World, ds: Vec<Dx>, cur: usize, bp: Address, rw: Address, men: Vec<Staker>, g: Gov, all: Vec<Address>,
     /// Shares times slots of each receipt in each epoch, counted from outside.
     held: BTreeMap<(Address, u64), u128>, keeper: bool, seed: u64, swapped: Option<String>, swaps: u64, spare: BTreeMap<String, u64>, next: Option<(usize, usize)>, raws: BTreeMap<(usize, usize), i128>,
-    tally: BTreeMap<String, (u64, u64)>, notes: Vec<(String, String)>, log: Vec<String>, earned: i128, quote: [i128; 2], buffers: BTreeMap<Address, u64>, other: Option<Address>, debts: [i128; 2], claimed: i128, ids: BTreeMap<Address, u64>, burns: bool, coin_rewards: bool }
+    tally: BTreeMap<String, (u64, u64)>, notes: Vec<(String, String)>, log: Vec<String>, earned: i128, quote: [i128; 2], buffers: BTreeMap<Address, u64>, other: Option<Address>, debts: [i128; 2], claimed: i128, freed: BTreeMap<Address, u64>, ids: BTreeMap<Address, u64>, burns: bool, coin_rewards: bool }
 
 fn word(w: &World, k: Address, at: usize) -> u64 {
     w.svm.get_account(&k).filter(|a| a.data.len() >= at + 8).map_or(0, |a| u64::from_le_bytes(a.data[at..at + 8].try_into().unwrap()))
@@ -229,7 +229,7 @@ impl Game {
         let g = Gov { gov, inc, realm: realm.pubkey(), coin, vault, auth, cfg: cfg.pubkey(), targets, props: vec![], epochs: vec![],
             supply, len, genesis };
         let mut game = Game { w, ds, cur: 1, bp, rw, men, g, all: vec![], held: BTreeMap::new(), keeper: r.below(2) == 0, seed,
-            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, raws: BTreeMap::new(), tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, ids: BTreeMap::new(), burns: false, coin_rewards };
+            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, raws: BTreeMap::new(), tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, freed: BTreeMap::new(), ids: BTreeMap::new(), burns: false, coin_rewards };
         if let Ok(k) = std::env::var("KEEPER") { game.keeper = k == "1"; }
         for i in 0..5 { let x = coins(&game.w, game.men[i].coin); let ix = game.lock_ix(i, x - x / 50); let s = [game.men[i].kp.insecure_clone(), game.men[i].escrow.insecure_clone()]; game.send(vec![ix], &s).unwrap(); }
         for d in 0..2 { for m in game.ds[d].markets.clone() { let id = game.w.of_market(m, "marketId"); game.ids.insert(m, id); } }
@@ -296,7 +296,7 @@ impl Game {
         let escrow = create_tok_acc(&mut w.svm, &target, &auth, 0);
         let bidders = (0..3).map(|_| { let kp = Keypair::new(); w.svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap();
             let (a, b) = (create_tok_acc(&mut w.svm, &target, &kp.pubkey(), if coin.is_some() { 10_000 * U } else { 1_000_000 * U }), create_tok_acc(&mut w.svm, &mint, &kp.pubkey(), 0)); (kp, a, b) }).collect();
-        let numbers = [32, r.one(&[1u64, 1_000, 100_000]), U, r.one(&[1u64, 300_000])];
+        let numbers = [32, r.one(&[1u64, 1_000, 100_000, 5 * U, 500 * U]), U, r.one(&[1u64, 300_000])];
         let ix = Instruction { program_id: rw, data: [vec![0u8], numbers.iter().flat_map(|n| n.to_le_bytes()).collect()].concat(),
             accounts: vec![sw(cfg.pubkey()), rd(w.core), rd(w.dex), rd(m), rd(auth), rd(mint), rd(quote), rd(target), rd(escrow), rd(TOKEN_PROGRAM_ID)] };
         w.send(ix, &[&cfg]).unwrap();
@@ -858,12 +858,15 @@ impl Game {
     /// The keeper settles everybody and closes what is broke or thin. Says whose portfolio was closed.
     fn keep(&mut self, step: u64) -> Vec<Address> {
         let mut closed = vec![];
+        self.freed.clear();
         // A close can first have to pay out what others have paid in; then it closes nothing, and the next one does.
-        let ops: &[u8] = if step >= env("KEEPFROM", 0) { &[10, 10, 12, 12, 10] } else { &[10, 12, 10] };
+        let ops: &[u8] = if step >= env("KEEPFROM", 0) { &[10, 10, 12, 12, 10, 12, 10, 12, 10] } else { &[10, 12, 10] };
         for &op in ops { for i in 0..self.ds[self.cur].men.len() {
             let pfl = self.owner(i).pfl;
             let ix = self.w.whole_portfolio_ix(vec![op], pfl);
-            if self.w.send(ix, &[]).is_ok() && op == 12 { if !closed.contains(&pfl) { closed.push(pfl); } }
+            if self.w.send(ix, &[]).is_ok() && op == 12 {
+                let free = self.w.of_portfolio(pfl, "capital"); let x = self.freed.entry(pfl).or_default(); *x = free.max(*x);
+                if !closed.contains(&pfl) { closed.push(pfl); } }
         } }
         closed
     }
@@ -890,6 +893,7 @@ impl Game {
     /// What closing the broken trader `a` would take out of the bankruptcy buffer of `m`, had it enough. Nothing is kept.
     fn loss_of(&mut self, m: Address, a: usize) -> Option<u64> {
         let pfl = self.owner(a).pfl;
+        if self.w.of_market(m, "status") == RESOLVED { return None; }
         let keys: Vec<Address> = self.w.markets.iter().chain(self.w.portfolios.iter()).copied().chain([self.w.vault]).collect();
         let saved: Vec<_> = keys.iter().map(|k| (*k, self.w.svm.get_account(k))).collect();
         self.w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, 1 << 50);
@@ -1491,7 +1495,9 @@ impl Game {
         let closing = matches!(s.kind, "close12" | "price");
         for i in (0..n).filter(|i| closing && hit[*i]) {
             let x = new[i] - old[i] - expected[i];
-            if x > TOL && self.w.of_portfolio(self.owner(i).pfl, "capital") as i128 > TOL { self.note("DEBT PAID, MONEY LEFT", format!("{i} is spared {x}")); }
+            let pfl = self.owner(i).pfl;
+            let free = if s.kind == "price" { self.freed.get(&pfl).copied().unwrap_or(0) } else { self.w.of_portfolio(pfl, "capital") };
+            if x > TOL && free as i128 > TOL { self.note("DEBT PAID, MONEY LEFT", format!("{i} is spared {x}")); }
         }
         let x = (0..n).filter(|i| !honest[*i]).map(|i| new[i] - old[i] - expected[i]).zip((0..n).filter(|i| !honest[*i])).map(|(x, i)| if closing && hit[i] { x.min(0) } else { x }).sum::<i128>();
         let wide = tol.iter().sum::<i128>() - TOL * n as i128;
@@ -1586,10 +1592,6 @@ impl Game {
                 let c = self.ds[0].rew.cfg.pubkey();
                 if word(&self.w, c, 296) > 0 { let n = self.ds[0].rew.epochs.len(); self.wait(33); keep(self); let ix = self.rew_ix(0, 3, n - 1, 0, 0); let _ = self.w.send(ix, &[]); }
                 let free = coins(&self.w, self.ds[0].rew.quote).saturating_sub(word(&self.w, c, 312));
-                // as if the reward had been made with a smallest batch one unit above this pot
-                let was = word(&self.w, c, 272);
-                let more = if free > 0 && free % 4 != 0 { free as i64 + 1 - was as i64 } else { 0 };
-                poke(&mut self.w, c, 272, more);
                 let batch = word(&self.w, c, 272);
                 let n = self.ds[0].rew.epochs.len();
                 let key = blank(&mut self.w, self.rw, EPOCH_SIZE);
@@ -1599,7 +1601,6 @@ impl Game {
                 let t = self.tally.entry(format!("sale while a gain is unclaimed, pot {}", if free == 0 { "empty" } else if free < batch { "small" } else { "a batch" })).or_default();
                 if done.is_ok() { t.0 += 1 } else { t.1 += 1; self.ds[0].rew.epochs.pop(); }
                 if done.is_ok() && word(&self.w, key.pubkey(), 56) == 0 { self.note("NO RESERVE, A GAIN LEFT", format!("pot {free}")); }
-                poke(&mut self.w, c, 272, -more);
             }
             if self.w.of_market(dead, "status") == RESOLVED {
                 for i in 0..self.ds[0].men.len() { let pfl = self.owner(i).pfl; if self.w.position(pfl, dead).is_some() { let ix = self.w.claim_ix(dead, pfl); if let Err(e) = self.w.send(ix, &[]) { self.note("HALF", format!("{i} cannot claim: {e}")); } } }
@@ -1694,7 +1695,9 @@ impl Game {
                         continue;
                     }
                     // shares that were worth nothing when the others asked, and are worth a unit now
-                    if delay > 0 && word(&self.w, k, 88) < held { let ix = self.pool_ix(d, p, i, 4, &[held]); let _ = self.w.send(ix, &[&me]); self.wait(delay + 1); }
+                    if delay > 0 && word(&self.w, k, 88) < held {
+                        if word(&self.w, k, 88) > 0 { let ix = self.pool_ix(d, p, i, 5, &[]); let _ = self.w.send(ix, &[&me]); }
+                        let ix = self.pool_ix(d, p, i, 4, &[held]); let _ = self.w.send(ix, &[&me]); self.wait(delay + 1); }
                     let (had, ix) = (coins(&self.w, self.men[i].tok), self.pool_ix(d, p, i, if bk { 8 } else { 2 }, &[held, 1]));
                     match self.w.send(ix, &[&me]) { Err(e) => self.note("END", format!("pool{d}.{p}: {i} cannot leave {e}")),
                         Ok(_) => { let got = coins(&self.w, self.men[i].tok) - had; let v = mul(held, cash, total); if got + if delay > 0 { TOL as u64 } else { 2 } < v { self.note("END", format!("pool{d}.{p}: {i} gets {got} of {v}")); } } }
@@ -2750,12 +2753,11 @@ fn play_find() {
     unsafe { std::env::set_var("STOP", "1") };
     let (tries, games, steps, from) = (env("TRIES", 9), env("GAMES", 200), env("STEPS", 600), env("SEED", 1));
     let limit = 60 * env("MINUTES", 60);
-    let all = std::time::Instant::now();
     for k in 0..tries {
         let (start, sent) = (std::time::Instant::now(), SENT.load(Relaxed));
         let mut found = None;
         let mut n = 0;
-        while n < games && all.elapsed().as_secs() < limit {
+        while n < games && start.elapsed().as_secs() < limit {
             let seed = from + k * 1_000_000 + n;
             n += 1;
             match std::panic::catch_unwind(|| play(seed, steps, None)) {
