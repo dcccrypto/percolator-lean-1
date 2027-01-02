@@ -1,30 +1,28 @@
-name: win
-on: { push: { branches: ["ci/stk-0102"] } }
+name: t
+on: { push: { branches: ["ci/t-0102"] } }
 permissions: { contents: read }
-env: { EPOCH: "1" }
 jobs:
-  win:
+  t:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix: { include: [ { part: stk1, ref: 2c72422, ex: stk, feat: "", mins: 6, asserts: "true" }, { part: stk2, ref: 2c72422, ex: stk, feat: "", mins: 6, asserts: "false" }, { part: stk-plant, ref: 2c72422, ex: stk, feat: "", mins: 2, asserts: "false" } ] }
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git clone -q https://github.com/aeyakovenko/lean-svm-jit repo && cd repo
-          git show 2c72422:crates/lean-svm-jit/tests/window_facts.rs > ../window_facts.rs
-          git checkout -q ${{ matrix.ref }} && cd .. && python3 mk.py repo window_facts.rs
-          python3 mkstk.py repo repo/crates/lean-svm-jit/tests/memory_regions.rs
-          [ "${{ matrix.part }}" != stk-plant ] || { sed -i 's/stack_buf\[..used\].fill(0);/stack_buf[..used - 4096].fill(0);/' repo/crates/lean-svm-jit/src/runtime.rs; git -C repo diff --stat; }
-          cp acctfuzz.rs rtfuzz.rs acctscript.so hub.so hub_names.txt repo/crates/lean-svm-jit/examples/
+          git clone -q https://github.com/aeyakovenko/lean-svm-jit repo && git -C repo checkout -q 2c724221 && git -C repo log --oneline -1
+          cp t1.rs p1.so repo/crates/lean-svm-jit/tests/; mkdir -p repo/crates/lean-svm-jit/examples; cp acctfuzz.rs rtfuzz.rs acctscript.so hub.so hub_names.txt repo/crates/lean-svm-jit/examples/
       - uses: dtolnay/rust-toolchain@1.99.1
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: repo/crates/lean-svm-jit, key: "${{ matrix.ex }}" }
-      - env: { CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "${{ matrix.asserts }}" }
-        run: cd repo/crates/lean-svm-jit && cargo build --release --example ${{ matrix.ex }} ${{ matrix.feat }} 2>&1 | tail -30 && cp target/release/examples/${{ matrix.ex }} ../../../
-      - env: { MINS: "${{ matrix.mins }}" }
-        run: bash run.sh ${{ matrix.part }}
+        with: { workspaces: repo/crates/lean-svm-jit, key: t }
+      - run: |
+          set -o pipefail; d=$PWD; cd repo/crates/lean-svm-jit
+          cargo test --release --test t1 > $d/before.txt 2>&1; echo "before rc $?" | tee $d/rc.txt
+          (cd $d && python3 e.py && git -C repo diff --stat)
+          cargo test --release --test t1 > $d/after.txt 2>&1; echo "after rc $?" | tee -a $d/rc.txt
+          cargo test --release --test memory_regions > $d/regions.txt 2>&1; echo "regions rc $?" | tee -a $d/rc.txt
+          cargo build --release --example acctfuzz 2>&1 | tail -3 && cp target/release/examples/acctfuzz $d/
+        shell: bash {0}
+      - env: { MINS: "12", EPOCH: "3" }
+        run: mkdir -p res; cp before.txt after.txt regions.txt rc.txt res/; bash run.sh acct
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "res-${{ matrix.part }}", path: res.cms, retention-days: 14 }
+        with: { name: "res-t", path: res.cms, retention-days: 14 }
