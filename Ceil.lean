@@ -1,59 +1,74 @@
 import LeanSVM
-open LeanSVM
+import LeanSVM.Verify.StepLoop
+open LeanSVM LeanSVM.Verify
 
-/-- The program of lean-svm#225. -/
-def CeilProbe.out (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (do
-    let a ← loadU64 input 8
-    let b ← loadU64 input 16
-    let r ← LeanSVM.Math.mulDiv64Ceil a b 1000000
-    SolanaM.require (r <= 5) 1) s
+@[noinline] def Near.put (base x : UInt64) : SolanaM Unit := do
+  storeU64 base 40 x
+  storeU64 base 48 x
 
-def CeilProbe.floor (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (do
-    let a ← loadU64 input 8
-    let b ← loadU64 input 16
-    let r ← LeanSVM.Math.mulDiv64 a b 1000000
-    SolanaM.require (r <= 5) 1) s
+/-- The step can fail. -/
+@[noinline] def Near.may (base x : UInt64) : SolanaM Unit := do
+  SolanaM.require (x != 7) 3
+  storeU64 base 48 x
 
-/-- Ends in a plain value or in `checkedAdd64` (inlined), like `mulDiv64Ceil`; no loop, no call. -/
-@[noinline] def CeilProbe.up (a : UInt64) : SolanaM UInt64 := do
-  if a == 9 then return a else checkedAdd64 a 1
+def Near.failing (input : Ptr) : SolanaM Unit := StepLoop.steps (fun j => Near.may input (j + 1)) 0 4
+def Near.never (input : Ptr) : SolanaM Unit := StepLoop.steps (fun j => Near.put input (j + 1)) 0 4
 
-def CeilProbe.tailValue (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (do
-    let a ← loadU64 input 8
-    let r ← CeilProbe.up a
-    SolanaM.require (r <= 5) 1) s
+/-- By hand, returns nothing. -/
+def Near.handUnit (input : Ptr) (n : UInt64) : SolanaM Unit := do
+  if h : n = 0 then return () else
+    Near.put input n
+    Near.handUnit input (n - 1)
+termination_by n.toNat
+decreasing_by exact (by have : n.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e); rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp; omega)
 
-/-- One level more: the call of `mulDiv64` and a plain value after it. -/
-@[noinline] def CeilProbe.mid (a b : UInt64) : SolanaM UInt64 := do
-  let q ← LeanSVM.Math.mulDiv64 a b 1000000
-  return q + 1
+/-- By hand, returns a value. -/
+def Near.handValue (input : Ptr) (n acc : UInt64) : SolanaM UInt64 := do
+  if h : n = 0 then return acc else
+    Near.put input n
+    Near.handValue input (n - 1) (acc + n)
+termination_by n.toNat
+decreasing_by exact (by have : n.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e); rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp; omega)
 
-def CeilProbe.nested (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (do
-    let a ← loadU64 input 8
-    let b ← loadU64 input 16
-    let r ← CeilProbe.mid a b
-    SolanaM.require (r <= 5) 1) s
+/-- By hand, returns a truth value. -/
+def Near.handBool (input : Ptr) (n : UInt64) : SolanaM Bool := do
+  if h : n = 0 then return true else
+    Near.put input n
+    Near.handBool input (n - 1)
+termination_by n.toNat
+decreasing_by exact (by have : n.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e); rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp; omega)
 
-/-- `mulDiv64Ceil` with the product in place of the call of `mulDiv64`: the same returns, no call. -/
-@[noinline] def CeilProbe.flat (a b denom : UInt64) : SolanaM UInt64 := do
-  SolanaM.require (denom != 0) Err.arithmeticOverflow
-  if a == 0 || b == 0 then
-    return 0
-  let q := (a * b) / denom
-  if (a ||| b) <= 0xFFFFFFFF then
-    if (a * b) % denom == 0 then return q
-    else checkedAdd64 q 1
-  else
-    if q * denom == a * b then return q
-    else checkedAdd64 q 1
+def Near.wrapUnit (input : Ptr) : SolanaM Unit := Near.handUnit input 4
+def Near.wrapBool (input : Ptr) : SolanaM Bool := Near.handBool input 4
+def Near.wrapValue (input : Ptr) : SolanaM UInt64 := Near.handValue input 4 0
 
-def CeilProbe.flatOut (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
-  SolanaM.runEntry (do
-    let a ← loadU64 input 8
-    let b ← loadU64 input 16
-    let r ← CeilProbe.flat a b 1000000
-    SolanaM.require (r <= 5) 1) s
+def Near.e_failing (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  Near.failing input
+  storeU64 input 8 n
+def Near.e_failingLast (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  storeU64 input 8 n
+  Near.failing input
+def Near.e_never (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  Near.never input
+  storeU64 input 8 n
+def Near.e_neverTwice (input : Ptr) : SolanaM Unit := do
+  Near.never input
+  Near.failing input
+  Near.never input
+def Near.e_handUnit (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  Near.handUnit input 4
+  storeU64 input 8 n
+def Near.e_wrapUnit (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  Near.wrapUnit input
+  storeU64 input 8 n
+def Near.e_wrapValue (input : Ptr) : SolanaM Unit := do
+  let r ← Near.wrapValue input
+  storeU64 input 8 r
+def Near.e_wrapBool (input : Ptr) : SolanaM Unit := do
+  let r ← Near.wrapBool input
+  if r then storeU64 input 8 1 else SolanaM.fail 9

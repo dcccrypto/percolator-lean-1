@@ -7,5 +7,5 @@ elif [ "$1" != base ]; then git fetch -q https://github.com/aeyakovenko/lean-svm
 cp ../kit/Combo.lean ../kit/Ceil.lean LeanSVM/Verify/; cp ../kit/Diag.lean Diag.lean
 printf '\n[[lean_exe]]\nname = "diag"\nroot = "Diag"\nsupportInterpreter = true\n' >> lakefile.toml
 time lake build LeanSVM.Verify.Combo LeanSVM.Verify.Ceil diag > /tmp/b.log 2>&1 || { grep -a "error" -A12 /tmp/b.log | head -80; exit 1; }
-mkdir -p out; for e in Combo.c_Ps Combo.c_P Combo.c_Ms Combo.c_PP Combo.c_Pa Combo.c_pa Combo.c_PM Combo.c_PMatw Combo.c_MM CeilProbe.out CeilProbe.floor CeilProbe.tailValue CeilProbe.nested CeilProbe.flatOut; do timeout 300 .lake/build/bin/diag $e > out/$e.txt 2>&1 & done; wait
+mkdir -p out; for e in Near.e_failing Near.e_failingLast Near.e_never Near.e_neverTwice Near.e_handUnit Near.e_wrapUnit Near.e_wrapValue Near.e_wrapBool; do timeout 300 .lake/build/bin/diag $e > out/$e.txt 2>&1 & done; wait
 grep -h "##\|rror" out/*.txt | sed 's/^/== /' | cut -c1-300; cat out/*.txt
