@@ -1,33 +1,21 @@
-name: two-0101
+name: takeover-numbers
 on: { push: { branches: ["ci/chk-0101"] } }
 permissions: { contents: read }
-env: { MAIN: 6caf145ebb0e9de8abf6ab0d97bf6adb0f9dd6d0 }
 jobs:
-  two:
-    strategy: { fail-fast: false, matrix: { v: [page-on-a] } }
-    name: "${{ matrix.v }}"
+  lib:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: k }
-      - run: git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q $MAIN
+      - run: git clone -q -b takeover-numbers https://github.com/dcccrypto/percolator-lean-1 w && git -C w log -2 --format='%H %s'
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
-        with: { path: w/.lake, key: none, restore-keys: "${{ matrix.v == 'page-on-a' && 'chk-a-' || 'chk-main-' }}" }
-      - name: tool
-        if: matrix.v == 'tool'
-        working-directory: w
-        run: |
-          K=../k/kit; cp $K/plant/Words.lean Percolator/Core/ZWords.lean; cp $K/plant/CorePage.lean Percolator/Core/Audit/ZPlant.lean
-          cp $K/plant/GovPage.lean Percolator/Governance/Audit/ZPlant.lean
-          lake build Percolator Percolator.Core.Audit.ZPlant Percolator.Governance.Audit.ZPlant 2>&1 | tail -1
-          (time lake env lean $K/ToolMine.lean) 2>&1 | head -400
+        with: { path: w/.lake, key: none, restore-keys: "chk-main-" }
       - name: page
-        if: matrix.v != 'tool'
         working-directory: w
         run: |
-          [ ${{ matrix.v }} = page ] || git apply ../k/kit/a.patch
-          git apply ../k/kit/fix.patch
           lake build --wfail Percolator > ../build.log 2>&1 && r=0 || r=$?; grep -A12 -E '^error|^warning|^✖' ../build.log | cut -c1-400 | head -60; tail -2 ../build.log; echo "build exit $r"; exit $r
-      - { name: audit, if: matrix.v == 'page', working-directory: w, run: "lake env lean -DwarningAsError=true scripts/AxiomAudit.lean; for s in check_orphans check_lines check_docs ops_table; do python3 -B scripts/$s.py | tail -1; done" }
+      - name: audit
+        working-directory: w
+        run: |
+          lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
+          for s in check_orphans check_lines check_docs ops_table; do python3 -B scripts/$s.py | tail -1; done
