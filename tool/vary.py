@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # vary.py ISSUE: undoes the check that repaired that issue, in the checkout in the current directory. Each edit asserts that it
-# finds its place exactly once. 485 478 497 460 459 499 430 481 431. "takeover" is no issue: a planted fault to test the judge.
+# finds its place exactly once. 485 478 497 460 459 499 430 481 431. "takeover" and "takeover-coarse" are no issues:
+# planted faults that test the judge.
 import sys
 def sub(p, a, b):
     t = open(p).read(); assert t.count(a) == 1, (p, t.count(a)); open(p, "w").write(t.replace(a, b)); print("edited", p)
@@ -25,5 +26,6 @@ def v8():
 V["v8"] = v8
 V["v10"] = lambda: sub("Percolator/Incentives/Impl/Submit.lean", "Scalar.mulDiv shares (since from_ cut) v.len", "Scalar.mulDiv (since v.queued shares) (since from_ cut) v.len")
 V["v11"] = lambda: sub(C + "Takeover.lean", "all + least gains (most - all) < p.allMm", "all < p.allMm")  # not an issue: a test of the judge
-OF = {"430": "v1", "499": "v2", "485": "v3", "478": "v4", "460": "v5", "481": "v6", "431": "v7", "497": "v8", "459": "v10", "takeover": "v11"}
+V["v12"] = lambda: sub(C + "Takeover.lean", "return x.lock < x.mm && (all + least gains (most - all) < p.allMm || own < limit)", "return x.lock ≤ x.mm || all + least gains (most - all) < p.allMm || own < limit")
+OF = {"takeover-coarse": "v12", "430": "v1", "499": "v2", "485": "v3", "478": "v4", "460": "v5", "481": "v6", "431": "v7", "497": "v8", "459": "v10", "takeover": "v11"}
 if __name__ == "__main__": V[OF[sys.argv[1]]]()
