@@ -1140,7 +1140,7 @@ impl Game {
                 let may: Vec<(Address, Option<bool>)> = (0..n as usize).map(|i| (self.owner(i).pfl, self.can_be_taken(i, m))).collect();
                 s.done = self.act(r, honest[b], ixs, &who);
                 if s.done.is_ok() {
-                    let victim = self.other.or(Some(self.owner(a).pfl));
+                    let victim = if self.swapped.is_some() { self.other } else { None }.or(Some(self.owner(a).pfl));
                     if let Some((_, Some(x))) = may.iter().find(|x| Some(x.0) == victim) {
                         self.tally.entry("takeovers looked at".into()).or_default().0 += 1;
                         if !x { self.note("TAKEN THOUGH COVERED", format!("{victim:?} by {b} in {m}")); }
