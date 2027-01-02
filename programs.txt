@@ -1,0 +1,9 @@
+Percolator.Core.Program Percolator.Core.program core
+Percolator.PropAmm Percolator.PropAmm.entry propamm
+Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch adapter
+Percolator.RewardModule Percolator.Reward.Handlers.dispatch reward
+Percolator.BufferPoolsModule Percolator.BufferPoolsModule.dispatch pools
+Percolator.LimitBook Percolator.LimitBook.entry limitbook
+Percolator.EwmaOracle Percolator.EwmaOracle.dispatch ewma
+Percolator.GovernanceModule Percolator.GovernanceModule.dispatch governance
+Percolator.IncentivesModule Percolator.Incentives.entry incentives
