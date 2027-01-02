@@ -80,48 +80,56 @@ theorem to_broken : Leads lent (refreshMetas .two) [] (settleData .close) broken
 
 /-! ### The way there -/
 
-theorem goes_bankruptcyBacked : Goes dep nothingYet bankruptcyBacked :=
-  let ⟨_, path⟩ := way_withMarket.trans way_bankruptcyBacked
-  ⟨_, path_mono (fun _ _ _ good => good.2) path⟩
+/-- No position above 10,000 units. Then no loss is cut, at whatever price (`fits_tiny`). -/
+def SmallLegs (w : World) : Prop := ∀ who ∈ [Who.one, .two, .three],
+  ∀ l ∈ (List.range 8).map (positionIn (w.of who).data), l.rawBasis.toNat ≤ POS_SCALE.toNat * K_SCALE.toNat
+instance (w : World) : Decidable (SmallLegs w) := by
+  unfold SmallLegs
+  infer_instance
 
-theorem goes_moved : Goes dep nothingYet (climbed 1010 1010 1080000) :=
-  let ⟨_, path⟩ := way_withMarket.trans way_moved
-  first_is ▸ ⟨_, path_mono (fun _ _ _ good => good.2) path⟩
+theorem fits_small {w : World} (three : OnlyThree w) (small : SmallLegs w) : Fits (chain w) := by
+  have each : ∀ p, PortfolioOf (chain w) program dex p → ∀ l ∈ Headline.sided (chain w) p,
+      l.rawBasis.toNat ≤ POS_SCALE.toNat * K_SCALE.toNat := fun p is l member => by
+    obtain ⟨who, rfl⟩ := who_of three is
+    have member := (List.mem_filter.mp member).1
+    rw [positions_of] at member
+    exact small who (by cases who <;> simp) l (List.mem_filter.mp member).1
+  exact ⟨fits_tiny fun p is l member _ => each p is l member, fits_tiny fun p is l member _ => each p is l member⟩
+
+/-- The next stage, by a call. -/
+macro "then_by " step:term : term => `((fun way => Way.step way (fits_small (by decide +kernel) (by decide +kernel)) $step))
+
+theorem way_moved_ : Way nothingYet (climbed 1010 1010 1080000) := first_is ▸ way_withMarket.trans way_moved
+
+/-- Six prices, until 1.586873. -/
+theorem way_sixth : Way nothingYet (climbed 1022 1020 1586873) := by
+  have a := then_by to_second (way_moved_.wait (c := climbed 1012 1010 1080000) (by decide) rfl)
+  have b := then_by to_third (a.wait (c := climbed 1014 1012 1166400) (by decide) rfl)
+  have c := then_by to_fourth (b.wait (c := climbed 1016 1014 1259712) (by decide) rfl)
+  have d := then_by to_fifth (c.wait (c := climbed 1018 1016 1360488) (by decide) rfl)
+  have e := then_by to_sixth (d.wait (c := climbed 1020 1018 1469327) (by decide) rfl)
+  exact e.wait (c := climbed 1022 1020 1586873) (by decide) rfl
+
+theorem way_top : Way nothingYet top := then_by to_top way_sixth
+
+theorem Way.goes {w : World} (way : Way nothingYet w) : Goes dep nothingYet w :=
+  let ⟨_, path⟩ := way
+  ⟨_, path_mono (fun _ _ _ good => good.2) path⟩
 
 theorem Goes.leads {a b c : World} {metas : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} (rest : Goes dep a b)
     (step : Leads b metas sg ix c) : Goes dep a c :=
   let ⟨_, step⟩ := step
   rest.then step
 
-/-- Six prices, until 1.586873. -/
-theorem goes_sixth : Goes dep nothingYet (climbed 1022 1020 1586873) := by
-  have a := (goes_moved.wait (c := climbed 1012 1010 1080000) (by decide) rfl).leads to_second
-  have b := (a.wait (c := climbed 1014 1012 1166400) (by decide) rfl).leads to_third
-  have c := (b.wait (c := climbed 1016 1014 1259712) (by decide) rfl).leads to_fourth
-  have d := (c.wait (c := climbed 1018 1016 1360488) (by decide) rfl).leads to_fifth
-  have e := (d.wait (c := climbed 1020 1018 1469327) (by decide) rfl).leads to_sixth
-  exact e.wait (c := climbed 1022 1020 1586873) (by decide) rfl
-
-theorem goes_top : Goes dep nothingYet top := goes_sixth.leads to_top
-theorem goes_lent : Goes dep nothingYet lent := goes_top.leads to_lent
-theorem goes_broken : Goes dep nothingYet broken := goes_lent.leads to_broken
+theorem goes_moved : Goes dep nothingYet (climbed 1010 1010 1080000) := way_moved_.goes
+theorem goes_sixth : Goes dep nothingYet (climbed 1022 1020 1586873) := way_sixth.goes
+theorem goes_broken : Goes dep nothingYet broken := (way_top.goes.leads to_lent).leads to_broken
 
 theorem Goes.reached {w : World} (goes : Goes dep nothingYet w) : Reached Percolator.Core.program dep (chain w) :=
   let ⟨_, path⟩ := goes
   ⟨rfl, show program ≠ systemProgId by decide, _, _, starts_new, path⟩
 
-/-! ### Ann's position is cleared -/
-
-/-- Her position, settled at the last price. -/
-def annLast : Rec.Leg := held SIDE_LONG 1000000000 4611686035565607904 856911000 1028293200 856911000
-
-theorem ann_places : (List.range 8).map (positionIn broken.ann.data) = annLast :: List.replicate 7 noPosition := by
-  simp only [broken, lent]
-  looked_up
-
-theorem gone_places : (List.range 8).map (positionIn cleared.ann.data) = List.replicate 8 noPosition := by
-  simp only [cleared]
-  looked_up
+/-! ### Op 13: Ann's position is cleared -/
 
 /-- One entry of such a list. -/
 theorem place_at {d : ByteArray} {l : List Rec.Leg} (all : (List.range 8).map (positionIn d) = l) {j : Nat}
@@ -129,208 +137,223 @@ theorem place_at {d : ByteArray} {l : List Rec.Leg} (all : (List.range 8).map (p
   rw [← all, List.getElem?_map, List.getElem?_range low]
   rfl
 
-theorem broken_ann : positions (chain broken) ann = [annLast] := by
-  refine (positions_of broken .one).trans ?_
-  change ((List.range 8).map (positionIn broken.ann.data)).filter _ = _
-  rw [ann_places]
-  decide
-
-theorem broken_vault : (dexAt (chain broken) dex).vaultPda = vault := by decide +kernel
-
-theorem broken_sane : Sane (chain broken) program dex ∧ VaultCovers (chain broken) program dex vault := by
-  obtain ⟨sane, only⟩ := Proofs.Never.staysSane dep _ dex goes_broken.reached (show DexOf _ _ _ by
-    unfold DexOf
-    decide +kernel)
-  rw [broken_vault] at only
-  exact ⟨sane, (only onlyItSigns.1).2⟩
-
 theorem at_data (b : Body) (k : Pubkey) : (b.at_ k).data = b.data := rfl
 
 def clearMetas : List TxAccMeta := [⟨market, true⟩, ⟨ann, true⟩]
 def clearData : ByteArray := ⟨⟨[IxOp.clearDeadLeg]⟩⟩
 
-def clearCall : ClearPosition.Call :=
-  call broken clearMetas [] clearData (by decide) ⟨by decide, rfl⟩
-    (setup small_broken (by decide) (show 1 ≤ _ by decide) (by decide +kernel))
+def clearCall {w : World} (small : Small w) : ClearPosition.Call :=
+  call w clearMetas [] clearData (by decide) ⟨by decide, rfl⟩
+    (setup small (by decide) (show 1 ≤ _ by decide) (by decide +kernel))
 
-theorem clear_ann : clearCall.pfl.old = broken.ann.at_ ann := holds (of_in (w := broken) .one)
-theorem clear_market : clearCall.mkt.old = broken.market.at_ market := holds market_in
+theorem closed_once {x : Proofs.ClearPosition.Mine} {n a b : Proofs.ClearPosition.Numbers}
+    (f : Proofs.ClearPosition.Closed x n a) (g : Proofs.ClearPosition.Closed x n b) : a = b := by
+  obtain ⟨-, a1, a2, a3, a4, a5, a6, a7⟩ := f
+  obtain ⟨-, b1, b2, b3, b4, b5, b6, b7⟩ := g
+  cases a
+  cases b
+  simp only [Proofs.ClearPosition.Numbers.mk.injEq, ← UInt64.toNat_inj] at *
+  omega
 
-theorem clear_dex : clearCall.dex = dex := by decide +kernel
+/-- What is left at the place: a gain that was not paid. -/
+def leftOf (l : Rec.Leg) : Rec.Leg := if l.posPnl = 0 then noPosition else Proofs.ClearPosition.flatOf l
 
-theorem clear_ok : clearCall.ok := by
-  refine Proofs.ClearPosition.itWorks clearCall annLast vault rfl rfl rfl (clear_dex ▸ broken_sane.1)
-    (clear_dex ▸ broken_sane.2) (by decide +kernel) ⟨rfl, by decide +kernel, ?_, rfl, by decide, ?_, .inl ?_⟩
-  · change annLast ∈ positions (chain broken) ann
-    rw [broken_ann]
-    exact List.mem_singleton.mpr rfl
-  all_goals decide +kernel
-
-theorem clear_happened : clearCall.Happened := ⟨clear_ok, by
-  rw [clear_dex]
-  exact broken_sane.1⟩
-
-/-- It is the position in the first place. -/
-theorem clear_facts : ∃ n, Proofs.ClearPosition.Facts clearCall 0 annLast n := by
-  obtain ⟨i, l, n, f⟩ := Proofs.ClearPosition.facts clearCall clear_happened
-  have here := f.here
-  have used := f.used
-  change positionIn clearCall.pfl.old.data i = l at here
-  rw [clear_ann] at here
-  have at_i := place_at ann_places f.small
+/-- In a market that winds down Ann holds one settled long position, `l`. Op 13 leaves the numbers `n`. -/
+theorem clear_step {w : World} (small : Small w) (m b : Body) (l : Rec.Leg) (n : Proofs.ClearPosition.Numbers)
+    (rest : Goes dep nothingYet w)
+    (vault_ : (dexAt (chain w) dex).vaultPda = vault) (isDex : DexOf (chain w) program dex)
+    (home : (clearCall small).dex = dex) (isP : PortfolioOf (chain w) program dex ann)
+    (isM : MarketOf (chain w) program dex market)
+    (places : (List.range 8).map (positionIn w.ann.data) = l :: List.replicate 7 noPosition)
+    (left_ : (List.range 8).map (positionIn b.data) = leftOf l :: List.replicate 7 noPosition)
+    (its : l.active ≠ 0 ∧ l.market = market ∧ l.side = SIDE_LONG)
+    (settled_ : l.entryK = index (Rec.Market.readBytes w.market.data) l.side)
+    (down : (Rec.Market.readBytes w.market.data).status = STATUS_WINDDOWN)
+    (closed : Proofs.ClearPosition.Closed (Proofs.ClearPosition.mineOf l (Rec.Market.readBytes w.market.data)
+      (byteArrayReadU64 w.ann.data 136))
+      (Proofs.ClearPosition.numbersOf l (Rec.Market.readBytes w.market.data) (Rec.Portfolio.readBytes w.ann.data)) n)
+    (newM : { Rec.Market.readBytes w.market.data with
+      oiLong := n.contracts, rawBasisLong := n.units, activeLegs := n.openPositions } = Rec.Market.readBytes m.data)
+    (newP : { Rec.Portfolio.readBytes w.ann.data with
+      capital := n.free, totalLockedMm := n.locked, totalMm := n.mm, totalIm := n.im } = Rec.Portfolio.readBytes b.data)
+    (bodyM : IsBody m Rec.Market.size Rec.Market.marker)
+    (bodyP : IsBody b Rec.Portfolio.accountSize Rec.Portfolio.marker)
+    (marked : byteArrayReadU32 w.ann.data 0 = Rec.Portfolio.marker)
+    (likeM : m.owner = w.market.owner ∧ m.lamports = w.market.lamports ∧ m.lamports ≠ 0)
+    (likeP : b.owner = w.ann.owner ∧ b.lamports = w.ann.lamports ∧ b.lamports ≠ 0) :
+    Leads w clearMetas [] clearData { w with market := m, ann := b } := by
+  let d := clearCall small
+  have mOld : d.mkt.old = w.market.at_ market := holds market_in
+  have pOld : d.pfl.old = w.ann.at_ ann := holds (of_in .one)
+  have mRec : d.m = Rec.Market.readBytes w.market.data := by
+    change Rec.Market.readBytes d.mkt.old.data = _
+    rw [mOld]
+    rfl
+  have hRec : d.h = Rec.Portfolio.readBytes w.ann.data := by
+    change Rec.Portfolio.readBytes d.pfl.old.data = _
+    rw [pOld]
+    rfl
+  obtain ⟨sane, only_⟩ := Proofs.Never.staysSane dep _ dex rest.reached isDex
+  rw [vault_] at only_
+  have open_ : l.side ≠ SIDE_FLAT := by
+    rw [its.2.2]
+    decide
+  have ok : d.ok := by
+    refine Proofs.ClearPosition.itWorks d l vault rfl rfl rfl (home ▸ sane) (home ▸ (only_ onlyItSigns.1).2)
+      (home ▸ isP) ⟨rfl, home ▸ isM, ?_, its.2.1, open_, mRec ▸ settled_, .inl (mRec ▸ down)⟩
+    change l ∈ positions (chain w) Who.one.place
+    rw [positions_of]
+    refine List.mem_filter.mpr ⟨?_, by simpa using its.1⟩
+    rw [show (w.of .one).data = w.ann.data from rfl, places]
+    exact List.mem_cons_self
+  have happened : d.Happened := ⟨ok, home ▸ sane⟩
+  obtain ⟨i, l', n', f⟩ := Proofs.ClearPosition.facts _ happened
+  have here : positionIn w.ann.data i = l' := by
+    have h := f.here
+    change positionIn d.pfl.old.data i = l' at h
+    rwa [pOld] at h
+  have at_i := place_at places f.small
+  -- it is the position in the first place
   have first : i = 0 := by
-    refine Decidable.byContradiction fun no => used ?_
+    refine Decidable.byContradiction fun no => f.used ?_
     obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero no
     have low := f.small
     rw [List.getElem?_cons_succ, List.getElem?_replicate, ite_eq_left (by omega)] at at_i
-    rw [← here]
-    change (positionIn broken.ann.data _).active = 0
-    rw [← Option.some.inj at_i]
+    rw [← here, ← Option.some.inj at_i]
     rfl
   subst first
-  obtain rfl : l = annLast := here.symm.trans (Option.some.inj at_i).symm
-  exact ⟨n, f⟩
-
-/-- Without units on the long side, and without positions. -/
-def noLongs (m : Rec.Market) : Rec.Market := { m with oiLong := 0, rawBasisLong := 0, activeLegs := 0 }
-
-theorem cleared_market_is : noLongs (Rec.Market.readBytes broken.market.data) =
-    Rec.Market.readBytes cleared.market.data := by
-  unfold noLongs
-  simp only [broken, cleared, marketWith, poolWords]
-  rw [market_read, market_read]
-  exact of_numbers (by decide +kernel)
-
-theorem cleared_ann_is : { Rec.Portfolio.readBytes broken.ann.data with
-      capital := 1712822000, totalLockedMm := 0, totalMm := 0, totalIm := 0 } =
-    Rec.Portfolio.readBytes cleared.ann.data := by
-  simp only [broken, lent, cleared]
-  looked_up
-
-theorem clear_records {n : Proofs.ClearPosition.Numbers} (f : Proofs.ClearPosition.Facts clearCall 0 annLast n) :
-    clearCall.m' = Rec.Market.readBytes cleared.market.data ∧
-    clearCall.h' = Rec.Portfolio.readBytes cleared.ann.data := by
-  have m : clearCall.m = Rec.Market.readBytes broken.market.data := by
-    change Rec.Market.readBytes clearCall.mkt.old.data = _
-    rw [clear_market]
-    exact congrArg Rec.Market.readBytes (at_data _ _)
-  have h : clearCall.h = Rec.Portfolio.readBytes broken.ann.data := by
-    change Rec.Portfolio.readBytes clearCall.pfl.old.data = _
-    rw [clear_ann]
-    exact congrArg Rec.Portfolio.readBytes (at_data _ _)
+  obtain rfl : l' = l := here.symm.trans (Option.some.inj at_i).symm
   have c := f.closed
-  have newM := f.newMarket
-  have newH := f.newHeader
-  rw [m, h] at c
-  rw [m, ite_eq_left (show annLast.side = SIDE_LONG from rfl)] at newM
-  rw [h] at newH
-  obtain ⟨-, contracts, units, open_, free, locked, mm, im⟩ := c
-  have value {x : UInt64} {n : Nat} (y : UInt64) (is : x.toNat = n) (eq : n = y.toNat) : x = y :=
-    UInt64.toNat_inj.mp (is.trans eq)
-  have contracts : n.contracts = 0 := value _ (Nat.eq_sub_of_add_eq contracts) (by decide +kernel)
-  have units : n.units = 0 := value _ (Nat.eq_sub_of_add_eq units) (by decide +kernel)
-  have open_ : n.openPositions = 0 := value _ (Nat.eq_sub_of_add_eq open_) (by decide +kernel)
-  have free : n.free = 1712822000 := value _ free (by decide +kernel)
-  have locked : n.locked = 0 := value _ (Nat.eq_sub_of_add_eq locked) (by decide +kernel)
-  have mm : n.mm = 0 := value _ (Nat.eq_sub_of_add_eq mm) (by decide +kernel)
-  have im : n.im = 0 := value _ (Nat.eq_sub_of_add_eq im) (by decide +kernel)
-  rw [contracts, units, open_] at newM
-  rw [free, locked, mm, im] at newH
-  exact ⟨newM.trans cleared_market_is, newH.trans cleared_ann_is⟩
-
-theorem cleared_bodies : IsBody cleared.market Rec.Market.size Rec.Market.marker ∧
-    IsBody cleared.ann Rec.Portfolio.accountSize Rec.Portfolio.marker :=
-  ⟨⟨by decide +kernel, by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
-
-theorem clear_market_data : (clearCall.after.acctOrEmpty market).data = cleared.market.data := by
-  obtain ⟨n, f⟩ := clear_facts
-  obtain ⟨data, size, marker, is⟩ := f.marketData
-  have now_ : (clearCall.after.acctOrEmpty market).data = data := congrArg ChainAcct.data is
-  have record : Rec.Market.readBytes (clearCall.after.acctOrEmpty market).data = _ := (clear_records f).1
-  rw [now_] at record ⊢
-  exact same_market size cleared_bodies.1.1 (marker.trans cleared_bodies.1.2.symm) record
-
-theorem clear_ann_data : (clearCall.after.acctOrEmpty ann).data = cleared.ann.data := by
-  obtain ⟨n, f⟩ := clear_facts
-  obtain ⟨data, size, marker, is⟩ := f.portfolioData
-  have now_ : (clearCall.after.acctOrEmpty ann).data = data := congrArg ChainAcct.data is
-  have record : Rec.Portfolio.readBytes (clearCall.after.acctOrEmpty ann).data = _ := (clear_records f).2
-  have marked : byteArrayReadU32 clearCall.pfl.old.data 0 = Rec.Portfolio.marker := by
-    rw [clear_ann]
-    decide +kernel
-  obtain ⟨others_, -, gone⟩ := f.places
-  have places : ∀ j < 8, positionIn (clearCall.after.acctOrEmpty ann).data j = noPosition := fun j low => by
-    by_cases zero : j = 0
-    · subst zero
-      exact gone rfl
-    · refine (others_ j low zero).trans ?_
-      change positionIn clearCall.pfl.old.data j = _
-      rw [clear_ann]
-      obtain ⟨i, rfl⟩ := Nat.exists_eq_succ_of_ne_zero zero
-      have was := place_at ann_places low
-      rw [List.getElem?_cons_succ, List.getElem?_replicate, ite_eq_left (by omega)] at was
-      exact (Option.some.inj was).symm
-  rw [now_] at record places ⊢
-  refine same_portfolio size cleared_bodies.2.1 (marker.trans (marked.trans cleared_bodies.2.2.symm)) record
-    fun j low => (places j low).trans ?_
-  have there := place_at gone_places low
-  rw [List.getElem?_replicate, ite_eq_left low] at there
-  exact Option.some.inj there
-
-theorem to_cleared : Leads broken clearMetas [] clearData cleared := by
-  have ok := clear_ok
-  obtain ⟨-, -, -, onlyM, onlyP, others_, -⟩ := Proofs.ClearPosition.closesOnePosition clearCall clear_happened
-  have p := put_annFresh broken cleared.ann cleared.market
-  refine leads [cleared.market.at_ market, cleared.ann.at_ ann] ok others_ rfl (by decide +kernel)
+  have word : byteArrayReadU64 (d.c.acctOrEmpty d.pfl.key).data (136 + 0 * 96) =
+      byteArrayReadU64 w.ann.data 136 := by
+    change byteArrayReadU64 d.pfl.old.data _ = _
+    rw [pOld]
+    rfl
+  rw [word, mRec, hRec] at c
+  obtain rfl := closed_once c closed
+  have recordM : d.m' = Rec.Market.readBytes m.data := by
+    rw [f.newMarket, mRec, ite_eq_left its.2.2]
+    exact newM
+  have recordP : d.h' = Rec.Portfolio.readBytes b.data := by
+    rw [f.newHeader, hRec]
+    exact newP
+  have dataM : (d.after.acctOrEmpty market).data = m.data := by
+    obtain ⟨data, size, marker, is⟩ := f.marketData
+    have now_ : (d.after.acctOrEmpty market).data = data := congrArg ChainAcct.data is
+    have record : Rec.Market.readBytes (d.after.acctOrEmpty market).data = _ := recordM
+    rw [now_] at record ⊢
+    exact same_market size bodyM.1 (marker.trans bodyM.2.symm) record
+  have dataP : (d.after.acctOrEmpty ann).data = b.data := by
+    obtain ⟨data, size, marker, is⟩ := f.portfolioData
+    have now_ : (d.after.acctOrEmpty ann).data = data := congrArg ChainAcct.data is
+    have record : Rec.Portfolio.readBytes (d.after.acctOrEmpty ann).data = _ := recordP
+    have was : byteArrayReadU32 d.pfl.old.data 0 = Rec.Portfolio.marker := by
+      rw [pOld]
+      exact marked
+    obtain ⟨others_, stays, gone⟩ := f.places
+    have each : ∀ j < 8, positionIn (d.after.acctOrEmpty ann).data j = positionIn b.data j := fun j low => by
+      have there := place_at left_ low
+      by_cases zero : j = 0
+      · subst zero
+        rw [← Option.some.inj there]
+        unfold leftOf
+        by_cases p : l'.posPnl = 0
+        · rw [ite_eq_left p]
+          exact gone p
+        · rw [ite_eq_right p]
+          exact stays p
+      · refine (others_ j low zero).trans ?_
+        change positionIn d.pfl.old.data j = _
+        rw [pOld]
+        have was := place_at places low
+        obtain ⟨i, rfl⟩ := Nat.exists_eq_succ_of_ne_zero zero
+        rw [List.getElem?_cons_succ] at was there
+        exact Option.some.inj (was.symm.trans there)
+    rw [now_] at record each ⊢
+    exact same_portfolio size bodyP.1 (marker.trans (was.trans bodyP.2.symm)) record each
+  obtain ⟨-, -, -, onlyM, onlyP, others_, -⟩ := Proofs.ClearPosition.closesOnePosition _ happened
+  have p := put_annFresh w b m
+  refine leads [m.at_ market, b.at_ ann] ok others_ rfl (by decide +kernel)
     (fun _ no => absurd no List.not_mem_nil) p.1 fun a member => ⟨p.2 a member, ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl
-  · exact data_now (o := broken.market) ok clear_market onlyM.2.1 ⟨rfl, rfl, by decide⟩ clear_market_data
-  · exact data_now (o := broken.ann) ok clear_ann onlyP.2.1 ⟨rfl, rfl, by decide⟩ clear_ann_data
+  · exact data_now (o := w.market) ok mOld onlyM.2.1 likeM dataM
+  · exact data_now (o := w.ann) ok pOld onlyP.2.1 likeP dataP
 
-/-! ### The end -/
+theorem to_cleared : Leads broken clearMetas [] clearData cleared := by
+  refine clear_step small_broken cleared.market cleared.ann
+    (held SIDE_LONG 1000000000 4611686035565607904 856911000 1028293200 856911000) ⟨0, 0, 0, 1712822000, 0, 0, 0⟩
+    goes_broken (by decide +kernel) (by unfold DexOf; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) ?_ ?_ ⟨by decide, rfl, rfl⟩ (by decide +kernel) (by decide +kernel)
+    ⟨.inl (by decide +kernel), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ ?_ ?_ ⟨by decide +kernel, by decide +kernel⟩
+    ⟨by decide +kernel, by decide +kernel⟩ (by decide +kernel) ⟨rfl, rfl, by decide⟩ ⟨rfl, rfl, by decide⟩
+  · simp only [broken, lent]
+    looked_up
+  · simp only [cleared]
+    looked_up
+  rotate_right 2
+  · simp only [broken, cleared, marketWith, poolWords]
+    rw [market_read, market_read]
+    exact of_numbers (by decide +kernel)
+  · simp only [broken, lent, cleared]
+    looked_up
+  all_goals decide +kernel
+
+/-! ### Op 16: the end -/
 
 instance resolvedFits (n : Nat) : Decidable (Audit.Fits n) := inferInstanceAs (Decidable (n < 2 ^ 64))
 instance (m : Rec.Market) : Decidable (Resolve.Room m) := by
   unfold Resolve.Room
   infer_instance
 
-def endCall : Resolve.ResolveCall :=
-  call slotAfter [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ (by decide) ⟨by decide, rfl⟩
-    (setup small_cleared (by decide) (show 1 ≤ _ by decide) (by decide +kernel))
+def endCall {w : World} (small : Small w) : Resolve.ResolveCall :=
+  call w [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ (by decide) ⟨by decide, rfl⟩
+    (setup small (by decide) (show 1 ≤ _ by decide) (by decide +kernel))
 
-theorem end_ok : endCall.ok := by
-  refine Resolve.resolve_works endCall ⟨rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals decided
+theorem end_market {w : World} (small : Small w) :
+    (endCall small).mkt.before = Rec.Market.readBytes w.market.data := by
+  change Rec.Market.readBytes (endCall small).mkt.old.data = _
+  rw [show (endCall small).mkt.old = w.market.at_ market from holds market_in]
+  rfl
 
-theorem end_market : endCall.mkt.old = slotAfter.market.at_ market := holds market_in
-
-theorem end_record : Resolve.settled endCall.resolved = Rec.Market.readBytes ended.market.data := by
-  have before_ : endCall.mkt.before = Rec.Market.readBytes cleared.market.data := by
-    change Rec.Market.readBytes endCall.mkt.old.data = _
-    rw [end_market]
-    exact congrArg Rec.Market.readBytes (at_data _ _)
-  unfold Resolve.ResolveCall.resolved
-  rw [before_]
-  simp only [cleared, ended, marketWith, poolWords]
-  rw [market_read, market_read]
-  exact of_numbers (by decide +kernel)
+/-- What a resolving makes of a market. -/
+def resolvedOf (m : Rec.Market) : Rec.Market := Resolve.settled { m with
+  status := STATUS_RESOLVED, crossMarginLent := 0, resolvedNum := min m.realizedPool m.totalPosPnl
+  resolvedDen := m.totalPosPnl }
 
 theorem put_end (w : World) (b : Body) : ∀ a ∈ allAccounts { w with market := b },
     a ∈ allAccounts w ∨ a ∈ [b.at_ market] := by others
 
-theorem to_ended : Leads slotAfter [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ ended := by
-  have ok := end_ok
-  obtain ⟨after, only, isMarket, others_⟩ := Resolve.resolve_effect endCall ok
-  refine leads [ended.market.at_ market] ok others_ rfl (by decide +kernel)
-    (fun _ no => absurd no List.not_mem_nil) (put_end slotAfter _) fun a member => ?_
+theorem end_step {w : World} (small : Small w) (ok : (endCall small).ok) (b : Body)
+    (record : resolvedOf (Rec.Market.readBytes w.market.data) = Rec.Market.readBytes b.data)
+    (body : IsBody b Rec.Market.size Rec.Market.marker)
+    (like : b.owner = w.market.owner ∧ b.lamports = w.market.lamports ∧ b.lamports ≠ 0) :
+    (endCall small).mkt.after = Rec.Market.readBytes b.data ∧
+    Leads w [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ { w with market := b } := by
+  obtain ⟨after, only, isMarket, others_⟩ := Resolve.resolve_effect (endCall small) ok
+  have now_ : (endCall small).mkt.after = Rec.Market.readBytes b.data := by
+    refine after.trans (Eq.trans ?_ record)
+    unfold Resolve.ResolveCall.resolved
+    rw [end_market small]
+    rfl
+  refine ⟨now_, leads [b.at_ market] ok others_ rfl (by decide +kernel)
+    (fun _ no => absurd no List.not_mem_nil) (put_end w _) fun a member => ?_⟩
   obtain rfl := List.mem_singleton.mp member
-  exact ⟨market_in (w := ended), data_now (o := slotAfter.market) ok end_market only.2.1 ⟨rfl, rfl, by decide⟩
-    (market_is isMarket ⟨by decide +kernel, by decide +kernel⟩ (after.trans end_record))⟩
+  exact ⟨market_in (w := { w with market := b }), data_now (o := w.market) ok (holds market_in) only.2.1 like
+    (market_is isMarket body now_)⟩
 
-theorem goes_cleared : Goes dep nothingYet cleared := goes_broken.leads to_cleared
+theorem end_ok : (endCall (w := slotAfter) small_cleared).ok := by
+  refine Resolve.resolve_works _ ⟨rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals decided
+
+theorem to_ended : Leads slotAfter [⟨market, true⟩] [] ⟨⟨[IxOp.resolveMarket]⟩⟩ ended := by
+  refine (end_step small_cleared end_ok ended.market ?_ ⟨by decide +kernel, by decide +kernel⟩ ⟨rfl, rfl, by decide⟩).2
+  simp only [slotAfter, cleared, ended, marketWith, poolWords]
+  rw [market_read, market_read]
+  exact of_numbers (by decide +kernel)
+
 theorem goes_ended : Goes dep nothingYet ended :=
-  (goes_cleared.wait (c := slotAfter) (by decide) rfl).leads to_ended
+  ((goes_broken.leads to_cleared).wait (c := slotAfter) (by decide) rfl).leads to_ended
 
 end Percolator.Core.Proofs.Story
 

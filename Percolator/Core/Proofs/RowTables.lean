@@ -88,6 +88,9 @@ theorem aMarketStaysUntilItHasEnded : Audit.Never.AMarketStaysUntilItHasEnded :=
 theorem aMarketDoesNotEndInAMoment : Audit.Never.AMarketDoesNotEndInAMoment :=
   Never.aMarketDoesNotEndInAMoment marketOpSteps
 
+/-- **Sentence 4 of the books page.** -/
+theorem theRatioStays : Audit.Books.TheRatioStays := Never.theRatioStays marketOpSteps
+
 end Percolator.Core.Proofs.MarketEach
 
 namespace Percolator.Core.Proofs.Pays

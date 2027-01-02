@@ -11,12 +11,13 @@ A cross-margin perpetuals engine written in Lean 4 and compiled to sBPF v3 with
 Lean checks the proofs, about 190,000 lines in the folders `Proofs`. Nobody has to read them. Lean cannot check that a
 promise says what you want it to say, or that no promise is missing. That is the part for a human, and it is small.
 
-**Start here, about 900 lines:** three pages say what Core, the program that holds the money, promises to everybody.
+**Start here, about 1,200 lines:** four pages say what Core, the program that holds the money, promises to everybody.
 
 1. [Headline](Percolator/Core/Audit/Headline.lean): capital, isolation between markets, new markets, safe pools. The
    text at the top of the page also says what is **not** promised.
 2. [Never](Percolator/Core/Audit/Never.lean): what never happens, whatever anybody does.
 3. [Exit](Percolator/Core/Audit/Exit.lean): nobody's money gets stuck.
+4. [BooksClose](Percolator/Core/Audit/BooksClose.lean): where the money is that a winner does not get.
 
 Then read [what is assumed about Solana](AUDIT.md#4-what-is-assumed-about-solana) and
 [what is not covered](AUDIT.md#5-what-is-not-covered). A promise is worth no more than its assumptions.

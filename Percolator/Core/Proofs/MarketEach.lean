@@ -41,7 +41,7 @@ theorem Last.same {c c' : Chain} {pid k : Pubkey} (statuses : Statuses c pid)
   refine ⟨fun dex old => ⟨(is dex).mpr old, ?_⟩, fun dex new => .inl ((is dex).mp new)⟩
   unfold Good
   rw [market]
-  exact ⟨rfl, UInt8.le_refl _, statuses dex k old, .inl ⟨rfl, rfl⟩⟩
+  exact ⟨rfl, UInt8.le_refl _, statuses dex k old, .inl ⟨rfl, rfl, rfl, rfl⟩⟩
 
 /-- Neither before nor afterwards an account of a market's length. -/
 theorem Last.none {c c' : Chain} {pid k : Pubkey} (before : (c.acctOrEmpty k).data.size ≠ Rec.Market.size.toNat)

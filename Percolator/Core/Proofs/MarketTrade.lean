@@ -29,7 +29,7 @@ private theorem of_fill {c c' : Chain} {pid dex k : Pubkey} {b : Impl.TradeFill.
   · rw [view]
     rfl
   · rw [view]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- **Op 11 and 23.** -/
 theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (statuses : Statuses d.before d.pid)

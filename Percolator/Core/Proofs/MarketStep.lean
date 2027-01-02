@@ -14,10 +14,11 @@ namespace Percolator.Core.Proofs.Never
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Never
 
-/-- What one step does with the date of the wind-down: the status and the date stay, or the wind-down starts and is
-dated with the slot of the step, or the market is resolved in a later slot than the date. -/
+/-- What one step does with the date of the wind-down: the status, the date and the payout ratio stay, or the wind-down
+starts and is dated with the slot of the step, or the market is resolved in a later slot than the date. -/
 def Dated (now : UInt64) (a b : Rec.Market) : Prop :=
-  (b.status = a.status ∧ b.windDownSlot = a.windDownSlot) ∨
+  (b.status = a.status ∧ b.windDownSlot = a.windDownSlot ∧ b.resolvedNum = a.resolvedNum ∧
+    b.resolvedDen = a.resolvedDen) ∨
   (a.status = STATUS_ACTIVE ∧ b.status = STATUS_WINDDOWN ∧ b.windDownSlot = now) ∨
   (a.status = STATUS_WINDDOWN ∧ b.status = STATUS_RESOLVED ∧ a.windDownSlot < now)
 

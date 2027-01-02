@@ -534,6 +534,8 @@ import Percolator.Core.Proofs.StoryTwice
 import Percolator.Core.Proofs.StoryTwoVaults
 import Percolator.Core.Proofs.StoryClose
 import Percolator.Core.Proofs.StoryCrossMargin
+import Percolator.Core.Proofs.BooksClose
+import Percolator.Core.Proofs.StoryCut
 import Percolator.Core.Proofs.StoryEmptySide
 import Percolator.Core.Proofs.StoryEverybodyOut
 import Percolator.Core.Proofs.StoryMatcher

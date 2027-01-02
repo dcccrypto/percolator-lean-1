@@ -270,6 +270,13 @@ theorem theWinnersMissOnlyDebts : TheWinnersMissOnlyDebts := by
   have den := congrArg UInt64.toNat all.2
   obtain ⟨⟨ps, once, are, every, counted⟩, -⟩ := exact_
   have owed : heldIn d.c ps d.mkt.key (·.posPnl.toNat) = d.mkt.before.totalPosPnl.toNat := (counted _ is).2.2.2
+  -- buffer is lent only while the pool is empty
+  have lent : d.mkt.before.realizedPool = 0 ∨ d.mkt.before.crossMarginLent = 0 := by
+    have limits := (sane.2.2.1 _ is).1
+    unfold Limits Lending at limits
+    grind
+  have lent : d.mkt.before.realizedPool.toNat = 0 ∨ d.mkt.before.crossMarginLent.toNat = 0 :=
+    lent.imp (fun e => by rw [e]; rfl) fun e => by rw [e]; rfl
   have miss := all_miss (num := d.mkt.after.resolvedNum.toNat) (den := d.mkt.after.resolvedDen.toNat) (by omega) d.c ps
     d.mkt.key (by omega)
   refine ⟨ps, once, are, every, ?_⟩
@@ -304,3 +311,5 @@ theorem eachWinnerMissesOnlyDebts : EachWinnerMissesOnlyDebts := by
   exact Nat.div_le_of_le_mul (by rw [Nat.mul_comm]; exact Nat.mul_le_mul_right _ ratio)
 
 end Percolator.Core.Proofs.Books
+
+#eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Core.Proofs.Books."

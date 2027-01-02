@@ -13,7 +13,7 @@ namespace Percolator.Core.Audit.Exact
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.Resolve (Covered)
 
-/-- One market counts its positions, long units, short units, open positions and unpaid gains, as these portfolios hold
+/-- One market counts its long units, short units, open positions and unpaid gains, as these portfolios hold
     them. -/
 def Counted (c : Chain) (ps : List Pubkey) (k : Pubkey) : Prop :=
   let m := marketAt c k
