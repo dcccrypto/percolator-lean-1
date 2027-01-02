@@ -1,0 +1,31 @@
+name: gate-a-0102
+on: { push: { branches: ["ci/gate-a-0102"] } }
+permissions: { contents: read }
+concurrency: { group: gate-a-0102, cancel-in-progress: true }
+env:
+  MAIN: 430196c4
+jobs:
+  g:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: prepare
+        run: |
+          set -eu
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.97.1 --profile minimal >/dev/null 2>&1; rustup default 1.97.1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+          git clone -q https://github.com/aeyakovenko/percolator-lean w
+          git -C w checkout -q "$MAIN"
+          git -C w apply ../a.patch
+      - name: gate
+        working-directory: w
+        run: CERTIFY_JOBS=2 bash scripts/build-and-test.sh > ../gate.txt 2>&1; r=$?; tail -80 ../gate.txt; exit $r
+        shell: bash {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate, path: gate.txt }

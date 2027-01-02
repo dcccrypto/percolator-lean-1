@@ -114,3 +114,17 @@ index f2edd00b..cf78a106 100644
      have h2 := UInt64.le_iff_toNat_le.mp bm
      rw [maxp] at h2
      have prod : b.toNat * POS_SCALE.toNat < 2 ^ 64 := by
+diff --git a/programs.json b/programs.json
+--- a/programs.json
++++ b/programs.json
+@@ -9,8 +9,8 @@
+    "sha256": "dff393de2e28376272adf35031517b2316ccbefcc9abc7e200ffb6c6c15f7490"},
+   {"entry": "Percolator.Incentives.entry", "file": "incentives_module.so", "size": 62704,
+    "sha256": "08fd37f4f6b436fb036b80053dc9fe07b9f132fa5a42f324b2f5289b4ce19b48"},
+-  {"entry": "Percolator.Oracle.Adapter.dispatch", "file": "oracle_adapter.so", "size": 64632,
+-   "sha256": "cdd0779d57116a6e77a456a21163ba52361b1d3a5cf339850deac3d8096a9bc5"},
++  {"entry": "Percolator.Oracle.Adapter.dispatch", "file": "oracle_adapter.so", "size": 64728,
++   "sha256": "427424c32a46b102857bed8053e1f2a9807f1b8e571d786de17700780d9e82f1"},
+   {"entry": "Percolator.EwmaOracle.dispatch", "file": "ewma_oracle.so", "size": 53960,
+    "sha256": "947ebeb4b4f3cee686c415e2ae483d7e2a4ea8d46ee77c57b8a61ddbbd34b9c2"},
+   {"entry": "Percolator.PropAmm.entry", "file": "propamm.so", "size": 19752,
