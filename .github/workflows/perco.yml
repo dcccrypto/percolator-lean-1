@@ -1,5 +1,5 @@
 name: perco
-on: { push: { branches: ["ci/perco-0102"] } }
+on: { push: { branches: ["ci/perco-0102b"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
@@ -43,11 +43,15 @@ jobs:
         with: { name: "vm-${{ matrix.arm }}", path: out }
   kproof:
     needs: tree
+    strategy: { fail-fast: false, matrix: { order: ["main new", "new main"] } }
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 340
     steps:
       - *kit
       - *elan
       - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
-      - run: a=new; bash kit/get.sh $GITHUB_RUN_ID ptree-$a; tar -I zstd -xf tree-$a.tar.zst; rm tree-$a.tar.zst
-      - run: . kit/sha.sh; cd new; /usr/bin/time -v lake env $BIN certify Percolator.PropAmm Percolator.PropAmm.entry --kernel-proof --jobs 2 2>&1 | tail -60
+      - run: for a in main new; do bash kit/get.sh $GITHUB_RUN_ID ptree-$a; tar -I zstd -xf tree-$a.tar.zst; rm tree-$a.tar.zst; done
+      - run: |
+          . kit/sha.sh; lscpu | grep 'Model name'; rc=0
+          for a in ${{ matrix.order }}; do (cd $a; /usr/bin/time -v lake env $BIN certify Percolator.PropAmm Percolator.PropAmm.entry --kernel-proof --jobs 2 > ../$a.log 2>&1) || rc=1
+          echo "== $a"; grep -a 'kernel-proof\|Elapsed\|Maximum resident\|FAIL' $a.log; done; exit $rc
