@@ -1,5 +1,5 @@
 name: t
-on: { push: { branches: ["ci/t-0102"] } }
+on: { push: { branches: ["ci/f-0102"] } }
 permissions: { contents: read }
 jobs:
   t:
@@ -9,20 +9,24 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           git clone -q https://github.com/aeyakovenko/lean-svm-jit repo && git -C repo checkout -q 2c724221 && git -C repo log --oneline -1
-          cp t1.rs p1.so repo/crates/lean-svm-jit/tests/; mkdir -p repo/crates/lean-svm-jit/examples; cp acctfuzz.rs rtfuzz.rs acctscript.so hub.so hub_names.txt repo/crates/lean-svm-jit/examples/
+          python3 e2.py tests; mkdir -p repo/crates/lean-svm-jit/examples
+          cp acctfuzz.rs rtfuzz.rs acctscript.so hub.so hub_names.txt repo/crates/lean-svm-jit/examples/
+          python3 mkver.py repo repo/crates/lean-svm-jit/tests/memory_regions.rs
       - uses: dtolnay/rust-toolchain@1.99.1
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: repo/crates/lean-svm-jit, key: t }
       - run: |
-          set -o pipefail; d=$PWD; cd repo/crates/lean-svm-jit
-          cargo test --release --test t1 > $d/before.txt 2>&1; echo "before rc $?" | tee $d/rc.txt
-          (cd $d && python3 e.py && git -C repo diff --stat)
-          cargo test --release --test t1 > $d/after.txt 2>&1; echo "after rc $?" | tee -a $d/rc.txt
-          cargo test --release --test memory_regions > $d/regions.txt 2>&1; echo "regions rc $?" | tee -a $d/rc.txt
-          cargo build --release --example acctfuzz 2>&1 | tail -3 && cp target/release/examples/acctfuzz $d/
+          d=$PWD; mkdir -p res; cd repo/crates/lean-svm-jit; : > $d/res/rc.txt
+          all() { for t in a_v0_file_is_deployed sections_end_within_the_length_of_the_file a_section_far_away_is_refused a_section_without_data_lies_in_the_file_too; do
+            cargo test --release --test loader_diff -- --exact $t > $d/res/$1-$t.txt 2>&1; echo "$1 $t rc $?" >> $d/res/rc.txt; done; }
+          all before
+          (cd $d && python3 e2.py fix && git -C repo diff > res/f.patch)
+          all after
+          cargo test --release > $d/res/suite.txt 2>&1; echo "suite rc $?" >> $d/res/rc.txt
+          cargo build --release --example ver 2>&1 | tail -5 && cp target/release/examples/ver $d/; echo done
         shell: bash {0}
-      - env: { MINS: "12", EPOCH: "3" }
-        run: mkdir -p res; cp before.txt after.txt regions.txt rc.txt res/; bash run.sh acct
+      - env: { MINS: "9", EPOCH: "4" }
+        run: bash run.sh ver
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "res-t", path: res.cms, retention-days: 14 }
