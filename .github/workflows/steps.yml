@@ -1,42 +1,31 @@
 name: steps
-on: {push: {branches: ['ci/steps-sims-0102-m*']}}
+on: {push: {branches: ['ci/steps-sims-0102-n*']}}
 permissions: {contents: read}
-env: {CARGO_TERM_COLOR: never, GH_TOKEN: '${{ github.token }}'}
+env: {CARGO_TERM_COLOR: never}
 jobs:
-  m:
+  f:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {v: [published, main, patched], k: ['', precompiles, 'all-builtins,inner-instructions,register-tracing', 'fuzz,fuzz-fd']}}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: |
           sudo apt-get install -y -q protobuf-compiler > /dev/null
-          git clone -q https://github.com/LiteSVM/litesvm && git -C litesvm checkout -q d50aa58
-          git clone -q https://github.com/anza-xyz/mollusk && git -C mollusk checkout -q 01995b1 && git -C mollusk apply ../mol/b.patch
-          gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O mol/elf/tok.so
-      - uses: Swatinem/rust-cache@v2
-        with: {workspaces: mol, shared-key: m, cache-on-failure: true}
-      - run: |
-          cd mol; set -o pipefail; cp ../litesvm/Cargo.lock Cargo.lock
-          cargo build --release 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking)" | tail -150
-      - run: |
-          cd mol; for s in 1 2 3 4; do ./target/release/mol 50 $s elf > o-$s.txt 2> e-$s.txt & done; wait; for s in 1 2 3 4; do tail -3 e-$s.txt; done; head -c 200000 o-1.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: out, path: 'mol/o-*.txt'}
-  f:
+          git clone -q https://github.com/anza-xyz/mollusk b && git -C b checkout -q 01995b1
+          [ ${{ matrix.v }} = patched ] && git -C b apply ../p/pin.patch
+          cargo init -q --name f f; cd f; K=; [ -n "${{ matrix.k }}" ] && K="--features ${{ matrix.k }}"
+          if [ ${{ matrix.v }} = published ]; then cargo add -q mollusk-svm --dev $K; else cargo add -q --path ../b/harness --dev $K; cargo add -q --path ../b/programs/token --dev; fi
+          printf '#[test]\nfn t() { let m = mollusk_svm::Mollusk::default(); assert!(m.rent().minimum_balance(0) > 0); }\n' >> src/main.rs
+          set -o pipefail; cargo test 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking|Downloading)" | tail -40 || { echo RESULT: fails; grep -A1 -E '^name = "(solana-program-runtime|mollusk-svm)"' Cargo.lock; exit 1; }
+          echo RESULT: builds; grep -A1 -E '^name = "(solana-program-runtime|mollusk-svm)"' Cargo.lock
+  w:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {k: [plain, precompiles, fuzz, fuzz-fd, pinned]}}
     steps:
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
       - run: |
-          cargo init -q --name f f && cd f
-          case ${{ matrix.k }} in
-            plain) cargo add -q mollusk-svm --dev;;
-            pinned) cargo add -q mollusk-svm --dev --features precompiles,fuzz; cargo generate-lockfile -q; for c in $(grep -B1 -E '^version = "4\.5\.' Cargo.lock | grep '^name' | cut -d'"' -f2 | grep -E '^(agave|solana)-'); do echo $c; done > ../l; for i in 1 2 3 4 5 6; do while read c; do cargo update -q -p $c --precise 4.4.2 2>/dev/null; done < ../l; done; grep -B1 -E '^version = "4\.[45]\.' Cargo.lock | grep -v -- -- | paste - - ;;
-            *) cargo add -q mollusk-svm --dev --features ${{ matrix.k }};;
-          esac
-          cat Cargo.toml | tail -4; echo '#[test] fn t() {}' >> src/main.rs
-          cargo test 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking|Downloading)" | tail -60
-          grep -A1 -E '^name = "(solana-account|solana-program-runtime|solana-epoch-schedule|mollusk-svm|litesvm)"' Cargo.lock
+          sudo apt-get install -y -q protobuf-compiler > /dev/null
+          git clone -q https://github.com/anza-xyz/mollusk b && cd b && git checkout -q 01995b1 && git apply ../p/pin.patch
+          cargo metadata --locked --format-version 1 > /dev/null && echo LOCK-UNCHANGED
