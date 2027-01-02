@@ -1,0 +1,116 @@
+diff --git a/Percolator/Oracle/Impl/AdapterCrankPlan.lean b/Percolator/Oracle/Impl/AdapterCrankPlan.lean
+index 0957e19c..d327472e 100644
+--- a/Percolator/Oracle/Impl/AdapterCrankPlan.lean
++++ b/Percolator/Oracle/Impl/AdapterCrankPlan.lean
+@@ -34,6 +34,10 @@ still inside the limits now. -/
+   Query.Scalar.require (liveNow base inSeconds lim now) Percolator.OracleAdapter.OErr.feedStale
+   return (if lim.smoothed then average else base.price)
+ 
++/-- A check on a price. -/
++
++@[inline] def exactEnough (price maxConf : UInt64) : Bool := price >= BPS_DEN || price * maxConf >= BPS_DEN
++
+ /-- The price the market should move to: the base price, or base over quote in E6. -/
+ @[inline] def targetPrice (base : Side) (baseInSeconds hasQuote : Bool) (quote : Side) (quoteInSeconds : Bool)
+     (average : UInt64) (lim : CrankLimits) (now : Now) : Query.Scalar UInt64 := do
+@@ -42,6 +46,8 @@ still inside the limits now. -/
+   Query.Scalar.ite hasQuote
+     (do
+       Query.Scalar.require (liveNow quote quoteInSeconds lim now) Percolator.OracleAdapter.OErr.feedStale
++      Query.Scalar.require (exactEnough b lim.maxConf && exactEnough quote.price lim.maxConf)
++        Percolator.OracleAdapter.OErr.feedWideConf
+       let ratio := b * POS_SCALE / quote.price
+       Query.Scalar.require (ratio > 0 && ratio <= MAX_PRICE) PErr.invalidParams
+       return ratio)
+diff --git a/Percolator/Oracles/Audit/AdapterCrank.lean b/Percolator/Oracles/Audit/AdapterCrank.lean
+index 7c6c90d0..d47912fe 100644
+--- a/Percolator/Oracles/Audit/AdapterCrank.lean
++++ b/Percolator/Oracles/Audit/AdapterCrank.lean
+@@ -11,7 +11,8 @@ import Percolator.Oracles.Audit.AdapterRecord
+ Takes the price that was recorded (`AdapterRecord`) and gives it to the market, with a call of Percolator Core. Anybody
+ can do it. The feeds must have been recorded in the same slot, so put the records and the crank into one transaction.
+ In a ratio market the price is the base price over the quote price. The two may be from different moments, each within
+-the age limit.
++the age limit.
++
+ 
+ All prices are in millionths of a dollar. So `BPS_DEN ≤ p` (10,000) says that the price `p` is at least $0.01.
+ Core knows no dollars: it counts in the DEX's token. A market on a USDC DEX with one USD feed counts 1 USDC as
+@@ -66,9 +67,14 @@ def Good (quote : Bool) : Prop :=
+     smooths. So a feed that has stopped gives no price any more once its last publication is older than `maxAge`. -/
+ def Base (b : UInt64) : Prop := x.Good false ∧ b = if x.limits.smoothed then x.average else (x.side false).price
+ 
++/-- A check on a price. -/
++
++def Exact (p : UInt64) : Prop := BPS_DEN ≤ p ∨ 10000 ≤ p.toNat * x.limits.maxConf.toNat
++
+ /-- `p` is the price now: the base price, in a ratio market over the quote price. -/
+ def Price (p : UInt64) : Prop := ∃ b, x.Base b ∧ (0 < b.toNat ∧ b ≤ MAX_PRICE) ∧ (0 < p.toNat ∧ p ≤ MAX_PRICE) ∧
+-  if x.hasQuote then x.Good true ∧ p.toNat = b.toNat * 1000000 / (x.side true).price.toNat else p = b
++  if x.hasQuote then x.Good true ∧ x.Exact b ∧ x.Exact (x.side true).price ∧
++    p.toNat = b.toNat * 1000000 / (x.side true).price.toNat else p = b
+ 
+ /-- The most that the mark moves in one crank. In the very next slot it is half. -/
+ def allowed : Nat :=
+diff --git a/Percolator/Oracles/Proofs/AdapterCrank.lean b/Percolator/Oracles/Proofs/AdapterCrank.lean
+index f2edd00b..cf78a106 100644
+--- a/Percolator/Oracles/Proofs/AdapterCrank.lean
++++ b/Percolator/Oracles/Proofs/AdapterCrank.lean
+@@ -45,6 +45,26 @@ theorem good_of {x : Facts} {quote : Bool}
+   have h := UInt64.le_iff_toNat_le.mp narrow
+   rwa [UInt64.toNat_div, UInt64.toNat_mul, Nat.mod_eq_of_lt prod, bps] at h
+ 
++theorem exact_of {x : Facts} {p : UInt64} (h : exactEnough p x.limits.maxConf = true) : x.Exact p := by
++  simp only [exactEnough, Bool.or_eq_true, decide_eq_true_eq, ge_iff_le] at h
++  refine h.imp id fun big => ?_
++  have big := UInt64.le_iff_toNat_le.mp big
++  rw [UInt64.toNat_mul, bps] at big
++  exact Nat.le_trans big (Nat.mod_le _ _)
++
++theorem exact_ok {x : Facts} {p : UInt64} (conf : x.limits.maxConf ≤ BPS_DEN) (le : p ≤ MAX_PRICE)
++    (h : x.Exact p) : exactEnough p x.limits.maxConf = true := by
++  have le' := UInt64.le_iff_toNat_le.mp le
++  have conf' := UInt64.le_iff_toNat_le.mp conf
++  rw [maxp] at le'
++  rw [bps] at conf'
++  have prod : p.toNat * x.limits.maxConf.toNat < 2 ^ 64 :=
++    Nat.lt_of_le_of_lt (Nat.mul_le_mul le' conf') (by decide)
++  simp only [exactEnough, Bool.or_eq_true, decide_eq_true_eq, ge_iff_le]
++  refine h.imp id fun big => ?_
++  rw [UInt64.le_iff_toNat_le, UInt64.toNat_mul, Nat.mod_eq_of_lt prod, bps]
++  exact big
++
+ theorem base_of {x : Facts} {b : UInt64}
+     (h : (basePrice (x.side false) (x.inSeconds false) x.average x.limits x.now).eval = .ok b) : x.Base b := by
+   unfold basePrice at h
+@@ -179,6 +199,8 @@ theorem thePrice : ThePrice := by
+     change (Scalar.bind _ _).eval = .ok target at ht
+     obtain ⟨_, h1, ht⟩ := Scalar.eval_ok_bind.mp ht
+     have h1 := good_of (quote := true) (Scalar.eval_ok_require.mp h1)
++    obtain ⟨_, hx, ht⟩ := Scalar.eval_ok_bind.mp ht
++    have hx := Bool.and_eq_true_iff.mp (Scalar.eval_ok_require.mp hx)
+     obtain ⟨_, h3, ht⟩ := Scalar.eval_ok_bind.mp ht
+     have h3 := Scalar.eval_ok_require.mp h3
+     have ht := Scalar.eval_ok_pure.mp ht
+@@ -193,7 +215,7 @@ theorem thePrice : ThePrice := by
+     subst ht
+     refine ⟨⟨UInt64.lt_iff_toNat_lt.mp h3.1, h3.2⟩, ?_⟩
+     rw [ite_eq_left rfl]
+-    exact ⟨h1, value⟩
++    exact ⟨h1, exact_of hx.1, exact_of hx.2, value⟩
+ 
+ theorem mulDiv_fits {a b d : UInt64} (nz : d ≠ 0) (small : a.toNat * b.toNat / d.toNat < 2 ^ 64) :
+     ∃ r, (Scalar.mulDiv a b d).eval = .ok r ∧ r.toNat = a.toNat * b.toNat / d.toNat := by
+@@ -282,9 +304,11 @@ theorem alwaysWhenThereIsOne : AlwaysWhenThereIsOne := by
+     exact Scalar.eval_ok_pure.mpr hq.symm
+   · intro hq
+     rw [ite_eq_left rfl] at hq
+-    obtain ⟨good, value⟩ := hq
++    obtain ⟨good, baseExact, quoteExact, value⟩ := hq
+     change (Scalar.bind _ _).eval = .ok target
+     refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr (live_of conf good), ?_⟩
++    refine Scalar.eval_ok_bind.mpr ⟨(), Scalar.eval_ok_require.mpr (Bool.and_eq_true_iff.mpr
++      ⟨exact_ok conf bm baseExact, exact_ok conf good.2.2.2.1.2 quoteExact⟩), ?_⟩
+     have h2 := UInt64.le_iff_toNat_le.mp bm
+     rw [maxp] at h2
+     have prod : b.toNat * POS_SCALE.toNat < 2 ^ 64 := by
