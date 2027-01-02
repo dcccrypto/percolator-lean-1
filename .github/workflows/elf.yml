@@ -1,0 +1,37 @@
+name: elf
+on: { push: { branches: ["ci/elf-0102"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { m: Percolator.Core.Program, e: Percolator.Core.program, o: percolator }
+          - { m: Percolator.PropAmm, e: Percolator.PropAmm.entry, o: propamm }
+          - { m: Percolator.OracleAdapter, e: Percolator.Oracle.Adapter.dispatch, o: oracle_adapter }
+          - { m: Percolator.RewardModule, e: Percolator.Reward.Handlers.dispatch, o: reward_module }
+          - { m: Percolator.BufferPoolsModule, e: Percolator.BufferPoolsModule.dispatch, o: buffer_pools }
+          - { m: Percolator.TestMatcher, e: Percolator.TestMatcher.entry, o: test_matcher, x: --require-read-bounds }
+          - { m: Percolator.LimitBook, e: Percolator.LimitBook.entry, o: limit_book }
+          - { m: Percolator.EwmaOracle, e: Percolator.EwmaOracle.dispatch, o: ewma_oracle }
+          - { m: Percolator.GovernanceModule, e: Percolator.GovernanceModule.dispatch, o: governance_module }
+          - { m: Percolator.IncentivesModule, e: Percolator.Incentives.entry, o: incentives_module }
+          - { m: Examples.Noop, e: Examples.Noop.entrypoint, o: noop }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: 2c18d442517a6e401fe457f9d11ee8ccf6726694, persist-credentials: false }
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 14G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+      - run: lake build ${{ matrix.m }} lean-svm:lean-svm 2>&1 | tail -5; exit ${PIPESTATUS[0]}
+      - run: |
+          mkdir -p build
+          P=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH=$P/lib/lean:.lake/build/lib/lean $P/bin/lean-svm build ${{ matrix.m }} ${{ matrix.e }} -o build/${{ matrix.o }}.so --certify ${{ matrix.x }}
+          sha256sum build/*.so
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.o }}", path: "build/${{ matrix.o }}.so", retention-days: 3 }
