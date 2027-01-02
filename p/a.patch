@@ -48,3 +48,60 @@ index 0f13286..6faab55 100644
          &bpf_loader_upgradeable::id(),
      )
      .unwrap();
+diff --git a/crates/litesvm/tests/spl.rs b/crates/litesvm/tests/spl.rs
+index 6fa7f09..d551565 100644
+--- a/crates/litesvm/tests/spl.rs
++++ b/crates/litesvm/tests/spl.rs
+@@ -1,6 +1,6 @@
+ use {
+-    litesvm::LiteSVM,
+-    solana_address::address,
++    litesvm::{types::TransactionResult, LiteSVM},
++    solana_address::{address, Address},
+     solana_instruction::{AccountMeta, Instruction},
+     solana_keypair::Keypair,
+     solana_program_pack::Pack,
+@@ -35,6 +35,43 @@ fn spl_memo() {
+     assert!(meta.logs.iter().any(|log| log.contains(memo)));
+ }
+ 
++fn send_memo(program_id: Address, memo: &[u8]) -> TransactionResult {
++    let mut svm = LiteSVM::new();
++    let payer_kp = Keypair::new();
++    let payer_pk = payer_kp.pubkey();
++    svm.airdrop(&payer_pk, 1_000_000_000).unwrap();
++    let memo_ix = Instruction {
++        program_id,
++        accounts: vec![],
++        data: memo.to_vec(),
++    };
++    svm.send_transaction(Transaction::new_signed_with_payer(
++        &[memo_ix],
++        Some(&payer_pk),
++        &[&payer_kp],
++        svm.latest_blockhash(),
++    ))
++}
++
++// The compute units are what `simulateTransaction` reports on mainnet-beta.
++#[test]
++fn spl_memo_v3() {
++    let v3 = address!("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
++    let meta = send_memo(v3, b"invoice-1234").unwrap();
++    assert_eq!(meta.compute_units_consumed, 5_934);
++
++    // A memo this long does not fit into the default limit of 200,000 units.
++    assert!(send_memo(v3, &[b'a'; 540]).is_ok());
++    assert!(send_memo(v3, &[b'a'; 566]).is_err());
++}
++
++#[test]
++fn spl_memo_v4() {
++    let v4 = address!("Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH");
++    let meta = send_memo(v4, b"invoice-1234").unwrap();
++    assert_eq!(meta.compute_units_consumed, 287);
++}
++
+ #[test]
+ fn spl_token() {
+     let mut svm = LiteSVM::new();

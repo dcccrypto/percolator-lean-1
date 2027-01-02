@@ -1,3 +1,16 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 272a7de..765cfa9 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2131,6 +2131,8 @@ version = "0.18.1"
+ dependencies = [
+  "mollusk-svm",
+  "solana-account",
++ "solana-instruction 4.0.0",
++ "solana-program-error",
+  "solana-program-option",
+  "solana-program-pack",
+  "solana-pubkey 4.3.0",
 diff --git a/programs/token-2022/Cargo.toml b/programs/token-2022/Cargo.toml
 index c99d81b..cd23723 100644
 --- a/programs/token-2022/Cargo.toml
@@ -9,6 +22,16 @@ index c99d81b..cd23723 100644
 +solana-instruction = { workspace = true }
 +solana-program-error = { workspace = true }
  solana-program-option = { workspace = true }
+diff --git a/programs/token-2022/src/lib.rs b/programs/token-2022/src/lib.rs
+index 51a7348..3986cd8 100644
+--- a/programs/token-2022/src/lib.rs
++++ b/programs/token-2022/src/lib.rs
+@@ -1,4 +1,4 @@
+-//! Last updated at mainnet-beta slot height: 347196212
++//! Last updated at mainnet-beta slot height: 488954730
+ //!
+ //! SVM program helpers for SPL Token-2022. Base program helpers are always
+ //! available; extension-aware builders are behind the `extensions` feature.
 diff --git a/programs/token-2022/tests/multisig.rs b/programs/token-2022/tests/multisig.rs
 new file mode 100644
 index 0000000..a0aeb0c
