@@ -1,0 +1,52 @@
+name: books
+on: { push: { branches: ["ci/close-0102-run"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - &tools
+        name: tools
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 14G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+      - name: text checks
+        run: |
+          for s in check_docs check_lines check_orphans ops_table; do python3 -B scripts/$s.py || touch failed; done
+          python3 -B scripts/check_certified_artifacts.py --no-build-dir || touch failed
+          git diff --name-only 0135f5c7 HEAD 2>/dev/null | grep -i '/Impl/' && touch failed || echo "no Impl file changed"
+          [ ! -e failed ]
+      - name: build
+        if: always()
+        # a limit of memory, so that the runner itself stays alive; what is done is kept for the next try
+        run: |
+          for t in 4 2 1; do
+            echo "== try with $t threads"
+            if sudo systemd-run --quiet --scope -p MemoryMax=13G -p MemorySwapMax=12G -p CPUWeight=20 --uid=$(id -u) --gid=$(id -g) \
+              env PATH="$PATH" HOME="$HOME" LEAN_NUM_THREADS=$t "$(which lake)" build --wfail Percolator > build.log 2>&1; then ok=1; break; fi
+            grep -vE '^(✔|ℹ|info)' build.log | tail -60
+          done
+          tail -3 build.log; [ -n "$ok" ]
+      - name: axioms and sentences
+        run: lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
+      - run: tar -I 'zstd -T0 -3' -cf /tmp/lake.tar.zst .lake && ls -la /tmp/lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: lake, path: /tmp/lake.tar.zst, compression-level: 0, retention-days: 2 }
+  replay:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: { mod: [BooksClose, StoryUnpaid, StoryUse, CrossMarginFull, KeeperKeepsUp] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - *tools
+      - uses: actions/download-artifact@v4
+        with: { name: lake, path: /tmp }
+      - run: tar -I zstd -xf /tmp/lake.tar.zst && ./scripts/check-kernel.sh Percolator.Core.Proofs.${{ matrix.mod }}
