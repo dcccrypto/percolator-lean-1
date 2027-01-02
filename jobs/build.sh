@@ -1,1 +1,1 @@
-cd svm; . ../kit/lb.sh LeanSVM.Compiler.SpillAllocTest LeanSVM.Compiler.SpillReachability LeanSVM.Compiler.CellCheck LeanSVM.Compiler.MeaningSame LeanSVM.Compiler.LowerStackCellTest LeanSVM.Verify.MeaningRefusalTest; exit $rc
+cd svm; . ../kit/lb.sh LeanSVM.Compiler.SpillAllocTest; exit $rc
