@@ -1,9 +1,9 @@
 name: steps
-on: {push: {branches: ['ci/steps-sims-0102-m*']}}
+on: {push: {branches: ['ci/steps-sims-0102-o*']}}
 permissions: {contents: read}
 env: {CARGO_TERM_COLOR: never, GH_TOKEN: '${{ github.token }}'}
 jobs:
-  m:
+  o:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -12,31 +12,15 @@ jobs:
       - run: |
           sudo apt-get install -y -q protobuf-compiler > /dev/null
           git clone -q https://github.com/LiteSVM/litesvm && git -C litesvm checkout -q d50aa58
-          git clone -q https://github.com/anza-xyz/mollusk && git -C mollusk checkout -q 01995b1 && git -C mollusk apply ../mol/b.patch
-          gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O mol/elf/tok.so
+          git clone -q https://github.com/anza-xyz/mollusk && git -C mollusk checkout -q 01995b1 && git -C mollusk apply ../two/b.patch ../two/pin.patch
+          gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O two/elf/tok.so
       - uses: Swatinem/rust-cache@v2
-        with: {workspaces: mol, shared-key: m, cache-on-failure: true}
+        with: {workspaces: "two/lite\ntwo/mol", shared-key: o, cache-on-failure: true}
       - run: |
-          cd mol; set -o pipefail; cp ../litesvm/Cargo.lock Cargo.lock
-          cargo build --release 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking)" | tail -150
+          set -o pipefail; cp litesvm/Cargo.lock two/lite/; cp mollusk/Cargo.lock two/mol/
+          (cd two/lite && cargo build --release 2>&1 | grep -E "^(error|warning: unused)" -A9 | head -80); (cd two/mol && cargo build --release 2>&1 | grep -E "^error" -A9 | head -80); ls two/lite/target/release/lite two/mol/target/release/mol
       - run: |
-          cd mol; for s in 1 2 3 4; do ./target/release/mol 50 $s elf > o-$s.txt 2> e-$s.txt & done; wait; for s in 1 2 3 4; do tail -3 e-$s.txt; done; head -c 200000 o-1.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: out, path: 'mol/o-*.txt'}
-  f:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {k: [plain, precompiles, fuzz, fuzz-fd, pinned]}}
-    steps:
-      - uses: dtolnay/rust-toolchain@stable
-      - run: |
-          cargo init -q --name f f && cd f
-          case ${{ matrix.k }} in
-            plain) cargo add -q mollusk-svm --dev;;
-            pinned) cargo add -q mollusk-svm --dev --features precompiles,fuzz; cargo generate-lockfile -q; for c in $(grep -B1 -E '^version = "4\.5\.' Cargo.lock | grep '^name' | cut -d'"' -f2 | grep -E '^(agave|solana)-'); do echo $c; done > ../l; for i in 1 2 3 4 5 6; do while read c; do cargo update -q -p $c --precise 4.4.2 2>/dev/null; done < ../l; done; grep -B1 -E '^version = "4\.[45]\.' Cargo.lock | grep -v -- -- | paste - - ;;
-            *) cargo add -q mollusk-svm --dev --features ${{ matrix.k }};;
-          esac
-          cat Cargo.toml | tail -4; echo '#[test] fn t() {}' >> src/main.rs
-          cargo test 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking|Downloading)" | tail -60
-          grep -A1 -E '^name = "(solana-account|solana-program-runtime|solana-epoch-schedule|mollusk-svm|litesvm)"' Cargo.lock
+          cd two; L=lite/target/release/lite; M=mol/target/release/mol; $L 1 0 1 elf > /dev/null 2> sys.txt; cut -c1-150 sys.txt
+          for s in 1 2 3 4; do ($L $s 0 60000 elf > l-$s 2> /dev/null; timeout 300 $M $s 0 60000 elf sys.txt > m-$s 2> e-$s) & done; wait; wc -l l-* m-*; tail -2 e-1 | cut -c1-300
+          for s in 1 2 3 4; do python3 cmp.py l-$s m-$s; done | tee table.txt | head -c 30000
+          python3 cmp.py l-1 m-1 > /dev/null; while read n || [ -n "$n" ]; do $L 1 $n $((n+1)) elf story 2> /dev/null; grep -P "^$n\t" m-1; echo; done < cases | cut -c1-2500 > cases.txt; head -c 60000 cases.txt
