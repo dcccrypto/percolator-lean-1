@@ -17,7 +17,7 @@ def ixHashProg (n : Int32) : Program where
     blocks := #[
       { id := 0, stmts := #[.load .b8 2 1 (-8)], term := .brCmpImm .ult 2 1 1 #[] 2 #[] },
       { id := 1, stmts := #[.constImm 3 1], term := .ret 3 },
-      { id := 2, stmts := (tableStmts n ++ [.syscall (some 14) "sol_sha256" #[4, 5, 6]]).toArray, term := .ret 5 }
+      { id := 2, stmts := (tableStmts n ++ [Stmt.syscall (some 14) "sol_sha256" #[4, 5, 6]]).toArray, term := .ret 5 }
     ]
   }
   rodata := ByteArray.empty
@@ -53,4 +53,7 @@ def guardState : IRState := (runPlain [.load .b8 2 1 (-8)] hashStart.st).getD ha
 
 def tableState : IRState := (runPlain (tableStmts 1) guardState).getD guardState
 
+example : tableState.vregs 5 = 1 := by decide +kernel
 example : tableState.vregs 4 = 0x20003FFE8 := by decide +kernel
+example : loadBytes tableState.mem 0x20003FFE8 .b8 = emptyLayout.ixBase := by decide +kernel
+example : loadBytes tableState.mem (tableState.vregs 4 + 8) .b8 = 1 := by decide +kernel

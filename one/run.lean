@@ -17,7 +17,7 @@ def ixHashProg (n : Int32) : Program where
     blocks := #[
       { id := 0, stmts := #[.load .b8 2 1 (-8)], term := .brCmpImm .ult 2 1 1 #[] 2 #[] },
       { id := 1, stmts := #[.constImm 3 1], term := .ret 3 },
-      { id := 2, stmts := (tableStmts n ++ [.syscall (some 14) "sol_sha256" #[4, 5, 6]]).toArray, term := .ret 5 }
+      { id := 2, stmts := (tableStmts n ++ [Stmt.syscall (some 14) "sol_sha256" #[4, 5, 6]]).toArray, term := .ret 5 }
     ]
   }
   rodata := ByteArray.empty
@@ -53,4 +53,24 @@ def guardState : IRState := (runPlain [.load .b8 2 1 (-8)] hashStart.st).getD ha
 
 def tableState : IRState := (runPlain (tableStmts 1) guardState).getD guardState
 
-example : tableState.vregs 5 = 1 := by decide +kernel
+example : True := by
+  let c1 : IRCursor := { hashStart with stmts := [], st := guardState }
+  have hS1 : IRSegs (ixHashProg 1) hashStart c1 :=
+    segs_of_runPlain [.load .b8 2 1 (-8)] rfl (runPlain_getD (by decide +kernel))
+  let c2 : IRCursor := { c1 with
+    bid := 2, stmts := tableStmts 1 ++ [.syscall (some 14) "sol_sha256" #[4, 5, 6]] }
+  have hJ : IRStep (ixHashProg 1) c1 c2 := by
+    have hLen : guardState.vregs 2 = 1 := by decide +kernel
+    have hTerm : evalIRTerm ((ixHashProg 1).entry.blocks[0]!).term c1.st = .jump 2 #[] := by
+      change evalIRTerm (.brCmpImm .ult 2 1 1 #[] 2 #[]) guardState = .jump 2 #[]
+      simp only [evalIRTerm, hLen]
+      exact if_neg (by decide)
+    have hB0 : findBlock? c1.func.blocks.toList 0 = some (ixHashProg 1).entry.blocks[0]! := rfl
+    have hB2 : findBlock? c1.func.blocks.toList 2 = some (ixHashProg 1).entry.blocks[2]! := rfl
+    exact .jump rfl hB0 hTerm hB2 rfl
+  let c3 : IRCursor := { c2 with stmts := [.syscall (some 14) "sol_sha256" #[4, 5, 6]], st := tableState }
+  have hS2 : IRSegs (ixHashProg 1) c2 c3 :=
+    segs_of_runPlain (tableStmts 1) rfl (runPlain_getD (by decide +kernel))
+  have hReach : IRReachWithCalls (ixHashProg 1) hashStart c3 :=
+    irReachWithCalls_of_irSegs (hS1.trans (.step hJ hS2))
+  trivial
