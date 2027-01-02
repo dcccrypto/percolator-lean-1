@@ -41,3 +41,13 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "vm-${{ matrix.arm }}", path: out }
+  kproof:
+    needs: tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - *kit
+      - *elan
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - run: a=new; bash kit/get.sh $GITHUB_RUN_ID ptree-$a; tar -I zstd -xf tree-$a.tar.zst; rm tree-$a.tar.zst
+      - run: . kit/sha.sh; cd new; /usr/bin/time -v lake env $BIN certify Percolator.PropAmm Percolator.PropAmm.entry --kernel-proof --jobs 2 2>&1 | tail -60
