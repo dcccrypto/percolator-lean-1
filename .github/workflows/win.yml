@@ -1,32 +1,22 @@
 name: t
-on: { push: { branches: ["ci/f-0102"] } }
+on: { push: { branches: ["ci/g-0102"] } }
 permissions: { contents: read }
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          git clone -q https://github.com/aeyakovenko/lean-svm-jit repo && git -C repo checkout -q 2c724221 && git -C repo log --oneline -1
-          python3 e2.py tests; mkdir -p repo/crates/lean-svm-jit/examples
-          cp acctfuzz.rs rtfuzz.rs acctscript.so hub.so hub_names.txt repo/crates/lean-svm-jit/examples/
-          python3 mkver.py repo repo/crates/lean-svm-jit/tests/memory_regions.rs
+      - run: git clone -q https://github.com/aeyakovenko/lean-svm-jit repo && git -C repo checkout -q 2c724221 && git -C repo log --oneline -1
       - uses: dtolnay/rust-toolchain@1.99.1
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: repo/crates/lean-svm-jit, key: t }
+        with: { workspaces: repo/crates/lean-svm-jit, key: g }
       - run: |
-          d=$PWD; mkdir -p res; cd repo/crates/lean-svm-jit; : > $d/res/rc.txt
-          all() { for t in a_v0_file_is_deployed sections_end_within_the_length_of_the_file a_section_far_away_is_refused a_section_without_data_lies_in_the_file_too; do
-            cargo test --release --test loader_diff -- --exact $t > $d/res/$1-$t.txt 2>&1; echo "$1 $t rc $?" >> $d/res/rc.txt; done; }
-          all before
-          (cd $d && python3 e2.py fix && git -C repo diff > res/f.patch)
-          all after
-          cargo test --release > $d/res/suite.txt 2>&1; echo "suite rc $?" >> $d/res/rc.txt
-          cargo build --release --example ver 2>&1 | tail -5 && cp target/release/examples/ver $d/; echo done
+          d=$PWD; mkdir -p res; cd repo/crates/lean-svm-jit
+          cargo test --release > $d/res/pristine-suite.txt 2>&1; echo "pristine suite rc $?" | tee $d/res/rc.txt
         shell: bash {0}
-      - env: { MINS: "9", EPOCH: "4" }
-        run: bash run.sh ver
+      - if: always()
+        run: cd "$GITHUB_WORKSPACE"; tar czf - res | openssl cms -encrypt -binary -aes256 -outform DER -out res.cms cert.pem
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "res-t", path: res.cms, retention-days: 14 }
+        with: { name: "res-g", path: res.cms, retention-days: 14 }
