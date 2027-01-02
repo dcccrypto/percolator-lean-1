@@ -1,5 +1,5 @@
 diff --git a/harness/src/lib.rs b/harness/src/lib.rs
-index 654d8fb..5958356 100644
+index 654d8fb..2f3f9d7 100644
 --- a/harness/src/lib.rs
 +++ b/harness/src/lib.rs
 @@ -566,18 +566,9 @@ impl Mollusk {
@@ -24,7 +24,7 @@ index 654d8fb..5958356 100644
  
          let program_cache =
              ProgramCache::new(&feature_set, &compute_budget, enable_register_tracing);
-@@ -714,6 +705,25 @@ impl Mollusk {
+@@ -714,6 +705,26 @@ impl Mollusk {
          self.compute_budget.compute_unit_limit = compute_unit_limit;
      }
  
@@ -38,6 +38,7 @@ index 654d8fb..5958356 100644
 +            deprecate_legacy_vote_ixs: false,
 +            disable_sbpf_v0_execution: false,
 +            enable_big_mod_exp_syscall: false,
++            increase_tx_account_lock_limit: false,
 +            raise_cpi_nesting_limit_to_8: false,
 +            reenable_sbpf_v0_execution: false,
 +            relax_fee_payer_constraint: false,
@@ -50,7 +51,7 @@ index 654d8fb..5958356 100644
      /// The feature set instructions are processed with.
      pub fn feature_set(&self) -> &SVMFeatureSet {
          &self.feature_set
-@@ -724,7 +734,17 @@ impl Mollusk {
+@@ -724,7 +735,17 @@ impl Mollusk {
      /// The program runtime environment (e.g. which syscalls are available)
      /// depends on the feature set, so this rebuilds it and reloads every added
      /// program against it.
@@ -68,37 +69,3 @@ index 654d8fb..5958356 100644
          self.feature_set = feature_set;
          self.rebuild_program_runtime_environment();
      }
-diff --git a/harness/src/sysvar.rs b/harness/src/sysvar.rs
-index 1244d11..e32dbfa 100644
---- a/harness/src/sysvar.rs
-+++ b/harness/src/sysvar.rs
-@@ -9,7 +9,7 @@ use {
-     solana_hash::Hash,
-     solana_program_runtime::sysvar_cache::SysvarCache,
-     solana_pubkey::Pubkey,
--    solana_rent::{Rent, DEFAULT_LAMPORTS_PER_BYTE},
-+    solana_rent::Rent,
-     solana_sdk_ids::sysvar::stake_history,
-     solana_slot_hashes::{SlotHash, SlotHashes, MAX_ENTRIES as SLOT_HASHES_MAX_ENTRIES},
-     solana_stake_history::{
-@@ -23,6 +23,11 @@ use {
-     std::collections::HashSet,
- };
- 
-+/// The rent rate on mainnet-beta, which SIMD-0437 lowers in steps.
-+///
-+/// Last updated at mainnet-beta slot height: 488954730
-+const MAINNET_LAMPORTS_PER_BYTE: u64 = 2_575;
-+
- /// The stake history entry added for each epoch before the current one.
- ///
- /// Activating and deactivating stake are below the warmup/cooldown rate, so
-@@ -53,7 +58,7 @@ impl Default for Sysvars {
-         let epoch_rewards = EpochRewards::default();
-         let epoch_schedule = EpochSchedule::without_warmup();
-         let last_restart_slot = LastRestartSlot::default();
--        let rent = Rent::with_lamports_per_byte(DEFAULT_LAMPORTS_PER_BYTE);
-+        let rent = Rent::with_lamports_per_byte(MAINNET_LAMPORTS_PER_BYTE);
- 
-         let slot_hashes = {
-             let mut default_slot_hashes = vec![SlotHash::default(); SLOT_HASHES_MAX_ENTRIES];

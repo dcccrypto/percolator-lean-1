@@ -18,7 +18,7 @@ jobs:
         with: {workspaces: "two/lite\ntwo/mol", shared-key: o, cache-on-failure: true}
       - run: |
           set -o pipefail; cp litesvm/Cargo.lock two/lite/; cp mollusk/Cargo.lock two/mol/
-          (cd two/lite && cargo build --release 2>&1 | grep -E "^(error|warning: unused)" -A9 | head -80); (cd two/mol && cargo build --release 2>&1 | grep -E "^error" -A9 | head -80); ls two/lite/target/release/lite two/mol/target/release/mol
+          (cd two/lite && cargo build --release 2>&1 | grep -E "^(error|warning: unused)" -A9 | head -80 || true); (cd two/mol && cargo build --release 2>&1 | grep -E "^error" -A9 | head -80 || true); ls two/lite/target/release/lite two/mol/target/release/mol
       - run: |
           cd two; L=lite/target/release/lite; M=mol/target/release/mol; $L 1 0 1 elf > /dev/null 2> sys.txt; cut -c1-150 sys.txt
           for s in 1 2 3 4; do ($L $s 0 60000 elf > l-$s 2> /dev/null; timeout 300 $M $s 0 60000 elf sys.txt > m-$s 2> e-$s) & done; wait; wc -l l-* m-*; tail -2 e-1 | cut -c1-300
