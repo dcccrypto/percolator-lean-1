@@ -1,0 +1,28 @@
+name: table-0102
+on: { push: { branches: ["ci/table-0102"] } }
+permissions: { contents: read }
+concurrency: { group: table-0102, cancel-in-progress: true }
+env:
+  MAIN: f524ca1a38ddc75acaf686cef63162faadbc57e8
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix: { v: [v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: rustup toolchain install 1.97.1 --profile minimal >/dev/null 2>&1; bash game/prepare.sh light
+      - name: play
+        working-directory: w
+        run: bash ../game/one.sh ${{ matrix.v }}
+      - name: seal
+        if: always()
+        run: |
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out.cms seal-cert.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.v }}", path: out.cms }
