@@ -1,0 +1,18 @@
+name: base
+on: { push: { branches: ["ci/base-0102"] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 14G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+      - run: lake build Percolator 2>&1 | grep -vE '^(✔|ℹ|info)' | tail -50; exit ${PIPESTATUS[0]}
+      - run: find .lake -path '*/build/lib/*' \( -name '*.olean*' -o -name '*.ilean' \) -print0 | tar --null -T - -I 'zstd -T0 -6' -cf /tmp/lib.tar.zst && ls -la /tmp/lib.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: lib, path: /tmp/lib.tar.zst, compression-level: 0, retention-days: 3 }
