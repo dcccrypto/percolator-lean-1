@@ -1,0 +1,10 @@
+Percolator.PropAmm Percolator.PropAmm.entry propamm.so
+Percolator.OracleAdapter Percolator.Oracle.Adapter.dispatch oracle_adapter.so
+Percolator.RewardModule Percolator.Reward.Handlers.dispatch reward_module.so
+Percolator.BufferPoolsModule Percolator.BufferPoolsModule.dispatch buffer_pools.so
+Percolator.TestMatcher Percolator.TestMatcher.entry test_matcher.so --require-read-bounds
+Percolator.LimitBook Percolator.LimitBook.entry limit_book.so
+Percolator.EwmaOracle Percolator.EwmaOracle.dispatch ewma_oracle.so
+Percolator.GovernanceModule Percolator.GovernanceModule.dispatch governance_module.so
+Percolator.IncentivesModule Percolator.Incentives.entry incentives_module.so
+Examples.Noop Examples.Noop.entrypoint noop.so
