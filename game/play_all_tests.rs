@@ -1514,13 +1514,15 @@ impl Game {
     /// The keeper settles, and what nobody and no buffer pays of a broke person's debt is booked.
     fn keep_booked(&mut self) {
         let d = self.cur;
-        let look = |g: &mut Game| { let (v, bad, _) = g.measure(); let debts: i128 = (0..v.len()).filter(|i| bad[*i]).map(|i| (token_amount(&g.w.svm, &g.owner(i).tok) as i128 - v[i]).max(0)).sum();
-            (debts, g.w.markets.iter().map(|m| g.w.of_market(*m, "bankruptcyBuffer") as i128).sum::<i128>()) };
-        let (owed, buffer) = look(self);
+        let look = |g: &mut Game| { let (v, bad, _) = g.measure(); (v, bad, g.w.markets.iter().map(|m| g.w.of_market(*m, "bankruptcyBuffer") as i128).sum::<i128>()) };
+        let (was, broke, buffer) = look(self);
         self.keep(u64::MAX);
-        if owed == 0 { return; }
-        let (still, rest) = look(self);
-        let unpaid = (owed - still - (buffer - rest).max(0)).max(0);
+        if !broke.contains(&true) { return; }
+        let (now, _, rest) = look(self);
+        // Cross margin covers free money only (Headline page): a broke person keeps what is locked or unpaid in another market.
+        // So the debt is what a closing took off their shoulders, not what they lack over all markets together.
+        let forgiven: i128 = (0..was.len()).filter(|i| broke[*i]).map(|i| (now[i] - was[i]).max(0)).sum();
+        let unpaid = (forgiven - (buffer - rest).max(0)).max(0);
         if unpaid > 0 { self.debts[d] += unpaid; self.tally.entry("end: a debt that nobody pays".into()).or_default().0 += 1; }
     }
 
