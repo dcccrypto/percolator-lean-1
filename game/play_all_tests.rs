@@ -863,7 +863,15 @@ impl Game {
         for &op in ops { for i in 0..self.ds[self.cur].men.len() {
             let pfl = self.owner(i).pfl;
             let ix = self.w.whole_portfolio_ix(vec![op], pfl);
-            if self.w.send(ix, &[]).is_ok() && op == 12 { if !closed.contains(&pfl) { closed.push(pfl); } }
+            let said = self.w.send(ix, &[]);
+            if step >= env("LOUD", 1 << 40) && step < env("LOUD", 1 << 40) + 8 {
+                let (o, ms) = (self.owner(i), self.w.markets_of(pfl));
+                let now: Vec<String> = ms.iter().map(|k| format!("{}: oi {}/{} raw {}/{} bk {} last {} now {} lock {} mm {} gain {}", self.w.markets.iter().position(|x| x == k).unwrap(),
+                    self.w.of_market(*k, "oiLong"), self.w.of_market(*k, "oiShort"), self.w.of_market(*k, "rawBasisLong"), self.w.of_market(*k, "rawBasisShort"), self.w.of_market(*k, "bankruptcyBuffer"),
+                    self.w.of_market(*k, "lastOracleSlot"), get_slot(&self.w.svm), self.w.of_position(o, *k, "lockedMm"), self.w.of_position(o, *k, "cachedMm"), self.w.of_position(o, *k, "posPnl"))).collect();
+                println!("KEEP {step} op {op} trader {i} -> {said:?} free {} | {}", self.w.of_portfolio(pfl, "capital"), now.join(" | "));
+            }
+            if said.is_ok() && op == 12 { if !closed.contains(&pfl) { closed.push(pfl); } }
         } }
         closed
     }
