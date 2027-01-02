@@ -8,3 +8,4 @@ Percolator.EwmaOracle Percolator.EwmaOracle.dispatch ewma_oracle.so
 Percolator.GovernanceModule Percolator.GovernanceModule.dispatch governance_module.so
 Percolator.IncentivesModule Percolator.Incentives.entry incentives_module.so
 Examples.Noop Examples.Noop.entrypoint noop.so
+Percolator.Core.Program Percolator.Core.program percolator.so

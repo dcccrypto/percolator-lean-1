@@ -741,7 +741,33 @@ impl Game {
         }
     }
 
+    /// Somebody counts their points now, or asks for all shares first and counts in the same slot. Then all is put back.
+    fn ask_then_count(&mut self, r: &mut Rng) {
+        let (inc, cfg, t) = (self.g.inc, self.g.cfg, r.below(self.g.targets.len() as u64) as usize);
+        let ((d, p), target) = (self.g.targets[t], self.target_key(t));
+        let pool = pool_of(inc, target, (get_slot(&self.w.svm) - self.g.genesis) / self.g.len);
+        let i = r.below(3) as usize;
+        let receipt = self.ds[d].pools[p].receipts[i].pubkey();
+        let chk = checkpoint_of(inc, cfg, receipt);
+        let (q, held) = (self.real(d, p, i), word(&self.w, receipt, 8));
+        if q != p || held == 0 || word(&self.w, receipt, 88) > 0 || self.ds[d].pools[p].wait == 0 || !alive(&self.w, pool, b"INCP") || !alive(&self.w, chk, b"INCK") { return; }
+        let kp = self.men[i].kp.insecure_clone();
+        let keys = [receipt, self.ds[d].pools[p].key, pool, chk, target, cfg, kp.pubkey()];
+        let saved: Vec<_> = keys.iter().map(|k| (*k, self.w.svm.get_account(k))).collect();
+        let mut points = vec![];
+        for ask in [false, true] {
+            let done = !ask || { let ix = self.pool_ix(d, p, i, 4, &[held]); self.send(vec![ix], &[kp.insecure_clone()]).is_ok() };
+            let ix = ix_submit(inc, cfg, target, pool, chk, receipt, kp.pubkey(), true);
+            if done && self.send(vec![ix], &[kp.insecure_clone()]).is_ok() { points.push(word(&self.w, chk, 152)); }
+            for (k, a) in saved.clone() { if let Some(a) = a { self.w.svm.set_account(k, a).unwrap(); } }
+        }
+        let t = self.tally.entry("counts points with and without asking first".into()).or_default();
+        if points.len() == 2 { t.0 += 1 } else { t.1 += 1 }
+        if points.len() == 2 && points[1] + 2 < points[0] { self.note("POINTS LOST BY ASKING", format!("{} without, {} with a request of all {held} shares", points[0], points[1])); }
+    }
+
     fn score_step(&mut self, r: &mut Rng) -> Option<(String, Sent)> {
+        if r.below(8) == 0 { self.ask_then_count(r); return None; }
         let (inc, cfg) = (self.g.inc, self.g.cfg);
         let t = if r.below(3) == 0 { r.below(self.g.targets.len() as u64) } else { r.below(2) } as usize;
         let (d, p) = self.g.targets[t];

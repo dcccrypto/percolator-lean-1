@@ -22,4 +22,5 @@ def v8():
     assert len(k) == 1 and "OErr.feedStale" in L[k[0] + 1]
     del L[k[0]:k[0] + 2]; open(p, "w").writelines(L); print("edited", p)
 V["v8"] = v8
+V["v10"] = lambda: sub("Percolator/Incentives/Impl/Submit.lean", "Scalar.mulDiv shares (since from_ cut) v.len", "Scalar.mulDiv (since v.queued shares) (since from_ cut) v.len")
 V[sys.argv[1]]()
