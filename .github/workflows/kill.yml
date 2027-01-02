@@ -1,0 +1,33 @@
+name: shift
+on: { push: { branches: ["ci/kill-0102"] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}", TREE_RUN: "53218414026" }
+jobs:
+  exe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - &kit
+        uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - &elan
+        run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - &tree
+        run: bash kit/get.sh $TREE_RUN tree-main && tar -I zstd -xf tree-main.tar.zst && rm tree-main.tar.zst
+      - run: |
+          cd main/.lake/packages/lean-svm && git apply ../../../../kit/order0.patch && cd ../../..
+          lake build lean-svm:lean-svm && cp .lake/packages/lean-svm/.lake/build/bin/lean-svm ../lean-svm-new
+      - uses: actions/upload-artifact@v4
+        with: { name: exe-new, path: lean-svm-new, retention-days: 5 }
+  shift:
+    strategy: { fail-fast: false, matrix: { s: [0, 1, 2, 3], what: [core, others] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - *kit
+      - *elan
+      - *tree
+      - run: bash kit/shift.sh ${{ matrix.s }} ${{ matrix.what }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shift-${{ matrix.s }}-${{ matrix.what }}", path: out }
