@@ -28,7 +28,7 @@ jobs:
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
         with: { name: cmp, path: c }
-      - run: cp c/cmp diff && chmod +x diff && bash kit/tree.sh 9883469e471c ${{ matrix.plant }}
+      - run: cp c/cmp diff && chmod +x diff && bash kit/tree.sh 9883469eece614d82e59481d4530e40f4f11aff1 ${{ matrix.plant }}
       - env: { MINS: "${{ matrix.plant == 1 && 15 || 60 }}" }
         run: bash kit/run.sh ${{ matrix.job }}
       - if: always()
