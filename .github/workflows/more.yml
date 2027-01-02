@@ -1,0 +1,20 @@
+name: more
+on: { push: { branches: ["ci/steps-more-0102"] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  more:
+    strategy: { fail-fast: false, matrix: { side: [new, base], part: [0, 1] } }
+    name: ${{ matrix.side }} ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - run: bash kit/prep.sh
+      - run: bash kit/more.sh ${{ matrix.side }} ${{ matrix.part }} 2
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.side }}-${{ matrix.part }}", path: svm/out, retention-days: 14 }
