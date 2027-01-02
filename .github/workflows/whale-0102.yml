@@ -7,10 +7,10 @@ env:
 jobs:
   play:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 125
     strategy:
       fail-fast: false
-      matrix: { v: [v11] }
+      matrix: { v: [v12] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

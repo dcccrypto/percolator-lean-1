@@ -1,0 +1,1725 @@
+info: downloading https://releases.lean-lang.org/lean4/v4.36.0/lean-4.36.0-linux.tar.zst
+info: installing /home/runner/.elan/toolchains/leanprover--lean4---v4.36.0
+info: lean-svm: materializing new dependency
+info: lean-svm: fetching revision '7f545795dafe1424c436162726da5c09634775c0' from https://github.com/aeyakovenko/lean-svm.git
+info: lean-svm: checking out revision '7f545795dafe1424c436162726da5c09634775c0'
+✔ [1/29] Built LeanSVM.Compiler.SameArr (399ms)
+✔ [3/33] Built LeanSVM.Compiler.MeaningOps (714ms)
+✔ [5/35] Built LeanSVM.Types (690ms)
+✔ [7/37] Built LeanSVM.Compiler.NatTrie (2.3s)
+✔ [9/41] Built LeanSVM.SBPF.ISA (4.5s)
+✔ [11/47] Built LeanSVM.Sha256 (3.0s)
+✔ [13/47] Built LeanSVM.SBPF.Peephole (1.5s)
+✔ [14/47] Built LeanSVM.Blake3 (2.1s)
+✔ [17/47] Built LeanSVM.Ed25519 (428ms)
+✔ [19/47] Built LeanSVM.Keccak256 (5.0s)
+✔ [21/53] Built LeanSVM.SBPF.IsaSemantics (1.1s)
+✔ [23/59] Built LeanSVM.Compiler.IR (2.3s)
+✔ [25/59] Built LeanSVM.Rodata (560ms)
+✔ [27/59] Built LeanSVM.Compiler.ReplacedCode (1.6s)
+✔ [28/59] Built LeanSVM.Compiler.RegAlloc (3.5s)
+ℹ [30/69] Built LeanSVM.Verify.Hygiene (17s)
+info: LeanSVM/Verify/Hygiene.lean:1111:0: [Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.NoSuchNamespace.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Hygiene.lean:1120:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.OnlyListed.`: no unconstrained existential outside the reviewed names, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene] unconstrained-existential rule waived for reviewed names: [LeanSVM.Verify.Hygiene.BatchTest.OnlyListed.listed]
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: no unconstrained existential outside the reviewed names, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: no unconstrained existential outside the reviewed names, strictly [propext, Classical.choice, Quot.sound].
+✔ [33/71] Built LeanSVM.SBPF.ElfReadback (8.3s)
+✔ [35/103] Built LeanSVM.SBPF.ELF (1.4s)
+✔ [37/117] Built LeanSVM.Compiler.Optimize (8.3s)
+✔ [39/127] Built LeanSVM.Compiler.NodeTable (1.5s)
+✔ [41/173] Built LeanSVM.Compiler.AllInOrder (748ms)
+✔ [43/201] Built LeanSVM.Compiler.DataLenBoundsWalk (1.0s)
+✔ [45/279] Built LeanSVM.Verify.MetaTacticCore (2.2s)
+ℹ [47/297] Built LeanSVM.SBPF.LongBranch (6.8s)
+info: LeanSVM/SBPF/LongBranch.lean:420:0: [Hygiene & Axiom Audit PASSED] 59 theorems under `LeanSVM.SBPF.LongBranch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [49/297] Built LeanSVM.Compiler.DataLenBoundsVC (3.7s)
+✔ [51/303] Built LeanSVM.Verify.DslUnrollAttr (2.6s)
+✔ [53/303] Built LeanSVM.Compiler.DataLenBoundsSynth (723ms)
+✔ [55/303] Built LeanSVM.Compiler.DataLenBoundsInfer (631ms)
+✔ [57/345] Built LeanSVM.Compiler.CodeGen (2.7s)
+✔ [59/345] Built LeanSVM.Compiler.DataLenBoundsCertify (615ms)
+ℹ [61/399] Built LeanSVM.Compiler.ParGuard (2.2s)
+info: LeanSVM/Compiler/ParGuard.lean:63:0: [Hygiene & Axiom Audit PASSED] 4 theorems under `LeanSVM.Compiler.ParGuard.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [63/411] Built LeanSVM.Compiler.Validate (2.7s)
+ℹ [65/497] Built LeanSVM.Compiler.ProgramCopy (1.9s)
+info: LeanSVM/Compiler/ProgramCopy.lean:126:0: [Hygiene & Axiom Audit PASSED] 35 theorems under `LeanSVM.Compiler.ProgramCopy.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [67/505] Built LeanSVM.Runtime (25s)
+✔ [69/505] Built LeanSVM.SBPF.RawBytes (970ms)
+ℹ [70/505] Built LeanSVM.Compiler.LowerSource (2.0s)
+info: LeanSVM/Compiler/LowerSource.lean:428:0: [Hygiene & Axiom Audit PASSED] 210 theorems under `LeanSVM.Compiler.LowerSource.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [71/505] Built LeanSVM.Verify.SymExecRules (1.2s)
+✔ [72/505] Built LeanSVM.Verify.ForwardRules (1.3s)
+✔ [73/505] Built LeanSVM.Compiler.SyscallSemantics (757ms)
+✔ [76/505] Built LeanSVM.Input (2.3s)
+ℹ [81/505] Built LeanSVM.Compiler.CodeTree (2.2s)
+info: LeanSVM/Compiler/CodeTree.lean:95:0: [Hygiene & Axiom Audit PASSED] 26 theorems under `LeanSVM.Compiler.CodeTree.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [83/505] Built LeanSVM.Compiler.SpillSafe (14s)
+✔ [84/505] Built LeanSVM.Compiler.MeaningDecls (1.3s)
+ℹ [85/505] Built LeanSVM.Compiler.StackHostFree (5.2s)
+info: LeanSVM/Compiler/StackHostFree.lean:425:0: [Hygiene & Axiom Audit PASSED] 46 theorems under `LeanSVM.Compiler.StackHostFree.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [86/505] Built LeanSVM.Compiler.ObservationCore (501ms)
+✔ [87/505] Built LeanSVM.SBPF.RawDecoder (10s)
+ℹ [88/505] Built LeanSVM.Compiler.EmitAppend (12s)
+info: LeanSVM/Compiler/EmitAppend.lean:174:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Compiler.EmitAppend.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [89/505] Built LeanSVM.Verify.CheckedDispatchPrelude (445ms)
+✔ [93/515] Built LeanSVM.RecordAction (587ms)
+✔ [99/515] Built LeanSVM.Compiler.ProgramMachine (1.7s)
+✔ [101/523] Built LeanSVM.Compiler.SameTerm (815ms)
+✔ [103/523] Built LeanSVM.CPI (6.0s)
+✔ [105/523] Built LeanSVM.Verify.Pure (636ms)
+✔ [106/523] Built LeanSVM.Math (9.4s)
+✔ [109/527] Built LeanSVM.SBPF.AssembleBridge (5.5s)
+✔ [111/527] Built LeanSVM.Verify.Memory (3.1s)
+✔ [113/527] Built LeanSVM.Token2022 (957ms)
+ℹ [115/527] Built LeanSVM.SBPF.UniqueLabels (2.0s)
+info: LeanSVM/SBPF/UniqueLabels.lean:75:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.SBPF.AssembleBridge.uniqueLabels_of_allFresh`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [116/527] Built LeanSVM.Verify.Specs (4.4s)
+✔ [118/527] Built LeanSVM.Verify.ProRata (1.7s)
+✔ [121/527] Built LeanSVM.Verify.Footprint (2.9s)
+ℹ [123/527] Built LeanSVM.Verify.ReadBytesInverse (6.7s)
+info: LeanSVM/Verify/ReadBytesInverse.lean:201:0: [Hygiene & Axiom Audit PASSED] 54 theorems under `LeanSVM.Verify.ReadBytesInverse.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [124/537] Built LeanSVM.Verify.MathSpecs (2.2s)
+✔ [127/651] Built LeanSVM.SBPF.AssembleSound (11s)
+✔ [129/657] Built LeanSVM.Verify.DispatchRows (391ms)
+✔ [131/829] Built LeanSVM.Verify.DslCreateRecordCore (499ms)
+✔ [133/861] Built LeanSVM.Verify.CpiSafeAttr (446ms)
+✔ [135/900] Built LeanSVM.Verify.Layout (3.9s)
+ℹ [137/900] Built LeanSVM.Verify.MathAuto (2.0s)
+info: LeanSVM/Verify/MathAuto.lean:365:0: [Hygiene & Axiom Audit PASSED] 58 theorems under `LeanSVM.Verify.MathAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [139/900] Built LeanSVM.Verify.CpiCallerFrame (3.4s)
+info: LeanSVM/Verify/CpiCallerFrame.lean:119:0: [Hygiene & Axiom Audit PASSED] 18 theorems under `LeanSVM.Verify.CpiCallerFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [141/900] Built LeanSVM.Verify.CpiCallerReread (4.4s)
+info: LeanSVM/Verify/CpiCallerReread.lean:105:0: [Hygiene & Axiom Audit PASSED] 31 theorems under `LeanSVM.Verify.CpiCallerFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [143/900] Built LeanSVM.Compiler.Lower (46s)
+✔ [145/900] Built LeanSVM.Verify.Cpi (13s)
+ℹ [147/900] Built LeanSVM.Compiler.SpillSafeProofs (15s)
+info: LeanSVM/Compiler/SpillSafeProofs.lean:891:0: [Hygiene & Axiom Audit PASSED] 157 theorems under `LeanSVM.Compiler.SpillSafeProofs.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [149/900] Built LeanSVM.Verify.CpiLoopSpecs (1.1s)
+✔ [151/900] Built LeanSVM.Verify.World (12s)
+✔ [153/900] Built LeanSVM.Verify.TokenRule (557ms)
+✔ [155/900] Built LeanSVM.Verify.EndAccepted (673ms)
+✔ [156/900] Built LeanSVM.Verify.ChainExt (1.8s)
+✔ [159/900] Built LeanSVM.Verify.TokenWords (680ms)
+ℹ [161/900] Built LeanSVM.Verify.AccountRegion (2.8s)
+info: LeanSVM/Verify/AccountRegion.lean:94:0: [Hygiene & Axiom Audit PASSED] 18 theorems under `LeanSVM.Verify.AccountRegion.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [162/900] Built LeanSVM.Verify.Harness (2.0s)
+✔ [163/900] Built LeanSVM.Verify.CryptoPda (19s)
+✔ [167/900] Built LeanSVM.Verify.MemBytesCore (3.7s)
+✔ [169/900] Built LeanSVM.Verify.MessageLayer (2.1s)
+ℹ [170/900] Built LeanSVM.Compiler.CertificateSHA256 (2.6s)
+info: LeanSVM/Compiler/CertificateSHA256.lean:79:0: [Hygiene & Axiom Audit PASSED] 7 theorems under `LeanSVM.Compiler.CertificateSHA256.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [171/900] Built LeanSVM.Verify.Query (3.9s)
+✔ [175/900] Built LeanSVM.Verify.MemBytes (2.5s)
+ℹ [177/900] Built LeanSVM.Compiler.CertificateSHA256Chunks (2.5s)
+info: LeanSVM/Compiler/CertificateSHA256Chunks.lean:280:0: [Hygiene & Axiom Audit PASSED] 40 theorems under `LeanSVM.Compiler.CertificateSHA256Chunks.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [179/900] Built LeanSVM.Compiler.Proofs (32s)
+✔ [181/900] Built LeanSVM.Verify.Apart (1.5s)
+✔ [183/900] Built LeanSVM.Verify.CommitLift (8.7s)
+✔ [185/900] Built LeanSVM.Verify.ProgramTrace (796ms)
+✔ [187/900] Built LeanSVM.Compiler.LowerProofs (3.0s)
+✔ [189/900] Built LeanSVM.Verify.ChainLiveness (3.1s)
+✔ [191/900] Built LeanSVM.Verify.DoStep (2.9s)
+ℹ [192/900] Built LeanSVM.Verify.HandlerContract (3.8s)
+info: LeanSVM/Verify/HandlerContract.lean:343:0: [Hygiene & Axiom Audit PASSED] 55 theorems under `LeanSVM.Verify.HandlerContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [195/900] Built LeanSVM.Compiler.CellNormal (3.0s)
+✔ [196/900] Built LeanSVM.Verify.MonadPres (2.6s)
+✔ [197/900] Built LeanSVM.Verify.HandlerFootprintCore (3.5s)
+✔ [201/900] Built LeanSVM.Verify.HandlerScaffolding (1.9s)
+✔ [203/900] Built LeanSVM.Verify.TypedMath (8.0s)
+✔ [204/900] Built LeanSVM.Verify.StructFrame (1.6s)
+✔ [207/900] Built LeanSVM.Verify.SvmPeel (13s)
+✔ [209/900] Built LeanSVM.Verify.DslArith (2.8s)
+✔ [211/900] Built LeanSVM.Compiler.ProgramRefinement (22s)
+ℹ [213/900] Built LeanSVM.Verify.Token2022Specs (4.8s)
+info: LeanSVM/Verify/Token2022Specs.lean:1023:0: [Hygiene & Axiom Audit PASSED] 105 theorems under `LeanSVM.Verify.Token2022Specs.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [214/900] Built LeanSVM.Verify.TxUnpack (8.0s)
+✔ [215/900] Built LeanSVM.Verify.InputCpiSpecs (36s)
+✔ [216/900] Built LeanSVM.Compiler.RuntimeContractCore (3.9s)
+ℹ [217/900] Built LeanSVM.Compiler.ProgramEdgeRefinement (14s)
+info: LeanSVM/Compiler/ProgramEdgeRefinement.lean:1184:0: [Generated return v0 regression PASSED] outCert = [], checkEdgeRefinement = true
+info: LeanSVM/Compiler/ProgramEdgeRefinement.lean:1229:0: [Emitted layout regressions PASSED] 36 branch layouts, explicit jump, body and auxiliary counter
+info: LeanSVM/Compiler/ProgramEdgeRefinement.lean:1330:0: [Hygiene & Axiom Audit PASSED] 268 theorems under `LeanSVM.Compiler.ProgramEdgeRefinement.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [218/900] Built LeanSVM.Compiler.CompileProofs (3.6s)
+ℹ [225/900] Built LeanSVM.Compiler.ProgramCallRefinement (13s)
+info: LeanSVM/Compiler/ProgramCallRefinement.lean:1742:0: [Hygiene & Axiom Audit PASSED] 252 theorems under `LeanSVM.Compiler.ProgramCallRefinement.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [227/900] Built LeanSVM.Compiler.AllocCheck (1.7s)
+✔ [228/900] Built LeanSVM.Verify.TypedIx (2.1s)
+✔ [229/900] Built LeanSVM.Verify.LoopFrame (2.1s)
+ℹ [230/900] Built LeanSVM.Compiler.ProgramBlockRefinement (22s)
+info: LeanSVM/Compiler/ProgramBlockRefinement.lean:1540:0: [Hygiene & Axiom Audit PASSED] 201 theorems under `LeanSVM.Compiler.ProgramBlockRefinement.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [231/900] Built LeanSVM.Compiler.RefusalSemantics (6.2s)
+ℹ [232/900] Built LeanSVM.Verify.CheckedDispatch (3.5s)
+info: LeanSVM/Verify/CheckedDispatch.lean:131:0: [Hygiene & Axiom Audit PASSED] 35 theorems under `LeanSVM.Verify.CheckedDispatch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [236/900] Built LeanSVM.Verify.CalleeLinkResolve (3.9s)
+ℹ [241/900] Built LeanSVM.Compiler.LowerObservation (3.0s)
+info: LeanSVM/Compiler/LowerObservation.lean:242:0: [Hygiene & Axiom Audit PASSED] 36 theorems under `LeanSVM.Compiler.LowerObservation.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerObservation.lean:246:0: 'LeanSVM.Compiler.LowerObservation.CursorObsEq.exact' does not depend on any axioms
+✔ [242/900] Built LeanSVM.Verify.TypedArray (2.7s)
+✔ [245/900] Built LeanSVM.Verify.CalleeLink (19s)
+ℹ [246/900] Built LeanSVM.Compiler.LowerIRBridge (3.8s)
+info: LeanSVM/Compiler/LowerIRBridge.lean:762:0: [Hygiene & Axiom Audit PASSED] 51 theorems under `LeanSVM.Compiler.LowerIRBridge.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [247/900] Built LeanSVM.Svm.Chain (28s)
+ℹ [248/900] Built LeanSVM.Compiler.LowerSemantics (4.7s)
+info: LeanSVM/Compiler/LowerSemantics.lean:857:0: [Hygiene & Axiom Audit PASSED] 93 theorems under `LeanSVM.Compiler.LowerSemantics.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [253/900] Built LeanSVM.Verify.TypedStruct (20s)
+✔ [254/900] Built LeanSVM.Compiler.OptimizeProofs (46s)
+ℹ [255/900] Built LeanSVM.Compiler.EntrypointSemantics (2.2s)
+info: LeanSVM/Compiler/EntrypointSemantics.lean:114:0: [Hygiene & Axiom Audit PASSED] 17 theorems under `LeanSVM.Compiler.EntrypointSemantics.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [256/900] Built LeanSVM.Compiler.CellNormalSound (8.8s)
+info: LeanSVM/Compiler/CellNormalSound.lean:849:0: [Hygiene & Axiom Audit PASSED] 182 theorems under `LeanSVM.Compiler.CellNormal.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [257/900] Built LeanSVM.Compiler.LowerExtract (4.5s)
+info: LeanSVM/Compiler/LowerExtract.lean:594:0: [Hygiene & Axiom Audit PASSED] 55 theorems under `LeanSVM.Compiler.LowerExtract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [259/900] Built LeanSVM.Compiler.LowerCertificate (10s)
+info: LeanSVM/Compiler/LowerCertificate.lean:2219:0: [Hygiene & Axiom Audit PASSED] 314 theorems under `LeanSVM.Compiler.LowerCertificate.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerCertificate.lean:2223:0: 'LeanSVM.Compiler.LowerCertificate.InlineFutureTo.toFuture' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2224:0: 'LeanSVM.Compiler.LowerCertificate.InlineSavedTo.transport' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2226:0: 'LeanSVM.Compiler.LowerCertificate.InlineFutureTo.eq_of_atResume' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2228:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.refl' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2229:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.single' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2230:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.call' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2231:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.trans' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2232:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.pop' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2233:0: 'LeanSVM.Compiler.LowerCertificate.locationsApart_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2234:0: 'LeanSVM.Compiler.LowerCertificate.pendingNotAtAux_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2235:0: 'LeanSVM.Compiler.LowerCertificate.pendingNotAt_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2237:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.single_checked' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerCertificate.lean:2238:0: 'LeanSVM.Compiler.LowerCertificate.GuardedFuture.call_checked' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+✔ [265/900] Built LeanSVM.Compiler.SourceRefuses (1.5s)
+✔ [266/900] Built LeanSVM.Verify.TypedArrayExt (4.5s)
+✔ [267/900] Built LeanSVM.Compiler.OptimizeForwardProofs (3.5s)
+✔ [268/900] Built LeanSVM.Compiler.ReplayExplain (1.9s)
+✔ [269/900] Built LeanSVM.Verify.SplTokenSpecs (79s)
+✔ [271/900] Built LeanSVM.Verify.TypedAccounts (13s)
+ℹ [277/900] Built LeanSVM.Compiler.LowerEdgeFast (4.5s)
+info: LeanSVM/Compiler/LowerEdgeFast.lean:740:0: [Hygiene & Axiom Audit PASSED] 124 theorems under `LeanSVM.Compiler.LowerEdgeFast.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [278/900] Built LeanSVM.Compiler.ExecutionContract (9.3s)
+info: LeanSVM/Compiler/ExecutionContract.lean:586:0: [Hygiene & Axiom Audit PASSED] 187 theorems under `LeanSVM.Compiler.ExecutionContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [279/900] Built LeanSVM.Compiler.LowerRegFacts (13s)
+info: LeanSVM/Compiler/LowerRegFacts.lean:1966:0: [Hygiene & Axiom Audit PASSED] 293 theorems under `LeanSVM.Compiler.LowerRegFacts.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerRegFacts.lean:1970:0: 'LeanSVM.Compiler.LowerRegFacts.transfer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1971:0: 'LeanSVM.Compiler.LowerRegFacts.edge_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1972:0: 'LeanSVM.Compiler.LowerRegFacts.IRStep_preserves_facts' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1973:0: 'LeanSVM.Compiler.LowerRegFacts.StackSegs_preserves_facts' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1974:0: 'LeanSVM.Compiler.LowerRegFacts.hasMask_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1975:0: 'LeanSVM.Compiler.LowerRegFacts.scan_mem' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1976:0: 'LeanSVM.Compiler.LowerRegFacts.callArg_mask_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1977:0: 'LeanSVM.Compiler.LowerRegFacts.calleeInit_param_mask' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerRegFacts.lean:1978:0: 'LeanSVM.Compiler.LowerRegFacts.checkHelperEntry_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [280/900] Built LeanSVM.Verify.TypedTrail (6.6s)
+✔ [283/900] Built LeanSVM.Verify.TypedCodec (1.7s)
+✔ [287/900] Built LeanSVM.Compiler.OptimizeEndToEnd (20s)
+✔ [288/900] Built LeanSVM.Verify.TypedCpi (13s)
+ℹ [289/900] Built LeanSVM.Compiler.SourceSimulation (3.5s)
+info: LeanSVM/Compiler/SourceSimulation.lean:429:0: [Hygiene & Axiom Audit PASSED] 26 theorems under `LeanSVM.Compiler.SourceSimulation.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [290/900] Built LeanSVM.Compiler.Meaning (8.5s)
+✔ [292/900] Built LeanSVM.Verify.TypedProgramCore (4.2s)
+✔ [297/900] Built LeanSVM.Compiler.Driver (1.2s)
+ℹ [298/900] Built LeanSVM.Compiler.LowerNarrowMask (12s)
+info: LeanSVM/Compiler/LowerNarrowMask.lean:2036:0: [Hygiene & Axiom Audit PASSED] 285 theorems under `LeanSVM.Compiler.LowerNarrowMask.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerNarrowMask.lean:2040:0: 'LeanSVM.Compiler.LowerNarrowMask.transferNarrow_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerNarrowMask.lean:2041:0: 'LeanSVM.Compiler.LowerNarrowMask.narrowEdge_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerNarrowMask.lean:2042:0: 'LeanSVM.Compiler.LowerNarrowMask.StackSegs_preserves_narrowFacts' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerNarrowMask.lean:2043:0: 'LeanSVM.Compiler.LowerNarrowMask.computeNarrow_checked' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerNarrowMask.lean:2044:0: 'LeanSVM.Compiler.LowerNarrowMask.narrow_lift_simulation' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [299/900] Built LeanSVM.Compiler.OptimizeReplay (2.4s)
+info: LeanSVM/Compiler/OptimizeReplay.lean:392:0: [Hygiene & Axiom Audit PASSED] 72 theorems under `LeanSVM.Compiler.OptimizeReplay.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [300/900] Built LeanSVM.Verify.LinkedCpiAuto (11s)
+info: LeanSVM/Verify/LinkedCpiAuto.lean:1452:0: [Hygiene & Axiom Audit PASSED] 188 theorems under `LeanSVM.Verify.LinkedCpiAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [301/900] Built LeanSVM.Compiler.SourceSimulationPrim (4.0s)
+info: LeanSVM/Compiler/SourceSimulationPrim.lean:442:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Compiler.SourceSimulationPrim.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [302/900] Built LeanSVM.Compiler.LowerValue (31s)
+info: LeanSVM/Compiler/LowerValue.lean:954:0: [Hygiene & Axiom Audit PASSED] 209 theorems under `LeanSVM.Compiler.LowerValue.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerValue.lean:958:0: 'LeanSVM.Compiler.LowerValue.reuse_matches' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerValue.lean:959:0: 'LeanSVM.Compiler.LowerValue.checkReuse_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [303/900] Built LeanSVM.Verify.TypedCpiExt (18s)
+✔ [304/900] Built LeanSVM.Compiler.MeaningNodes (8.1s)
+ℹ [306/900] Built LeanSVM.Verify.ExecAuto (5.1s)
+info: LeanSVM/Verify/ExecAuto.lean:658:0: [Hygiene & Axiom Audit PASSED] 134 theorems under `LeanSVM.Verify.ExecAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [315/900] Built LeanSVM.Verify.TxCommitFrameCore (2.7s)
+✔ [316/900] Built LeanSVM.Compiler.MeaningGen (10s)
+ℹ [317/900] Built LeanSVM.Compiler.LowerFactsReplay (5.4s)
+info: LeanSVM/Compiler/LowerFactsReplay.lean:637:0: [Hygiene & Axiom Audit PASSED] 98 theorems under `LeanSVM.Compiler.LowerFactsReplay.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [318/900] Built LeanSVM.Compiler.SourceSimulationControl (3.1s)
+info: LeanSVM/Compiler/SourceSimulationControl.lean:442:0: [Hygiene & Axiom Audit PASSED] 23 theorems under `LeanSVM.Compiler.SourceSimulationControl.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [319/900] Built LeanSVM.Compiler.LowerWidenZeroStep (3.5s)
+info: LeanSVM/Compiler/LowerWidenZeroStep.lean:102:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Compiler.LowerWidenZeroStep.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerWidenZeroStep.lean:104:0: 'LeanSVM.Compiler.LowerWidenZeroStep.widen_zero_step_evalPrim' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerWidenZeroStep.lean:105:0: 'LeanSVM.Compiler.LowerWidenZeroStep.widen_zero_step_hasMask' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerWidenZeroStep.lean:106:0: 'LeanSVM.Compiler.LowerWidenZeroStep.widen_zero_step_matches_self' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [320/900] Built LeanSVM.Compiler.LowerRodata (7.5s)
+info: LeanSVM/Compiler/LowerRodata.lean:880:0: [Hygiene & Axiom Audit PASSED] 115 theorems under `LeanSVM.Compiler.LowerRodata.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [321/900] Built LeanSVM.Compiler.LowerArithmetic (7.1s)
+info: LeanSVM/Compiler/LowerArithmetic.lean:790:0: [Hygiene & Axiom Audit PASSED] 101 theorems under `LeanSVM.Compiler.LowerArithmetic.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [322/900] Built LeanSVM.Compiler.LowerLayout (4.8s)
+info: LeanSVM/Compiler/LowerLayout.lean:342:0: [Hygiene & Axiom Audit PASSED] 60 theorems under `LeanSVM.Compiler.LowerLayout.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [326/900] Built LeanSVM.Compiler.LowerEffects (7.9s)
+info: LeanSVM/Compiler/LowerEffects.lean:403:0: [Hygiene & Axiom Audit PASSED] 60 theorems under `LeanSVM.Compiler.LowerEffects.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [333/900] Built LeanSVM.Compiler.LowerMemory (8.0s)
+info: LeanSVM/Compiler/LowerMemory.lean:669:0: [Hygiene & Axiom Audit PASSED] 84 theorems under `LeanSVM.Compiler.LowerMemory.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [334/900] Built LeanSVM.Verify.TxCommitFrame (1.6s)
+✔ [335/900] Built LeanSVM.Compiler.MeaningArith (8.5s)
+ℹ [336/900] Built LeanSVM.Verify.CalleeLinkDepth (129s)
+info: LeanSVM/Verify/CalleeLinkDepth.lean:810:0: [Hygiene & Axiom Audit PASSED] 35 theorems under `LeanSVM.Verify.CalleeLinkDepth.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [337/900] Built LeanSVM.Verify.FrameAutoCore (3.6s)
+ℹ [338/900] Built LeanSVM.Compiler.SourceSimulationGen (4.0s)
+info: LeanSVM/Compiler/SourceSimulationGen.lean:445:0: [Hygiene & Axiom Audit PASSED] 16 theorems under `LeanSVM.Compiler.SourceSimulationGen.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [342/900] Built LeanSVM.Compiler.LowerFold (4.0s)
+info: LeanSVM/Compiler/LowerFold.lean:568:0: [Hygiene & Axiom Audit PASSED] 56 theorems under `LeanSVM.Compiler.LowerFold.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [347/900] Built LeanSVM.Compiler.LowerHelpersSupport (5.2s)
+info: LeanSVM/Compiler/LowerHelpersSupport.lean:432:0: [Hygiene & Axiom Audit PASSED] 63 theorems under `LeanSVM.Compiler.LowerHelpers.Support.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [348/900] Built LeanSVM.Verify.TxBuilderAuto (4.5s)
+info: LeanSVM/Verify/TxBuilderAuto.lean:383:0: [Hygiene & Axiom Audit PASSED] 77 theorems under `LeanSVM.Verify.TxBuilderAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [351/900] Built LeanSVM.Compiler.LowerReturn (9.3s)
+info: LeanSVM/Compiler/LowerReturn.lean:805:0: [Hygiene & Axiom Audit PASSED] 143 theorems under `LeanSVM.Compiler.LowerReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [353/900] Built LeanSVM.Compiler.LowerHelpers (7.6s)
+info: LeanSVM/Compiler/LowerHelpers.lean:533:0: [Hygiene & Axiom Audit PASSED] 149 theorems under `LeanSVM.Compiler.LowerHelpers.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerHelpers.lean:537:0: 'LeanSVM.Compiler.LowerHelpers.payloadReturn_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [355/900] Built LeanSVM.Verify.WireAutoCore (9.5s)
+ℹ [357/900] Built LeanSVM.Compiler.LowerBoolMaterialize (2.8s)
+info: LeanSVM/Compiler/LowerBoolMaterialize.lean:154:0: [Hygiene & Axiom Audit PASSED] 22 theorems under `LeanSVM.Compiler.LowerBoolMaterialize.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerBoolMaterialize.lean:156:0: 'LeanSVM.Compiler.LowerBoolMaterialize.bool_materialize_matches' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerBoolMaterialize.lean:157:0: 'LeanSVM.Compiler.LowerBoolMaterialize.bool_constImm_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerBoolMaterialize.lean:158:0: 'LeanSVM.Compiler.LowerBoolMaterialize.joined_bool_param_matches' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerBoolMaterialize.lean:159:0: 'LeanSVM.Compiler.LowerBoolMaterialize.joined_bool_bind_params_pair' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerBoolMaterialize.lean:160:0: 'LeanSVM.Compiler.LowerBoolMaterialize.bool_reg_of_isBit_matches' depends on axioms: [propext, Quot.sound]
+ℹ [359/900] Built LeanSVM.Compiler.LowerScalar (23s)
+info: LeanSVM/Compiler/LowerScalar.lean:1614:0: [Hygiene & Axiom Audit PASSED] 420 theorems under `LeanSVM.Compiler.LowerScalar.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerScalar.lean:1618:0: 'LeanSVM.Compiler.LowerScalar.regOfWithFacts_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerScalar.lean:1619:0: 'LeanSVM.Compiler.LowerScalar.checkScalarFacts_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerScalar.lean:1621:0: 'LeanSVM.Compiler.LowerScalar.narrowCmpPlans_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerScalar.lean:1622:0: 'LeanSVM.Compiler.LowerScalar.narrowBitPlans_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerScalar.lean:1624:0: [Hygiene & Axiom Audit PASSED] 22 theorems under `LeanSVM.Compiler.LowerWidenZeroStep.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerScalar.lean:1625:0: 'LeanSVM.Compiler.LowerWidenZeroStep.checkWidenZeroStep_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [361/900] Built LeanSVM.Verify.PeelFrameAuto (16s)
+info: LeanSVM/Verify/PeelFrameAuto.lean:1465:0: [Hygiene & Axiom Audit PASSED] 397 theorems under `LeanSVM.Verify.PeelFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [363/900] Built LeanSVM.Verify.HandlerAuto (9.7s)
+info: LeanSVM/Verify/HandlerAuto.lean:1097:0: [Hygiene & Axiom Audit PASSED] 151 theorems under `LeanSVM.Verify.HandlerAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [365/900] Built LeanSVM.Verify.TxForward (10s)
+info: LeanSVM/Verify/TxForward.lean:1675:0: [Hygiene & Axiom Audit PASSED] 164 theorems under `LeanSVM.Verify.TxForward.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [367/900] Built LeanSVM.Verify.HandlerStore (3.1s)
+info: LeanSVM/Verify/HandlerStore.lean:333:0: [Hygiene & Axiom Audit PASSED] 101 theorems under `LeanSVM.Verify.HandlerContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [369/900] Built LeanSVM.Verify.TxEnv (3.4s)
+info: LeanSVM/Verify/TxEnv.lean:223:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Verify.TxEnv.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/TxEnv.lean:226:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Verify.AgaveTxEnv.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [371/900] Built LeanSVM.Compiler.LowerControl (19s)
+info: LeanSVM/Compiler/LowerControl.lean:3226:0: [Hygiene & Axiom Audit PASSED] 273 theorems under `LeanSVM.Compiler.LowerControl.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerControl.lean:3230:0: 'LeanSVM.Compiler.LowerControl.checkJoinedStepCases_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3232:0: 'LeanSVM.Compiler.LowerControl.ctor_payload_match' depends on axioms: [propext]
+info: LeanSVM/Compiler/LowerControl.lean:3234:0: 'LeanSVM.Compiler.LowerControl.checkFoldedJoinedStepCases_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3236:0: 'LeanSVM.Compiler.LowerControl.branchShape_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3238:0: 'LeanSVM.Compiler.LowerControl.switchChain?_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3240:0: 'LeanSVM.Compiler.LowerControl.switchArm_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3242:0: 'LeanSVM.Compiler.LowerControl.checkSwitchChain_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3244:0: 'LeanSVM.Compiler.LowerControl.joinFields_matches' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3246:0: 'LeanSVM.Compiler.LowerControl.checkJp_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3248:0: 'LeanSVM.Compiler.LowerControl.checkJmp_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerControl.lean:3250:0: 'LeanSVM.Compiler.LowerControl.selectAlt_boolReg' depends on axioms: [propext, Quot.sound]
+ℹ [373/900] Built LeanSVM.Compiler.LowerFoldedBoolArm (6.1s)
+info: LeanSVM/Compiler/LowerFoldedBoolArm.lean:217:0: [Hygiene & Axiom Audit PASSED] 36 theorems under `LeanSVM.Compiler.LowerFoldedBoolArm.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerFoldedBoolArm.lean:219:0: 'LeanSVM.Compiler.LowerFoldedBoolArm.joinedArmWith_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerFoldedBoolArm.lean:220:0: 'LeanSVM.Compiler.LowerFoldedBoolArm.checkBoolJoinedStepReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerFoldedBoolArm.lean:221:0: 'LeanSVM.Compiler.LowerFoldedBoolArm.checkBoolJoinedStepReturnFacts_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [375/900] Built LeanSVM.Compiler.LowerInline (12s)
+info: LeanSVM/Compiler/LowerInline.lean:2641:0: [Hygiene & Axiom Audit PASSED] 232 theorems under `LeanSVM.Compiler.LowerInline.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerInline.lean:2644:0: 'LeanSVM.Compiler.LowerInline.checkInlineLoopEntry_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2645:0: 'LeanSVM.Compiler.LowerInline.checkInlineLoopBackEdge_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2646:0: 'LeanSVM.Compiler.LowerInline.checkInlineLoopExit_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2647:0: 'LeanSVM.Compiler.LowerInline.inlineLoop_preserves_suspended_caller' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2649:0: 'LeanSVM.Compiler.LowerInline.checkJumpValue_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2651:0: 'LeanSVM.Compiler.LowerInline.checkJoinedStepReturn_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2653:0: 'LeanSVM.Compiler.LowerInline.joinedStep_const_match' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2655:0: 'LeanSVM.Compiler.LowerInline.savedRegs_matches' depends on axioms: [propext]
+info: LeanSVM/Compiler/LowerInline.lean:2656:0: 'LeanSVM.Compiler.LowerInline.saved_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2658:0: 'LeanSVM.Compiler.LowerInline.future_preservesTo' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2660:0: 'LeanSVM.Compiler.LowerInline.savedTo_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerInline.lean:2661:0: 'LeanSVM.Compiler.LowerInline.savedTo_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [377/900] Built LeanSVM.Compiler.LowerEndToEnd (2.9s)
+info: LeanSVM/Compiler/LowerEndToEnd.lean:474:0: [Hygiene & Axiom Audit PASSED] 29 theorems under `LeanSVM.Compiler.LowerEndToEnd.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [379/900] Built LeanSVM.Compiler.LowerHelperABI (17s)
+info: LeanSVM/Compiler/LowerHelperABI.lean:2138:0: [Hygiene & Axiom Audit PASSED] 224 theorems under `LeanSVM.Compiler.LowerHelperABI.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [381/900] Built LeanSVM.Compiler.LowerScratchCore (1.9s)
+info: LeanSVM/Compiler/LowerScratchCore.lean:127:0: [Hygiene & Axiom Audit PASSED] 19 theorems under `LeanSVM.Compiler.LowerScratchObs.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [383/900] Built LeanSVM.Compiler.LowerSyscallFraming (3.8s)
+info: LeanSVM/Compiler/LowerSyscallFraming.lean:636:0: [Hygiene & Axiom Audit PASSED] 65 theorems under `LeanSVM.Compiler.LowerSyscallFraming.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [385/900] Built LeanSVM.Compiler.RuntimeCpiPrivacy (9.1s)
+info: LeanSVM/Compiler/RuntimeCpiPrivacy.lean:680:0: [Hygiene & Axiom Audit PASSED] 62 theorems under `LeanSVM.Compiler.RuntimeCpiPrivacy.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [387/900] Built LeanSVM.Verify.SymExec (48s)
+info: LeanSVM/Verify/SymExec.lean:3618:0: [Hygiene & Axiom Audit PASSED] 933 theorems under `LeanSVM.Verify.SymExec.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [389/900] Built LeanSVM.Verify.LoopAutoCore (2.0s)
+ℹ [391/900] Built LeanSVM.Verify.AgaveAuto (5.7s)
+info: LeanSVM/Verify/AgaveAuto.lean:967:2: six-account commit readback: 59 heartbeats
+info: LeanSVM/Verify/AgaveAuto.lean:983:2: CPI stack buffer and writeback: 143 heartbeats
+info: LeanSVM/Verify/AgaveAuto.lean:1043:0: [Hygiene & Axiom Audit PASSED] 111 theorems under `LeanSVM.Verify.AgaveAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [393/900] Built LeanSVM.Compiler.LowerStackAlloc (15s)
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2092:0: 'LeanSVM.Compiler.LowerStackAlloc.checkStackAllocNode_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2093:0: 'LeanSVM.Compiler.LowerStackAlloc.stackAlloc_preserves_live_values' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2094:0: 'LeanSVM.Compiler.LowerStackAlloc.stackAlloc_preserves_frame_separation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2095:0: 'LeanSVM.Compiler.LowerStackAlloc.stackAlloc_simulationABI' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2097:0: [Hygiene & Axiom Audit PASSED] 277 theorems under `LeanSVM.Compiler.LowerStackAlloc.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2101:0: 'LeanSVM.Compiler.LowerStackAlloc.allocSize?_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2102:0: 'LeanSVM.Compiler.LowerStackAlloc.allocErased_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerStackAlloc.lean:2103:0: 'LeanSVM.Compiler.LowerStackAlloc.allocArgs_evalAtoms' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [394/900] Built LeanSVM.Verify.AccountFrameAuto (7.3s)
+info: LeanSVM/Verify/AccountFrameAuto.lean:1188:2: four-account six-step handler (symexec + compose + disjointness): 774 heartbeats
+info: LeanSVM/Verify/AccountFrameAuto.lean:1202:2: six-step StepFrame composition: 111 heartbeats
+info: LeanSVM/Verify/AccountFrameAuto.lean:1285:0: [Hygiene & Axiom Audit PASSED] 165 theorems under `LeanSVM.Verify.AccountFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [397/900] Built LeanSVM.Verify.CpiCallerTransport (2.8s)
+info: LeanSVM/Verify/CpiCallerTransport.lean:215:0: [Hygiene & Axiom Audit PASSED] 28 theorems under `LeanSVM.Verify.CpiCallerTransport.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [399/900] Built LeanSVM.Verify.DispatchFrameTactic (5.7s)
+info: LeanSVM/Verify/DispatchFrameTactic.lean:328:2: multi-opcode dispatch + 4-field framing: 5621 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:345:2: svm_disjoint_ptrs 5-shape suite: 1464 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:368:2: commitTx_slot_readback_of_writesWithin clean account: 295 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:388:2: svm_dispatch_frame direct WritesWithin 5-read suite: 716 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:412:0: [Hygiene & Axiom Audit PASSED] 56 theorems under `LeanSVM.Verify.DispatchFrameTactic.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [400/900] Built LeanSVM.Compiler.LowerABIFrames (6.3s)
+ℹ [401/900] Built LeanSVM.Verify.SplTransferAuto (13s)
+info: LeanSVM/Verify/SplTransferAuto.lean:1804:0: [Hygiene & Axiom Audit PASSED] 306 theorems under `LeanSVM.Verify.SplTransferAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [402/900] Built LeanSVM.Verify.AccountHeaderTactic (8.5s)
+info: LeanSVM/Verify/AccountHeaderTactic.lean:571:52: Bench 1: 3-hop (svm_hdr_frame): 465 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:576:2: Bench 2: Own-data + mem-eq + let (svm_hdr_frame): 56 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:585:37: Bench 3: Bundle check* (svm_acct_bind): 8549 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:591:2: Bench 4: ValidSerializedInput (svm_acct_bind): 29 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:611:0: [Hygiene & Axiom Audit PASSED] 74 theorems under `LeanSVM.Verify.AccountHeaderTactic.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [403/900] Built LeanSVM.Verify.TxCommitAutoCore (5.2s)
+ℹ [409/900] Built LeanSVM.Verify.CalleeSlots (2.5s)
+info: LeanSVM/Verify/CalleeSlots.lean:72:0: [Hygiene & Axiom Audit PASSED] 8 theorems under `LeanSVM.Verify.CpiCallerTransport.CalleeSlots.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [410/900] Built LeanSVM.Verify.CpiCallerResized (2.6s)
+info: LeanSVM/Verify/CpiCallerResized.lean:84:0: [Hygiene & Axiom Audit PASSED] 33 theorems under `LeanSVM.Verify.CpiCallerTransport.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [411/900] Built LeanSVM.Compiler.LowerTailTaggedWait (1.0s)
+info: LeanSVM/Compiler/LowerTailTaggedWait.lean:45:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Compiler.LowerTailTaggedWait.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerTailTaggedWait.lean:47:0: 'LeanSVM.Compiler.LowerTailTaggedWait.abiFramesScoped_tail_lift' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerTailTaggedWait.lean:48:0: 'LeanSVM.Compiler.LowerTailTaggedWait.abiFramesScoped_tail_stack' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [412/900] Built LeanSVM.Compiler.LowerScalarJoin (3.9s)
+info: LeanSVM/Compiler/LowerScalarJoin.lean:205:0: [Hygiene & Axiom Audit PASSED] 27 theorems under `LeanSVM.Compiler.LowerScalarJoin.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerScalarJoin.lean:207:0: 'LeanSVM.Compiler.LowerScalarJoin.scalarJoin?_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerScalarJoin.lean:208:0: 'LeanSVM.Compiler.LowerScalarJoin.scalar_match' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerScalarJoin.lean:209:0: 'LeanSVM.Compiler.LowerScalarJoin.checkScalarJoinReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [413/900] Built LeanSVM.Compiler.LowerTagFlatJoin (4.9s)
+info: LeanSVM/Compiler/LowerTagFlatJoin.lean:257:0: [Hygiene & Axiom Audit PASSED] 34 theorems under `LeanSVM.Compiler.LowerTagFlatJoin.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [415/900] Built LeanSVM.Compiler.LowerPairJoinLayout (8.3s)
+info: LeanSVM/Compiler/LowerPairJoinLayout.lean:518:0: [Hygiene & Axiom Audit PASSED] 81 theorems under `LeanSVM.Compiler.LowerPairJoinLayout.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerPairJoinLayout.lean:519:0: 'LeanSVM.Compiler.LowerPairJoinLayout.pair_ok_match' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerPairJoinLayout.lean:520:0: 'LeanSVM.Compiler.LowerPairJoinLayout.pair_err_match' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerPairJoinLayout.lean:521:0: 'LeanSVM.Compiler.LowerPairJoinLayout.parseJoinBranch_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerPairJoinLayout.lean:522:0: 'LeanSVM.Compiler.LowerPairJoinLayout.pairJoinOk?_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerPairJoinLayout.lean:523:0: 'LeanSVM.Compiler.LowerPairJoinLayout.pairJoinErr?_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [421/900] Built LeanSVM.Compiler.LowerTailWrapper (3.3s)
+info: LeanSVM/Compiler/LowerTailWrapper.lean:102:0: [Hygiene & Axiom Audit PASSED] 22 theorems under `LeanSVM.Compiler.LowerTailWrapper.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerTailWrapper.lean:104:0: 'LeanSVM.Compiler.LowerTailWrapper.tailKontMatch_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerTailWrapper.lean:105:0: 'LeanSVM.Compiler.LowerTailWrapper.checkTailWrapper_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [422/900] Built LeanSVM.Verify.TypedArrayAuto (16s)
+info: LeanSVM/Verify/TypedArrayAuto.lean:2746:2: 8x64B elem write + all-other-elem & header preservation: 713 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2757:2: 8x64B arrayForAll backward: 39 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2769:2: 8x64B arrayForAll constructive: 63 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2788:2: 8x64B arrayFindFirst backward: 56 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2809:2: 8x64B arrayFindFirst constructive: 223 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2830:2: 8x64B arrayCount backward: 94 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2845:2: 8x64B arrayCount constructive: 124 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2863:2: 8x64B arrayFold sum backward: 471 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2896:2: 8x64B arrayFold sum constructive: 476 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2935:2: 8x64B first-order if>=8 findFirst loop: 184 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2972:2: combined 8x64B write+forAll+findFirst (backward+constructive): 1136 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:3012:0: [Hygiene & Axiom Audit PASSED] 555 theorems under `LeanSVM.Verify.TypedArrayAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [424/900] Built LeanSVM.Compiler.LowerStructJoinReturn (12s)
+info: LeanSVM/Compiler/LowerStructJoinReturn.lean:1513:0: [Hygiene & Axiom Audit PASSED] 132 theorems under `LeanSVM.Compiler.LowerStructJoinReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerStructJoinReturn.lean:1515:0: 'LeanSVM.Compiler.LowerStructJoinReturn.checkStructJoinOkReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerStructJoinReturn.lean:1516:0: 'LeanSVM.Compiler.LowerStructJoinReturn.checkStructJoinErrSyntax_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerStructJoinReturn.lean:1517:0: 'LeanSVM.Compiler.LowerStructJoinReturn.checkStructJoinReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+✔ [427/900] Built LeanSVM.Verify.ConstructiveChainAutoCore (3.0s)
+ℹ [428/900] Built LeanSVM.Verify.StructUpdateAuto (48s)
+info: LeanSVM/Verify/StructUpdateAuto.lean:1330:0: StructInitAuto elaboration: 517 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1435:0: StructUpdateAuto elaboration: 164 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1446:0: StructUpdateAuto elaboration: 6090 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1502:0: StructUpdateAuto elaboration: 1411 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1537:0: StructUpdateAuto elaboration: 609 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1549:0: StructUpdateAuto elaboration: 471 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1574:0: StructUpdateAuto elaboration: 218 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1584:0: StructUpdateAuto elaboration: 578 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1743:0: [Hygiene & Axiom Audit PASSED] 1186 theorems under `LeanSVM.Verify.StructUpdateAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [431/900] Built LeanSVM.Compiler.LowerPairJoinReturn (7.3s)
+info: LeanSVM/Compiler/LowerPairJoinReturn.lean:679:0: [Hygiene & Axiom Audit PASSED] 78 theorems under `LeanSVM.Compiler.LowerPairJoinReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerPairJoinReturn.lean:681:0: 'LeanSVM.Compiler.LowerPairJoinReturn.checkPairJoinOkReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerPairJoinReturn.lean:682:0: 'LeanSVM.Compiler.LowerPairJoinReturn.checkPairJoinErrReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: LeanSVM/Compiler/LowerPairJoinReturn.lean:683:0: 'LeanSVM.Compiler.LowerPairJoinReturn.checkPairJoinReturn_sound' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+✔ [433/900] Built LeanSVM.Verify.DslLoop (3.8s)
+ℹ [434/900] Built LeanSVM.Verify.HandlerGuard (4.3s)
+info: LeanSVM/Verify/HandlerGuard.lean:303:0: [Hygiene & Axiom Audit PASSED] 137 theorems under `LeanSVM.Verify.HandlerContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [437/900] Built LeanSVM.Compiler.LowerABIBase (8.2s)
+ℹ [438/900] Built LeanSVM.Verify.QueryDecode (4.3s)
+info: LeanSVM/Verify/QueryDecode.lean:126:0: [Hygiene & Axiom Audit PASSED] 154 theorems under `LeanSVM.Verify.Query.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [441/900] Built LeanSVM.Verify.StrictInputCore (2.6s)
+✔ [442/900] Built LeanSVM.Verify.QueryShared (2.8s)
+ℹ [443/900] Built LeanSVM.Verify.QueryUpdate (7.6s)
+info: LeanSVM/Verify/QueryUpdate.lean:89:0: [Hygiene & Axiom Audit PASSED] 169 theorems under `LeanSVM.Verify.Query.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [447/900] Built LeanSVM.Compiler.LowerABIOrdinary (15s)
+✔ [449/900] Built LeanSVM.Compiler.LowerABIInline (16s)
+✔ [451/900] Built LeanSVM.Compiler.LowerABIEndToEnd (4.3s)
+ℹ [453/900] Built LeanSVM.Verify.Token2022Cpi (73s)
+info: LeanSVM/Verify/Token2022Cpi.lean:1698:0: [Hygiene & Axiom Audit PASSED] 151 theorems under `LeanSVM.Verify.Token2022Cpi.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1702:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Verify.token2022`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1706:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Verify.isToken2022`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1710:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.CpiPolicyAgaveToken2022.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1714:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.cpiPolicyAgaveToken2022`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1718:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.isCollateralTokenFor_`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [455/900] Built LeanSVM.Compiler.LowerRefusal (3.5s)
+info: LeanSVM/Compiler/LowerRefusal.lean:284:0: [Hygiene & Axiom Audit PASSED] 14 theorems under `LeanSVM.Compiler.LowerRefusal.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [457/900] Built LeanSVM.Verify.DslPdaAndDelta (12s)
+ℹ [459/900] Built LeanSVM.Compiler.LowerStackCell (15s)
+info: LeanSVM/Compiler/LowerStackCell.lean:1210:0: [Hygiene & Axiom Audit PASSED] 72 theorems under `LeanSVM.Compiler.LowerStackCell.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerStackCell.lean:1212:0: 'LeanSVM.Compiler.LowerStackCell.replay_with_cell' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [461/900] Built LeanSVM.Compiler.LowerProgramReplay (8.5s)
+info: LeanSVM/Compiler/LowerProgramReplay.lean:535:0: [Hygiene & Axiom Audit PASSED] 69 theorems under `LeanSVM.Compiler.LowerProgramReplay.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [463/900] Built LeanSVM.Compiler.LowerTrace (9.1s)
+info: LeanSVM/Compiler/LowerTrace.lean:2796:0: 'LeanSVM.Compiler.lowerEntrypointWithCert_program' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerTrace.lean:2797:0: [Hygiene & Axiom Audit PASSED] 103 theorems under `LeanSVM.Compiler.LowerTrace.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerTrace.lean:2799:0: 'LeanSVM.Compiler.LowerTrace.indexedMemo_lookup_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Compiler/LowerTrace.lean:2800:0: 'LeanSVM.Compiler.LowerTrace.indexedMemo_rollback' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [465/900] Built LeanSVM.Compiler.LowerReachBoundary (2.2s)
+info: LeanSVM/Compiler/LowerReachBoundary.lean:87:0: [Hygiene & Axiom Audit PASSED] 27 theorems under `LeanSVM.Compiler.LowerReachEndToEnd.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [467/900] Built LeanSVM.Compiler.LowerTraceToExpr (2.1s)
+✔ [469/900] Built LeanSVM.Compiler.CertifyBase (2.2s)
+ℹ [471/900] Built LeanSVM.Verify.ConstructiveAuto (75s)
+info: LeanSVM/Verify/ConstructiveAuto.lean:3416:2: 25-action constructive handler: 85 heartbeats
+info: LeanSVM/Verify/ConstructiveAuto.lean:3457:2: 20 handler actions and a signed SPL CPI: 159 heartbeats
+info: LeanSVM/Verify/ConstructiveAuto.lean:3553:0: [Hygiene & Axiom Audit PASSED] 624 theorems under `LeanSVM.Verify.ConstructiveAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [473/900] Built LeanSVM.Compiler.CertifiedImage (1.3s)
+ℹ [475/900] Built LeanSVM.Verify.SplTransport (3.2s)
+info: LeanSVM/Verify/SplTransport.lean:249:0: [Hygiene & Axiom Audit PASSED] 13 theorems under `LeanSVM.Verify.SplTransport.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [477/900] Built LeanSVM.Verify.DispatchAuto (9.3s)
+info: LeanSVM/Verify/DispatchAuto.lean:886:0: 12-account prefix theorem with four duplicate suffix slots: 456 heartbeats
+info: LeanSVM/Verify/DispatchAuto.lean:961:2: six-account dispatch, signed CPI and commit readback: 2386 heartbeats
+info: LeanSVM/Verify/DispatchAuto.lean:997:0: [Hygiene & Axiom Audit PASSED] 74 theorems under `LeanSVM.Verify.DispatchAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [479/900] Built LeanSVM.Verify.ConstructiveChainAuto (12s)
+info: LeanSVM/Verify/ConstructiveChainAuto.lean:397:2: 6-account local dispatch (parse, tag, header, typed update): 371 heartbeats
+info: LeanSVM/Verify/ConstructiveChainAuto.lean:437:2: 8-account setup: validity, env, slot facts, pairwise disjointness, SPL reads: 357 heartbeats
+info: LeanSVM/Verify/ConstructiveChainAuto.lean:476:0: [Hygiene & Axiom Audit PASSED] 241 theorems under `LeanSVM.Verify.ConstructiveChainAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [481/900] Built LeanSVM.Verify.SlotFrameAuto (5.2s)
+info: LeanSVM/Verify/SlotFrameAuto.lean:613:0: [Hygiene & Axiom Audit PASSED] 135 theorems under `LeanSVM.Verify.SlotFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [482/900] Built LeanSVM.Compiler.ProgramEndToEnd (23s)
+info: LeanSVM/Compiler/ProgramEndToEnd.lean:3862:0: [Hygiene & Axiom Audit PASSED] 312 theorems under `LeanSVM.Compiler.ProgramEndToEnd.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [485/900] Built LeanSVM.Verify.ExactAccounts (1.8s)
+ℹ [487/900] Built LeanSVM.Verify.TxCommitAuto (15s)
+info: LeanSVM/Verify/TxCommitAuto.lean:109:4: commit wire proof: 1724 heartbeats (limit 3000)
+info: LeanSVM/Verify/TxCommitAuto.lean:84:2: commit wire proof: 2291 heartbeats (limit 5000)
+info: LeanSVM/Verify/TxCommitAuto.lean:150:0: [Hygiene & Axiom Audit PASSED] 99 theorems under `LeanSVM.Verify.TxCommitAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [488/900] Built LeanSVM.Compiler.CertifiedIR (2.6s)
+info: LeanSVM/Compiler/CertifiedIR.lean:346:0: [Hygiene & Axiom Audit PASSED] 31 theorems under `LeanSVM.Compiler.CertifiedIR.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [489/900] Built LeanSVM.Verify.ConstructivePdaTransferAuto (9.7s)
+info: LeanSVM/Verify/ConstructivePdaTransferAuto.lean:325:0: [Hygiene & Axiom Audit PASSED] 39 theorems under `LeanSVM.Verify.ConstructivePdaTransferAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [490/900] Built LeanSVM.Verify.ExitViewAuto (3.2s)
+info: LeanSVM/Verify/ExitViewAuto.lean:257:0: [Hygiene & Axiom Audit PASSED] 33 theorems under `LeanSVM.Verify.ExitViewAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [495/900] Built LeanSVM.Compiler.LowerScratchObs (2.3s)
+info: LeanSVM/Compiler/LowerScratchObs.lean:113:0: [Hygiene & Axiom Audit PASSED] 23 theorems under `LeanSVM.Compiler.LowerScratchObs.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LowerScratchObs.lean:117:0: 'LeanSVM.Compiler.LowerScratchObs.compose_validated_lower_and_machine_cursor_obs' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [496/900] Built LeanSVM.Compiler.ProgramRefusal (6.4s)
+info: LeanSVM/Compiler/ProgramRefusal.lean:537:0: [Hygiene & Axiom Audit PASSED] 329 theorems under `LeanSVM.Compiler.ProgramEndToEnd.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [497/900] Built LeanSVM.Compiler.CertifyDriver (6.2s)
+info: LeanSVM/Compiler/CertifyDriver.lean:427:0: [Hygiene & Axiom Audit PASSED] 8 theorems under `LeanSVM.Compiler.Proofs.compileEntrypoint`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/CertifyDriver.lean:428:0: [Hygiene & Axiom Audit PASSED] 4 theorems under `LeanSVM.Compiler.CertifiedEmission.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/CertifyDriver.lean:430:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Compiler.diagnoseStrict`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/CertifyDriver.lean:431:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Compiler.CertifyPar.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [501/900] Built LeanSVM.Verify.DslCreateRecordRent (3.5s)
+info: LeanSVM/Verify/DslCreateRecordRent.lean:109:0: [Hygiene & Axiom Audit PASSED] 19 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [503/900] Built LeanSVM.Compiler.MachineReplay (11s)
+info: LeanSVM/Compiler/MachineReplay.lean:454:0: [Hygiene & Axiom Audit PASSED] 137 theorems under `LeanSVM.Compiler.MachineReplay.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [505/900] Built LeanSVM.Verify.AccountFunding (3.3s)
+info: LeanSVM/Verify/AccountFunding.lean:278:0: 'LeanSVM.Verify.NativeAccount.exclude' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:279:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.creditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:280:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.dataCreditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:281:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.slotCreditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:282:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.mixedCreditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:283:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Verify.CreditFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/AccountFunding.lean:284:0: 'LeanSVM.Verify.ReserveKept.readback' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:285:0: 'LeanSVM.Verify.NativeAccounting.of_transfers' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:286:0: 'LeanSVM.Verify.SplTransferAuto.SplTransferPostGen.reserves' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:287:0: 'LeanSVM.Verify.AgaveExternalIxStep.reap' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:288:0: 'LeanSVM.Verify.AgaveExternalIxStep.native_of_ne' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:289:0: [Hygiene & Axiom Audit PASSED] 8 theorems under `LeanSVM.Verify.LedgerFunds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [507/900] Built LeanSVM.Compiler.CertifiedAdmissibilityCore (4.4s)
+✔ [509/900] Built LeanSVM.Compiler.MachineReplayFastMirrors (3.5s)
+ℹ [510/900] Built LeanSVM.Verify.HandlerLedger (3.1s)
+info: LeanSVM/Verify/HandlerLedger.lean:83:0: [Hygiene & Axiom Audit PASSED] 9 theorems under `LeanSVM.Verify.LedgerFunds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/HandlerLedger.lean:84:0: [Hygiene & Axiom Audit PASSED] 50 theorems under `LeanSVM.Verify.HandlerContract.Contract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [512/900] Built LeanSVM.Compiler.RuntimeFrameSafety (4.0s)
+info: LeanSVM/Compiler/RuntimeFrameSafety.lean:555:0: [Hygiene & Axiom Audit PASSED] 63 theorems under `LeanSVM.Compiler.RuntimeFrameSafety.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [515/900] Built LeanSVM.Compiler.ElfReplayCore (6.6s)
+ℹ [516/900] Built LeanSVM.Compiler.RuntimeHostHandlers (8.2s)
+info: LeanSVM/Compiler/RuntimeHostHandlers.lean:295:0: [Hygiene & Axiom Audit PASSED] 16 theorems under `LeanSVM.Compiler.RuntimeHostHandlers.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [518/900] Built LeanSVM.Compiler.MachineReplayFast (4.4s)
+info: LeanSVM/Compiler/MachineReplayFast.lean:803:0: [Hygiene & Axiom Audit PASSED] 246 theorems under `LeanSVM.Compiler.MachineReplayFast.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [521/900] Built LeanSVM.Verify.VerifiedHandler (2.0s)
+ℹ [522/900] Built LeanSVM.Verify.HandlerCpiLedger (3.1s)
+info: LeanSVM/Verify/HandlerCpiLedger.lean:114:0: [Hygiene & Axiom Audit PASSED] 80 theorems under `LeanSVM.Verify.HandlerContract.Contract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [524/900] Built LeanSVM.Compiler.LabelTree (4.6s)
+info: LeanSVM/Compiler/LabelTree.lean:305:0: [Hygiene & Axiom Audit PASSED] 21 theorems under `LeanSVM.Compiler.ElfReplay.LabelTree.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Compiler/LabelTree.lean:306:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Compiler.ElfReplay.callOffsetsFitInt32_of_replay`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [525/900] Built LeanSVM.Verify.CpiInvokeAuto (46s)
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5447:0: CPI proof used 865 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5529:0: CPI v2 proof used 997 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5610:0: CPI v2 proof used 1497 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5750:0: CPI v2 proof used 1463 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5869:0: CPI v3 proof used 784 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5889:0: CPI v3 proof used 395 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5906:0: CPI v3 proof used 872 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:6052:0: [Hygiene & Axiom Audit PASSED] 864 theorems under `LeanSVM.Verify.CpiInvokeAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [528/900] Built LeanSVM.Verify.DslEvent (4.1s)
+ℹ [529/900] Built LeanSVM.Verify.HandlerCpiValidate (6.7s)
+info: LeanSVM/Verify/HandlerCpiValidate.lean:442:0: [Hygiene & Axiom Audit PASSED] 205 theorems under `LeanSVM.Verify.HandlerContract.Contract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [530/900] Built LeanSVM.Verify.Token2022Transfer (3.7s)
+info: LeanSVM/Verify/Token2022Transfer.lean:116:0: [Hygiene & Axiom Audit PASSED] 21 theorems under `LeanSVM.Verify.Token2022Transfer.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [531/900] Built LeanSVM.Verify.TxCpiFrameAuto (8.9s)
+info: LeanSVM/Verify/TxCpiFrameAuto.lean:667:0: [Hygiene & Axiom Audit PASSED] 163 theorems under `LeanSVM.Verify.TxCpiFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [534/900] Built LeanSVM.Verify.CpiCommitted (2.2s)
+info: LeanSVM/Verify/CpiCommitted.lean:214:0: [Hygiene & Axiom Audit PASSED] 26 theorems under `LeanSVM.Verify.CpiCommitted.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [539/900] Built LeanSVM.Compiler.RuntimeHostSafety (23s)
+info: LeanSVM/Compiler/RuntimeHostSafety.lean:1733:0: [Hygiene & Axiom Audit PASSED] 244 theorems under `LeanSVM.Compiler.RuntimeHostSafety.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [540/900] Built LeanSVM.Compiler.MachineReplayWalk (23s)
+info: LeanSVM/Compiler/MachineReplayWalk.lean:1198:0: [Hygiene & Axiom Audit PASSED] 105 theorems under `LeanSVM.Compiler.MachineReplayWalk.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [541/900] Built LeanSVM.Verify.Simd0460 (4.0s)
+info: LeanSVM/Verify/Simd0460.lean:675:0: [Hygiene & Axiom Audit PASSED] 100 theorems under `LeanSVM.Verify.Simd0460.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [542/900] Built LeanSVM.Verify.TypedRecordForm (5.0s)
+✔ [546/900] Built LeanSVM.Verify.CpiPolicyNested (1.0s)
+ℹ [549/900] Built LeanSVM.Verify.CpiCommitAuto (6.0s)
+info: LeanSVM/Verify/CpiCommitAuto.lean:938:0: [Hygiene & Axiom Audit PASSED] 125 theorems under `LeanSVM.Verify.CpiCommitAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [550/900] Built LeanSVM.Verify.TxCpiWallAuto (8.8s)
+info: LeanSVM/Verify/TxCpiWallAuto.lean:534:0: [Hygiene & Axiom Audit PASSED] 85 theorems under `LeanSVM.Verify.TxCpiWallAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [551/900] Built LeanSVM.Compiler.CertChunk (4.8s)
+info: LeanSVM/Compiler/CertChunk.lean:250:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Compiler.CertChunk.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [552/900] Built LeanSVM.Compiler.FramePlaced (3.1s)
+info: LeanSVM/Compiler/FramePlaced.lean:95:0: [Hygiene & Axiom Audit PASSED] 4 theorems under `LeanSVM.Compiler.MachineReplayWalk.checkFramePlaced_of_unique`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Compiler.MachineReplayWalk.findLabelIdx_of_unique`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Compiler.MachineReplayWalk.labelsFound_of_unique`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [553/900] Built LeanSVM.Compiler.DataLenBoundsLayout (1.7s)
+✔ [559/900] Built LeanSVM.Verify.Transaction (1.4s)
+ℹ [560/900] Built LeanSVM.Verify.CpiReadback (1.0s)
+info: LeanSVM/Verify/CpiReadback.lean:36:0: [Hygiene & Axiom Audit PASSED] 5 theorems under `LeanSVM.Verify.CpiReadback.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [563/900] Built LeanSVM.Compiler.DataLenBoundsEnv (2.4s)
+✔ [565/900] Built LeanSVM.Verify.PromiseWords (1.8s)
+ℹ [567/900] Built LeanSVM.Verify.CpiSlotEffect (4.1s)
+info: LeanSVM/Verify/CpiSlotEffect.lean:705:0: [Hygiene & Axiom Audit PASSED] 70 theorems under `LeanSVM.Verify.CpiSlotEffect.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [569/900] Built LeanSVM.Verify.PromiseHistory (1.2s)
+✔ [571/900] Built LeanSVM.Compiler.DataLenBoundsMem (5.0s)
+ℹ [573/900] Built LeanSVM.Verify.CalleeEntry (2.3s)
+info: LeanSVM/Verify/CalleeEntry.lean:122:0: [Hygiene & Axiom Audit PASSED] 17 theorems under `LeanSVM.Verify.CpiCallerTransport.CalleeEntry.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [575/900] Built LeanSVM.Verify.HandlerCpiWriteback (3.2s)
+info: LeanSVM/Verify/HandlerCpiWriteback.lean:365:0: [Hygiene & Axiom Audit PASSED] 66 theorems under `LeanSVM.Verify.HandlerCpiWriteback.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [576/900] Built LeanSVM.Compiler.AllocBound (5.1s)
+info: LeanSVM/Compiler/AllocBound.lean:472:0: [Hygiene & Axiom Audit PASSED] 136 theorems under `LeanSVM.Compiler.AllocBound.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [577/900] Built LeanSVM.Verify.CalleeImage (3.5s)
+info: LeanSVM/Verify/CalleeImage.lean:63:0: [Hygiene & Axiom Audit PASSED] 11 theorems under `LeanSVM.Verify.CpiCallerTransport.AccountImage.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [581/900] Built LeanSVM.Verify.CalleeGrant (3.3s)
+info: LeanSVM/Verify/CalleeGrant.lean:96:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.CpiCallerTransport.permissions`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [583/900] Built LeanSVM.Verify.DslMultiWrite (3.9s)
+ℹ [584/900] Built LeanSVM.Verify.CalleeForward (2.7s)
+info: LeanSVM/Verify/CalleeForward.lean:90:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Verify.CpiCallerTransport.Forwarded.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [587/900] Built LeanSVM.Verify.DslLedgerExt (2.5s)
+ℹ [588/900] Built LeanSVM.Verify.DslBranch (3.5s)
+info: LeanSVM/Verify/DslBranch.lean:92:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Verify.DslBranch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [591/900] Built LeanSVM.Verify.CpiDefaultFrame (38s)
+info: LeanSVM/Verify/CpiDefaultFrame.lean:252:0: [Hygiene & Axiom Audit PASSED] 27 theorems under `LeanSVM.Verify.CpiAway.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/CpiDefaultFrame.lean:253:0: [Hygiene & Axiom Audit PASSED] 5 theorems under `LeanSVM.Verify.defaultCpiHandler_writes`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/CpiDefaultFrame.lean:254:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Verify.defaultCpiHandler_assign`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/CpiDefaultFrame.lean:559:0: [Hygiene & Axiom Audit PASSED] 5 theorems under `LeanSVM.Verify.defaultCpiHandler_keeps_lamports`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [593/900] Built LeanSVM.Verify.CalleeOrdered (3.0s)
+info: LeanSVM/Verify/CalleeOrdered.lean:55:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Verify.CpiCallerTransport.Forwarded.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [595/900] Built LeanSVM.Verify.CpiKeepsOwned (4.3s)
+✔ [597/900] Built LeanSVM.Verify.VerifiedCpiHandler (3.1s)
+ℹ [599/900] Built LeanSVM.Verify.DslSubWordAndSize (7.2s)
+info: LeanSVM/Verify/DslSubWordAndSize.lean:505:0: [Hygiene & Axiom Audit PASSED] 131 theorems under `LeanSVM.Verify.DslSubWordAndSize.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [600/900] Built LeanSVM.Verify.DslLifecycle (2.4s)
+ℹ [603/900] Built LeanSVM.Verify.DslPubkeyQuery (5.6s)
+info: LeanSVM/Verify/DslPubkeyQuery.lean:578:0: [Hygiene & Axiom Audit PASSED] 118 theorems under `LeanSVM.Verify.DslPubkeyQuery.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [605/900] Built LeanSVM.Verify.DslFeeds (4.4s)
+info: LeanSVM/Verify/DslFeeds.lean:571:0: [Hygiene & Axiom Audit PASSED] 112 theorems under `LeanSVM.Verify.DslFeeds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [606/900] Built LeanSVM.Verify.DslPdaQueryCore (23s)
+info: LeanSVM/Verify/DslPdaQueryCore.lean:494:0: [Hygiene & Axiom Audit PASSED] 83 theorems under `LeanSVM.Verify.DslPdaQuery.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [609/900] Built LeanSVM.Verify.DslIxSysvar (4.7s)
+info: LeanSVM/Verify/DslIxSysvar.lean:744:0: [Hygiene & Axiom Audit PASSED] 92 theorems under `LeanSVM.Verify.DslIxSysvar.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [610/900] Built LeanSVM.Verify.DslPdaQuery (2.6s)
+info: LeanSVM/Verify/DslPdaQuery.lean:182:0: [Hygiene & Axiom Audit PASSED] 100 theorems under `LeanSVM.Verify.DslPdaQuery.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [613/900] Built LeanSVM.Verify.DslPdaSeeds (2.0s)
+info: LeanSVM/Verify/DslPdaSeeds.lean:132:0: [Hygiene & Axiom Audit PASSED] 22 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [615/900] Built LeanSVM.Verify.DslPdaExtSpec (2.5s)
+info: LeanSVM/Verify/DslPdaExtSpec.lean:319:0: [Hygiene & Axiom Audit PASSED] 69 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [617/900] Built LeanSVM.Verify.DslWritesExt (25s)
+info: LeanSVM/Verify/DslWritesExt.lean:600:0: [Hygiene & Axiom Audit PASSED] 216 theorems under `LeanSVM.Verify.DslWritesExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/DslWritesExt.lean:601:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Writes.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [618/900] Built LeanSVM.Verify.DslQuiet (2.7s)
+info: LeanSVM/Verify/DslQuiet.lean:159:0: [Hygiene & Axiom Audit PASSED] 95 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [621/900] Built LeanSVM.Verify.DslPdaGate (3.8s)
+info: LeanSVM/Verify/DslPdaGate.lean:128:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [623/900] Built LeanSVM.Verify.DslPdaExt (3.1s)
+info: LeanSVM/Verify/DslPdaExt.lean:77:0: [Hygiene & Axiom Audit PASSED] 118 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [625/900] Built LeanSVM.Verify.DslPdaSeedTable (46s)
+info: LeanSVM/Verify/DslPdaSeedTable.lean:469:0: [Hygiene & Axiom Audit PASSED] 176 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [627/900] Built LeanSVM.Verify.DslPdaFind (3.1s)
+info: LeanSVM/Verify/DslPdaFind.lean:123:0: [Hygiene & Axiom Audit PASSED] 190 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [629/900] Built LeanSVM.Verify.DslPdaExtCore (3.2s)
+info: LeanSVM/Verify/DslPdaExtCore.lean:278:0: [Hygiene & Axiom Audit PASSED] 210 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [631/900] Built LeanSVM.Verify.DslPdaCanonical (3.4s)
+info: LeanSVM/Verify/DslPdaCanonical.lean:259:0: [Hygiene & Axiom Audit PASSED] 253 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [633/900] Built LeanSVM.Verify.DslPdaGivenBump (2.1s)
+info: LeanSVM/Verify/DslPdaGivenBump.lean:116:0: [Hygiene & Axiom Audit PASSED] 295 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [635/900] Built LeanSVM.Verify.DslPdaStoredBump (2.8s)
+info: LeanSVM/Verify/DslPdaStoredBump.lean:196:0: [Hygiene & Axiom Audit PASSED] 308 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [637/900] Built LeanSVM.Verify.DslPdaSigner (4.6s)
+info: LeanSVM/Verify/DslPdaSigner.lean:320:0: [Hygiene & Axiom Audit PASSED] 368 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [639/900] Built LeanSVM.Compiler.SpillTransfer (129s)
+info: LeanSVM/Compiler/SpillTransfer.lean:10782:0: [Hygiene & Axiom Audit PASSED] 1641 theorems under `LeanSVM.Compiler.SpillTransfer.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [641/900] Built LeanSVM.Compiler.SpillCell (5.2s)
+✔ [643/900] Built LeanSVM.Compiler.CpiContract (5.1s)
+ℹ [645/900] Built LeanSVM.Verify.CpiChainStepAuto (210s)
+info: LeanSVM/Verify/CpiChainStepAuto.lean:607:0: signed commit and interleaved trace used 1073831 raw heartbeats (1073 heartbeats)
+info: LeanSVM/Verify/CpiChainStepAuto.lean:698:0: [Hygiene & Axiom Audit PASSED] 81 theorems under `LeanSVM.Verify.CpiChainStepAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [647/900] Built LeanSVM.Verify.DslCpiEffect (1.2s)
+✔ [649/900] Built LeanSVM.Verify.DslGenericEntry (3.5s)
+ℹ [651/900] Built LeanSVM.Verify.DslCpiBind (3.9s)
+info: LeanSVM/Verify/DslCpiBind.lean:442:0: [Hygiene & Axiom Audit PASSED] 49 theorems under `LeanSVM.Verify.DslCpiBind.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [653/900] Built LeanSVM.Verify.DslSplForwardCore (5.4s)
+ℹ [655/900] Built LeanSVM.Verify.DslPostStage (2.7s)
+info: LeanSVM/Verify/DslPostStage.lean:93:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Verify.DslPostStage.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [656/900] Built LeanSVM.Verify.QueryTrailing (3.6s)
+ℹ [659/900] Built LeanSVM.Verify.DslStageRunKit (3.7s)
+info: LeanSVM/Verify/DslStageRunKit.lean:273:0: [Hygiene & Axiom Audit PASSED] 25 theorems under `LeanSVM.Verify.DslStageRunKit.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [660/900] Built LeanSVM.Verify.DslSplForwardSigned (5.2s)
+✔ [661/900] Built LeanSVM.Verify.HandlerForm (1.5s)
+✔ [662/900] Built LeanSVM.Verify.DslAuto (3.3s)
+ℹ [666/900] Built LeanSVM.Verify.CpiSafeParse (2.5s)
+info: LeanSVM/Verify/CpiSafeParse.lean:337:0: [Hygiene & Axiom Audit PASSED] 36 theorems under `LeanSVM.Verify.CpiSafeParse.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [669/900] Built LeanSVM.Verify.QueryTrailingDecode (4.4s)
+info: LeanSVM/Verify/QueryTrailingDecode.lean:382:0: [Hygiene & Axiom Audit PASSED] 112 theorems under `LeanSVM.Verify.VerifiedHandler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/QueryTrailingDecode.lean:383:0: [Hygiene & Axiom Audit PASSED] 306 theorems under `LeanSVM.Verify.Query.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [670/900] Built LeanSVM.Verify.DslBoundCpiCore (13s)
+✔ [671/900] Built LeanSVM.Verify.DslCreateStep (2.2s)
+ℹ [674/900] Built LeanSVM.Verify.DslStageCheckKit (4.4s)
+info: LeanSVM/Verify/DslStageCheckKit.lean:335:0: [Hygiene & Axiom Audit PASSED] 32 theorems under `LeanSVM.Verify.DslStageCheckKit.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [677/900] Built LeanSVM.Verify.DslSplForwardV1 (4.1s)
+✔ [678/900] Built LeanSVM.Verify.HandlerClosesForm (1.4s)
+✔ [679/900] Built LeanSVM.Verify.PassedWalk (1.8s)
+ℹ [680/900] Built LeanSVM.Compiler.SpillReachability (64s)
+info: LeanSVM/Compiler/SpillReachability.lean:9757:0: [Hygiene & Axiom Audit PASSED] 1116 theorems under `LeanSVM.Compiler.SpillReachability.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [685/900] Built LeanSVM.Verify.CreateHandlerForm (1.9s)
+ℹ [686/900] Built LeanSVM.Verify.DslCallSigner (2.0s)
+info: LeanSVM/Verify/DslCallSigner.lean:125:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Verify.DslBoundCpiExt.CallSigner.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [687/900] Built LeanSVM.Verify.DslSplForwardBridge (1.9s)
+✔ [688/900] Built LeanSVM.Verify.PassedWalkRun (1.9s)
+✔ [689/900] Built LeanSVM.Verify.PassedWalkModel (2.0s)
+✔ [690/900] Built LeanSVM.Compiler.CpiPriv (1.7s)
+ℹ [691/900] Built LeanSVM.Verify.DslPdaSeedFrame (4.6s)
+info: LeanSVM/Verify/DslPdaSeedFrame.lean:164:0: [Hygiene & Axiom Audit PASSED] 354 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [692/900] Built LeanSVM.Compiler.SpillCertPrune (1.0s)
+ℹ [693/900] Built LeanSVM.Compiler.ReplayLayout (4.1s)
+info: LeanSVM/Compiler/ReplayLayout.lean:32:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Compiler.ReplayLayout.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [703/900] Built LeanSVM.Compiler.SpillCertSynth (7.0s)
+info: LeanSVM/Compiler/SpillCertSynth.lean:1064:0: [Hygiene & Axiom Audit PASSED] 33 theorems under `LeanSVM.Compiler.SpillCertSynth.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [704/900] Built LeanSVM.Compiler.HostSafePrimitives (7.0s)
+info: LeanSVM/Compiler/HostSafePrimitives.lean:205:0: [Hygiene & Axiom Audit PASSED] 46 theorems under `LeanSVM.Compiler.HostSafePrimitives.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [707/900] Built LeanSVM.Verify.DslBoundCpiInvoke (6.1s)
+info: LeanSVM/Verify/DslBoundCpiInvoke.lean:543:0: [Hygiene & Axiom Audit PASSED] 249 theorems under `LeanSVM.Verify.DslBoundCpiExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [709/900] Built LeanSVM.Verify.DslSplForwardCall (3.1s)
+✔ [711/900] Built LeanSVM.Verify.OfferCall (2.0s)
+✔ [712/900] Built LeanSVM.Verify.PassedWalkTable (3.1s)
+ℹ [715/900] Built LeanSVM.Verify.DslBoundCpiExt (3.6s)
+info: LeanSVM/Verify/DslBoundCpiExt.lean:149:0: [Hygiene & Axiom Audit PASSED] 256 theorems under `LeanSVM.Verify.DslBoundCpiExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [717/900] Built LeanSVM.Verify.OfferCallRun (2.4s)
+ℹ [718/900] Built LeanSVM.Compiler.StrictElfDischarge (18s)
+info: LeanSVM/Compiler/StrictElfDischarge.lean:1376:0: [Hygiene & Axiom Audit PASSED] 139 theorems under `LeanSVM.Compiler.StrictElfDischarge.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [719/900] Built LeanSVM.Compiler.HostSafeCert (6.3s)
+info: LeanSVM/Compiler/HostSafeCert.lean:626:0: [Hygiene & Axiom Audit PASSED] 99 theorems under `LeanSVM.Compiler.HostSafeCert.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [723/900] Built LeanSVM.Verify.SignedHandlerForm (1.4s)
+ℹ [724/900] Built LeanSVM.Compiler.CellCalls (2.5s)
+info: LeanSVM/Compiler/CellCalls.lean:95:0: [Hygiene & Axiom Audit PASSED] 5 theorems under `LeanSVM.Compiler.CellInvoke.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [725/900] Built LeanSVM.Compiler.WitnessCommon (2.0s)
+info: LeanSVM/Compiler/WitnessCommon.lean:145:0: [Hygiene & Axiom Audit PASSED] 8 theorems under `LeanSVM.Compiler.WitnessCommon.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [729/900] Built LeanSVM.Verify.DslBoundCpiSigner (4.5s)
+info: LeanSVM/Verify/DslBoundCpiSigner.lean:97:0: [Hygiene & Axiom Audit PASSED] 382 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [730/900] Built LeanSVM.Compiler.ReturnDataWitness (5.1s)
+info: LeanSVM/Compiler/ReturnDataWitness.lean:464:0: [Hygiene & Axiom Audit PASSED] 58 theorems under `LeanSVM.Compiler.ReturnDataWitness.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [733/900] Built LeanSVM.Verify.CallRecord (9.0s)
+ℹ [735/900] Built LeanSVM.Compiler.Sha256Witness (6.4s)
+info: LeanSVM/Compiler/Sha256Witness.lean:600:0: [Hygiene & Axiom Audit PASSED] 139 theorems under `LeanSVM.Compiler.Sha256Witness.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [737/900] Built LeanSVM.Compiler.PdaWitness (7.0s)
+info: LeanSVM/Compiler/PdaWitness.lean:788:0: [Hygiene & Axiom Audit PASSED] 153 theorems under `LeanSVM.Compiler.PdaWitness.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [739/900] Built LeanSVM.Verify.DslCpiRecord (3.5s)
+info: LeanSVM/Verify/DslCpiRecord.lean:137:0: [Hygiene & Axiom Audit PASSED] 385 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [741/900] Built LeanSVM.Verify.CallRecordAccounts (1.7s)
+ℹ [743/900] Built LeanSVM.Compiler.AllocHostSafe (5.4s)
+info: LeanSVM/Compiler/AllocHostSafe.lean:137:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Compiler.HostSafeCert.checkHostSafeAlloc`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 4 theorems under `LeanSVM.Compiler.HostSafeCert.syscallRodataOk_of_checkAllocSyscalls`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 9 theorems under `LeanSVM.Compiler.HostSafeCert.hostSafe_of_checkHostSafeAlloc`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [745/900] Built LeanSVM.Verify.DslPdaSignerRun (7.6s)
+info: LeanSVM/Verify/DslPdaSignerRun.lean:274:0: [Hygiene & Axiom Audit PASSED] 442 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [746/900] Built LeanSVM.Verify.PassedCall (17s)
+ℹ [749/900] Built LeanSVM.Compiler.CellCheck (9.3s)
+info: LeanSVM/Compiler/CellCheck.lean:872:0: [Hygiene & Axiom Audit PASSED] 46 theorems under `LeanSVM.Compiler.CellCheck.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [751/900] Built LeanSVM.Verify.TransactionDsl (16s)
+✔ [753/900] Built LeanSVM.Verify.PassedCallForward (7.3s)
+ℹ [754/900] Built LeanSVM.Compiler.StrictElfDischargeCursor (20s)
+info: LeanSVM/Compiler/StrictElfDischargeCursor.lean:521:0: [Hygiene & Axiom Audit PASSED] 118 theorems under `LeanSVM.Compiler.StrictElfDischargeCursor.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [757/900] Built LeanSVM.Verify.TransactionKept (2.1s)
+✔ [759/900] Built LeanSVM.Verify.TransactionTrailing (1.6s)
+✔ [760/900] Built LeanSVM.Verify.CallLinked (10s)
+ℹ [761/900] Built LeanSVM.Compiler.EndToEndRefusal (3.0s)
+info: LeanSVM/Compiler/EndToEndRefusal.lean:60:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Compiler.EndToEndRefusal.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [762/900] Built LeanSVM.Compiler.SourceSimKit (3.6s)
+info: LeanSVM/Compiler/SourceSimKit.lean:292:0: [Hygiene & Axiom Audit PASSED] 28 theorems under `LeanSVM.Compiler.SourceSimKit.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [765/900] Built LeanSVM.Verify.TransactionBetween (1.6s)
+ℹ [769/900] Built LeanSVM.Verify.TypedRecordLemmas (3.8s)
+info: LeanSVM/Verify/TypedRecordLemmas.lean:226:0: [Hygiene & Axiom Audit PASSED] 120 theorems under `LeanSVM.Verify.TypedRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [770/900] Built LeanSVM.Compiler.CpiClear (17s)
+ℹ [771/900] Built LeanSVM.Compiler.FrontendDischarge (2.5s)
+info: LeanSVM/Compiler/FrontendDischarge.lean:58:0: [Hygiene & Axiom Audit PASSED] 4 theorems under `LeanSVM.Compiler.FrontendDischarge.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [772/900] Built LeanSVM.Verify.CallEnds (5.1s)
+info: LeanSVM/Verify/CallEnds.lean:528:0: [Hygiene & Axiom Audit PASSED] 27 theorems under `LeanSVM.Verify.CallRecord.ends_of_wired`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [774/900] Built LeanSVM.Verify.TransactionKeeping (1.5s)
+✔ [779/900] Built LeanSVM.Compiler.CertDump (12s)
+ℹ [780/900] Built LeanSVM.Compiler.ReturnDataDischarge (2.3s)
+info: LeanSVM/Compiler/ReturnDataDischarge.lean:61:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Compiler.ReturnDataDischarge.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [781/900] Built LeanSVM.Verify.DslCreateRecordCpi (6.7s)
+info: LeanSVM/Verify/DslCreateRecordCpi.lean:601:0: [Hygiene & Axiom Audit PASSED] 139 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [782/900] Built LeanSVM.Verify.CpiInvokeClear (2.2s)
+✔ [786/900] Built LeanSVM.Verify.TransactionStepFacts (1.0s)
+✔ [789/900] Built LeanSVM.Compiler.MeaningPda (2.6s)
+✔ [790/900] Built LeanSVM.Compiler.CpiSafe (4.6s)
+✔ [791/900] Built LeanSVM.Verify.TransactionStepCpi (4.1s)
+✔ [795/900] Built LeanSVM.Verify.TypedRecord (9.7s)
+ℹ [796/900] Built LeanSVM.Verify.DslCreateRecordCalls (7.3s)
+info: LeanSVM/Verify/DslCreateRecordCalls.lean:308:0: [Hygiene & Axiom Audit PASSED] 212 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [797/900] Built LeanSVM.Verify.CpiSafeOffer (3.1s)
+ℹ [798/900] Built LeanSVM.Verify.CpiSafeDispatch (2.3s)
+info: LeanSVM/Verify/CpiSafeDispatch.lean:174:0: [Hygiene & Axiom Audit PASSED] 11 theorems under `LeanSVM.Verify.CpiSafeDispatch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [799/900] Built LeanSVM.Verify.CpiSafeCalm (4.0s)
+✔ [800/900] Built LeanSVM.Compiler.MeaningSdk (10s)
+✔ [802/900] Built LeanSVM.Verify.TransactionTransfer (8.9s)
+✔ [809/900] Built LeanSVM.Compiler.CpiInvokeSafe (10s)
+ℹ [810/900] Built LeanSVM.Verify.TransactionHandler (10s)
+info: LeanSVM/Verify/TransactionHandler.lean:620:0: [Hygiene & Axiom Audit PASSED] 39 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [813/900] Built LeanSVM.Verify.DslCreateRecordRun (6.2s)
+info: LeanSVM/Verify/DslCreateRecordRun.lean:316:0: [Hygiene & Axiom Audit PASSED] 309 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [814/900] Built LeanSVM.Verify.TransactionHandlerPda (11s)
+info: LeanSVM/Verify/TransactionHandlerPda.lean:290:0: [Hygiene & Axiom Audit PASSED] 52 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [815/900] Built LeanSVM.Verify.TransactionHandlerTransfer (13s)
+info: LeanSVM/Verify/TransactionHandlerTransfer.lean:675:0: [Hygiene & Axiom Audit PASSED] 48 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/TransactionHandlerTransfer.lean:676:0: [Hygiene & Axiom Audit PASSED] 65 theorems under `LeanSVM.Verify.VerifiedCpiHandler.SplTransferCall.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/TransactionHandlerTransfer.lean:677:0: [Hygiene & Axiom Audit PASSED] 116 theorems under `LeanSVM.Verify.CallRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [819/900] Built LeanSVM.Verify.PromiseHandler (7.1s)
+info: LeanSVM/Verify/PromiseHandler.lean:322:0: [Hygiene & Axiom Audit PASSED] 41 theorems under `LeanSVM.Verify.Attempt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/PromiseHandler.lean:323:0: [Hygiene & Axiom Audit PASSED] 43 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [821/900] Built LeanSVM.Verify.TransactionHandlerSeeds (7.1s)
+info: LeanSVM/Verify/TransactionHandlerSeeds.lean:185:0: [Hygiene & Axiom Audit PASSED] 54 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [823/900] Built LeanSVM.Verify.CpiSafeSeeds (47s)
+info: LeanSVM/Verify/CpiSafeSeeds.lean:488:0: [Hygiene & Axiom Audit PASSED] 117 theorems under `LeanSVM.Verify.CpiSafeSeeds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [825/900] Built LeanSVM.Verify.DslCreateRecordSlots (6.8s)
+info: LeanSVM/Verify/DslCreateRecordSlots.lean:322:0: [Hygiene & Axiom Audit PASSED] 402 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [827/900] Built LeanSVM.Verify.TransactionHandlerSigned (12s)
+info: LeanSVM/Verify/TransactionHandlerSigned.lean:331:0: [Hygiene & Axiom Audit PASSED] 68 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [829/900] Built LeanSVM.Verify.DslCreateRecordChain (9.4s)
+info: LeanSVM/Verify/DslCreateRecordChain.lean:589:0: [Hygiene & Axiom Audit PASSED] 498 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [831/900] Built LeanSVM.Verify.PassedWalkMem (1.6s)
+✔ [833/900] Built LeanSVM.Verify.PassedWalkBody (2.0s)
+ℹ [835/900] Built LeanSVM.Verify.EndAcceptedCall (13s)
+info: LeanSVM/Verify/EndAcceptedCall.lean:802:0: [Hygiene & Axiom Audit PASSED] 124 theorems under `LeanSVM.Verify.Synced.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [837/900] Built LeanSVM.Verify.EndAcceptedHandler (1.4s)
+✔ [839/900] Built LeanSVM.Verify.PassedWalkPass (2.1s)
+✔ [841/900] Built LeanSVM.Verify.PassedWalkWrite (2.6s)
+ℹ [843/900] Built LeanSVM.Verify.TransactionHandlerWorks (7.2s)
+info: LeanSVM/Verify/TransactionHandlerWorks.lean:763:0: [Hygiene & Axiom Audit PASSED] 100 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [845/900] Built LeanSVM.Compiler.MeaningSame (52s)
+✔ [847/900] Built LeanSVM.Verify.OfferCallTable (5.4s)
+✔ [849/900] Built LeanSVM.Compiler.MeaningTcb (1.8s)
+✔ [851/900] Built LeanSVM.Verify.OfferCallFrame (4.1s)
+ℹ [853/900] Built LeanSVM.Verify.HandlerCloses (10s)
+info: LeanSVM/Verify/HandlerCloses.lean:945:0: [Hygiene & Axiom Audit PASSED] 192 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [855/900] Built LeanSVM.Verify.TransactionHandlerCall (16s)
+info: LeanSVM/Verify/TransactionHandlerCall.lean:2015:0: [Hygiene & Axiom Audit PASSED] 317 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [857/900] Built LeanSVM.Verify.CallLamports (12s)
+ℹ [859/900] Built LeanSVM.Verify.TransactionHandlerSignedWorks (14s)
+info: LeanSVM/Verify/TransactionHandlerSignedWorks.lean:495:0: [Hygiene & Axiom Audit PASSED] 348 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [861/900] Built LeanSVM.Verify.CpiSafeBound (18s)
+info: LeanSVM/Verify/CpiSafeBound.lean:540:0: [Hygiene & Axiom Audit PASSED] 83 theorems under `LeanSVM.Verify.CpiSafeBound.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [863/900] Built LeanSVM.Verify.HandlerMeets (4.8s)
+info: LeanSVM/Verify/HandlerMeets.lean:1208:0: [Hygiene & Axiom Audit PASSED] 122 theorems under `LeanSVM.Verify.Attempt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [865/900] Built LeanSVM.Verify.CpiSafeRaw (8.4s)
+info: LeanSVM/Verify/CpiSafeRaw.lean:619:0: [Hygiene & Axiom Audit PASSED] 83 theorems under `LeanSVM.Verify.CpiSafeRaw.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [867/900] Built LeanSVM.Verify.CpiSafeEntry (3.0s)
+info: LeanSVM/Verify/CpiSafeEntry.lean:833:0: [Hygiene & Axiom Audit PASSED] 106 theorems under `LeanSVM.Verify.CpiSafeEntry.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [869/900] Built LeanSVM.Verify.CpiSafeOfferCall (4.4s)
+ℹ [871/900] Built LeanSVM.Verify.CpiSafePda (4.4s)
+info: LeanSVM/Verify/CpiSafePda.lean:612:0: [Hygiene & Axiom Audit PASSED] 55 theorems under `LeanSVM.Verify.CpiSafePda.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [873/900] Built LeanSVM.Verify.CpiSafeFrame (2.2s)
+info: LeanSVM/Verify/CpiSafeFrame.lean:239:0: [Hygiene & Axiom Audit PASSED] 56 theorems under `LeanSVM.Verify.CpiSafeFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [875/900] Built LeanSVM.Verify.CallOurs (19s)
+info: LeanSVM/Verify/CallOurs.lean:985:0: [Hygiene & Axiom Audit PASSED] 639 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/CallOurs.lean:1064:0: [Hygiene & Axiom Audit PASSED] 126 theorems under `LeanSVM.Verify.Attempt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [877/900] Built LeanSVM.Verify.CpiSafeCreate (7.1s)
+info: LeanSVM/Verify/CpiSafeCreate.lean:659:0: [Hygiene & Axiom Audit PASSED] 127 theorems under `LeanSVM.Verify.CpiSafeCreate.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [879/900] Built LeanSVM.Verify.CpiSafeSpl (12s)
+info: LeanSVM/Verify/CpiSafeSpl.lean:478:0: [Hygiene & Axiom Audit PASSED] 98 theorems under `LeanSVM.Verify.CpiSafeSpl.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [881/900] Built LeanSVM.Verify.CpiSafeTactic (3.3s)
+ℹ [883/900] Built LeanSVM.Verify.TransactionHandlerAccepted (19s)
+info: LeanSVM/Verify/TransactionHandlerAccepted.lean:1423:0: [Hygiene & Axiom Audit PASSED] 721 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [885/900] Built LeanSVM.Verify.CalleeDeployed (1.7s)
+info: LeanSVM/Verify/CalleeDeployed.lean:92:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.AcceptedAll.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [887/900] Built LeanSVM.Svm.ElfStep (971ms)
+ℹ [889/900] Built LeanSVM.Svm.ElfStepReadback (2.5s)
+info: LeanSVM/Svm/ElfStepReadback.lean:138:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Svm.elfLoads`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [891/900] Built LeanSVM.Svm.ElfReturns (8.1s)
+info: LeanSVM/Svm/ElfReturns.lean:772:0: [Hygiene & Axiom Audit PASSED] 50 theorems under `LeanSVM.Svm.call_returns_within`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfReturns.lean:773:0: [Hygiene & Axiom Audit PASSED] 5 theorems under `LeanSVM.Svm.lengthsOk_of_returns`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfReturns.lean:774:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.returns_within`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [893/900] Built LeanSVM.Svm.ElfStepProof (4.6s)
+info: LeanSVM/Svm/ElfStepProof.lean:263:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Svm.slot_room`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:264:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Svm.commitIx_congr`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:265:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.elfStep_sound`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:266:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.elfStep_complete`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:267:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.elf_attempt`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:268:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.elf_callee`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:269:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.elf_history`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepProof.lean:270:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.elf_reached`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [895/900] Built LeanSVM.Svm.ElfStepBridge (2.6s)
+info: LeanSVM/Svm/ElfStepBridge.lean:320:0: [Hygiene & Axiom Audit PASSED] 10 theorems under `LeanSVM.Svm.certifiedElf_of_certificate`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepBridge.lean:321:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.certifiedElf_of_noRodata`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Svm/ElfStepBridge.lean:322:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Svm.defaultCpiHandler_sees_only_the_call`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [897/900] Built LeanSVM.Compiler.CertKernel (2.4s)
+✔ [899/1125] Built LeanSVM.Compiler.CertImports (928ms)
+✔ [901/1328] Built LeanSVM.Compiler.IR:c.o (1.5s)
+✔ [902/1328] Built LeanSVM.SBPF.ISA:c.o (1.7s)
+✔ [903/1328] Built LeanSVM.Types:c.o (108ms)
+✔ [904/1328] Built LeanSVM.SBPF.ElfReadback:c.o (842ms)
+✔ [905/1328] Built LeanSVM.Sha256:c.o (703ms)
+ℹ [906/1328] Built LeanSVM.SBPF.SyscallCost (3.4s)
+info: LeanSVM/SBPF/SyscallCost.lean:233:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.SBPF.SyscallCost.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [907/1328] Built LeanSVM.Ed25519:c.o (191ms)
+✔ [908/1328] Built LeanSVM.Keccak256:c.o (1.6s)
+✔ [909/1328] Built LeanSVM.Rodata:c.o (87ms)
+✔ [910/1328] Built LeanSVM.Blake3:c.o (1.8s)
+✔ [911/1328] Built LeanSVM.Compiler.ReplacedCode:c.o (372ms)
+✔ [912/1328] Built LeanSVM.SBPF.Peephole:c.o (1.2s)
+ℹ [913/1328] Built LeanSVM.SBPF.V3Decode (5.7s)
+info: LeanSVM/SBPF/V3Decode.lean:258:0: [Hygiene & Axiom Audit PASSED] 112 theorems under `LeanSVM.SBPF.V3Decode.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [914/1328] Built LeanSVM.SBPF.LongBranch:c.o (734ms)
+✔ [915/1328] Built LeanSVM.Runtime:c.o (3.2s)
+✔ [916/1328] Built LeanSVM.Compiler.NatTrie:c.o (249ms)
+✔ [917/1328] Built LeanSVM.Compiler.SameArr:c.o (70ms)
+✔ [918/1328] Built LeanSVM.Compiler.CodeGen:c.o (1.2s)
+✔ [919/1328] Built LeanSVM.Compiler.RegAlloc:c.o (3.5s)
+✔ [920/1328] Built LeanSVM.Compiler.Validate:c.o (2.6s)
+✔ [921/1328] Built LeanSVM.Verify.Hygiene:c.o (4.8s)
+✔ [922/1328] Built LeanSVM.SBPF.IsaSemantics:c.o (324ms)
+✔ [923/1328] Built LeanSVM.SBPF.ELF:c.o (294ms)
+✔ [924/1328] Built LeanSVM.Compiler.Proofs:c.o (2.2s)
+✔ [925/1328] Built LeanSVM.Compiler.LowerProofs:c.o (530ms)
+✔ [926/1328] Built LeanSVM.Compiler.ProgramRefinement:c.o (1.7s)
+✔ [927/1328] Built LeanSVM.Compiler.Optimize:c.o (7.8s)
+✔ [928/1328] Built LeanSVM.Compiler.AllocCheck:c.o (598ms)
+✔ [929/1328] Built LeanSVM.Compiler.SyscallSemantics:c.o (364ms)
+✔ [930/1328] Built LeanSVM.Compiler.RefusalSemantics:c.o (664ms)
+✔ [931/1328] Built LeanSVM.Compiler.CompileProofs:c.o (188ms)
+✔ [932/1328] Built LeanSVM.Compiler.OptimizeForwardProofs:c.o (885ms)
+✔ [933/1328] Built LeanSVM.Compiler.OptimizeProofs:c.o (3.2s)
+✔ [934/1328] Built LeanSVM.Compiler.Driver:c.o (263ms)
+✔ [935/1328] Built LeanSVM.Compiler.ObservationCore:c.o (81ms)
+✔ [936/1328] Built LeanSVM.Compiler.LowerObservation:c.o (163ms)
+✔ [937/1328] Built LeanSVM.Compiler.LowerSource:c.o (717ms)
+✔ [938/1328] Built LeanSVM.Compiler.LowerSemantics:c.o (1.2s)
+✔ [939/1328] Built LeanSVM.Compiler.LowerExtract:c.o (1.0s)
+✔ [940/1328] Built LeanSVM.Compiler.NodeTable:c.o (194ms)
+✔ [941/1328] Built LeanSVM.Compiler.StackHostFree:c.o (551ms)
+✔ [942/1328] Built LeanSVM.Compiler.SpillSafe:c.o (14s)
+✔ [943/1328] Built LeanSVM.Compiler.OptimizeEndToEnd:c.o (6.9s)
+✔ [944/1328] Built LeanSVM.Compiler.LowerIRBridge:c.o (324ms)
+✔ [945/1328] Built LeanSVM.Compiler.LowerCertificate:c.o (1.7s)
+✔ [946/1328] Built LeanSVM.Compiler.LowerValue:c.o (1.9s)
+✔ [947/1328] Built LeanSVM.Compiler.LowerMemory:c.o (683ms)
+✔ [948/1328] Built LeanSVM.Compiler.LowerEffects:c.o (892ms)
+✔ [949/1328] Built LeanSVM.Compiler.LowerLayout:c.o (533ms)
+✔ [950/1328] Built LeanSVM.Compiler.LowerHelpersSupport:c.o (480ms)
+✔ [951/1328] Built LeanSVM.Compiler.LowerRegFacts:c.o (3.4s)
+✔ [952/1328] Built LeanSVM.Compiler.LowerBoolMaterialize:c.o (252ms)
+✔ [953/1328] Built LeanSVM.Compiler.LowerHelpers:c.o (1.1s)
+✔ [954/1328] Built LeanSVM.Compiler.LowerEdgeFast:c.o (891ms)
+✔ [955/1328] Built LeanSVM.Compiler.LowerReturn:c.o (963ms)
+✔ [956/1328] Built LeanSVM.Compiler.LowerScratchCore:c.o (72ms)
+✔ [957/1328] Built LeanSVM.Input:c.o (1.7s)
+✔ [958/1328] Built LeanSVM.Compiler.LowerHelperABI:c.o (3.3s)
+✔ [959/1328] Built LeanSVM.Verify.Memory:c.o (137ms)
+✔ [960/1328] Built LeanSVM.CPI:c.o (1.3s)
+✔ [961/1328] Built LeanSVM.Compiler.LowerSyscallFraming:c.o (553ms)
+✔ [962/1328] Built LeanSVM.Compiler.LowerControl:c.o (5.4s)
+✔ [963/1328] Built LeanSVM.Compiler.LowerArithmetic:c.o (908ms)
+✔ [964/1328] Built LeanSVM.Compiler.LowerFold:c.o (619ms)
+✔ [965/1328] Built LeanSVM.Compiler.LowerFoldedBoolArm:c.o (590ms)
+✔ [966/1328] Built LeanSVM.Compiler.LowerWidenZeroStep:c.o (181ms)
+✔ [967/1328] Built LeanSVM.Compiler.LowerStackAlloc:c.o (3.3s)
+✔ [968/1328] Built LeanSVM.Compiler.LowerScalar:c.o (2.3s)
+✔ [969/1328] Built LeanSVM.Compiler.LowerEndToEnd:c.o (305ms)
+✔ [970/1328] Built LeanSVM.Compiler.LowerInline:c.o (3.5s)
+✔ [971/1328] Built LeanSVM.Compiler.LowerRodata:c.o (2.0s)
+✔ [972/1328] Built LeanSVM.Compiler.LowerTagFlatJoin:c.o (472ms)
+✔ [973/1328] Built LeanSVM.Compiler.LowerABIFrames:c.o (1.8s)
+✔ [974/1328] Built LeanSVM.Compiler.LowerStructJoinReturn:c.o (1.5s)
+✔ [975/1328] Built LeanSVM.Compiler.LowerPairJoinLayout:c.o (832ms)
+✔ [976/1328] Built LeanSVM.Compiler.LowerABIBase:c.o (2.9s)
+✔ [977/1328] Built LeanSVM.Compiler.LowerPairJoinReturn:c.o (936ms)
+✔ [978/1328] Built LeanSVM.Compiler.LowerTailTaggedWait:c.o (65ms)
+✔ [979/1328] Built LeanSVM.Compiler.LowerTailWrapper:c.o (290ms)
+✔ [980/1328] Built LeanSVM.Compiler.LowerScalarJoin:c.o (304ms)
+✔ [981/1328] Built LeanSVM.Compiler.LowerABIOrdinary:c.o (3.3s)
+✔ [982/1328] Built LeanSVM.Compiler.LowerABIEndToEnd:c.o (1.0s)
+✔ [983/1328] Built LeanSVM.Compiler.AllInOrder:c.o (125ms)
+✔ [984/1328] Built LeanSVM.Compiler.LowerFactsReplay:c.o (340ms)
+✔ [985/1328] Built LeanSVM.Compiler.SourceRefuses:c.o (67ms)
+✔ [986/1328] Built LeanSVM.Compiler.LowerRefusal:c.o (177ms)
+✔ [987/1328] Built LeanSVM.Compiler.LowerNarrowMask:c.o (2.7s)
+✔ [988/1328] Built LeanSVM.Compiler.LowerStackCell:c.o (972ms)
+✔ [989/1328] Built LeanSVM.Compiler.ParGuard:c.o (87ms)
+✔ [990/1328] Built LeanSVM.Compiler.ProgramCopy:c.o (258ms)
+✔ [991/1328] Built LeanSVM.Compiler.CertifyBase:c.o (406ms)
+✔ [992/1328] Built LeanSVM.Compiler.LowerABIInline:c.o (4.5s)
+✔ [993/1328] Built LeanSVM.Compiler.DataLenBoundsWalk:c.o (348ms)
+✔ [994/1328] Built LeanSVM.Math:c.o (229ms)
+✔ [995/1328] Built LeanSVM.RecordAction:c.o (234ms)
+✔ [996/1328] Built LeanSVM.Verify.Pure:c.o (92ms)
+✔ [997/1328] Built LeanSVM.Verify.Specs:c.o (186ms)
+✔ [998/1328] Built LeanSVM.Verify.Footprint:c.o (207ms)
+✔ [999/1328] Built LeanSVM.Verify.Layout:c.o (311ms)
+✔ [1000/1328] Built LeanSVM.Verify.Cpi:c.o (270ms)
+✔ [1001/1328] Built LeanSVM.Compiler.DataLenBoundsVC:c.o (2.6s)
+✔ [1002/1328] Built LeanSVM.Verify.AccountRegion:c.o (150ms)
+✔ [1003/1328] Built LeanSVM.Verify.World:c.o (1.4s)
+✔ [1004/1328] Built LeanSVM.Verify.ChainExt:c.o (184ms)
+✔ [1005/1328] Built LeanSVM.Verify.CommitLift:c.o (76ms)
+✔ [1006/1328] Built LeanSVM.Verify.HandlerContract:c.o (164ms)
+✔ [1007/1328] Built LeanSVM.Verify.ForwardRules:c.o (307ms)
+✔ [1008/1328] Built LeanSVM.Verify.DoStep:c.o (65ms)
+✔ [1009/1328] Built LeanSVM.Verify.Query:c.o (1.2s)
+✔ [1010/1328] Built LeanSVM.Verify.HandlerFootprintCore:c.o (115ms)
+✔ [1011/1328] Built LeanSVM.Verify.TokenRule:c.o (64ms)
+✔ [1012/1328] Built LeanSVM.Verify.SvmPeel:c.o (485ms)
+✔ [1013/1328] Built LeanSVM.Verify.MessageLayer:c.o (269ms)
+✔ [1014/1328] Built LeanSVM.Verify.ProgramTrace:c.o (100ms)
+✔ [1015/1328] Built LeanSVM.Verify.ProRata:c.o (137ms)
+✔ [1016/1328] Built LeanSVM.Verify.HandlerScaffolding:c.o (63ms)
+✔ [1017/1328] Built LeanSVM.Verify.StructFrame:c.o (75ms)
+✔ [1018/1328] Built LeanSVM.Verify.TxUnpack:c.o (152ms)
+✔ [1019/1328] Built LeanSVM.Verify.MathSpecs:c.o (112ms)
+✔ [1020/1328] Built LeanSVM.Verify.MonadPres:c.o (60ms)
+✔ [1021/1328] Built LeanSVM.Verify.TypedArray:c.o (196ms)
+✔ [1022/1328] Built LeanSVM.Verify.LoopFrame:c.o (319ms)
+✔ [1023/1328] Built LeanSVM.Verify.ReadBytesInverse:c.o (73ms)
+✔ [1024/1328] Built LeanSVM.Verify.CryptoPda:c.o (973ms)
+✔ [1025/1328] Built LeanSVM.Verify.InputCpiSpecs:c.o (153ms)
+✔ [1026/1328] Built LeanSVM.Compiler.LowerTrace:c.o (19s)
+✔ [1027/1328] Built LeanSVM.Verify.TypedCodec:c.o (151ms)
+✔ [1028/1328] Built LeanSVM.Verify.ChainLiveness:c.o (156ms)
+✔ [1029/1328] Built LeanSVM.Verify.TypedProgramCore:c.o (404ms)
+✔ [1030/1328] Built LeanSVM.Verify.MetaTacticCore:c.o (475ms)
+✔ [1031/1328] Built LeanSVM.Verify.ExecAuto:c.o (775ms)
+✔ [1032/1328] Built LeanSVM.Verify.TxCommitFrameCore:c.o (99ms)
+✔ [1033/1328] Built LeanSVM.Verify.TypedAccounts:c.o (15s)
+✔ [1034/1328] Built LeanSVM.Verify.FrameAutoCore:c.o (1.1s)
+✔ [1035/1328] Built LeanSVM.Verify.TxBuilderAuto:c.o (163ms)
+✔ [1036/1328] Built LeanSVM.Verify.PeelFrameAuto:c.o (2.5s)
+✔ [1037/1328] Built LeanSVM.Verify.TypedIx:c.o (201ms)
+✔ [1038/1328] Built LeanSVM.Verify.TypedArrayExt:c.o (366ms)
+✔ [1039/1328] Built LeanSVM.Verify.WireAutoCore:c.o (6.5s)
+✔ [1040/1328] Built LeanSVM.Verify.HandlerStore:c.o (106ms)
+✔ [1041/1328] Built LeanSVM.Verify.CheckedDispatchPrelude:c.o (59ms)
+✔ [1042/1328] Built LeanSVM.Verify.SymExecRules:c.o (223ms)
+✔ [1043/1328] Built LeanSVM.Verify.TypedStruct:c.o (23s)
+✔ [1044/1328] Built LeanSVM.Verify.TxEnv:c.o (360ms)
+✔ [1045/1328] Built LeanSVM.Verify.MathAuto:c.o (483ms)
+✔ [1046/1328] Built LeanSVM.Verify.HandlerAuto:c.o (938ms)
+✔ [1047/1328] Built LeanSVM.Verify.TxForward:c.o (7.1s)
+✔ [1048/1328] Built LeanSVM.Verify.LoopAutoCore:c.o (368ms)
+✔ [1049/1328] Built LeanSVM.Compiler.Lower:c.o (70s)
+✔ [1050/1328] Built LeanSVM.Verify.TypedArrayAuto:c.o (1000ms)
+✔ [1051/1328] Built LeanSVM.Verify.ConstructiveChainAutoCore:c.o (700ms)
+✔ [1052/1328] Built LeanSVM.Verify.HandlerGuard:c.o (104ms)
+✔ [1053/1328] Built LeanSVM.Verify.AccountFrameAuto:c.o (4.5s)
+✔ [1054/1328] Built LeanSVM.Verify.QueryDecode:c.o (107ms)
+✔ [1055/1328] Built LeanSVM.Verify.QueryUpdate:c.o (330ms)
+✔ [1056/1328] Built LeanSVM.Verify.Token2022Specs:c.o (92ms)
+✔ [1057/1328] Built LeanSVM.Token2022:c.o (624ms)
+✔ [1058/1328] Built LeanSVM.Verify.SplTokenSpecs:c.o (305ms)
+✔ [1059/1328] Built LeanSVM.Verify.TypedCpi:c.o (68ms)
+✔ [1060/1328] Built LeanSVM.Verify.TxCommitFrame:c.o (65ms)
+✔ [1061/1328] Built LeanSVM.Verify.Harness:c.o (312ms)
+✔ [1062/1328] Built LeanSVM.Verify.CalleeLinkResolve:c.o (350ms)
+✔ [1063/1328] Built LeanSVM.Verify.AgaveAuto:c.o (270ms)
+✔ [1064/1328] Built LeanSVM.Verify.SplTransferAuto:c.o (288ms)
+✔ [1065/1328] Built LeanSVM.Verify.TypedCpiExt:c.o (250ms)
+✔ [1066/1328] Built LeanSVM.Verify.TxCommitAutoCore:c.o (4.6s)
+✔ [1067/1328] Built LeanSVM.Verify.CalleeLink:c.o (823ms)
+✔ [1068/1328] Built LeanSVM.Verify.ConstructiveAuto:c.o (435ms)
+✔ [1069/1328] Built LeanSVM.Verify.SlotFrameAuto:c.o (80ms)
+✔ [1070/1328] Built LeanSVM.Verify.ConstructiveChainAuto:c.o (605ms)
+✔ [1071/1328] Built LeanSVM.Verify.ExitViewAuto:c.o (230ms)
+✔ [1072/1328] Built LeanSVM.Verify.AccountFunding:c.o (81ms)
+✔ [1073/1328] Built LeanSVM.Verify.HandlerLedger:c.o (62ms)
+✔ [1074/1328] Built LeanSVM.Verify.StrictInputCore:c.o (92ms)
+✔ [1075/1328] Built LeanSVM.Verify.DslUnrollAttr:c.o (135ms)
+✔ [1076/1328] Built LeanSVM.Verify.TypedMath:c.o (178ms)
+✔ [1077/1328] Built LeanSVM.Verify.DslArith:c.o (273ms)
+✔ [1078/1328] Built LeanSVM.Verify.VerifiedHandler:c.o (1.2s)
+✔ [1079/1328] Built LeanSVM.Verify.DslEvent:c.o (1.0s)
+✔ [1080/1328] Built LeanSVM.Compiler.DataLenBoundsLayout:c.o (114ms)
+✔ [1081/1328] Built LeanSVM.Compiler.DataLenBoundsEnv:c.o (83ms)
+✔ [1082/1328] Built LeanSVM.Compiler.DataLenBoundsMem:c.o (163ms)
+✔ [1083/1328] Built LeanSVM.Verify.Simd0460:c.o (1.1s)
+✔ [1084/1328] Built LeanSVM.Compiler.ProgramMachine:c.o (409ms)
+✔ [1085/1328] Built LeanSVM.Compiler.ProgramBlockRefinement:c.o (1.4s)
+✔ [1086/1328] Built LeanSVM.Verify.StructUpdateAuto:c.o (11s)
+✔ [1087/1328] Built LeanSVM.Compiler.SpillSafeProofs:c.o (9.2s)
+✔ [1088/1328] Built LeanSVM.Compiler.ReplayExplain:c.o (875ms)
+✔ [1089/1328] Built LeanSVM.Compiler.EntrypointSemantics:c.o (85ms)
+✔ [1090/1328] Built LeanSVM.Compiler.CertifiedImage:c.o (134ms)
+✔ [1091/1328] Built LeanSVM.Compiler.ProgramCallRefinement:c.o (1.6s)
+✔ [1092/1328] Built LeanSVM.Compiler.ProgramEdgeRefinement:c.o (2.0s)
+✔ [1093/1328] Built LeanSVM.Compiler.CertifiedIR:c.o (206ms)
+✔ [1094/1328] Built LeanSVM.Compiler.LowerProgramReplay:c.o (222ms)
+✔ [1095/1328] Built LeanSVM.Compiler.CertifyDriver:c.o (503ms)
+✔ [1096/1328] Built LeanSVM.Compiler.LowerScratchObs:c.o (70ms)
+✔ [1097/1328] Built LeanSVM.Verify.SymExec:c.o (24s)
+✔ [1098/1328] Built LeanSVM.Compiler.CertificateSHA256:c.o (100ms)
+✔ [1099/1328] Built LeanSVM.Compiler.LowerTraceToExpr:c.o (1.0s)
+✔ [1100/1328] Built LeanSVM.Compiler.CertifiedAdmissibilityCore:c.o (190ms)
+✔ [1101/1328] Built LeanSVM.Compiler.RuntimeContractCore:c.o (347ms)
+✔ [1102/1328] Built LeanSVM.Compiler.RuntimeFrameSafety:c.o (364ms)
+✔ [1103/1328] Built LeanSVM.Compiler.ExecutionContract:c.o (987ms)
+✔ [1104/1328] Built LeanSVM.Compiler.AllocBound:c.o (275ms)
+✔ [1105/1328] Built LeanSVM.Compiler.ProgramEndToEnd:c.o (4.6s)
+✔ [1106/1328] Built LeanSVM.Compiler.SpillCell:c.o (3.4s)
+✔ [1107/1328] Built LeanSVM.Compiler.DataLenBoundsSynth:c.o (443ms)
+✔ [1108/1328] Built LeanSVM.Compiler.DataLenBoundsInfer:c.o (369ms)
+✔ [1109/1328] Built LeanSVM.Compiler.DataLenBoundsCertify:c.o (182ms)
+✔ [1110/1328] Built LeanSVM.Compiler.SpillCertSynth:c.o (4.2s)
+✔ [1111/1328] Built LeanSVM.Compiler.RuntimeCpiPrivacy:c.o (330ms)
+✔ [1112/1328] Built LeanSVM.Compiler.RuntimeHostHandlers:c.o (632ms)
+✔ [1113/1328] Built LeanSVM.Compiler.HostSafePrimitives:c.o (414ms)
+✔ [1114/1328] Built LeanSVM.Compiler.RuntimeHostSafety:c.o (1.2s)
+✔ [1115/1328] Built LeanSVM.Compiler.HostSafeCert:c.o (382ms)
+✔ [1116/1328] Built LeanSVM.Compiler.LowerReachBoundary:c.o (123ms)
+✔ [1117/1328] Built LeanSVM.Verify.MemBytesCore:c.o (72ms)
+✔ [1118/1328] Built LeanSVM.Verify.MemBytes:c.o (70ms)
+✔ [1119/1328] Built LeanSVM.Compiler.WitnessCommon:c.o (100ms)
+✔ [1120/1328] Built LeanSVM.Compiler.ReturnDataWitness:c.o (360ms)
+✔ [1121/1328] Built LeanSVM.Compiler.ReplayLayout:c.o (162ms)
+✔ [1122/1328] Built LeanSVM.Compiler.SpillCertPrune:c.o (262ms)
+✔ [1123/1328] Built LeanSVM.Compiler.Sha256Witness:c.o (765ms)
+✔ [1124/1328] Built LeanSVM.Compiler.MachineReplayFastMirrors:c.o (2.3s)
+✔ [1125/1328] Built LeanSVM.Compiler.MachineReplay:c.o (3.1s)
+✔ [1126/1328] Built LeanSVM.Compiler.CpiContract:c.o (122ms)
+✔ [1127/1328] Built LeanSVM.Compiler.CellCalls:c.o (75ms)
+✔ [1128/1328] Built LeanSVM.Compiler.OptimizeReplay:c.o (181ms)
+✔ [1129/1328] Built LeanSVM.Compiler.CertificateSHA256Chunks:c.o (102ms)
+✔ [1130/1328] Built LeanSVM.Compiler.MachineReplayFast:c.o (1.3s)
+✔ [1131/1328] Built LeanSVM.Compiler.SourceSimulation:c.o (192ms)
+✔ [1132/1328] Built LeanSVM.Compiler.ElfReplayCore:c.o (509ms)
+✔ [1133/1328] Built LeanSVM.Compiler.SourceSimulationPrim:c.o (315ms)
+✔ [1134/1328] Built LeanSVM.Compiler.SourceSimulationControl:c.o (263ms)
+✔ [1135/1328] Built LeanSVM.Compiler.StrictElfDischarge:c.o (909ms)
+✔ [1136/1328] Built LeanSVM.Compiler.SpillReachability:c.o (12s)
+✔ [1137/1328] Built LeanSVM.Compiler.AllocHostSafe:c.o (89ms)
+✔ [1138/1328] Built LeanSVM.SBPF.RawBytes:c.o (71ms)
+✔ [1139/1328] Built LeanSVM.Compiler.PdaWitness:c.o (981ms)
+✔ [1140/1328] Built LeanSVM.SBPF.AssembleBridge:c.o (856ms)
+✔ [1141/1328] Built LeanSVM.SBPF.RawDecoder:c.o (1.5s)
+✔ [1142/1328] Built LeanSVM.Svm.Chain:c.o (130ms)
+✔ [1143/1328] Built LeanSVM.Compiler.SpillTransfer:c.o (28s)
+✔ [1144/1328] Built LeanSVM.SBPF.AssembleSound:c.o (1.0s)
+✔ [1145/1328] Built LeanSVM.Compiler.CodeTree:c.o (188ms)
+✔ [1146/1328] Built LeanSVM.Compiler.EmitAppend:c.o (174ms)
+✔ [1147/1328] Built LeanSVM.Compiler.SourceSimulationGen:c.o (4.8s)
+✔ [1148/1328] Built LeanSVM.Compiler.CertChunk:c.o (972ms)
+✔ [1149/1328] Built LeanSVM.Compiler.StrictElfDischargeCursor:c.o (1.8s)
+✔ [1150/1328] Built LeanSVM.Compiler.MachineReplayWalk:c.o (1.3s)
+✔ [1151/1328] Built LeanSVM.Compiler.SameTerm:c.o (472ms)
+✔ [1152/1328] Built LeanSVM.Compiler.FramePlaced:c.o (87ms)
+✔ [1153/1328] Built LeanSVM.SBPF.UniqueLabels:c.o (90ms)
+✔ [1154/1328] Built LeanSVM.Compiler.CellNormalSound:c.o (556ms)
+✔ [1155/1328] Built LeanSVM.Compiler.CellCheck:c.o (486ms)
+✔ [1156/1328] Built LeanSVM.Compiler.LabelTree:c.o (243ms)
+✔ [1157/1328] Built LeanSVM.Compiler.MeaningDecls:c.o (99ms)
+✔ [1158/1328] Built LeanSVM.Compiler.MeaningOps:c.o (131ms)
+✔ [1159/1328] Built LeanSVM.Compiler.CellNormal:c.o (1.5s)
+✔ [1160/1328] Built LeanSVM.Compiler.CpiPriv:c.o (69ms)
+✔ [1161/1328] Built LeanSVM.Compiler.SourceSimKit:c.o (165ms)
+✔ [1162/1328] Built LeanSVM.Compiler.ReturnDataDischarge:c.o (89ms)
+✔ [1163/1328] Built LeanSVM.Verify.CpiLoopSpecs:c.o (156ms)
+✔ [1164/1328] Built LeanSVM.Compiler.Meaning:c.o (1.9s)
+✔ [1165/1328] Built LeanSVM.Verify.CpiInvokeAuto:c.o (1.4s)
+✔ [1166/1328] Built LeanSVM.Verify.CpiCommitted:c.o (67ms)
+✔ [1167/1328] Built LeanSVM.Verify.CpiPolicyNested:c.o (90ms)
+✔ [1168/1328] Built LeanSVM.Verify.HandlerCpiLedger:c.o (98ms)
+✔ [1169/1328] Built LeanSVM.Verify.HandlerCpiValidate:c.o (94ms)
+✔ [1170/1328] Built LeanSVM.Verify.CpiCallerFrame:c.o (62ms)
+✔ [1171/1328] Built LeanSVM.Verify.CpiCallerReread:c.o (94ms)
+✔ [1172/1328] Built LeanSVM.Verify.CpiCallerTransport:c.o (68ms)
+✔ [1173/1328] Built LeanSVM.Verify.SplTransport:c.o (65ms)
+✔ [1174/1328] Built LeanSVM.Verify.LinkedCpiAuto:c.o (235ms)
+✔ [1175/1328] Built LeanSVM.Verify.CpiCommitAuto:c.o (102ms)
+✔ [1176/1328] Built LeanSVM.Verify.CpiReadback:c.o (95ms)
+✔ [1177/1328] Built LeanSVM.Verify.CalleeLinkDepth:c.o (1.1s)
+✔ [1178/1328] Built LeanSVM.Verify.CpiSlotEffect:c.o (124ms)
+✔ [1179/1328] Built LeanSVM.Verify.HandlerCpiWriteback:c.o (79ms)
+✔ [1180/1328] Built LeanSVM.Verify.DispatchAuto:c.o (5.5s)
+✔ [1181/1328] Built LeanSVM.Verify.CalleeSlots:c.o (66ms)
+✔ [1182/1328] Built LeanSVM.Verify.CalleeEntry:c.o (116ms)
+✔ [1183/1328] Built LeanSVM.Verify.CalleeImage:c.o (111ms)
+✔ [1184/1328] Built LeanSVM.Verify.CalleeGrant:c.o (132ms)
+✔ [1185/1328] Built LeanSVM.Verify.CalleeForward:c.o (63ms)
+✔ [1186/1328] Built LeanSVM.Verify.CalleeOrdered:c.o (68ms)
+✔ [1187/1328] Built LeanSVM.Verify.VerifiedCpiHandler:c.o (598ms)
+✔ [1188/1328] Built LeanSVM.Compiler.CertDump:c.o (8.7s)
+✔ [1189/1328] Built LeanSVM.Verify.TxCommitAuto:c.o (301ms)
+✔ [1190/1328] Built LeanSVM.Verify.CpiChainStepAuto:c.o (410ms)
+✔ [1191/1328] Built LeanSVM.Verify.Token2022Cpi:c.o (1.6s)
+✔ [1192/1328] Built LeanSVM.Verify.DslCpiEffect:c.o (84ms)
+✔ [1193/1328] Built LeanSVM.Verify.DslCpiBind:c.o (138ms)
+✔ [1194/1328] Built LeanSVM.Verify.DslPdaAndDelta:c.o (192ms)
+✔ [1195/1328] Built LeanSVM.Verify.DslPdaQueryCore:c.o (349ms)
+✔ [1196/1328] Built LeanSVM.Verify.DslPdaQuery:c.o (273ms)
+✔ [1197/1328] Built LeanSVM.Verify.DslBoundCpiCore:c.o (905ms)
+✔ [1198/1328] Built LeanSVM.Verify.DslPdaSeeds:c.o (229ms)
+✔ [1199/1328] Built LeanSVM.Verify.DslQuiet:c.o (78ms)
+✔ [1200/1328] Built LeanSVM.Verify.DslPdaGate:c.o (67ms)
+✔ [1201/1328] Built LeanSVM.Verify.DslLifecycle:c.o (73ms)
+✔ [1202/1328] Built LeanSVM.Verify.DslPdaExt:c.o (102ms)
+✔ [1203/1328] Built LeanSVM.Verify.DslPdaSeedTable:c.o (73ms)
+✔ [1204/1328] Built LeanSVM.Verify.DslPdaFind:c.o (289ms)
+✔ [1205/1328] Built LeanSVM.Verify.DslPdaCanonical:c.o (792ms)
+✔ [1206/1328] Built LeanSVM.Verify.DslPdaExtSpec:c.o (1.8s)
+✔ [1207/1328] Built LeanSVM.Verify.DslPdaGivenBump:c.o (592ms)
+✔ [1208/1328] Built LeanSVM.Verify.AccountHeaderTactic:c.o (7.2s)
+✔ [1209/1328] Built LeanSVM.Verify.DslPdaExtCore:c.o (998ms)
+✔ [1210/1328] Built LeanSVM.Verify.DslPdaSigner:c.o (482ms)
+✔ [1211/1328] Built LeanSVM.Verify.DslPdaStoredBump:c.o (952ms)
+✔ [1212/1328] Built LeanSVM.Verify.DslCallSigner:c.o (975ms)
+✔ [1213/1328] Built LeanSVM.Verify.DslBoundCpiInvoke:c.o (632ms)
+✔ [1214/1328] Built LeanSVM.Verify.EndAccepted:c.o (194ms)
+✔ [1215/1328] Built LeanSVM.Verify.Transaction:c.o (92ms)
+✔ [1216/1328] Built LeanSVM.Verify.CallRecord:c.o (140ms)
+✔ [1217/1328] Built LeanSVM.Verify.DslBoundCpiExt:c.o (901ms)
+✔ [1218/1328] Built LeanSVM.Verify.DslBranch:c.o (151ms)
+✔ [1219/1328] Built LeanSVM.Verify.DispatchRows:c.o (134ms)
+✔ [1220/1328] Built LeanSVM.Verify.DslMultiWrite:c.o (515ms)
+✔ [1221/1328] Built LeanSVM.Verify.DslLoop:c.o (1.3s)
+✔ [1222/1328] Built LeanSVM.Verify.QueryTrailingDecode:c.o (149ms)
+✔ [1223/1328] Built LeanSVM.Verify.PassedCall:c.o (128ms)
+✔ [1224/1328] Built LeanSVM.Verify.PassedCallForward:c.o (217ms)
+✔ [1225/1328] Built LeanSVM.Verify.DslGenericEntry:c.o (1.3s)
+✔ [1226/1328] Built LeanSVM.Verify.CallLinked:c.o (82ms)
+✔ [1227/1328] Built LeanSVM.Verify.QueryTrailing:c.o (1.5s)
+✔ [1228/1328] Built LeanSVM.Verify.DslCreateRecordCore:c.o (379ms)
+✔ [1229/1328] Built LeanSVM.Verify.DslCreateRecordCpi:c.o (104ms)
+✔ [1230/1328] Built LeanSVM.Verify.DslCreateRecordCalls:c.o (61ms)
+✔ [1231/1328] Built LeanSVM.Verify.DslCreateRecordRun:c.o (77ms)
+✔ [1232/1328] Built LeanSVM.Verify.DslCreateRecordSlots:c.o (72ms)
+✔ [1233/1328] Built LeanSVM.Verify.CallEnds:c.o (69ms)
+✔ [1234/1328] Built LeanSVM.Verify.EndAcceptedCall:c.o (72ms)
+✔ [1235/1328] Built LeanSVM.Verify.PassedWalk:c.o (367ms)
+✔ [1236/1328] Built LeanSVM.Verify.PassedWalkTable:c.o (94ms)
+✔ [1237/1328] Built LeanSVM.Verify.DslCreateRecordChain:c.o (112ms)
+✔ [1238/1328] Built LeanSVM.Verify.PassedWalkMem:c.o (72ms)
+✔ [1239/1328] Built LeanSVM.Verify.EndAcceptedHandler:c.o (67ms)
+✔ [1240/1328] Built LeanSVM.Verify.PassedWalkModel:c.o (824ms)
+✔ [1241/1328] Built LeanSVM.Verify.CallRecordAccounts:c.o (92ms)
+✔ [1242/1328] Built LeanSVM.Verify.DslPostStage:c.o (75ms)
+✔ [1243/1328] Built LeanSVM.Verify.HandlerForm:c.o (437ms)
+✔ [1244/1328] Built LeanSVM.Verify.PromiseHistory:c.o (63ms)
+✔ [1245/1328] Built LeanSVM.Verify.PromiseWords:c.o (301ms)
+✔ [1246/1328] Built LeanSVM.Verify.CheckedDispatch:c.o (71ms)
+✔ [1247/1328] Built LeanSVM.Verify.TransactionDsl:c.o (76ms)
+✔ [1248/1328] Built LeanSVM.Verify.PassedWalkRun:c.o (1.6s)
+✔ [1249/1328] Built LeanSVM.Verify.DispatchFrameTactic:c.o (342ms)
+✔ [1250/1328] Built LeanSVM.Verify.TransactionKept:c.o (156ms)
+✔ [1251/1328] Built LeanSVM.Verify.TransactionBetween:c.o (77ms)
+✔ [1252/1328] Built LeanSVM.Verify.TransactionKeeping:c.o (68ms)
+✔ [1253/1328] Built LeanSVM.Verify.TransactionStepFacts:c.o (106ms)
+✔ [1254/1328] Built LeanSVM.Verify.TransactionStepCpi:c.o (85ms)
+✔ [1255/1328] Built LeanSVM.Verify.TransactionTrailing:c.o (92ms)
+✔ [1256/1328] Built LeanSVM.Verify.Token2022Transfer:c.o (64ms)
+✔ [1257/1328] Built LeanSVM.Verify.DslSplForwardCore:c.o (113ms)
+✔ [1258/1328] Built LeanSVM.Verify.DslSplForwardSigned:c.o (60ms)
+✔ [1259/1328] Built LeanSVM.Verify.TransactionHandler:c.o (236ms)
+✔ [1260/1328] Built LeanSVM.Verify.DslSplForwardV1:c.o (87ms)
+✔ [1261/1328] Built LeanSVM.Verify.DslSplForwardBridge:c.o (71ms)
+✔ [1262/1328] Built LeanSVM.Verify.DslSplForwardCall:c.o (62ms)
+✔ [1263/1328] Built LeanSVM.Verify.TokenWords:c.o (75ms)
+✔ [1264/1328] Built LeanSVM.Verify.TransactionTransfer:c.o (67ms)
+✔ [1265/1328] Built LeanSVM.Verify.DslLedgerExt:c.o (62ms)
+✔ [1266/1328] Built LeanSVM.Verify.DslBoundCpiSigner:c.o (68ms)
+✔ [1267/1328] Built LeanSVM.Verify.TransactionHandlerTransfer:c.o (160ms)
+✔ [1268/1328] Built LeanSVM.Verify.TransactionHandlerWorks:c.o (150ms)
+✔ [1269/1328] Built LeanSVM.Verify.DslCpiRecord:c.o (73ms)
+✔ [1270/1328] Built LeanSVM.Verify.DslStageRunKit:c.o (124ms)
+✔ [1271/1328] Built LeanSVM.Verify.DslStageCheckKit:c.o (97ms)
+✔ [1272/1328] Built LeanSVM.Verify.DslPdaSeedFrame:c.o (65ms)
+✔ [1273/1328] Built LeanSVM.Verify.DslPdaSignerRun:c.o (127ms)
+✔ [1274/1328] Built LeanSVM.Verify.TransactionHandlerPda:c.o (133ms)
+✔ [1275/1328] Built LeanSVM.Verify.TransactionHandlerSigned:c.o (173ms)
+✔ [1276/1328] Built LeanSVM.Verify.TransactionHandlerSeeds:c.o (111ms)
+✔ [1277/1328] Built LeanSVM.Verify.CallLamports:c.o (81ms)
+✔ [1278/1328] Built LeanSVM.Verify.CpiCallerResized:c.o (72ms)
+✔ [1279/1328] Built LeanSVM.Verify.TxCpiFrameAuto:c.o (106ms)
+✔ [1280/1328] Built LeanSVM.Verify.TransactionHandlerCall:c.o (329ms)
+✔ [1281/1328] Built LeanSVM.Verify.TxCpiWallAuto:c.o (70ms)
+✔ [1282/1328] Built LeanSVM.Verify.SignedHandlerForm:c.o (753ms)
+✔ [1283/1328] Built LeanSVM.Verify.CpiDefaultFrame:c.o (86ms)
+✔ [1284/1328] Built LeanSVM.Verify.CpiKeepsOwned:c.o (72ms)
+✔ [1285/1328] Built LeanSVM.Verify.HandlerClosesForm:c.o (129ms)
+✔ [1286/1328] Built LeanSVM.Verify.ExactAccounts:c.o (114ms)
+✔ [1287/1328] Built LeanSVM.Verify.PromiseHandler:c.o (126ms)
+✔ [1288/1328] Built LeanSVM.Verify.HandlerCloses:c.o (126ms)
+✔ [1289/1328] Built LeanSVM.Verify.TransactionHandlerSignedWorks:c.o (243ms)
+✔ [1290/1328] Built LeanSVM.Verify.TypedRecordLemmas:c.o (123ms)
+✔ [1291/1328] Built LeanSVM.Verify.HandlerMeets:c.o (423ms)
+✔ [1292/1328] Built LeanSVM.Verify.CallOurs:c.o (119ms)
+✔ [1293/1328] Built LeanSVM.Verify.TransactionHandlerAccepted:c.o (135ms)
+✔ [1294/1328] Built LeanSVM.Verify.CalleeDeployed:c.o (77ms)
+✔ [1295/1328] Built LeanSVM.Svm.ElfStep:c.o (108ms)
+✔ [1296/1328] Built LeanSVM.Svm.ElfReturns:c.o (549ms)
+✔ [1297/1328] Built LeanSVM.Svm.ElfStepProof:c.o (64ms)
+✔ [1298/1328] Built LeanSVM.Svm.ElfStepReadback:c.o (67ms)
+✔ [1299/1328] Built LeanSVM.Compiler.ProgramRefusal:c.o (201ms)
+✔ [1300/1328] Built LeanSVM.Compiler.EndToEndRefusal:c.o (65ms)
+✔ [1301/1328] Built LeanSVM.Compiler.CpiClear:c.o (460ms)
+✔ [1302/1328] Built LeanSVM.Compiler.CpiSafe:c.o (365ms)
+✔ [1303/1328] Built LeanSVM.Compiler.CpiInvokeSafe:c.o (472ms)
+✔ [1304/1328] Built LeanSVM.Svm.ElfStepBridge:c.o (117ms)
+✔ [1307/1328] Built LeanSVM.Verify.TypedRecordForm:c.o (3.0s)
+✔ [1308/1328] Built LeanSVM.SBPF.SyscallCost:c.o (231ms)
+✔ [1309/1328] Built LeanSVM.SBPF.V3Decode:c.o (717ms)
+✔ [1310/1328] Built LeanSVM.Compiler.CertKernel:c.o (2.3s)
+ℹ [1311/1328] Built LeanSVM.SBPF.RequisiteVerifier (2.6s)
+info: LeanSVM/SBPF/RequisiteVerifier.lean:360:0: [Hygiene & Axiom Audit PASSED] 39 theorems under `LeanSVM.SBPF.RequisiteVerifier.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [1313/1328] Built LeanSVM.Verify.TypedRecord:c.o (7.5s)
+✔ [1314/1328] Built LeanSVM.SBPF.RequisiteVerifier:c.o (486ms)
+✔ [1315/1328] Built LeanSVM.Compiler.MeaningGen:c.o (31s)
+ℹ [1316/1328] Built LeanSVM.SBPF.V3Machine (9.0s)
+info: LeanSVM/SBPF/V3Machine.lean:540:0: [Hygiene & Axiom Audit PASSED] 249 theorems under `LeanSVM.SBPF.V3Machine.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [1318/1328] Built LeanSVM.SBPF.V3Machine:c.o (1.2s)
+ℹ [1319/1328] Built LeanSVM.Verify.DiffOracle (2.0s)
+info: LeanSVM/Verify/DiffOracle.lean:435:0: [Hygiene & Axiom Audit PASSED] 55 theorems under `LeanSVM.Verify.DiffOracle.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [1321/1328] Built LeanSVM.Verify.DiffOracle:c.o (1.1s)
+ℹ [1322/1328] Built LeanSVM.Verify.DiffOracleVectors (47s)
+info: LeanSVM/Verify/DiffOracleVectors.lean:528:0: [Hygiene & Axiom Audit PASSED] 92 theorems under `LeanSVM.Verify.DiffOracle.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [1324/1328] Built Main (1.4s)
+✔ [1326/1328] Built LeanSVM.Verify.DiffOracleVectors:c.o (1.4s)
+✔ [1327/1328] Built Main:c.o (737ms)
+✔ [1328/1328] Built «lean-svm»:exe (1.0s)
+Build completed successfully (1328 jobs).
+
+real	21m34.059s
+user	72m15.451s
+sys	3m32.044s
+ℹ [38/530] Replayed LeanSVM.Verify.Hygiene
+info: LeanSVM/Verify/Hygiene.lean:1111:0: [Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.NoSuchNamespace.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Hygiene.lean:1120:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.OnlyListed.`: no unconstrained existential outside the reviewed names, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene] unconstrained-existential rule waived for reviewed names: [LeanSVM.Verify.Hygiene.BatchTest.OnlyListed.listed]
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: no unconstrained existential outside the reviewed names, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: no unconstrained existential outside the reviewed names, strictly [propext, Classical.choice, Quot.sound].
+ℹ [40/530] Replayed LeanSVM.Verify.AccountRegion
+info: LeanSVM/Verify/AccountRegion.lean:94:0: [Hygiene & Axiom Audit PASSED] 18 theorems under `LeanSVM.Verify.AccountRegion.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [48/530] Replayed LeanSVM.Verify.MathAuto
+info: LeanSVM/Verify/MathAuto.lean:365:0: [Hygiene & Axiom Audit PASSED] 58 theorems under `LeanSVM.Verify.MathAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [74/530] Replayed LeanSVM.Verify.HandlerContract
+info: LeanSVM/Verify/HandlerContract.lean:343:0: [Hygiene & Axiom Audit PASSED] 55 theorems under `LeanSVM.Verify.HandlerContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [90/530] Replayed LeanSVM.Verify.ReadBytesInverse
+info: LeanSVM/Verify/ReadBytesInverse.lean:201:0: [Hygiene & Axiom Audit PASSED] 54 theorems under `LeanSVM.Verify.ReadBytesInverse.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [106/530] Replayed LeanSVM.Verify.ExecAuto
+info: LeanSVM/Verify/ExecAuto.lean:658:0: [Hygiene & Axiom Audit PASSED] 134 theorems under `LeanSVM.Verify.ExecAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [112/530] Replayed LeanSVM.Verify.TxBuilderAuto
+info: LeanSVM/Verify/TxBuilderAuto.lean:383:0: [Hygiene & Axiom Audit PASSED] 77 theorems under `LeanSVM.Verify.TxBuilderAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [116/530] Replayed LeanSVM.Verify.PeelFrameAuto
+info: LeanSVM/Verify/PeelFrameAuto.lean:1465:0: [Hygiene & Axiom Audit PASSED] 397 theorems under `LeanSVM.Verify.PeelFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [122/530] Replayed LeanSVM.Verify.TxForward
+info: LeanSVM/Verify/TxForward.lean:1675:0: [Hygiene & Axiom Audit PASSED] 164 theorems under `LeanSVM.Verify.TxForward.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [124/530] Replayed LeanSVM.Verify.HandlerStore
+info: LeanSVM/Verify/HandlerStore.lean:333:0: [Hygiene & Axiom Audit PASSED] 101 theorems under `LeanSVM.Verify.HandlerContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [130/530] Replayed LeanSVM.Verify.TxEnv
+info: LeanSVM/Verify/TxEnv.lean:223:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Verify.TxEnv.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/TxEnv.lean:226:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Verify.AgaveTxEnv.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [132/530] Replayed LeanSVM.Verify.SymExec
+info: LeanSVM/Verify/SymExec.lean:3618:0: [Hygiene & Axiom Audit PASSED] 933 theorems under `LeanSVM.Verify.SymExec.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [134/530] Replayed LeanSVM.Verify.HandlerAuto
+info: LeanSVM/Verify/HandlerAuto.lean:1097:0: [Hygiene & Axiom Audit PASSED] 151 theorems under `LeanSVM.Verify.HandlerAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [136/530] Replayed LeanSVM.Verify.AccountFrameAuto
+info: LeanSVM/Verify/AccountFrameAuto.lean:1188:2: four-account six-step handler (symexec + compose + disjointness): 774 heartbeats
+info: LeanSVM/Verify/AccountFrameAuto.lean:1202:2: six-step StepFrame composition: 111 heartbeats
+info: LeanSVM/Verify/AccountFrameAuto.lean:1285:0: [Hygiene & Axiom Audit PASSED] 165 theorems under `LeanSVM.Verify.AccountFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [142/530] Replayed LeanSVM.Verify.TypedArrayAuto
+info: LeanSVM/Verify/TypedArrayAuto.lean:2746:2: 8x64B elem write + all-other-elem & header preservation: 713 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2757:2: 8x64B arrayForAll backward: 39 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2769:2: 8x64B arrayForAll constructive: 63 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2788:2: 8x64B arrayFindFirst backward: 56 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2809:2: 8x64B arrayFindFirst constructive: 223 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2830:2: 8x64B arrayCount backward: 94 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2845:2: 8x64B arrayCount constructive: 124 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2863:2: 8x64B arrayFold sum backward: 471 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2896:2: 8x64B arrayFold sum constructive: 476 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2935:2: 8x64B first-order if>=8 findFirst loop: 184 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:2972:2: combined 8x64B write+forAll+findFirst (backward+constructive): 1136 heartbeats
+info: LeanSVM/Verify/TypedArrayAuto.lean:3012:0: [Hygiene & Axiom Audit PASSED] 555 theorems under `LeanSVM.Verify.TypedArrayAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [146/530] Replayed LeanSVM.Verify.HandlerGuard
+info: LeanSVM/Verify/HandlerGuard.lean:303:0: [Hygiene & Axiom Audit PASSED] 137 theorems under `LeanSVM.Verify.HandlerContract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [148/530] Replayed LeanSVM.Verify.QueryDecode
+info: LeanSVM/Verify/QueryDecode.lean:126:0: [Hygiene & Axiom Audit PASSED] 154 theorems under `LeanSVM.Verify.Query.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [150/530] Replayed LeanSVM.Verify.QueryUpdate
+info: LeanSVM/Verify/QueryUpdate.lean:89:0: [Hygiene & Axiom Audit PASSED] 169 theorems under `LeanSVM.Verify.Query.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [154/530] Replayed LeanSVM.Verify.Token2022Specs
+info: LeanSVM/Verify/Token2022Specs.lean:1023:0: [Hygiene & Axiom Audit PASSED] 105 theorems under `LeanSVM.Verify.Token2022Specs.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [166/530] Replayed LeanSVM.Verify.AgaveAuto
+info: LeanSVM/Verify/AgaveAuto.lean:967:2: six-account commit readback: 59 heartbeats
+info: LeanSVM/Verify/AgaveAuto.lean:983:2: CPI stack buffer and writeback: 143 heartbeats
+info: LeanSVM/Verify/AgaveAuto.lean:1043:0: [Hygiene & Axiom Audit PASSED] 111 theorems under `LeanSVM.Verify.AgaveAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [168/530] Replayed LeanSVM.Verify.SplTransferAuto
+info: LeanSVM/Verify/SplTransferAuto.lean:1804:0: [Hygiene & Axiom Audit PASSED] 306 theorems under `LeanSVM.Verify.SplTransferAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [174/530] Replayed LeanSVM.Verify.StructUpdateAuto
+info: LeanSVM/Verify/StructUpdateAuto.lean:1330:0: StructInitAuto elaboration: 517 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1435:0: StructUpdateAuto elaboration: 164 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1446:0: StructUpdateAuto elaboration: 6090 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1502:0: StructUpdateAuto elaboration: 1411 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1537:0: StructUpdateAuto elaboration: 609 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1549:0: StructUpdateAuto elaboration: 471 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1574:0: StructUpdateAuto elaboration: 218 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1584:0: StructUpdateAuto elaboration: 578 heartbeats
+info: LeanSVM/Verify/StructUpdateAuto.lean:1743:0: [Hygiene & Axiom Audit PASSED] 1186 theorems under `LeanSVM.Verify.StructUpdateAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [176/530] Replayed LeanSVM.Verify.ConstructiveAuto
+info: LeanSVM/Verify/ConstructiveAuto.lean:3416:2: 25-action constructive handler: 85 heartbeats
+info: LeanSVM/Verify/ConstructiveAuto.lean:3457:2: 20 handler actions and a signed SPL CPI: 159 heartbeats
+info: LeanSVM/Verify/ConstructiveAuto.lean:3553:0: [Hygiene & Axiom Audit PASSED] 624 theorems under `LeanSVM.Verify.ConstructiveAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [178/530] Replayed LeanSVM.Verify.ConstructiveChainAuto
+info: LeanSVM/Verify/ConstructiveChainAuto.lean:397:2: 6-account local dispatch (parse, tag, header, typed update): 371 heartbeats
+info: LeanSVM/Verify/ConstructiveChainAuto.lean:437:2: 8-account setup: validity, env, slot facts, pairwise disjointness, SPL reads: 357 heartbeats
+info: LeanSVM/Verify/ConstructiveChainAuto.lean:476:0: [Hygiene & Axiom Audit PASSED] 241 theorems under `LeanSVM.Verify.ConstructiveChainAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [180/530] Replayed LeanSVM.Verify.SlotFrameAuto
+info: LeanSVM/Verify/SlotFrameAuto.lean:613:0: [Hygiene & Axiom Audit PASSED] 135 theorems under `LeanSVM.Verify.SlotFrameAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [182/530] Replayed LeanSVM.Verify.ExitViewAuto
+info: LeanSVM/Verify/ExitViewAuto.lean:257:0: [Hygiene & Axiom Audit PASSED] 33 theorems under `LeanSVM.Verify.ExitViewAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [184/530] Replayed LeanSVM.Verify.AccountFunding
+info: LeanSVM/Verify/AccountFunding.lean:278:0: 'LeanSVM.Verify.NativeAccount.exclude' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:279:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.creditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:280:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.dataCreditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:281:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.slotCreditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:282:0: 'LeanSVM.Verify.ExitViewAuto.ExistingFunded.mixedCreditFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:283:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Verify.CreditFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/AccountFunding.lean:284:0: 'LeanSVM.Verify.ReserveKept.readback' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:285:0: 'LeanSVM.Verify.NativeAccounting.of_transfers' depends on axioms: [propext, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:286:0: 'LeanSVM.Verify.SplTransferAuto.SplTransferPostGen.reserves' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:287:0: 'LeanSVM.Verify.AgaveExternalIxStep.reap' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:288:0: 'LeanSVM.Verify.AgaveExternalIxStep.native_of_ne' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LeanSVM/Verify/AccountFunding.lean:289:0: [Hygiene & Axiom Audit PASSED] 8 theorems under `LeanSVM.Verify.LedgerFunds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [186/530] Replayed LeanSVM.Verify.HandlerLedger
+info: LeanSVM/Verify/HandlerLedger.lean:83:0: [Hygiene & Axiom Audit PASSED] 9 theorems under `LeanSVM.Verify.LedgerFunds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/HandlerLedger.lean:84:0: [Hygiene & Axiom Audit PASSED] 50 theorems under `LeanSVM.Verify.HandlerContract.Contract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [194/530] Replayed LeanSVM.Verify.HandlerCpiLedger
+info: LeanSVM/Verify/HandlerCpiLedger.lean:114:0: [Hygiene & Axiom Audit PASSED] 80 theorems under `LeanSVM.Verify.HandlerContract.Contract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [196/530] Replayed LeanSVM.Verify.HandlerCpiValidate
+info: LeanSVM/Verify/HandlerCpiValidate.lean:442:0: [Hygiene & Axiom Audit PASSED] 205 theorems under `LeanSVM.Verify.HandlerContract.Contract.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [198/530] Replayed LeanSVM.Verify.CpiCallerFrame
+info: LeanSVM/Verify/CpiCallerFrame.lean:119:0: [Hygiene & Axiom Audit PASSED] 18 theorems under `LeanSVM.Verify.CpiCallerFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [200/530] Replayed LeanSVM.Verify.CpiCallerReread
+info: LeanSVM/Verify/CpiCallerReread.lean:105:0: [Hygiene & Axiom Audit PASSED] 31 theorems under `LeanSVM.Verify.CpiCallerFrame.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [202/530] Replayed LeanSVM.Verify.CpiCallerTransport
+info: LeanSVM/Verify/CpiCallerTransport.lean:215:0: [Hygiene & Axiom Audit PASSED] 28 theorems under `LeanSVM.Verify.CpiCallerTransport.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [204/530] Replayed LeanSVM.Verify.SplTransport
+info: LeanSVM/Verify/SplTransport.lean:249:0: [Hygiene & Axiom Audit PASSED] 13 theorems under `LeanSVM.Verify.SplTransport.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [208/530] Replayed LeanSVM.Verify.DispatchAuto
+info: LeanSVM/Verify/DispatchAuto.lean:886:0: 12-account prefix theorem with four duplicate suffix slots: 456 heartbeats
+info: LeanSVM/Verify/DispatchAuto.lean:961:2: six-account dispatch, signed CPI and commit readback: 2386 heartbeats
+info: LeanSVM/Verify/DispatchAuto.lean:997:0: [Hygiene & Axiom Audit PASSED] 74 theorems under `LeanSVM.Verify.DispatchAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [210/530] Replayed LeanSVM.Verify.CpiInvokeAuto
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5447:0: CPI proof used 865 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5529:0: CPI v2 proof used 997 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5610:0: CPI v2 proof used 1497 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5750:0: CPI v2 proof used 1463 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5869:0: CPI v3 proof used 784 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5889:0: CPI v3 proof used 395 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:5906:0: CPI v3 proof used 872 heartbeats
+info: LeanSVM/Verify/CpiInvokeAuto.lean:6052:0: [Hygiene & Axiom Audit PASSED] 864 theorems under `LeanSVM.Verify.CpiInvokeAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [212/530] Replayed LeanSVM.Verify.LinkedCpiAuto
+info: LeanSVM/Verify/LinkedCpiAuto.lean:1452:0: [Hygiene & Axiom Audit PASSED] 188 theorems under `LeanSVM.Verify.LinkedCpiAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [214/530] Replayed LeanSVM.Verify.CpiCommitted
+info: LeanSVM/Verify/CpiCommitted.lean:214:0: [Hygiene & Axiom Audit PASSED] 26 theorems under `LeanSVM.Verify.CpiCommitted.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [216/530] Replayed LeanSVM.Verify.CpiCommitAuto
+info: LeanSVM/Verify/CpiCommitAuto.lean:938:0: [Hygiene & Axiom Audit PASSED] 125 theorems under `LeanSVM.Verify.CpiCommitAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [218/530] Replayed LeanSVM.Verify.CpiReadback
+info: LeanSVM/Verify/CpiReadback.lean:36:0: [Hygiene & Axiom Audit PASSED] 5 theorems under `LeanSVM.Verify.CpiReadback.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [220/530] Replayed LeanSVM.Verify.CalleeLinkDepth
+info: LeanSVM/Verify/CalleeLinkDepth.lean:810:0: [Hygiene & Axiom Audit PASSED] 35 theorems under `LeanSVM.Verify.CalleeLinkDepth.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [222/530] Replayed LeanSVM.Verify.CpiSlotEffect
+info: LeanSVM/Verify/CpiSlotEffect.lean:705:0: [Hygiene & Axiom Audit PASSED] 70 theorems under `LeanSVM.Verify.CpiSlotEffect.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [224/530] Replayed LeanSVM.Verify.HandlerCpiWriteback
+info: LeanSVM/Verify/HandlerCpiWriteback.lean:365:0: [Hygiene & Axiom Audit PASSED] 66 theorems under `LeanSVM.Verify.HandlerCpiWriteback.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [228/530] Replayed LeanSVM.Verify.AccountHeaderTactic
+info: LeanSVM/Verify/AccountHeaderTactic.lean:571:52: Bench 1: 3-hop (svm_hdr_frame): 465 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:576:2: Bench 2: Own-data + mem-eq + let (svm_hdr_frame): 56 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:585:37: Bench 3: Bundle check* (svm_acct_bind): 8549 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:591:2: Bench 4: ValidSerializedInput (svm_acct_bind): 29 heartbeats
+info: LeanSVM/Verify/AccountHeaderTactic.lean:611:0: [Hygiene & Axiom Audit PASSED] 74 theorems under `LeanSVM.Verify.AccountHeaderTactic.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [230/530] Replayed LeanSVM.Verify.CalleeSlots
+info: LeanSVM/Verify/CalleeSlots.lean:72:0: [Hygiene & Axiom Audit PASSED] 8 theorems under `LeanSVM.Verify.CpiCallerTransport.CalleeSlots.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [232/530] Replayed LeanSVM.Verify.CalleeEntry
+info: LeanSVM/Verify/CalleeEntry.lean:122:0: [Hygiene & Axiom Audit PASSED] 17 theorems under `LeanSVM.Verify.CpiCallerTransport.CalleeEntry.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [234/530] Replayed LeanSVM.Verify.CalleeImage
+info: LeanSVM/Verify/CalleeImage.lean:63:0: [Hygiene & Axiom Audit PASSED] 11 theorems under `LeanSVM.Verify.CpiCallerTransport.AccountImage.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [236/530] Replayed LeanSVM.Verify.CalleeGrant
+info: LeanSVM/Verify/CalleeGrant.lean:96:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.CpiCallerTransport.permissions`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [238/530] Replayed LeanSVM.Verify.CalleeForward
+info: LeanSVM/Verify/CalleeForward.lean:90:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Verify.CpiCallerTransport.Forwarded.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [240/530] Replayed LeanSVM.Verify.CalleeOrdered
+info: LeanSVM/Verify/CalleeOrdered.lean:55:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Verify.CpiCallerTransport.Forwarded.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [244/530] Replayed LeanSVM.Verify.DslSubWordAndSize
+info: LeanSVM/Verify/DslSubWordAndSize.lean:505:0: [Hygiene & Axiom Audit PASSED] 131 theorems under `LeanSVM.Verify.DslSubWordAndSize.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [246/530] Replayed LeanSVM.Verify.DslPubkeyQuery
+info: LeanSVM/Verify/DslPubkeyQuery.lean:578:0: [Hygiene & Axiom Audit PASSED] 118 theorems under `LeanSVM.Verify.DslPubkeyQuery.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [248/530] Replayed LeanSVM.Verify.DslWritesExt
+info: LeanSVM/Verify/DslWritesExt.lean:600:0: [Hygiene & Axiom Audit PASSED] 216 theorems under `LeanSVM.Verify.DslWritesExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/DslWritesExt.lean:601:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Writes.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [250/530] Replayed LeanSVM.Verify.DslFeeds
+info: LeanSVM/Verify/DslFeeds.lean:571:0: [Hygiene & Axiom Audit PASSED] 112 theorems under `LeanSVM.Verify.DslFeeds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [252/530] Replayed LeanSVM.Verify.DslIxSysvar
+info: LeanSVM/Verify/DslIxSysvar.lean:744:0: [Hygiene & Axiom Audit PASSED] 92 theorems under `LeanSVM.Verify.DslIxSysvar.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [258/530] Replayed LeanSVM.Verify.DslBranch
+info: LeanSVM/Verify/DslBranch.lean:92:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Verify.DslBranch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [260/530] Replayed LeanSVM.Verify.Token2022Cpi
+info: LeanSVM/Verify/Token2022Cpi.lean:1698:0: [Hygiene & Axiom Audit PASSED] 151 theorems under `LeanSVM.Verify.Token2022Cpi.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1702:0: [Hygiene & Axiom Audit PASSED] 20 theorems under `LeanSVM.Verify.token2022`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1706:0: [Hygiene & Axiom Audit PASSED] 3 theorems under `LeanSVM.Verify.isToken2022`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1710:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.CpiPolicyAgaveToken2022.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1714:0: [Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.cpiPolicyAgaveToken2022`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/Token2022Cpi.lean:1718:0: [Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.isCollateralTokenFor_`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [262/530] Replayed LeanSVM.Verify.TxCommitAuto
+info: LeanSVM/Verify/TxCommitAuto.lean:109:4: commit wire proof: 1724 heartbeats (limit 3000)
+info: LeanSVM/Verify/TxCommitAuto.lean:84:2: commit wire proof: 2291 heartbeats (limit 5000)
+info: LeanSVM/Verify/TxCommitAuto.lean:150:0: [Hygiene & Axiom Audit PASSED] 99 theorems under `LeanSVM.Verify.TxCommitAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [264/530] Replayed LeanSVM.Verify.CpiChainStepAuto
+info: LeanSVM/Verify/CpiChainStepAuto.lean:607:0: signed commit and interleaved trace used 1073831 raw heartbeats (1073 heartbeats)
+info: LeanSVM/Verify/CpiChainStepAuto.lean:698:0: [Hygiene & Axiom Audit PASSED] 81 theorems under `LeanSVM.Verify.CpiChainStepAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [270/530] Replayed LeanSVM.Verify.DslPdaQueryCore
+info: LeanSVM/Verify/DslPdaQueryCore.lean:494:0: [Hygiene & Axiom Audit PASSED] 83 theorems under `LeanSVM.Verify.DslPdaQuery.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [272/530] Replayed LeanSVM.Verify.DslPdaQuery
+info: LeanSVM/Verify/DslPdaQuery.lean:182:0: [Hygiene & Axiom Audit PASSED] 100 theorems under `LeanSVM.Verify.DslPdaQuery.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [274/530] Replayed LeanSVM.Verify.DslPdaSeeds
+info: LeanSVM/Verify/DslPdaSeeds.lean:132:0: [Hygiene & Axiom Audit PASSED] 22 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [276/530] Replayed LeanSVM.Verify.DslPdaExtSpec
+info: LeanSVM/Verify/DslPdaExtSpec.lean:319:0: [Hygiene & Axiom Audit PASSED] 69 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [278/530] Replayed LeanSVM.Verify.DslQuiet
+info: LeanSVM/Verify/DslQuiet.lean:159:0: [Hygiene & Axiom Audit PASSED] 95 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [280/530] Replayed LeanSVM.Verify.DslPdaGate
+info: LeanSVM/Verify/DslPdaGate.lean:128:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [284/530] Replayed LeanSVM.Verify.DslPdaExt
+info: LeanSVM/Verify/DslPdaExt.lean:77:0: [Hygiene & Axiom Audit PASSED] 118 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [286/530] Replayed LeanSVM.Verify.DslPdaSeedTable
+info: LeanSVM/Verify/DslPdaSeedTable.lean:469:0: [Hygiene & Axiom Audit PASSED] 176 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [288/530] Replayed LeanSVM.Verify.DslPdaFind
+info: LeanSVM/Verify/DslPdaFind.lean:123:0: [Hygiene & Axiom Audit PASSED] 190 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [290/530] Replayed LeanSVM.Verify.DslPdaCanonical
+info: LeanSVM/Verify/DslPdaCanonical.lean:259:0: [Hygiene & Axiom Audit PASSED] 253 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [292/530] Replayed LeanSVM.Verify.DslPdaExtCore
+info: LeanSVM/Verify/DslPdaExtCore.lean:278:0: [Hygiene & Axiom Audit PASSED] 210 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [294/530] Replayed LeanSVM.Verify.DslPdaGivenBump
+info: LeanSVM/Verify/DslPdaGivenBump.lean:116:0: [Hygiene & Axiom Audit PASSED] 295 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [296/530] Replayed LeanSVM.Verify.DslPdaStoredBump
+info: LeanSVM/Verify/DslPdaStoredBump.lean:196:0: [Hygiene & Axiom Audit PASSED] 308 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [308/530] Replayed LeanSVM.Verify.DslCpiBind
+info: LeanSVM/Verify/DslCpiBind.lean:442:0: [Hygiene & Axiom Audit PASSED] 49 theorems under `LeanSVM.Verify.DslCpiBind.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [312/530] Replayed LeanSVM.Verify.DslPdaSigner
+info: LeanSVM/Verify/DslPdaSigner.lean:320:0: [Hygiene & Axiom Audit PASSED] 368 theorems under `LeanSVM.Verify.DslPdaExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [314/530] Replayed LeanSVM.Verify.DslCallSigner
+info: LeanSVM/Verify/DslCallSigner.lean:125:0: [Hygiene & Axiom Audit PASSED] 12 theorems under `LeanSVM.Verify.DslBoundCpiExt.CallSigner.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [316/530] Replayed LeanSVM.Verify.DslBoundCpiInvoke
+info: LeanSVM/Verify/DslBoundCpiInvoke.lean:543:0: [Hygiene & Axiom Audit PASSED] 249 theorems under `LeanSVM.Verify.DslBoundCpiExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [318/530] Replayed LeanSVM.Verify.DslBoundCpiExt
+info: LeanSVM/Verify/DslBoundCpiExt.lean:149:0: [Hygiene & Axiom Audit PASSED] 256 theorems under `LeanSVM.Verify.DslBoundCpiExt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [326/530] Replayed LeanSVM.Verify.QueryTrailingDecode
+info: LeanSVM/Verify/QueryTrailingDecode.lean:382:0: [Hygiene & Axiom Audit PASSED] 112 theorems under `LeanSVM.Verify.VerifiedHandler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/QueryTrailingDecode.lean:383:0: [Hygiene & Axiom Audit PASSED] 306 theorems under `LeanSVM.Verify.Query.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [332/530] Replayed LeanSVM.Verify.DslCreateRecordCpi
+info: LeanSVM/Verify/DslCreateRecordCpi.lean:601:0: [Hygiene & Axiom Audit PASSED] 139 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [334/530] Replayed LeanSVM.Verify.DslCreateRecordCalls
+info: LeanSVM/Verify/DslCreateRecordCalls.lean:308:0: [Hygiene & Axiom Audit PASSED] 212 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [336/530] Replayed LeanSVM.Verify.DslCreateRecordRun
+info: LeanSVM/Verify/DslCreateRecordRun.lean:316:0: [Hygiene & Axiom Audit PASSED] 309 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [338/530] Replayed LeanSVM.Verify.DslCreateRecordSlots
+info: LeanSVM/Verify/DslCreateRecordSlots.lean:322:0: [Hygiene & Axiom Audit PASSED] 402 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [340/530] Replayed LeanSVM.Verify.CallEnds
+info: LeanSVM/Verify/CallEnds.lean:528:0: [Hygiene & Axiom Audit PASSED] 27 theorems under `LeanSVM.Verify.CallRecord.ends_of_wired`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [342/530] Replayed LeanSVM.Verify.EndAcceptedCall
+info: LeanSVM/Verify/EndAcceptedCall.lean:802:0: [Hygiene & Axiom Audit PASSED] 124 theorems under `LeanSVM.Verify.Synced.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [352/530] Replayed LeanSVM.Verify.DslCreateRecordChain
+info: LeanSVM/Verify/DslCreateRecordChain.lean:589:0: [Hygiene & Axiom Audit PASSED] 498 theorems under `LeanSVM.Verify.DslCreateRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [368/530] Replayed LeanSVM.Verify.DslPostStage
+info: LeanSVM/Verify/DslPostStage.lean:93:0: [Hygiene & Axiom Audit PASSED] 15 theorems under `LeanSVM.Verify.DslPostStage.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [388/530] Replayed LeanSVM.SBPF.LongBranch
+info: LeanSVM/SBPF/LongBranch.lean:420:0: [Hygiene & Axiom Audit PASSED] 59 theorems under `LeanSVM.SBPF.LongBranch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [418/530] Replayed LeanSVM.Verify.CheckedDispatch
+info: LeanSVM/Verify/CheckedDispatch.lean:131:0: [Hygiene & Axiom Audit PASSED] 35 theorems under `LeanSVM.Verify.CheckedDispatch.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [420/530] Replayed LeanSVM.Verify.DispatchFrameTactic
+info: LeanSVM/Verify/DispatchFrameTactic.lean:328:2: multi-opcode dispatch + 4-field framing: 5621 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:345:2: svm_disjoint_ptrs 5-shape suite: 1464 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:368:2: commitTx_slot_readback_of_writesWithin clean account: 295 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:388:2: svm_dispatch_frame direct WritesWithin 5-read suite: 716 heartbeats
+info: LeanSVM/Verify/DispatchFrameTactic.lean:412:0: [Hygiene & Axiom Audit PASSED] 56 theorems under `LeanSVM.Verify.DispatchFrameTactic.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [436/530] Replayed LeanSVM.Verify.TransactionHandler
+info: LeanSVM/Verify/TransactionHandler.lean:620:0: [Hygiene & Axiom Audit PASSED] 39 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [438/530] Replayed LeanSVM.Verify.Token2022Transfer
+info: LeanSVM/Verify/Token2022Transfer.lean:116:0: [Hygiene & Axiom Audit PASSED] 21 theorems under `LeanSVM.Verify.Token2022Transfer.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [456/530] Replayed LeanSVM.Verify.TransactionHandlerTransfer
+info: LeanSVM/Verify/TransactionHandlerTransfer.lean:675:0: [Hygiene & Axiom Audit PASSED] 48 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/TransactionHandlerTransfer.lean:676:0: [Hygiene & Axiom Audit PASSED] 65 theorems under `LeanSVM.Verify.VerifiedCpiHandler.SplTransferCall.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+info: LeanSVM/Verify/TransactionHandlerTransfer.lean:677:0: [Hygiene & Axiom Audit PASSED] 116 theorems under `LeanSVM.Verify.CallRecord.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ℹ [458/530] Replayed LeanSVM.Verify.TransactionHandlerWorks
+info: LeanSVM/Verify/TransactionHandlerWorks.lean:763:0: [Hygiene & Axiom Audit PASSED] 100 theorems under `LeanSVM.Verify.Handler.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [468/532] Built LeanSVM.Svm.Spec (1.2s)
+✔ [470/536] Built Percolator.Layout (1.5s)
+✔ [475/536] Built LeanSVM.Svm.AccountsMacro (1.8s)
+✔ [476/536] Built LeanSVM.Verify.PassedWalkLoop (3.5s)
+✔ [478/542] Built Percolator.Core.Impl.Keys (1.8s)
+✔ [482/542] Built LeanSVM.Verify.DslArithU128Core (5.4s)
+✔ [484/542] Built LeanSVM.Verify.SignedClosesForm (1.5s)
+✔ [485/544] Built LeanSVM.Verify.PassedWalkSteps (2.1s)
+✔ [490/544] Built LeanSVM.Verify.PassedWalkRuns (3.4s)
+✔ [492/546] Built LeanSVM.Verify.AskHandlerForm (2.1s)
+✔ [493/546] Built Percolator.MatcherRequest (9.3s)
+✔ [495/554] Built LeanSVM.Verify.PassedWalkSetup (3.0s)
+✔ [497/554] Built Percolator.Core.Impl.Settle (3.2s)
+✔ [502/554] Built LeanSVM.Verify.DslArithU128 (6.1s)
+✔ [503/554] Built Percolator.Core.Impl.TradeSides (1.7s)
+✔ [504/554] Built Percolator.Core.Impl.TradeStep (1.7s)
+✔ [505/554] Built Percolator.Core.Impl.TradeBook (1.8s)
+✔ [506/554] Built Percolator.Core.Impl.Funding (1.4s)
+ℹ [512/556] Built LeanSVM.Verify.DslFeedsChainlink (4.5s)
+info: LeanSVM/Verify/DslFeedsChainlink.lean:341:0: [Hygiene & Axiom Audit PASSED] 172 theorems under `LeanSVM.Verify.DslFeeds.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [514/560] Built Percolator.Core.Impl.Portfolio (1.9s)
+✔ [516/566] Built Percolator.Core.Impl.TradeMoney (1.6s)
+ℹ [518/572] Built LeanSVM.Verify.DslIxOpt (3.8s)
+info: LeanSVM/Verify/DslIxOpt.lean:524:0: [Hygiene & Axiom Audit PASSED] 65 theorems under `LeanSVM.Verify.DslIxOpt.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [520/578] Built LeanSVM.Verify.PassedWalkRan (4.7s)
+✔ [522/580] Built LeanSVM.Program (1.4s)
+✔ [524/582] Built Percolator.Core.Impl.TradeFill (3.1s)
+✔ [527/588] Built Percolator.Core.Impl.HandOn (1.5s)
+✔ [529/588] Built Percolator.Core.Impl.Takeover (2.6s)
+✔ [531/588] Built LeanSVM.Verify.PassedWalkWorks (4.3s)
+✔ [533/588] Built LeanSVM.Verify.PassedWalkCommand (3.3s)
+✔ [535/588] Built Percolator.Records (27s)
+✔ [537/588] Built Percolator.Core.Impl.SetMatcher (1.4s)
+✔ [538/588] Built Percolator.Core.Impl.CloseMarket (1.5s)
+✔ [539/588] Built Percolator.Core.Impl.ClosePortfolio (1.9s)
+✔ [540/588] Built Percolator.Core.Impl.TradeRecords (2.5s)
+✔ [541/588] Built Percolator.Core.Impl.InitDex (1.5s)
+✔ [542/588] Built Percolator.Core.Impl.Claim (1.7s)
+✔ [543/588] Built Percolator.Core.Impl.Resolve (1.5s)
+✔ [544/588] Built Percolator.Core.Impl.StartWindDown (1.4s)
+✔ [545/588] Built Percolator.Core.Impl.ClearPosition (1.8s)
+✔ [546/588] Built Percolator.Core.Impl.PotPayout (1.0s)
+✔ [547/588] Built Percolator.Core.Impl.Deposit (1.7s)
+✔ [548/588] Built Percolator.Core.Impl.NewPortfolio (1.4s)
+✔ [553/588] Built Percolator.Core.Impl.Position (3.2s)
+✔ [563/588] Built Percolator.Core.Impl.NewPrice (1.7s)
+✔ [564/588] Built Percolator.Core.Impl.CreateMarket (1.7s)
+✔ [565/588] Built Percolator.Core.Impl.PortfolioWalk (2.3s)
+✔ [566/588] Built Percolator.Core.Impl.ClaimReward (1.4s)
+✔ [568/588] Built Percolator.Core.Impl.Trade (3.6s)
+✔ [573/588] Built Percolator.Core.Impl.TradeWithMatcher (3.0s)
+✔ [575/588] Built Percolator.Core.Impl.TakeoverProgram (4.8s)
+✔ [577/588] Built Percolator.Core.Compiled.Places (3.6s)
+✔ [579/588] Built Percolator.Core.Impl.WithdrawCollateral (1.4s)
+✔ [581/588] Built Percolator.Core.Compiled.Portfolio (5.9s)
+✔ [583/588] Built Percolator.Core.Compiled.Trade (20s)
+✔ [585/588] Built Percolator.Core.Compiled.Takeover (12s)
+✔ [587/588] Built Percolator.Core.Program (5.9s)
+Build completed successfully (588 jobs).
+
+real	1m21.576s
+user	3m20.143s
+sys	0m26.481s
+[lean-svm] Compiled Percolator.Core.program (sBPF v3)
+  instructions : 32534 (helpers: 87)
+  .text size   : 260272 bytes
+  .rodata size : 0 bytes
+  stack frame  : 888 bytes (spills: 1906)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 260608 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (lowering certificate accepted)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 431 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 260608 B, 0 unverified peephole rewrites)
+  read-bounds  : NOT CERTIFIED (checkDataLenBounds found no certificate)
+  output       : /home/runner/work/percolator-lean-1/percolator-lean-1/w/../out/percolator.so
+
+real	8m10.460s
+user	9m54.645s
+sys	0m1.673s
