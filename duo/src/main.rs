@@ -8,7 +8,7 @@ use solana_message::{v0, v1, Message, VersionedMessage};
 use solana_runtime::{bank::Bank, genesis_utils::activate_feature};
 use solana_signer::Signer;
 use solana_transaction::versioned::VersionedTransaction;
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
 struct Rng(u64);
 impl Rng {
     fn n(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0.wrapping_mul(0x2545F4914F6CDD1D) >> 11 }
@@ -137,7 +137,7 @@ fn main() {
         let mut story: Vec<String> = vec![];
         for _ in 0..1 + r.to(5) {
             uniq += 1; let is = ixs(&w, &mut r, uniq); let payer = w.keys[r.of(&[0usize, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7])]; let bh = bank.last_blockhash();
-            let msg = let ver = r.to(100); if ver < 50 { let mut m = Message::new(&is, Some(&payer)); m.recent_blockhash = bh; VersionedMessage::Legacy(m) } else if ver < 75 {
+            let ver = r.to(100); let msg = if ver < 50 { let mut m = Message::new(&is, Some(&payer)); m.recent_blockhash = bh; VersionedMessage::Legacy(m) } else if ver < 75 {
                 let o = |r: &mut Rng, v: &[u32]| if r.p(50) { Some(r.of(v)) } else { None };
                 let c = v1::TransactionConfig { priority_fee: o(&mut r, &[0, 1, 5000, 1_000_000]).map(u64::from), compute_unit_limit: if r.p(80) { Some(1_400_000) } else { o(&mut r, &[0, 150, 3000, 20_000, 1_400_001, u32::MAX]) }, loaded_accounts_data_size_limit: if r.p(80) { Some(64 << 20) } else { o(&mut r, &[0, 1, 9_500, 20_000, 65 << 20, u32::MAX]) }, heap_size: o(&mut r, &[0, 32 * 1024, 64 * 1024, 256 * 1024, 257 * 1024, 1000, 33 * 1024 + 1]) };
                 match v1::Message::try_compile_with_config(&payer, &is, bh, c) { Ok(m) => VersionedMessage::V1(m), Err(_) => continue } } else { match v0::Message::try_compile(&payer, &is, &[], bh) { Ok(m) => VersionedMessage::V0(m), Err(_) => continue } };
