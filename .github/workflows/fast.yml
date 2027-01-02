@@ -1,5 +1,5 @@
-name: fast
-on: { push: { branches: ["ci/fast-0102b"] } }
+name: stepsfull
+on: { push: { branches: ["ci/stepsfull-0102b"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
@@ -58,18 +58,12 @@ jobs:
             certify-examples) ./scripts/check-certify-examples.sh ;;
             vm-tests) cargo test --manifest-path svm-runner/Cargo.toml --release --no-fail-fast ;;
           esac
-  ahead:
+  pair:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 120
     steps:
       - *kit
       - *elan
       - *swap
       - *prep
-      - run: |
-          . kit/sha.sh; cd svm; git config user.name ci; git config user.email ci@localhost
-          git fetch -q https://github.com/aeyakovenko/lean-svm.git $ahead; git merge -q --no-edit $ahead; git log --oneline -3
-          mods="LeanSVM.Svm.CertSyscallProg Examples.CertifySyscalls LeanSVM.Compiler.SpillAllocTest"
-          LEAN_NUM_THREADS=3 bash ../kit/cap.sh lake build lean-svm $mods || LEAN_NUM_THREADS=2 bash ../kit/cap.sh lake build lean-svm $mods
-          for e in LeanSVM.Svm.CertSyscallProg:memBufferEntry LeanSVM.Svm.CertSyscallProg:memBranchEntry LeanSVM.Svm.CertSyscallProg:logUnitsEntry Examples.CertifySyscalls:compare; do
-            lake env .lake/build/bin/lean-svm certify ${e%:*} ${e%:*}.${e#*:} --kernel-proof | grep -a "axioms:\|kernel-proof"; done
+      - run: bash kit/pair.sh
