@@ -183,7 +183,7 @@ From the repository root, with the toolchain in [`lean-toolchain`](lean-toolchai
 lake build --wfail Percolator
 # every sentence of the pages has a proof, on the three axioms
 lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
-# a second, fresh kernel on the Core theorems
+# a second, fresh kernel on every module that `Percolator` imports
 ./scripts/check-kernel.sh
 # no file left out, the lean-svm pin, the links, the list of operations in OPS.md
 python3 -B scripts/check_orphans.py && python3 -B scripts/check_certified_artifacts.py --no-build-dir
