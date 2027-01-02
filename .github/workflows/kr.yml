@@ -1,0 +1,132 @@
+name: kr
+on: { push: { branches: ["ci/kr-0102"] } }
+permissions: { contents: read }
+env:
+  BASE: 430196c460559a62b45aaccb5ef5a4925c317277
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: toolchain
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          [ -x /usr/bin/time ] || sudo apt-get install -y time
+          nproc; free -h; swapon --show; df -h .
+      - name: build (with swap)
+        run: |
+          sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+          rc=0; /usr/bin/time -v -o build.time lake build --wfail Percolator > build.log 2>&1 || rc=$?
+          tail -5 build.log; grep -E "Elapsed|Maximum resident" build.time; exit $rc
+      - name: swap off for the measurements
+        run: sudo swapoff -a; free -h; swapon --show
+      - name: what each target covers
+        run: |
+          cat > /tmp/cover.lean <<'EOF'
+          import Lean
+          open Lean
+          def main : IO Unit := do
+            initSearchPath (← findSysroot)
+            for t in [`Percolator, `Percolator.Core.Proofs.Program] do
+              let env ← importModules #[{ module := t }] {}
+              let ms := env.header.moduleNames
+              let ours := ms.filter (`Percolator).isPrefixOf
+              IO.println s!"{t}: {ms.size} modules, {ours.size} under Percolator, {env.constants.map₁.size} constants"
+              for n in [`Percolator.Core.Proofs.Program, `Percolator.BufferPools.Proofs.Program,
+                  `Percolator.Reward.Proofs.Program, `Percolator.Verify.TypedCertifiedIndex,
+                  `Percolator.Verify.TypedHygieneCheck] do
+                IO.println s!"  {n}: {ms.contains n}"
+              let dirs := ours.foldl (init := ({} : Std.TreeMap String Nat)) fun m n =>
+                let d := ".".intercalate ((n.toString.splitOn ".").take 2)
+                m.insert d (m.getD d 0 + 1)
+              for (d, k) in dirs do IO.println s!"  dir {d} {k}"
+          EOF
+          lake env lean --run /tmp/cover.lean
+          echo "files under Percolator/ plus the root: $(( $(git ls-files 'Percolator/*.lean' | wc -l) + 1 ))"
+          python3 -B scripts/check_orphans.py | tail -3
+      - name: old default
+        run: |
+          git show $BASE:scripts/check-kernel.sh > /tmp/old.sh
+          rc=0; /usr/bin/time -v -o t0 bash /tmp/old.sh || rc=$?
+          echo "OLD DEFAULT rc=$rc"; grep -E "Elapsed|Maximum resident" t0; exit $rc
+      - name: new default, step 1 alone
+        run: |
+          rc=0; /usr/bin/time -v -o t1 lake env leanchecker --fresh Percolator || rc=$?
+          echo "LEANCHECKER --fresh Percolator rc=$rc"; grep -E "Elapsed|Maximum resident|Swaps" t1; exit $rc
+      - name: new default, step 2 alone
+        if: always()
+        run: |
+          rc=0; /usr/bin/time -v -o t2 lake env lean --run scripts/check_copies.lean Percolator || rc=$?
+          echo "CHECK_COPIES Percolator rc=$rc"; grep -E "Elapsed|Maximum resident|Swaps" t2; exit $rc
+      - name: new default, the script itself
+        if: always()
+        run: |
+          (while sleep 5; do free -m | awk '/^Mem:/{print $3}'; done > used.txt) & s=$!
+          rc=0; /usr/bin/time -v -o t3 ./scripts/check-kernel.sh || rc=$?
+          kill $s
+          echo "NEW DEFAULT rc=$rc"; grep -E "Elapsed|Maximum resident|Swaps" t3
+          echo "highest 'used' memory of the whole runner, MiB: $(sort -n used.txt | tail -1)"; free -h; exit $rc
+  forged:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [a, b1, b2]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: toolchain
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+      - name: build main
+        run: lake build --wfail Percolator > build.log 2>&1 || { tail -60 build.log; exit 1; }
+      - name: plant
+        run: |
+          # $1 module file, $2 theorem name, $3 type, $4 value, $5 skip the kernel
+          plant() {
+            cat > "$1" <<EOF
+          import Lean
+          open Lean Elab Command
+          run_cmd liftCoreM do
+            withOptions (·.setBool \`debug.skipKernelTC $5) do
+              addDecl <| .thmDecl {
+                name := \`$2, levelParams := [], type := $3
+                value := $4 }
+          EOF
+          }
+          eq22='mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkRawNatLit 2) (mkRawNatLit 2)'
+          case ${{ matrix.case }} in
+            a) plant Percolator/Reward/Probe.lean Percolator.probe 'mkConst ``False' 'mkConst ``True.intro' true
+               sed -i '1i import Percolator.Reward.Probe' Percolator.lean ;;
+            b1|b2)
+               plant Percolator/Reward/ProbeBad.lean Percolator.probeDup "$eq22" \
+                 'mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Nat) (mkRawNatLit 3)' true
+               plant Percolator/Governance/ProbeGood.lean Percolator.probeDup "$eq22" \
+                 'mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Nat) (mkRawNatLit 2)' false
+               if [ ${{ matrix.case }} = b1 ]; then
+                 sed -i '1i import Percolator.Reward.ProbeBad\nimport Percolator.Governance.ProbeGood' Percolator.lean
+               else
+                 sed -i '1i import Percolator.Governance.ProbeGood\nimport Percolator.Reward.ProbeBad' Percolator.lean
+               fi ;;
+          esac
+          head -3 Percolator.lean; cat Percolator/*/Probe*.lean
+          lake build --wfail Percolator 2>&1 | tail -5
+      - name: old default passes
+        run: |
+          git show $BASE:scripts/check-kernel.sh > /tmp/old.sh
+          rc=0; bash /tmp/old.sh > old.log 2>&1 || rc=$?
+          tail -20 old.log; echo "CASE ${{ matrix.case }} OLD DEFAULT rc=$rc"; [ $rc = 0 ]
+      - name: new default refuses
+        if: always()
+        run: |
+          rc=0; ./scripts/check-kernel.sh > new.log 2>&1 || rc=$?
+          head -60 new.log; echo ...; tail -20 new.log; echo "CASE ${{ matrix.case }} NEW DEFAULT rc=$rc"
+          [ $rc != 0 ] && grep -q "Percolator.probe" new.log
