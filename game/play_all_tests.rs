@@ -1484,8 +1484,10 @@ impl Game {
             // the coin falls under a cent and trades on there; whoever likes goes on sending its price
             self.enter(0);
             let f = self.ds[0].feeds[0];
-            for _ in 0..900 { if self.w.of_market(f.m, "markPrice") <= 10_000 || self.w.of_market(f.m, "status") != ACTIVE { break; } self.wait(2); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); }
-            for _ in 0..40 { self.wait(5); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); }
+            // the other markets keep their price, and a keeper is there all the time, so nobody goes broke on the way down
+            let others = |g: &mut Game| for o in g.ds[0].feeds.clone() { if o.m != f.m && g.w.of_market(o.m, "status") == ACTIVE { let p = g.w.of_market(o.m, "markPrice"); o.publish(&mut g.w, p); let _ = o.crank(&mut g.w, p); } };
+            for _ in 0..900 { if self.w.of_market(f.m, "markPrice") <= 10_000 || self.w.of_market(f.m, "status") != ACTIVE { break; } self.wait(2); others(self); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); self.keep(u64::MAX); }
+            for _ in 0..40 { self.wait(5); others(self); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); }
             let legs = self.w.of_market(f.m, "activeLegs");
             let (was, ix) = (self.w.of_market(f.m, "status"), self.w.market_ix(START_WIND_DOWN, f.m));
             let done = self.w.send(ix, &[]);
@@ -1909,7 +1911,7 @@ impl Feed {
     fn write(&self, w: &mut World, key: Address, fmt: u8, price: u64) {
         let (slot, unix) = (get_slot(&w.svm), Feed::clock(w));
         let put = |d: &mut Vec<u8>, at: usize, b: &[u8]| d[at..at + b.len()].copy_from_slice(b);
-        let conf = 1_000u64;
+        let conf = (price / 100).clamp(1, 1_000);
         // exponent or decimals: 6, 8, 10 or 12 behind the point; the rest below one unit of E6 is cut off again
         let k = 10u128.pow(2 * self.e as u32);
         let raw = price as u128 * k + (slot as u128 % 7) * (k / 7);
