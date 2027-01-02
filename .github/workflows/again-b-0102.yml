@@ -1,5 +1,5 @@
-name: again-0102
-on: { push: { branches: ["ci/again-0102"] } }
+name: again-b-0102
+on: { push: { branches: ["ci/again-b-0102"] } }
 permissions: { contents: read }
 env:
   MAIN: f524ca1a38ddc75acaf686cef63162faadbc57e8
@@ -7,7 +7,7 @@ jobs:
   again:
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    strategy: { fail-fast: false, matrix: { v: [again, v9] } }
+    strategy: { fail-fast: false, matrix: { v: [again, v1] } }
     name: "x (${{ matrix.v }})"
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +15,7 @@ jobs:
       - run: rustup toolchain install 1.97.1 --profile minimal >/dev/null 2>&1; bash game/prepare.sh light
       - name: play
         working-directory: w
-        run: if [ ${{ matrix.v }} = again ]; then bash ../game/again.sh; else bash ../game/one.sh ${{ matrix.v }}; fi
+        run: if [ ${{ matrix.v }} = again ]; then bash ../game/again.sh; else cp ../files/v1/*.so build/; AS=v1 bash ../game/again.sh; fi
       - name: seal
         if: always()
         run: |

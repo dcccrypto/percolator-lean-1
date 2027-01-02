@@ -1737,7 +1737,7 @@ fn play_shrink() {
     }
     println!("{} steps: {keep:?}", keep.len());
     unsafe { std::env::set_var("TRACE", "1") };
-    play(seed, steps, Some(&keep));
+    for (kind, text) in play(seed, steps, Some(&keep)).notes { println!("ALARM {kind}: {text}"); }
 }
 
 
