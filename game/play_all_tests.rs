@@ -164,6 +164,8 @@ fn long_step(w: &World, m: Address, price: u64) -> i128 {
 
 impl Game {
     fn new(seed: u64) -> Game {
+        seed_keys(seed);
+        LAST.with(|l| l.borrow_mut().clear());
         let mut r = Rng::new(seed, u64::MAX);
         let mut w = World::new();
         w.svm.airdrop(&w.payer.pubkey(), 1_000_000_000_000).unwrap();
@@ -1457,6 +1459,19 @@ impl Game {
         self.judge(&s, &had, &before);
     }
 
+    /// The keeper settles, and what nobody and no buffer pays of a broke person's debt is booked.
+    fn keep_booked(&mut self) {
+        let d = self.cur;
+        let look = |g: &mut Game| { let (v, bad, _) = g.measure(); let debts: i128 = (0..v.len()).filter(|i| bad[*i]).map(|i| (token_amount(&g.w.svm, &g.owner(i).tok) as i128 - v[i]).max(0)).sum();
+            (debts, g.w.markets.iter().map(|m| g.w.of_market(*m, "bankruptcyBuffer") as i128).sum::<i128>()) };
+        let (owed, buffer) = look(self);
+        self.keep(u64::MAX);
+        if owed == 0 { return; }
+        let (still, rest) = look(self);
+        let unpaid = (owed - still - (buffer - rest).max(0)).max(0);
+        if unpaid > 0 { self.debts[d] += unpaid; self.tally.entry("end: a debt that nobody pays".into()).or_default().0 += 1; }
+    }
+
     fn end(&mut self) {
         // first only one market dies, while the others go on
         if env("HALF", 1) == 1 && self.ds[0].markets.len() > 1 {
@@ -1469,7 +1484,7 @@ impl Game {
             let done = self.w.send(ix, &[]);
             if was == ACTIVE { if let Err(e) = done { self.note("HALF", format!("no wind-down: {e}")); } }
             if was != RESOLVED {
-                for _ in 0..4 { self.keep(u64::MAX); for i in 0..self.ds[0].men.len() { let ix = self.w.clear_ix(dead, self.owner(i).pfl); let _ = self.w.send(ix, &[]); } self.wait(1); keep(self); }
+                for _ in 0..4 { self.keep_booked(); for i in 0..self.ds[0].men.len() { let ix = self.w.clear_ix(dead, self.owner(i).pfl); let _ = self.w.send(ix, &[]); } self.wait(1); keep(self); }
                 let ix = self.w.market_ix(RESOLVE, dead);
                 if let Err(e) = self.w.send(ix, &[]) {
                     let who: Vec<usize> = (0..self.ds[0].men.len()).filter(|i| self.w.position(self.owner(*i).pfl, dead).is_some() && self.w.of_position(self.owner(*i), dead, "side") != 0).collect();
@@ -1534,11 +1549,11 @@ impl Game {
             let markets = self.w.markets.clone();
             // half of the games collect what is due before anybody starts a wind-down
             let first = env("ENDKEEP", self.seed % 2) == 1;
-            if first { self.keep(u64::MAX); }
+            if first { self.keep_booked(); }
             if env("TRACE", 0) == 1 { println!("END dex {d}, due {due:?}"); self.show(); }
             for m in &markets { let ix = self.w.market_ix(START_WIND_DOWN, *m); let _ = self.w.send(ix, &[]); }
             for _ in 0..3 {
-                self.keep(u64::MAX);
+                self.keep_booked();
                 for m in &markets { for i in 0..self.ds[d].men.len() { let ix = self.w.clear_ix(*m, self.owner(i).pfl); let _ = self.w.send(ix, &[]); } }
             }
             self.wait(1);
@@ -2165,15 +2180,17 @@ impl Game {
             }
             for _ in 0..12 {
                 let n = self.ds[d].rew.epochs.len();
+                let rich = (0..3).max_by_key(|i| coins(&self.w, self.ds[d].rew.bidders[*i].1)).unwrap();
+                let has = coins(&self.w, self.ds[d].rew.bidders[rich].1);
                 let key = blank(&mut self.w, self.rw, EPOCH_SIZE);
                 self.ds[d].rew.epochs.push(key.insecure_clone());
                 let ix = self.rew_ix(d, 1, n, 0, 0);
                 if self.send(vec![ix], &[key]).is_err() { self.ds[d].rew.epochs.pop(); break; }
                 let key = blank(&mut self.w, self.rw, BID_SIZE);
-                self.ds[d].rew.bids.push(Bid { epoch: n, who: 0, key: key.insecure_clone(), open: false });
+                self.ds[d].rew.bids.push(Bid { epoch: n, who: rich, key: key.insecure_clone(), open: false });
                 let at = self.ds[d].rew.bids.len() - 1;
-                let kp = self.ds[d].rew.bidders[0].0.insecure_clone();
-                let x = { let e = self.ds[d].rew.epochs[n].pubkey(); (word(&self.w, e, 56).saturating_mul(50)).max(1_000).min(coins(&self.w, self.ds[d].rew.bidders[0].1)) };
+                let kp = self.ds[d].rew.bidders[rich].0.insecure_clone();
+                let x = { let e = self.ds[d].rew.epochs[n].pubkey(); (word(&self.w, e, 56).saturating_mul(50)).max(1_000).min(has / 2) };
                 let ix = self.rew_ix(d, 2, n, at, x);
                 let bid = self.send(vec![ix], &[kp.insecure_clone(), key]);
                 self.wait(33);
@@ -2181,7 +2198,7 @@ impl Game {
                 let settle = self.send(vec![settle], &none);
                 let ix = self.rew_ix(d, 4, n, at, 0);
                 let claim = self.send(vec![ix], &[kp]);
-                if bid.is_err() || settle.is_err() || claim.is_err() { self.note("LAST POT", format!("dex {d}: {bid:?} {settle:?} {claim:?}")); break; }
+                if bid.is_err() || settle.is_err() || claim.is_err() { self.note("LAST POT", format!("dex {d}: bid {x} of {has} {bid:?} {settle:?} {claim:?}")); break; }
                 self.tally.entry("last pots sold after the end".into()).or_default().0 += 1;
             }
             let (c, q) = (self.ds[d].rew.cfg.pubkey(), self.ds[d].rew.quote);
