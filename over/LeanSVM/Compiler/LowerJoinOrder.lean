@@ -16,10 +16,16 @@ open LeanSVM.Compiler.LowerSource LeanSVM.Compiler.LowerSemantics LeanSVM.Compil
 
 /-! ## The order -/
 
-/-- The variables used so far, each with its rank. -/
-abbrev Uses := Std.HashMap MonoVar Nat
+/-- The variables used so far, each with its rank, and the next rank. -/
+structure Uses where
+  ranks : Std.HashMap MonoVar Nat := {}
+  next : Nat := 0
 
-def use (u : Uses) (v : MonoVar) : Uses := if u.contains v then u else u.insert v u.size
+def use (u : Uses) (v : MonoVar) : Uses :=
+  if u.ranks.contains v then u else ⟨u.ranks.insert v u.next, u.next + 1⟩
+
+/-- Variable numbers repeat between branches: what was used under the numbers `vs` before were other variables. -/
+def bindNew (u : Uses) (vs : List MonoVar) : Uses := { u with ranks := vs.foldl (·.erase ·) u.ranks }
 
 def useAtom (u : Uses) : MonoAtom → Uses
   | .var v => use u v
@@ -32,7 +38,7 @@ def useRhs (u : Uses) : MonoRhs → Uses
 
 /-- The places of the parameters `ps` by first use. Parameters with a name twice stay as they are. -/
 def orderOf (u : Uses) (ps : List MonoVar) : List Nat :=
-  if allDistinct ps then places (ps.map fun p => u.getD p u.size) else []
+  if allDistinct ps then places (ps.map fun p => u.ranks.getD p u.next) else []
 
 /-- The order of each join point in scope, innermost first. -/
 abbrev Orders := List (MonoVar × List Nat)
@@ -43,7 +49,7 @@ def orderCode (jps : Orders) (u : Uses) : MonoCode → MonoCode × Uses
     let rest := orderCode jps (useRhs u rhs) body
     (.letBind v rhs rest.1, rest.2)
   | .jp j ps jb body =>
-    let value := orderCode jps u jb
+    let value := orderCode jps (bindNew u ps) jb
     let order := orderOf value.2 ps
     let rest := orderCode ((j, order) :: jps) value.2 body
     (.jp j (permute order ps) value.1 rest.1, rest.2)
@@ -89,7 +95,7 @@ theorem places_perm (keys : List Nat) : (places keys).Perm (List.range keys.leng
 theorem orderOf_fits (u : Uses) (ps : List MonoVar) : Fits (orderOf u ps) ps.length := by
   unfold orderOf
   split
-  · exact .inr (by simpa using places_perm (ps.map fun p => u.getD p u.size))
+  · exact .inr (by simpa using places_perm (ps.map fun p => u.ranks.getD p u.next))
   · exact .inl rfl
 
 theorem orderOf_nodup {u : Uses} {ps : List MonoVar} (h : orderOf u ps ≠ []) : ps.Nodup := by
@@ -502,7 +508,8 @@ theorem step_rel {m : MonoProgram} {ro : MonoRodata} {a a' b : MonoState} (h : S
     | jp j ps jb body =>
       cases step
       exact ⟨_, .jpDef, .running body _ mc ⟨env.vars, by
-        have := JpsRel.cons j (orderOf (orderCode os u jb).2 ps) ps jb e.vars u (orderOf_fits _ ps) orderOf_nodup env.jps
+        have := JpsRel.cons j (orderOf (orderCode os (bindNew u ps) jb).2 ps) ps jb e.vars (bindNew u ps)
+          (orderOf_fits _ ps) orderOf_nodup env.jps
         simpa only [MonoEnv.bindJp, ← env.vars] using this⟩ kont⟩
     | jmp j args =>
       have target := jmpTarget_rel env j args

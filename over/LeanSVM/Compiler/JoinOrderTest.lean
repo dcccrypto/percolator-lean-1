@@ -38,6 +38,7 @@ macro "the_program " name:ident : command => `(
       storeU64 input 40 3
     storeU64 input 48 (x + f)
     storeU64 input 56 (e * d)
+    log64 f e d c x
     storeU64 input 64 (c + b * a))
 
 the_program first
@@ -75,6 +76,6 @@ def texts (env : Environment) : List (List String) :=
 #eval show CoreM Unit from do
   let all := texts (← getEnv)
   unless all.all (!·.isEmpty) do throwError "no join point is explained: this tests nothing"
-  unless all.eraseDups.length == 1 do throwError "the explanation depends on the copy:\n{all}"
+  unless all.eraseDups.length == 1 do throwError "the explanation depends on the copy:\n{all.eraseDups.take 2}"
 
 end LeanSVM.Compiler.JoinOrderTest
