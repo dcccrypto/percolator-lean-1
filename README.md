@@ -73,7 +73,7 @@ lake build --wfail Percolator
 # The axioms of every declaration, and a proof for every sentence of the pages
 lake env lean -DwarningAsError=true scripts/AxiomAudit.lean
 
-# Fresh independent kernel check of Percolator.Core.Proofs.Program via leanchecker
+# Fresh independent kernel check of every module that Percolator imports
 ./scripts/check-kernel.sh
 
 # Check module reachability, the lean-svm pin, and doc anchors
