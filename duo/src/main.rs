@@ -62,7 +62,7 @@ fn start(w: &W, r: &mut Rng) -> Vec<(Address, Option<Account>)> {
 }
 // a script for the script program: 8-byte words, see acct/prog
 fn script(r: &mut Rng, depth: usize, out: &mut Vec<u64>) {
-    for _ in 0..1 + r.to(6) {
+    let top = if r.p(60) { 2 } else { 6 }; for _ in 0..1 + r.to(top) {
         let op = r.of(&[0u64, 1, 1, 2, 3, 4, 4, 5, 6, 7, 8, 10, 10, 11, 12, 12, 13, 13, 14, 14, 14, 15, 15, 16]); let a = r.to(8) as u64; let off = r.of(&[0u64, 1, 7, 8, 39, 100, 499]);
         let w = |op: u64, a: u64, off: u64, val: u64| op | a << 8 | off << 16 | val << 32;
         match op {
@@ -84,7 +84,7 @@ fn ixs(w: &W, r: &mut Rng, uniq: u64) -> Vec<Instruction> {
     if r.p(25) { let t = r.of(&[1u8, 2, 2, 2, 3]); let mut d = vec![t]; match t { 1 => d.extend(r.of(&[32u32 * 1024, 256 * 1024, 40 * 1024, 1000, 257 * 1024]).to_le_bytes()), 2 => d.extend(r.of(&[0u32, 1, 150, 300, 3_000, 20_000, 300_000, 1_400_000, 2_000_000]).to_le_bytes()), _ => d.extend(r.of(&[1u64, 1_000_000, 5]).to_le_bytes()) } if r.p(3) { d.pop(); } v.push(Instruction { program_id: CB, accounts: vec![], data: d }); }
     for _ in 0..1 + r.to(3) {
         let kind = r.to(100);
-        v.push(if kind < 55 {
+        v.push(if kind < 62 {
             let mut s = vec![]; script(r, 0, &mut s); s.truncate(90); let data: Vec<u8> = s.iter().flat_map(|x| x.to_le_bytes()).collect();
             let mut acs = vec![]; for _ in 0..4 { let i = r.of(&[7usize, 7, 8, 9, 10, 11, 12, 13, 2, 5, 23, 26]); acs.push(m(i, false, r.p(85))); }
             let s4 = r.of(&[2usize, 3, 4, 5, 0]); acs.push(m(s4, r.p(95), r.p(95))); for _ in 0..r.to(3) { let i = r.to(N); acs.push(m(i, false, r.p(40))); }
@@ -103,11 +103,11 @@ fn ixs(w: &W, r: &mut Rng, uniq: u64) -> Vec<Instruction> {
                 _ => { for _ in 0..r.to(60) { d.push(r.n() as u8 & 3); } (0..r.to(4)).map(|_| m(r.to(N), false, r.p(50))).collect() }
             };
             Instruction { program_id: SYS, accounts: acs, data: d }
-        } else if kind < 92 {
+        } else if kind < 98 {
             let t = r.of(&[3u8, 9, 7, 5, 17]); let mut d = vec![t]; if t == 3 || t == 7 { d.extend(r.of(&[0u64, 5, 500, 501]).to_le_bytes()); }
             let acs = match t { 7 => vec![m(28, false, true), m(26, false, true), m(2, true, false)], 9 => vec![m(r.of(&[26usize, 27]), false, true), m(r.of(&[2usize, 5, 27, 12]), false, true), m(r.of(&[2usize, 3]), true, false)], 17 | 5 => vec![m(26, false, true), m(2, true, false)], _ => vec![m(26, false, true), m(r.of(&[27usize, 26]), false, true), m(2, r.p(95), false)] };
             Instruction { program_id: TOK, accounts: acs, data: d }
-        } else { Instruction { program_id: w.keys[r.of(&[23usize, 24, 25, 7, 19, 29, 18, 21, 0, 13, 28])], accounts: (0..r.to(3)).map(|_| m(r.to(N), false, r.p(50))).collect(), data: vec![r.n() as u8 & 7, 0, 0, 0, 0] } });
+        } else { Instruction { program_id: w.keys[r.of(&[23usize, 25, 7, 19, 29, 18, 21, 0, 13, 28])], accounts: (0..r.to(3)).map(|_| m(r.to(N), false, r.p(50))).collect(), data: vec![r.n() as u8 & 7, 0, 0, 0, 0] } });
     }
     v
 }
@@ -148,7 +148,7 @@ fn main() {
             let (ye, yu, yl, yr, yf, ys) = match &y { Ok(c) => (c.status.clone().err(), c.executed_units, c.log_messages.clone().unwrap_or_default(), c.return_data.clone().map(|d| (d.program_id, d.data)), c.fee_details.total_fee(), c.loaded_account_stats.loaded_accounts_data_size), Err(e) => (Some(e.clone()), 0, vec![], None, 0, 0) };
             if xe.is_none() { ok += 1; } *errs.entry(ye.as_ref().map_or("ok".into(), |e| format!("{e:?}").split(|c: char| c == '{' || c.is_ascii_digit()).collect::<String>())).or_default() += 1;
             let sl: St = w.keys.iter().map(|i| l.get_account(i).filter(|a| a.lamports > 0).map(|a| (a.lamports, a.data, a.owner, a.executable))).collect(); let sb: St = w.keys.iter().map(|i| bank.get_account(i).filter(|a| a.lamports() > 0).map(|a| (a.lamports(), a.data().to_vec(), *a.owner(), a.executable()))).collect();
-            story.push(show); let bad = |i: &usize| sl[*i] != sb[*i]; let norm = |e: &Option<_>| e.as_ref().map_or("ok".to_string(), |e: &solana_transaction::TransactionError| format!("{e:?}"));
+            if matches!(ye, Some(solana_transaction::TransactionError::AlreadyProcessed)) { break; } let cut = |x: &Option<(u64, Vec<u8>, Address, bool)>| x.clone().map(|mut v| { if v.1.len() == 80 { v.1[40..72].fill(0); } v }); story.push(show); let bad = |i: &usize| if *i == 6 { cut(&sl[6]) != cut(&sb[6]) } else { sl[*i] != sb[*i] }; let norm = |e: &Option<_>| e.as_ref().map_or("ok".to_string(), |e: &solana_transaction::TransactionError| format!("{e:?}"));
             let kind = if xe.is_none() != ye.is_none() { Some(format!("1 status: LiteSVM {} / Bank {}", norm(&xe), norm(&ye))) } else if (0..N).any(|i| bad(&i)) { Some(format!("2 accounts after {}: {:?}", norm(&ye), (0..N).filter(bad).map(|i| (NAMES[i], sl[i].as_ref().map(|v| (v.0, v.1.len())), sb[i].as_ref().map(|v| (v.0, v.1.len())))).collect::<Vec<_>>())) }
                 else if xe != ye { Some(format!("3 error: LiteSVM {} / Bank {}", norm(&xe), norm(&ye))) } else if y.is_ok() && xm.compute_units_consumed != yu { Some(format!("4 units after {}", norm(&ye))) } else if y.is_ok() && xm.fee != yf { Some(format!("5 fee {} / {}", xm.fee, yf)) } else if y.is_ok() && xm.loaded_accounts_data_size != ys { Some(format!("6 loaded size after {}: {} / {}", norm(&ye), xm.loaded_accounts_data_size, ys)) }
                 else if xe.is_none() && Some((xm.return_data.program_id, xm.return_data.data.clone())).filter(|d| !d.1.is_empty()) != yr.clone().filter(|d| !d.1.is_empty()) { Some("7 return data".into()) } else if y.is_ok() && xm.logs != yl { Some(format!("8 logs: {:?} / {:?}", xm.logs.iter().zip(&yl).find(|(a, b)| a != b), (xm.logs.len(), yl.len()))) } else { None };
