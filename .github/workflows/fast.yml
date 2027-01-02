@@ -1,53 +1,15 @@
-name: stepsmain
-on: { push: { branches: ["ci/stepsmain-0102b"] } }
+name: stepsprop
+on: { push: { branches: ["ci/stepsprop-0102b"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  kernel:
-    strategy: { fail-fast: false, matrix: { shard: [0, 1, 2, 3, 4, 5] } }
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    steps:
-      - &kit
-        uses: actions/checkout@v4
-        with: { persist-credentials: false, path: kit }
-      - &elan
-        run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - &swap
-        run: sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; free -g
-      - &prep
-        run: bash kit/prep.sh
-      - run: SHARD=${{ matrix.shard }} SHARDS=6 bash kit/kernel.sh
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "kernel-${{ matrix.shard }}", path: "svm/.lake/build/check-certify-kernel/*.log", include-hidden-files: true, if-no-files-found: ignore }
-  full:
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    steps:
-      - *kit
-      - *elan
-      - *swap
-      - *prep
-      - run: cd svm && python3 -B scripts/check_reach.py && python3 -B scripts/check_docs.py && python3 -B scripts/check_tactics.py
-      - run: cd svm && (LEAN_NUM_THREADS=3 bash ../kit/cap.sh lake build || LEAN_NUM_THREADS=2 bash ../kit/cap.sh lake build)
-      - run: tar -I 'zstd -T0 -3' -cf svm.tar.zst svm && ls -la svm.tar.zst
-      - uses: actions/upload-artifact@v4
-        with: { name: "svm-new", path: svm.tar.zst, compression-level: 0, retention-days: 4 }
-  pair:
+  prop:
+    strategy: { fail-fast: false, matrix: { side: [new, old] } }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - *kit
-      - *elan
-      - *swap
-      - *prep
-      - run: bash kit/pair.sh
-  prop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - *kit
-      - *elan
-      - *swap
-      - run: bash kit/prop.sh
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - run: bash kit/prop.sh ${{ matrix.side }}
