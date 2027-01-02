@@ -1,5 +1,5 @@
-name: stepsfull
-on: { push: { branches: ["ci/stepsfull-0102b"] } }
+name: stepsmain
+on: { push: { branches: ["ci/stepsmain-0102b"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
@@ -34,30 +34,6 @@ jobs:
       - run: tar -I 'zstd -T0 -3' -cf svm.tar.zst svm && ls -la svm.tar.zst
       - uses: actions/upload-artifact@v4
         with: { name: "svm-new", path: svm.tar.zst, compression-level: 0, retention-days: 4 }
-  checks:
-    needs: full
-    strategy: { fail-fast: false, matrix: { name: [build-and-test, certify-examples, vm-tests] } }
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    steps:
-      - *kit
-      - *elan
-      - *swap
-      - uses: actions/download-artifact@v4
-        with: { name: "svm-new" }
-      - run: tar -I zstd -xf svm.tar.zst && rm svm.tar.zst
-      - if: matrix.name == 'build-and-test'
-        run: |
-          mkdir -p $HOME/.cache/solana/v1.58/platform-tools
-          curl -sSfL https://github.com/anza-xyz/platform-tools/releases/download/v1.58/platform-tools-linux-x86_64.tar.bz2 | tar -xj -C $HOME/.cache/solana/v1.58/platform-tools
-      - run: |
-          cd svm
-          case ${{ matrix.name }} in
-            build-and-test) ./scripts/build-and-test.sh ;;
-            certify-examples) ./scripts/check-certify-examples.sh ;;
-            vm-tests) cargo test --manifest-path svm-runner/Cargo.toml --release --no-fail-fast ;;
-          esac
   pair:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -67,3 +43,11 @@ jobs:
       - *swap
       - *prep
       - run: bash kit/pair.sh
+  prop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - *kit
+      - *elan
+      - *swap
+      - run: bash kit/prop.sh
