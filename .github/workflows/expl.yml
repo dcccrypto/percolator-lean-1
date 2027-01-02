@@ -1,0 +1,22 @@
+name: expl
+on: { push: { branches: ["ci/expl-0102"] } }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q https://github.com/dcccrypto/lean-svm.git svm && cd svm && git checkout -q 91e05070e7baeef04264452cb9c862ebf55e77a8
+      - run: cd svm && lake build --wfail LeanSVM.Compiler.JoinOrderTest 2>&1 | tail -40; test ${PIPESTATUS[0]} = 0
+      - name: the test fails with the old names
+        if: always()
+        run: |
+          cd svm && git checkout -q be8ff495 -- LeanSVM/Compiler/ReplayExplain.lean
+          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; head -c 6000 ../o.txt
+      - name: the test fails without the order
+        if: always()
+        run: |
+          cd svm && git checkout -q 91e05070e7baeef04264452cb9c862ebf55e77a8 -- LeanSVM/Compiler/ReplayExplain.lean
+          sed -i 's/(lookupDecl? env name).map JoinOrder.orderDecl/lookupDecl? env name/' LeanSVM/Compiler/Lower.lean; git diff --stat
+          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; head -c 6000 ../o.txt
