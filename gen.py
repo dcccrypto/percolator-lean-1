@@ -2,6 +2,7 @@
 import random, sys
 seed, count, mod, out, cases = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
 R = random.Random(seed)
+BIG = len(sys.argv) > 6  # big buffers, buffers in loops, pointers given back by helpers or kept in memory
 DEC = """termination_by k.toNat
 decreasing_by
   all_goals
@@ -38,7 +39,7 @@ def expr(c, d=0):
     if k < 9:
         return f'({a} {R.choice(["+", "-", "*", "&&&", "|||", "^^^", "+", "-", "+"])} {expr(c, d + 1)})'
     if k == 9: return f'({a} {R.choice(["<<<", ">>>"])} {R.randrange(0, 64)})'
-    if k == 10: return f'({a} {R.choice(["/", "%"])} ({expr(c, d + 1)} ||| {R.choice([1, 8, 255])}))'
+    if k == 10: return f'({a} {R.choice(["/", "%"])} ({expr(c, d + 1)} ||| ({R.choice([1, 8, 255])} : UInt64)))'
     if k == 11: return f'({a}.to{R.choice(["UInt8", "UInt16", "UInt32"])}.toUInt64)'
     if k == 12: return f'(if {cond(c, d + 1)} then {a} else {expr(c, d + 1)})'
     if k == 13: return f'(min {a} {expr(c, d + 1)})'
@@ -96,7 +97,7 @@ def store(c, ind):
 def biggest(c): return max(r[1] for r in c.regs)
 def fits(c, h): return all(x == 'u' or x <= biggest(c) for x in h[1])
 def call(c, ind, unit=False):
-    hs = [h for h in c.helpers if (h[2] == 'Unit') == unit and fits(c, h)]
+    hs = [h for h in c.helpers if (h[2] == 'Unit') == unit and not h[2].startswith('Ptr') and fits(c, h)]
     if not hs: return None
     name, sig, ret = R.choice(hs)
     args = ' '.join(f'({expr(c, 1)})' if s == 'u' else place(c, s) for s in sig)
@@ -126,7 +127,30 @@ def block(c, ind, n, tail=None):  # n statements, then what the block gives
         r = R.random()
         s += t or (store(c, ind) if r < .6 else f'{ind}SolanaM.require {simple(c)} {R.randrange(1, 90)}\n' if r < .7 else f'{ind}pure ()\n' if r < .97 else f'{ind}SolanaM.fail {R.randrange(1, 90)}\n')
     return s
+def bigstmt(c, ind):
+    f = c.p.fresh; k = R.randrange(10)
+    st = [r for r in c.regs if r[2] == 'stack']
+    if k < 4:
+        z = R.choice([8, 16, 24, 40, 64, 200, 512, 1024, 2048, 4096, 8192]); b = f('b')
+        t = f'{ind}let {b} ← stackAlloc {z}\n'; c.regs.append((b, z, 'stack'))
+        if R.random() < .7: t += f'{ind}storeU64 ({b} + {8 * R.randrange(0, z // 8)}) 0 {expr(c)}\n'
+        return t
+    if k < 8 and st:  # a pointer kept in a buffer, perhaps moved by a copy, then used
+        h = R.choice(st); q = f('q'); x = R.choice(c.regs); o = 8 * R.randrange(0, h[1] // 8)
+        t = f'{ind}storeU64 ({h[0]} + {o}) 0 {x[0]}\n'
+        if R.random() < .3: t += store(c, ind)
+        if R.random() < .4:
+            g = R.choice(st); u = 8 * R.randrange(0, g[1] // 8)
+            t += f'{ind}memcpy ({g[0]} + {u}) ({h[0]} + {o}) (8 : UInt64)\n'; h, o = g, u
+        t += f'{ind}let {q} ← loadU64 ({h[0]} + {o})\n'; c.regs.append((q, x[1], x[2] if x[2] == 'acc' else 'ptr')); return t
+    ps = [h for h in c.helpers if h[2].startswith('Ptr') and fits(c, h)]
+    if ps:
+        name, sig, ret = R.choice(ps); q = f('q')
+        args = ' '.join(f'({expr(c, 1)})' if s == 'u' else place(c, s) for s in sig)
+        c.regs.append((q, int(ret[3:]), 'ptr')); return f'{ind}let {q} ← {name} {args}\n'
+    return load(c, ind)
 def stmt(c, ind):
+    if BIG and c.depth < 3 and R.random() < .22: return bigstmt(c, ind)
     k = R.randrange(100)
     f = c.p.fresh
     if k < 14: return load(c, ind)
@@ -183,7 +207,7 @@ def buf40(c):
         if k == 'stack' and s >= 40: return b
 def helper(p, i, lower):
     sig = R.choice([['u'], ['u', 'u'], [32], [32, 'u'], [64, 'u', 'u'], [16, 16, 'u']])
-    ret = R.choice(['UInt64', 'UInt64', 'Unit', 'Unit', 'Bool', 'Pair'])
+    ret = R.choice(['UInt64', 'UInt64', 'Unit', 'Unit', 'Bool', 'Pair'] + ['Ptr'] * (3 * BIG))
     ps, regs, vs = [], [], []
     for j, s in enumerate(sig):
         if s == 'u': ps.append(f'(x{j} : UInt64)'); vs.append(f'x{j}')
@@ -191,14 +215,20 @@ def helper(p, i, lower):
     name = f'{p.name}_h{i}'
     body = ''
     if R.random() < .45 or not regs:
-        s = R.choice([8, 16, 32, 64]); body += f'  let b0 ← stackAlloc {s}\n'; regs.append(('b0', s, 'stack'))
+        s = R.choice([8, 16, 32, 64] + [256, 1000, 2048, 4096, 8192] * BIG); body += f'  let b0 ← stackAlloc {s}\n'; regs.append(('b0', s, 'stack'))
         if R.random() < .5 and vs: body += f'  storeU64 b0 0 {vs[0]}\n'
     c = Ctx(p, regs, vs, 1, lower)
     if ret == 'Unit': body += block(c, '  ', R.randrange(0, 4), 'unit')
     elif ret == 'Pair': body += block(c, '  ', R.randrange(0, 4), 'pair')
+    elif ret == 'Ptr':
+        body += block(c, '  ', R.randrange(0, 4)); g = R.choice([r for r in c.regs if r[1] >= 8]); n = min(64, g[1]); ret = f'Ptr{n}'
+        if R.random() < .3 and len(c.regs) > 1:
+            g2 = R.choice([r for r in c.regs if r[1] >= 8]); n = min(n, g2[1]); ret = f'Ptr{n}'
+            body += f'  if {simple(c)} then\n    return {g[0]}\n  else\n    return {g2[0]}\n'
+        else: body += f'  return {g[0]}\n'
     elif ret == 'Bool': body += block(c, '  ', R.randrange(0, 4)) + f'  return {simple(c)}\n'
     else: body += block(c, '  ', R.randrange(1, 5), 'u64')
-    ty = {'Pair': '(UInt64 × UInt64)'}.get(ret, ret)
+    ty = 'Ptr' if ret.startswith('Ptr') else {'Pair': '(UInt64 × UInt64)'}.get(ret, ret)
     p.defs.append(f'@[noinline] def {name} {" ".join(ps)} : SolanaM {ty} := do\n{body}')
     return (name, sig, ret)
 def loop(p, i, lower):
@@ -209,7 +239,7 @@ def loop(p, i, lower):
     if step == 'p0 + 8': pass
     p.defs.append(f'def {name}_go (p0 : Ptr) (x0 k a : UInt64) : SolanaM UInt64 := do\n  if h : k = 0 then\n    return a\n  else\n{body}    {name}_go ({step}) {expr(c)} (k - 1) {expr(c)}\n{DEC}')
     # 64 bytes stay in reach of eight steps of 8 bytes: the caller gives 128
-    p.defs.append(f'@[{R.choice(["inline", "noinline"])}] def {name} (p0 : Ptr) (x0 n : UInt64) : SolanaM UInt64 :=\n  {name}_go p0 x0 (n &&& {R.choice([1, 3, 7])}) 0\n')
+    p.defs.append(f'@[{R.choice(["inline", "noinline"])}] def {name} (p0 : Ptr) (x0 n : UInt64) : SolanaM UInt64 :=\n  {name}_go p0 x0 (n &&& {R.choice([1, 3, 7] + [15, 31, 63] * BIG) if step == 'p0' else R.choice([1, 3, 7])}) 0\n')
     return (name, [128, 'u', 'u'], 'UInt64')
 def program(name):
     p = P(name); hs = []
@@ -220,7 +250,7 @@ def program(name):
     s += f'  let d := acc + ABI.accDataOffset\n  let e := acc2 + ABI.accDataOffset\n'
     c = Ctx(p, [('d', 256, 'acc'), ('e', 256, 'acc')], [], 0, hs)
     for j in range(R.choice([0, 1, 1, 2, 3])):
-        z = R.choice([8, 16, 32, 40, 64, 128]); s += f'  let b{j} ← stackAlloc {z}\n'; c.regs.append((f'b{j}', z, 'stack'))
+        z = R.choice([8, 16, 32, 40, 64, 128] + [512, 1000, 4096] * BIG); s += f'  let b{j} ← stackAlloc {z}\n'; c.regs.append((f'b{j}', z, 'stack'))
     for j in range(2): s += load(c, '  ')
     for j in range(R.randrange(3, 11)): s += stmt(c, '  ')
     vs = c.vars[-6:]

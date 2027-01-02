@@ -4,7 +4,7 @@ set -uo pipefail; R=$PWD; cd svm; mkdir -p Gen $R/res; end=$(( $(date +%s) + MIN
 work() { w=$1; k=0; o=$R/res/o$w.txt
   while [ "$(date +%s)" -lt $end ]; do
     s=$(( EPOCH * 1000000 + $2 * 10000 + w * 1000 + k )); b=B$s; d=$R/w$w; rm -rf $d; mkdir -p $d
-    python3 $R/kit/gen.py $s 40 $b $d/$b.lean $d/cases
+    python3 $R/kit/gen.py $s 40 $b $d/$b.lean $d/cases ${BIG:-}
     if timeout 400 lake env lean -o .lake/build/lib/lean/Gen/$b.olean $d/$b.lean > $d/e.txt 2>&1; then
       timeout 900 .lake/build/bin/lane Gen.$b $d/$b.lean.names $d/cases $d > $d/log 2> $d/err || echo "RC $? batch $s $(tail -c 300 $d/err)" >> $o
       echo "BATCH $s" >> $o; timeout 300 $R/diff $d/log $d/cases $d > $d/sum 2>&1 || echo "RC $? diff $s" >> $o

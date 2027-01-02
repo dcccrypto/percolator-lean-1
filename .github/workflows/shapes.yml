@@ -1,7 +1,7 @@
 name: shapes
-on: { push: { branches: ["ci/shapes-0102"] } }
+on: { push: { branches: ["ci/shapes-0102b"] } }
 permissions: { contents: read, actions: read }
-env: { GH_TOKEN: "${{ github.token }}", EPOCH: "1" }
+env: { GH_TOKEN: "${{ github.token }}", EPOCH: "2", BIG: "big" }
 jobs:
   diff:
     runs-on: ubuntu-latest
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
-      matrix: { job: [1, 2, 3, 4, 5, 6, 7, 8], plant: [0], include: [ { job: 90, plant: 1 } ] }
+      matrix: { job: [1, 2, 3, 4, 5, 6], plant: [0] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: kit }
