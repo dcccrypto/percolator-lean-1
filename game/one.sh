@@ -12,8 +12,9 @@ cargo +1.97.1 test --release --no-run 2>&1 | tail -2
 B=$PWD/$(ls -t target/release/deps/svm_runner-* | grep -v '\.d$' | head -1)
 export CARGO_MANIFEST_DIR=$PWD MINUTES=${MINUTES:-20}
 for i in 1 2 3 4; do
-  # four players, each with five fresh starts of at most 400 games; the clean ones play until the time is over
-  if [ "$V" = v0 ] || [ "$V" = v9 ]; then export TRIES=1 GAMES=1000000; else export TRIES=5 GAMES=400; fi
+  # four players, each with five fresh starts of at most 400 games and 15 minutes, every start with its own clock;
+  # the clean ones play one start of 20 minutes
+  if [ "$V" = v0 ] || [ "$V" = v9 ]; then export TRIES=1 GAMES=1000000; else export TRIES=5 GAMES=400 MINUTES=15; fi
   SEED=$((i * 10000000 + 1)) "$B" play_all_tests::play_find --exact --test-threads 1 --nocapture > "$OUT/find$i.txt" 2>&1 &
 done
 wait
