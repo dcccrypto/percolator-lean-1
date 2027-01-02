@@ -2149,6 +2149,7 @@ impl Game {
 impl Game {
     fn collect_all(&mut self, d: usize) { let ix = self.rew_ix(d, 5, 0, 0, 0); let _ = self.send(vec![ix], &[]); }
     fn sell_last(&mut self, d: usize) {
+        self.collect_all(d);
         let none: [Keypair; 0] = [];
             // the auction sells what is left, to one bidder with one atom if need be
             if word(&self.w, self.ds[d].rew.cfg.pubkey(), 296) > 0 {
