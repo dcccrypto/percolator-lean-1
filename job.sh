@@ -1,5 +1,5 @@
 #!/bin/bash
-# job.sh svm | perc | core I N
+# job.sh svm TARGET... | perc | core I N
 set -o pipefail
 K=$(cd "$(dirname "$0")" && pwd); W=$K/w; mkdir -p $W/out; export PATH=$HOME/.elan/bin:$PATH
 elan toolchain install leanprover/lean4:v4.36.0 >/dev/null 2>&1
@@ -17,7 +17,7 @@ X
   chmod +x $T/bin/lean
   if [ $1 = svm ]; then R=aeyakovenko/lean-svm; C=d17f02788cf43f42e32dea65611c64234e424b65; else R=aeyakovenko/percolator-lean; C=0135f5c79c61e004714d6f171051e82513ccda84; fi
   git clone -q https://github.com/$R $W/src && cd $W/src && git checkout -q $C || exit 1
-  if [ $1 = svm ]; then lake build 2>&1 | tail -40 > $W/out/build.txt; else lake build Percolator lean-svm:lean-svm 2>&1 | tail -40 > $W/out/build.txt; fi; echo "rc $?" >> $W/out/build.txt
+  if [ $1 = svm ]; then export LEAN_NUM_THREADS=2; timeout 320m lake build ${@:2} 2>&1 | tail -60 > $W/out/build.txt; else lake build Percolator lean-svm:lean-svm 2>&1 | tail -40 > $W/out/build.txt; fi; echo "rc $?" >> $W/out/build.txt
   find . -name '*.olean' | sed 's,.*/lib/lean/,,' | sort > $W/out/oleans.txt
   find . -name '*.lean' -not -path './.lake/build/*' | sort > $W/out/sources.txt;;
 core)

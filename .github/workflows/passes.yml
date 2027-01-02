@@ -7,14 +7,14 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      matrix: { a: ["svm", "perc", "core 0 8", "core 1 8", "core 2 8", "core 3 8", "core 4 8", "core 5 8", "core 6 8", "core 7 8"] }
+      matrix: { a: ["svm LeanSVM lean-svm", "svm Examples", "svm Tests"] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: |
           curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+          sudo fallocate -l 30G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
       - run: bash job.sh ${{ matrix.a }}
       - name: seal
         if: always()
