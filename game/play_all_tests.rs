@@ -88,7 +88,7 @@ struct Gov { gov: Address, inc: Address, realm: Address, coin: Address, vault: A
 
 struct Game { w: World, ds: Vec<Dx>, cur: usize, bp: Address, rw: Address, men: Vec<Staker>, g: Gov, all: Vec<Address>,
     /// Shares times slots of each receipt in each epoch, counted from outside.
-    held: BTreeMap<(Address, u64), u128>, keeper: bool, seed: u64, swapped: Option<String>, swaps: u64,
+    held: BTreeMap<(Address, u64), u128>, keeper: bool, seed: u64, swapped: Option<String>, swaps: u64, spare: BTreeMap<String, u64>, next: Option<(usize, usize)>,
     tally: BTreeMap<String, (u64, u64)>, notes: Vec<(String, String)>, log: Vec<String>, earned: i128, quote: [i128; 2], buffers: BTreeMap<Address, u64>, other: Option<Address>, debts: [i128; 2], claimed: i128, ids: BTreeMap<Address, u64>, burns: bool, coin_rewards: bool }
 
 fn word(w: &World, k: Address, at: usize) -> u64 {
@@ -162,6 +162,16 @@ fn long_step(w: &World, m: Address, price: u64) -> i128 {
     moved - owed.signum() * funding
 }
 
+/// Nothing, or next to nothing.
+fn crumb(r: &mut Rng) -> u64 { let most = r.one(&[1u64, 100, 10_000]); r.below(most) }
+
+/// True if a vault holds another surplus than the gifts so far. Only a step with a swapped account can add a gift.
+fn surplus(spare: &mut BTreeMap<String, u64>, swapped: bool, what: String, over: u64) -> bool {
+    let was = spare.entry(what).or_default();
+    if swapped && over > *was { *was = over; }
+    over != *was
+}
+
 impl Game {
     fn new(seed: u64) -> Game {
         seed_keys(seed);
@@ -219,7 +229,7 @@ impl Game {
         let g = Gov { gov, inc, realm: realm.pubkey(), coin, vault, auth, cfg: cfg.pubkey(), targets, props: vec![], epochs: vec![],
             supply, len, genesis };
         let mut game = Game { w, ds, cur: 1, bp, rw, men, g, all: vec![], held: BTreeMap::new(), keeper: r.below(2) == 0, seed,
-            swapped: None, swaps: 0, tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, ids: BTreeMap::new(), burns: false, coin_rewards };
+            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, ids: BTreeMap::new(), burns: false, coin_rewards };
         if let Ok(k) = std::env::var("KEEPER") { game.keeper = k == "1"; }
         for i in 0..5 { let x = coins(&game.w, game.men[i].coin); let ix = game.lock_ix(i, x - x / 50); let s = [game.men[i].kp.insecure_clone(), game.men[i].escrow.insecure_clone()]; game.send(vec![ix], &s).unwrap(); }
         for d in 0..2 { for m in game.ds[d].markets.clone() { let id = game.w.of_market(m, "marketId"); game.ids.insert(m, id); } }
@@ -854,6 +864,20 @@ impl Game {
         closed
     }
 
+    /// What closing the broken trader `a` would take out of the bankruptcy buffer of `m`, had it enough. Nothing is kept.
+    fn loss_of(&mut self, m: Address, a: usize) -> Option<u64> {
+        let pfl = self.owner(a).pfl;
+        let keys: Vec<Address> = self.w.markets.iter().chain(self.w.portfolios.iter()).copied().chain([self.w.vault]).collect();
+        let saved: Vec<_> = keys.iter().map(|k| (*k, self.w.svm.get_account(k))).collect();
+        self.w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, 1 << 50);
+        let has = self.w.of_market(m, "bankruptcyBuffer");
+        let _ = self.send(vec![self.w.whole_portfolio_ix(vec![10], pfl)], &[]);
+        let done = self.send(vec![self.w.whole_portfolio_ix(vec![12], pfl)], &[]);
+        let left = self.w.of_market(m, "bankruptcyBuffer");
+        for (k, x) in saved { if let Some(x) = x { self.w.svm.set_account(k, x).unwrap(); } }
+        done.ok().map(|_| has.saturating_sub(left))
+    }
+
     fn core_step(&mut self, r: &mut Rng, d: usize, step: u64) -> Option<Step> {
         let n = self.ds[d].men.len() as u64;
         let markets = self.w.markets.clone();
@@ -862,6 +886,7 @@ impl Game {
         let (mut a, b) = (r.below(n) as usize, r.below(n) as usize);
         let honest: Vec<bool> = self.ds[d].men.iter().map(|m| m.honest).collect();
         let plain = |g: &Game, i: usize| g.ds[d].men[i].kind == Kind::Plain || !honest[i];
+        let whale = (env("WHALE", 1) == 1 && !self.keeper && self.seed % 3 == 0).then(|| (self.seed / 3 % n) as usize);
         let was: Vec<bool> = markets.iter().map(|m| self.w.of_market(*m, "status") == ACTIVE).collect();
         let mut s = Step { what: String::new(), done: Ok((0, 0)), d, kind: "", touched: vec![], steps: vec![], loss_ok: vec![0; n as usize], gain_ok: 0, ended: false };
         let mut k = r.below(120); let _ = step;
@@ -881,11 +906,38 @@ impl Game {
                 k = if self.w.of_market(m, "status") == RESOLVED { 95 } else { r.one(&[55, 59, 87, 87, 93]) };
             }
         }
-        let segment = Rng::new(self.seed, 1_000_000 + step / 150).below(6); // up, down, still, jumps up, jumps down, stop
+        let segment = if whale.is_some() { [0, 1, 3, 4][Rng::new(self.seed, 1_000_000 + step / 600).below(4) as usize] } else { Rng::new(self.seed, 1_000_000 + step / 150).below(6) };
+        let mut full = false;
+        if let Some(w) = whale {
+            if let Some((_, x)) = self.next.filter(|x| x.0 == d) { self.next = None; a = x; k = 59; }
+            else if take { take = false; k = 59; }
+            else if !weak.is_empty() && r.below(3) == 0 {
+                // somebody fills the buffer up to a little more than the loss that is coming
+                let x = r.one(&weak);
+                let held = self.w.markets_of(self.owner(x).pfl);
+                if !held.is_empty() {
+                    let m = r.one(&held);
+                    if let Some(loss) = self.loss_of(m, x) {
+                        let has = self.w.of_market(m, "bankruptcyBuffer");
+                        if loss < has { if r.below(2) == 0 { self.next = Some((d, x)); } else { k = 40; } }
+                        else if loss > 0 {
+                            self.next = Some((d, x));
+                            let gift = loss - has + 1 + crumb(r);
+                            self.w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, gift);
+                            self.tally.entry("buffer filled up to the loss".into()).or_default().0 += 1;
+                            (s.kind, s.what) = ("donate", format!("donate op{DEPOSIT_BANKRUPTCY_BUFFER} {gift}"));
+                            return Some(s);
+                        }
+                    }
+                }
+            }
+            else { match r.below(6) { 0 | 1 if plain(self, w) => { k = 0; full = true; } 2 => k = 40, _ => {} } }
+        } // up, down, still, jumps up, jumps down, stop
         match k {
             0..=17 => {
                 let can: Vec<usize> = (0..n as usize).filter(|i| plain(self, *i)).collect();
-                let (a, b) = (r.one(&can), r.one(&can));
+                let (mut a, mut b) = (r.one(&can), r.one(&can));
+                if let (true, Some(w)) = (full, whale) { m = markets[0]; let other = if a == w { b } else { a }; (a, b) = if matches!(segment, 1 | 4) { (w, other) } else { (other, w) }; }
                 if a == b { return None; }
                 if Some(m) == own && (honest[a] || honest[b]) { m = markets[0]; }
                 let mark = self.w.of_market(m, "markPrice");
@@ -893,7 +945,7 @@ impl Game {
                 let free = [a, b].map(|i| self.w.of_portfolio(self.owner(i).pfl, "capital")).into_iter().min().unwrap();
                 let im = self.w.of_market(m, "imBps");
                 let most = (free as u128 * 10_000 / im as u128 * U as u128 / mark as u128) as u64;
-                let size = if r.below(3) == 0 { r.size() } else { mul(most, 50 + r.below(50), 100) }.max(1);
+                let size = if whale.is_some() && !full { 1 + crumb(r) } else if r.below(3) == 0 { r.size() } else { mul(most, 50 + r.below(50), 100) }.max(1);
                 let mut o = Order { price, ..Order::of(m, size) };
                 o.buyer_only_reduces = r.below(12) == 0;
                 o.seller_only_reduces = r.below(12) == 0;
@@ -920,7 +972,7 @@ impl Game {
                 let gap = mark * (if honest[a] { 40 + r.below(260) } else { r.below(490) }) / 10_000;
                 let limit = if buys { mark + gap } else { (mark - gap).max(1) };
                 let free = [a, b].map(|i| self.w.of_portfolio(self.owner(i).pfl, "capital")).into_iter().min().unwrap();
-                let size = if r.below(2) == 0 { r.size() } else { (free as u128 * U as u128 * (1 + r.below(9)) as u128 / mark as u128) as u64 }.max(1);
+                let size = if whale.is_some() { 1 + crumb(r) } else if r.below(2) == 0 { r.size() } else { (free as u128 * U as u128 * (1 + r.below(9)) as u128 / mark as u128) as u64 }.max(1);
                 let mut asks = vec![Ask { mkt: m, buys, units: size, limit, only_reduces: r.below(12) == 0 }];
                 if kind != Kind::Bad && markets.len() > 1 && r.below(4) == 0 {
                     let m2 = r.one(&markets);
@@ -1192,7 +1244,7 @@ impl Game {
                 .map(|p| w.of_portfolio(*p, "capital") + w.of_portfolio(*p, "totalLockedMm")).sum();
             let pots: u64 = x.markets.iter().flat_map(|m| ["realizedPool", "crossMarginBuffer", "rewardAccrued", "bankruptcyBuffer"].map(|n| mark(*m, n))).sum();
             let vault = coins(w, x.vault);
-            if vault < money + pots || (vault != money + pots && self.swaps == 0) { out.push(("VAULT", format!("dex {d}: {vault} in the vault, {} in the books", money + pots))); }
+            if vault < money + pots || surplus(&mut self.spare, self.swapped.is_some(), format!("dex {d}"), vault - (money + pots)) { out.push(("VAULT", format!("dex {d}: {vault} in the vault, {} in the books", money + pots))); }
             for m in &x.markets { if mark(*m, "status") == ACTIVE && mark(*m, "oiLong") != mark(*m, "oiShort") { out.push(("SIDES", format!("dex {d}: longs are not shorts"))); } }
             let c = x.rew.cfg.pubkey();
             let owed = word(w, c, 296) + word(w, c, 312);
@@ -1200,7 +1252,7 @@ impl Game {
             if has < owed { out.push(("REWARD", format!("dex {d}: {has} in the quote vault, {owed} owed"))); }
             let bids = if word(w, c, 296) > 0 { x.rew.epochs.last().map_or(0, |e| word(w, e.pubkey(), 64)) } else { 0 };
             let has = coins(w, x.rew.escrow);
-            if has < bids || (has != bids && self.swaps == 0) { out.push(("ESCROW", format!("dex {d}: {has} in the escrow, {bids} bid"))); }
+            if has < bids || surplus(&mut self.spare, self.swapped.is_some(), format!("bids {d}"), has - bids) { out.push(("ESCROW", format!("dex {d}: {has} in the escrow, {bids} bid"))); }
             // whoever bid in an epoch that is settled finds the money for it
             let due: u64 = x.rew.bids.iter().filter(|b| b.open).filter_map(|b| { let e = x.rew.epochs[b.epoch].pubkey();
                 (w.data(e)[4] == 1).then(|| mul(word(w, e, 48), word(w, b.key.pubkey(), 112), word(w, e, 56) + word(w, e, 64))) }).sum();
@@ -1221,7 +1273,7 @@ impl Game {
         let (w, g) = (&self.w, &self.g);
         let locked: u64 = self.men.iter().map(|m| word(w, m.escrow.pubkey(), 72)).sum();
         let has = coins(w, g.vault);
-        if has < locked || (has != locked && self.swaps == 0) { out.push(("VOTE VAULT", format!("{has} coins in the vault, {locked} in the escrows"))); }
+        if has < locked || surplus(&mut self.spare, self.swapped.is_some(), "votes".into(), has - locked) { out.push(("VOTE VAULT", format!("{has} coins in the vault, {locked} in the escrows"))); }
         for (i, p) in g.props.iter().enumerate() {
             let passed = w.svm.get_account(&p.key).filter(|a| a.data.len() == 144).map_or(0, |a| a.data[4]);
             let (end, yes) = (word(w, p.key, 120), word(w, p.key, 136));
@@ -2125,7 +2177,8 @@ impl Game {
             self.try_close(if may { "proposal" } else { "proposal that passed" }, ix, &none, k, may);
         }
         let has = coins(&self.w, self.g.vault);
-        if has > 0 { self.note("COINS LEFT", format!("{has}")); }
+        let gift = self.spare.get("votes").copied().unwrap_or(0);
+        if has != gift { self.note("COINS LEFT", format!("{has}, sent in by swapped calls {gift}")); }
     }
 
     /// The creator makes a market once more at the address of a closed one, with the same terms. Nobody's old account may
