@@ -1,0 +1,11 @@
+name = "percolator-lean"
+version = "0.1.0"
+defaultTargets = ["Percolator"]
+
+[[require]]
+name = "lean-svm"
+git = "https://github.com/aeyakovenko/lean-svm.git"
+rev = "2db81bbf025d35e0640716f55885bee1deaff9a3"
+
+[[lean_lib]]
+name = "Percolator"

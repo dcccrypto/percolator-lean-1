@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/aeyakovenko/lean-svm.git",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "2db81bbf025d35e0640716f55885bee1deaff9a3",
+   "name": "«lean-svm»",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "2db81bbf025d35e0640716f55885bee1deaff9a3",
+   "inherited": false,
+   "configFile": "lakefile.toml"}],
+ "name": "«percolator-lean»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}
