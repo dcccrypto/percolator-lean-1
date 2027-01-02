@@ -7,16 +7,22 @@ jobs:
     timeout-minutes: 90
     steps:
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: git clone -q https://github.com/dcccrypto/lean-svm.git svm && cd svm && git checkout -q 91e05070e7baeef04264452cb9c862ebf55e77a8
+      - run: git clone -q https://github.com/dcccrypto/lean-svm.git svm && cd svm && git checkout -q 0b4521231e0d3ab82ca4440a24a3715bd8054ecf
       - run: cd svm && lake build --wfail LeanSVM.Compiler.JoinOrderTest 2>&1 | tail -40; test ${PIPESTATUS[0]} = 0
       - name: the test fails with the old names
         if: always()
         run: |
-          cd svm && git checkout -q be8ff495 -- LeanSVM/Compiler/ReplayExplain.lean
-          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; head -c 6000 ../o.txt
+          cd svm && git checkout -q $(git merge-base HEAD origin/main) -- LeanSVM/Compiler/ReplayExplain.lean
+          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; grep -A12 '^error' ../o.txt | head -c 3000
       - name: the test fails without the order
         if: always()
         run: |
-          cd svm && git checkout -q 91e05070e7baeef04264452cb9c862ebf55e77a8 -- LeanSVM/Compiler/ReplayExplain.lean
+          cd svm && git checkout -q 0b4521231e0d3ab82ca4440a24a3715bd8054ecf -- LeanSVM/Compiler/ReplayExplain.lean
           sed -i 's/(lookupDecl? env name).map JoinOrder.orderDecl/lookupDecl? env name/' LeanSVM/Compiler/Lower.lean; git diff --stat
-          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; head -c 6000 ../o.txt
+          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; grep -A12 '^error' ../o.txt | head -c 3000
+      - name: the test fails without the fix for repeated numbers
+        if: always()
+        run: |
+          cd svm && git checkout -q . && git checkout -q 0b4521231e0d3ab82ca4440a24a3715bd8054ecf -- LeanSVM/Compiler/ReplayExplain.lean
+          sed -i 's/orderCode jps (bindNew u ps) jb/orderCode jps u jb/; s/orderCode os (bindNew u ps) jb/orderCode os u jb/; s/ps jb e.vars (bindNew u ps)/ps jb e.vars u/' LeanSVM/Compiler/LowerJoinOrder.lean; git diff --stat
+          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; grep -A12 '^error' ../o.txt | head -c 3000
