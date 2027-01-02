@@ -1,1 +1,0 @@
-cd svm; . ../kit/lb.sh LeanSVM.Compiler.DataLenBoundsNeutral LeanSVM.Compiler.DataLenBoundsVCTest LeanSVM.Compiler.DataLenBoundsCpiTest LeanSVM.Compiler.DataLenBoundsIxTest LeanSVM.Compiler.DataLenBoundsSpanTest; exit $rc

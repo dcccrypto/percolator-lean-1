@@ -1,5 +1,5 @@
-name: parts
-on: { push: { branches: ["ci/part-0102"] } }
+name: one
+on: { push: { branches: ["ci/one-0102"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
