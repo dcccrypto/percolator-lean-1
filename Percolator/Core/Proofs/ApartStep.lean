@@ -275,7 +275,9 @@ theorem vault_stays {dep : Deployment} {b : Pubkey} {c c' : Chain} {e : TxEntry}
     tokens c (vaultOf c b) ≤ tokens c' (vaultOf c b) := by
   have money := HistoryMoneyAll.vaults_cover opsStep reached
   have does := (money_entry opsStep HistoryMoneyAll.opMoney_all reached money one).2
-  obtain ⟨mine, -, gained, -⟩ := does.books b is onlyIt (money.safe b is onlyIt)
+  obtain ⟨-, ⟨mine, -, gained, -⟩ | ⟨-, more⟩⟩ := does.books b is onlyIt (money.safe b is onlyIt)
+  rotate_left
+  · exact more
   have owed : ∀ r, owedBy c' dep.progId b r = owedBy c dep.progId b r := by
     intro r
     by_cases record : OfDex c dep.progId b r ∨ OfDex c' dep.progId b r

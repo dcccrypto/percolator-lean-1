@@ -139,14 +139,13 @@ theorem pay_step {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {dep : De
       exact Nat.le_add_right _ _
     rw [only _ (by simp [notRecord, notSrc, isDst])]
     exact Nat.le_refl _
-  have owed : ∀ k, owedBy d.after d.pid x k ≤ owedBy d.c d.pid x k := by
+  have owed : ∀ k, owedBy d.after d.pid x k = owedBy d.c d.pid x k := by
     intro k
     by_cases member : k ∈ [record, src, dst]
     rotate_left
-    · exact Nat.le_of_eq (owedBy_same (d.after_of_onlyChanges ok only member))
+    · exact owedBy_same (d.after_of_onlyChanges ok only member)
     rcases List.mem_cons.mp member with rfl | member
     · rw [(elsewhere x mine).1, (elsewhere x mine).2]
-      exact Nat.le_refl _
     have long : (d.after.acctOrEmpty k).data.size = 165 ∨ (d.after.acctOrEmpty k).data.size = 0 := by
       rw [d.after_eq ok]
       rcases removed d.c d.committed k with eq | gone
@@ -154,9 +153,9 @@ theorem pay_step {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {dep : De
         exact .inl (size k member).2
       · exact .inr gone.2.1
     rw [owedBy_size (by rcases long with e | e <;> rw [e] <;> decide)
-      (by rcases long with e | e <;> rw [e] <;> decide)]
-    exact Nat.zero_le _
-  exact ⟨[], List.nodup_nil, Nat.add_le_add_left more 0, fun k _ => owed k, same⟩
+      (by rcases long with e | e <;> rw [e] <;> decide),
+      owedBy_size (by rw [(size k member).1]; decide) (by rw [(size k member).1]; decide)]
+  exact ⟨same, .inr ⟨owed, more⟩⟩
 
 /-! ### The operations -/
 

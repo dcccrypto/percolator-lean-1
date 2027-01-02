@@ -191,17 +191,10 @@ theorem claimResolved : OpMoney IxOp.claimResolved := by
         ⟨pflIs.2.1, pflIs.2.2.1, pflIs.2.2.2, pflDex.trans home⟩
       exact ⟨(owedBy_portfolio before).trans (ite_eq_right mine), (owedBy_portfolio after).trans (ite_eq_right mine)⟩
   have kept := call.after_of_onlyChanges done only out
-  refine ⟨[call.mkt.key, call.pfl.key], once, ?_, fun k apart => ?_, sameVault_refl kept⟩
-  · have zero : owedByAll call.after call.pid x [call.mkt.key, call.pfl.key] = 0 := by
-      simp [owedByAll, (nothing call.mkt.key (by simp)).2, (nothing call.pfl.key (by simp)).2]
-    have held : tokens call.after vault = tokens call.c vault := by
-      unfold tokens
-      rw [kept]
-    change owedByAll call.after call.pid x _ + tokens call.c vault ≤
-      owedByAll call.c call.pid x _ + tokens call.after vault
-    rw [zero, held]
-    omega
-  · exact Nat.le_of_eq (owedBy_same (call.after_of_onlyChanges done only apart))
+  refine ⟨sameVault_refl kept, .inr ⟨fun k => ?_, Nat.le_of_eq (by unfold tokens; rw [kept])⟩⟩
+  by_cases member : k ∈ [call.mkt.key, call.pfl.key]
+  · exact (nothing k member).2.trans (nothing k member).1.symm
+  · exact owedBy_same (call.after_of_onlyChanges done only member)
 
 theorem setPortfolioMatcher : OpMoney IxOp.setPortfolioMatcher := by
   refine opMoney_of_handler Percolator.Core.itself ?_
@@ -233,8 +226,7 @@ theorem setPortfolioMatcher : OpMoney IxOp.setPortfolioMatcher := by
     change (if _ then call.pfl.after.capital.toNat + call.pfl.after.totalLockedMm.toNat else 0) =
       (if _ then call.pfl.before.capital.toNat + call.pfl.before.totalLockedMm.toNat else 0)
     rw [capital, locked]
-  refine ⟨[], List.nodup_nil, ?_, fun k _ => Nat.le_of_eq (owed k), sameVault_refl kept⟩
-  exact Nat.le_of_eq (by rw [held]; rfl)
+  exact ⟨sameVault_refl kept, .inr ⟨owed, Nat.le_of_eq held.symm⟩⟩
 
 /-- A closed record sends its SOL to an account that may be the vault; it stays the same token account. -/
 private theorem vault_paid {a b : ChainAcct} (same : b = { a with lamports := b.lamports })

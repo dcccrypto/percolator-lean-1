@@ -129,23 +129,40 @@ theorem initDex : OpMoney IxOp.initDex := by
     have same : SameVault (d.c.acctOrEmpty (vaultOf d.c x)) (d.committed.acctOrEmpty (vaultOf d.c x)) :=
       sameVault_refl kept
     have booked : Booked d.pid x (vaultOf d.c x) d.c d.committed := by
-      refine ⟨[], List.nodup_nil, Nat.le_of_eq ?_, fun k _ => Nat.le_of_eq (owed x k), same⟩
+      refine ⟨same, .inr ⟨owed x, Nat.le_of_eq ?_⟩⟩
       unfold tokens
       rw [kept]
-      rfl
     exact ⟨safe_of step numbered was old same (booked.covers old.2.2), booked⟩
   have view : dexAt d.committed d.dex.key = d.dex.after := by
     unfold dexAt
     rw [dexThere]
     rfl
+  have vaultIs : vaultOf d.committed d.dex.key = d.vault.key := by
+    unfold vaultOf
+    rw [view, asked]
+  have nothing : ∀ k, owedBy d.committed d.pid d.dex.key k = 0 := fun k => by
+    rw [owed]
+    have noMarket : ¬ MarketOf d.c d.pid d.dex.key k := fun m => fresh (numbered.markets _ _ m).1.1
+    have noPortfolio : ¬ PortfolioOf d.c d.pid d.dex.key k := fun p => fresh (numbered.portfolios _ _ p).1
+    exact (ite_eq_right noMarket).trans (ite_eq_right noPortfolio)
   refine ⟨fun x was only old => pid ▸ (both x (pid ▸ was) only (pid ▸ old)).1, fun x is new onlyIts => ?_,
-    fun x was only old => pid ▸ (both x (pid ▸ was) only (pid ▸ old)).2, fun x is new => ?_⟩
-  rotate_left
+    fun x is new => ?_, fun x was only old => pid ▸ (both x (pid ▸ was) only (pid ▸ old)).2, fun x is new => ?_⟩
+  rotate_left 2
   · rw [← pid] at is new ⊢
     obtain rfl : x = d.dex.key := Decidable.byContradiction fun ne => new (news x is ne)
     unfold VaultAtItsAddress vaultOf
     rw [view, asked]
     exact canonical
+  rotate_left
+  · rw [← pid] at is new ⊢
+    obtain rfl : x = d.dex.key := Decidable.byContradiction fun ne => new (news x is ne)
+    refine ⟨?_, nothing⟩
+    have amount : byteArrayReadU64 (tokenAccountData d.mint.key d.vault.key) 64 = 0 :=
+      word_back d.start _ _ 0 fun i small => match i, small with
+        | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+    unfold tokens
+    rw [vaultIs, vaultNow]
+    exact (ite_eq_left (.inl rfl)).trans (congrArg UInt64.toNat amount)
   rw [← pid] at is new ⊢
   have isDex : x = d.dex.key := Decidable.byContradiction fun ne => new (news x is ne)
   subst isDex
@@ -153,7 +170,6 @@ theorem initDex : OpMoney IxOp.initDex := by
       (dexAt d.committed d.dex.key).quoteMint = d.mint.key := by
     rw [view, asked]
     exact ⟨rfl, rfl⟩
-  have vaultIs : vaultOf d.committed d.dex.key = d.vault.key := keys.1
   have usable : VaultIsThere d.committed d.dex.key := by
     change IsLiveSplAccount (d.committed.acctOrEmpty (vaultOf d.committed d.dex.key)) ∧
       (d.committed.acctOrEmpty (vaultOf d.committed d.dex.key)).splMint =
@@ -173,11 +189,6 @@ theorem initDex : OpMoney IxOp.initDex := by
     rw [show byteArrayRead (tokenAccountData d.mint.key d.vault.key) 129 = 0 from zero 0 (by decide),
       zero 1 (by decide), zero 2 (by decide), zero 3 (by decide)]
     rfl
-  have nothing : ∀ k, owedBy d.committed d.pid d.dex.key k = 0 := fun k => by
-    rw [owed]
-    have noMarket : ¬ MarketOf d.c d.pid d.dex.key k := fun m => fresh (numbered.markets _ _ m).1.1
-    have noPortfolio : ¬ PortfolioOf d.c d.pid d.dex.key k := fun p => fresh (numbered.portfolios _ _ p).1
-    exact (ite_eq_right noMarket).trans (ite_eq_right noPortfolio)
   refine ⟨⟨usable, ?_, fun ks unique => ?_⟩, fun e isE same => ?_⟩
   · rw [vaultIs]
     exact made.stays

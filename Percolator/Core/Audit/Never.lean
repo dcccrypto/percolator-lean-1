@@ -125,14 +125,25 @@ def DexesAreApart : Prop := ∀ (dep : Deployment) (a b k j : Pubkey) (c c' : Ch
   OfDex c dep.progId b j →
   (c'.acctOrEmpty j).data = (c.acctOrEmpty j).data ∧ tokens c (vaultOf c b) ≤ tokens c' (vaultOf c b)
 
-/-- **5. What the program records rises by at most the tokens that arrived, and falls by at least the tokens that
-    left.** `mine` are the records that the step is about; no other record gains. This is about the total: that each
-    owner keeps their own capital is sentence 3 and `Headline.Untouched`. -/
+/-- **5. What the program records follows the vault to the unit.** The records that a step is about (`mine`) rise by
+    exactly the tokens that arrived, or fall by exactly the tokens that left, and no other record changes. Or no record
+    changes at all, and the vault has at least what it had: somebody sent tokens straight to it, which are nobody's.
+    So no operation loses or makes a unit, and no rounding leaves one without a record. This is about the total: that
+    each owner keeps their own capital is sentence 3 and `Headline.Untouched`. -/
 def RecordsFollowTheVault : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c c' : Chain) (e : TxEntry),
-  Next dep dex c e c' → OnlyItSigns dep (vaultOf c dex) → ∃ mine : List Pubkey, mine.Nodup ∧
-  owedByAll c' dep.progId dex mine + tokens c (vaultOf c dex) ≤
-    owedByAll c dep.progId dex mine + tokens c' (vaultOf c dex) ∧
-  ∀ k, k ∉ mine → owedBy c' dep.progId dex k ≤ owedBy c dep.progId dex k
+  Next dep dex c e c' → OnlyItSigns dep (vaultOf c dex) →
+  (∃ mine : List Pubkey, mine.Nodup ∧
+    owedByAll c' dep.progId dex mine + tokens c (vaultOf c dex) =
+      owedByAll c dep.progId dex mine + tokens c' (vaultOf c dex) ∧
+    ∀ k, k ∉ mine → owedBy c' dep.progId dex k = owedBy c dep.progId dex k) ∨
+  (∀ k, owedBy c' dep.progId dex k = owedBy c dep.progId dex k) ∧
+    tokens c (vaultOf c dex) ≤ tokens c' (vaultOf c dex)
+
+/-- **5b. A new DEX starts with nothing**: no token in its vault and nothing recorded. So with 5, at every moment the
+    vault holds what the records say, and what was sent straight to it. -/
+def ANewDexStartsWithNothing : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c c' : Chain) (e : TxEntry),
+  Reached Percolator.Core.program dep c → EntryStep dep c e c' → ¬ DexOf c dep.progId dex →
+  DexOf c' dep.progId dex → tokens c' (vaultOf c' dex) = 0 ∧ ∀ k, owedBy c' dep.progId dex k = 0
 
 /-- A position of `p` after the step is new, has turned its side, or has more units than before. -/
 def Grew (c c' : Chain) (p : Pubkey) : Prop := ∃ l' ∈ positions c' p, l'.side ≠ SIDE_FLAT ∧

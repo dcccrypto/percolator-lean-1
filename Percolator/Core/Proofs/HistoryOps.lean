@@ -87,8 +87,12 @@ theorem recordsFollowTheVault : Audit.Never.RecordsFollowTheVault := by
   obtain ⟨reached, is, one⟩ := next
   have money := HistoryMoneyAll.vaults_cover opsStep reached
   have does := (money_entry opsStep HistoryMoneyAll.opMoney_all reached money one).2
-  obtain ⟨mine, once, gained, others, -⟩ := does.books dex is only (money.safe dex is only)
-  exact ⟨mine, once, gained, others⟩
+  exact (does.books dex is only (money.safe dex is only)).2
+
+/-- **Sentence 5b of the never page.** -/
+theorem aNewDexStartsWithNothing : Audit.Never.ANewDexStartsWithNothing := fun _ dex _ _ _ reached one new is =>
+  (money_entry opsStep HistoryMoneyAll.opMoney_all reached (HistoryMoneyAll.vaults_cover opsStep reached) one).2.empty
+    dex is new
 
 /-- **Sentence 10 of the never page.** -/
 theorem everyRecordNamesARealDex : Audit.Never.EveryRecordNamesARealDex := fun _ _ _ _ reached names => by
