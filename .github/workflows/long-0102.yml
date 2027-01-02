@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 358
     strategy:
       fail-fast: false
-      matrix: { shard: [41, 42, 43, 44, 45, 46, 47, 48] }
+      matrix: { shard: [51, 52, 53, 54, 55, 56, 57, 58] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
