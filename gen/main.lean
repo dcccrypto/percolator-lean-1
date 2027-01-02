@@ -19,8 +19,8 @@ open LeanSVM.Compiler.LowerSource
 /-- What a lowered variable stands for in the source. -/
 private inductive Value where
   | word (term : String)
-  /-- A `UInt64` that the step of a loop's counter is made of. Every block writes the term itself: as a variable of the
-  block it would hide how the counter moved. -/
+  /-- In a function with a counter: the counter after one step, or the literal `1`. Every block writes the term itself:
+  as a variable of the block it would hide how the counter moved. -/
   | known (term : String)
   /-- A `UInt8`, `UInt16` or `UInt32`, held zero-extended. -/
   | narrow (bits : Nat) (term : String)
@@ -92,7 +92,7 @@ private partial def Value.held : Value → String
   | .erased => ".erased"
   | _ => ".ctor 0 []"
 
-/-- The integers in a value, as terms. -/
+/-- The integers in a value, as terms, without the `known` ones: a block takes no argument for those. -/
 private partial def Value.leaves : Value → List String
   | .word t | .narrow _ t | .bool t | .flag t _ _ | .ignored t => [t]
   | .cond t => [s!"({t})"]
@@ -601,8 +601,8 @@ private def measureVars : ReadM (List MonoVar) := do
   pure <| ((st.measure.map (·.places)).getD [] |>.filterMap (st.params[·]?)) ++
     (st.premise.bind id).toList
 
-/-- `x` as a `known` value if it is the counter after a step, or the `1` of it. The compiler computes such a value once,
-so a call in the body of the loop may come between it and the end of the loop. -/
+/-- `x` as a `known` value if it is the counter after one step, or a `1`, which may be the one of the step. The compiler
+computes such a value once, so a call in the body of the loop may come between it and the end of the loop. -/
 private def asStep (env : Env) (x : Value) : ReadM Value := do
   let st ← get
   let (.word t, some m) := (x, st.measure) | return x

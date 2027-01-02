@@ -6,7 +6,7 @@ cp ../kit/gen/$side.lean LeanSVM/Compiler/MeaningGen.lean
 l=LeanSVM.Verify.MeaningLoopTest; h=LeanSVM.Verify.StepHandlerTest; r=LeanSVM.Verify.SharedRepro; w=LeanSVM.Verify.SharedHand
 s=$SECONDS; lake build lean-svm $l $h $r $w > /tmp/b.log 2>&1 || { grep -a "error" -A12 /tmp/b.log | head -80; exit 1; }; echo "built $((SECONDS-s)) s"
 bin=.lake/build/bin/lean-svm; mkdir -p out; bad=0
-loops="$r:SharedRepro.plusOne $r:SharedRepro.minusOne $r:SharedRepro.alone $r:SharedRepro.twice $r:SharedRepro.twoArgs $r:SharedRepro.nested $r:SharedRepro.capturedOne $l:$l.plusOne $l:$l.minusOne $l:$l.sharedEntry $h:$h.marksNextEntry"
+loops="$r:SharedRepro.plusOne $r:SharedRepro.minusOne $r:SharedRepro.alone $r:SharedRepro.twice $r:SharedRepro.twoArgs $r:SharedRepro.nested $r:SharedRepro.capturedOne $l:$l.plusOne $l:$l.minusOne $l:$l.oneAlone $l:$l.plusTwice $l:$l.sharedArgs $h:$h.marksNextEntry"
 hand="$w:SharedHand.climbOnly $w:SharedHand.sinkOnly $w:SharedHand.halveOnly $l:$l.climbEntry"
 go() { # expectation, programs
   local want=$1; shift
