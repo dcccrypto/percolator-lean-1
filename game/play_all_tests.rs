@@ -1428,6 +1428,35 @@ impl Game {
         }
     }
 
+    /// One more price under a cent for the market of `f`, while the others keep theirs and a keeper settles. A step like
+    /// every other one: the judge looks at it.
+    fn fall(&mut self, f: Feed, slots: u64) {
+        let n = self.ds[0].men.len();
+        let had: Vec<Vec<i128>> = self.ds[0].men.iter().map(|m| self.w.markets.iter().map(|k| contracts(&self.w, &m.a.owner, *k)).collect()).collect();
+        let before = self.shares();
+        let active = |g: &Game| g.w.markets.iter().map(|m| g.w.of_market(*m, "status") == ACTIVE).collect::<Vec<_>>();
+        let was = active(self);
+        let mut s = Step { what: "the fall".into(), done: Ok((0, 0)), d: 0, kind: "price", touched: vec![], steps: vec![], loss_ok: vec![0; n], gain_ok: 0, ended: false };
+        self.swapped = None;
+        self.wait(slots);
+        for o in self.ds[0].feeds.clone() {
+            if self.w.of_market(o.m, "status") != ACTIVE { continue; }
+            let p = if o.m == f.m { 5_000 } else { self.w.of_market(o.m, "markPrice") };
+            o.publish(&mut self.w, p);
+            let old = self.w.svm.get_account(&o.m).unwrap();
+            let done = o.crank(&mut self.w, p);
+            let now = self.w.svm.get_account(&o.m).unwrap();
+            let new = self.w.of_market(o.m, "markPrice");
+            self.w.svm.set_account(o.m, old).unwrap();
+            let long = long_step(&self.w, o.m, new);
+            self.w.svm.set_account(o.m, now).unwrap();
+            if done.is_ok() { s.steps.push((o.m, long)); }
+        }
+        s.touched = self.keep(u64::MAX);
+        s.ended = was.iter().zip(active(self)).any(|(a, b)| *a && !b);
+        self.judge(&s, &had, &before);
+    }
+
     fn end(&mut self) {
         // first only one market dies, while the others go on
         if env("HALF", 1) == 1 && self.ds[0].markets.len() > 1 {
@@ -1484,10 +1513,8 @@ impl Game {
             // the coin falls under a cent and trades on there; whoever likes goes on sending its price
             self.enter(0);
             let f = self.ds[0].feeds[0];
-            // the other markets keep their price, and a keeper is there all the time, so nobody goes broke on the way down
-            let others = |g: &mut Game| for o in g.ds[0].feeds.clone() { if o.m != f.m && g.w.of_market(o.m, "status") == ACTIVE { let p = g.w.of_market(o.m, "markPrice"); o.publish(&mut g.w, p); let _ = o.crank(&mut g.w, p); } };
-            for _ in 0..900 { if self.w.of_market(f.m, "markPrice") <= 10_000 || self.w.of_market(f.m, "status") != ACTIVE { break; } self.wait(2); others(self); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); self.keep(u64::MAX); }
-            for _ in 0..40 { self.wait(5); others(self); f.publish(&mut self.w, 5_000); let _ = f.crank(&mut self.w, 0); }
+            for _ in 0..900 { if self.w.of_market(f.m, "markPrice") <= 10_000 || self.w.of_market(f.m, "status") != ACTIVE { break; } self.fall(f, 2); }
+            for _ in 0..40 { self.fall(f, 5); }
             let legs = self.w.of_market(f.m, "activeLegs");
             let (was, ix) = (self.w.of_market(f.m, "status"), self.w.market_ix(START_WIND_DOWN, f.m));
             let done = self.w.send(ix, &[]);
