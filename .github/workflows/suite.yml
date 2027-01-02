@@ -1,9 +1,10 @@
 name: suite
 on: { push: { branches: ["ci/suite-0102b"] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
   build:
-    strategy: { fail-fast: false, matrix: { arm: [new] } }
+    strategy: { fail-fast: false, matrix: { arm: [new, log] } }
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -14,7 +15,10 @@ jobs:
         run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - &swap
         run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; free -g
-      - run: . kit/sha.sh; git clone -q https://github.com/dcccrypto/lean-svm.git svm && cd svm && git checkout -q ${${{ matrix.arm }}}
+      - run: |
+          . kit/sha.sh; gh run download 53227455439 -R "$GITHUB_REPOSITORY" -n svm-main
+          tar -I zstd -xf svm.tar.zst; rm svm.tar.zst; cd svm
+          git fetch -q https://github.com/dcccrypto/lean-svm.git ${${{ matrix.arm }}}; git checkout -q -f FETCH_HEAD; git log -1 --format=%H; git status --short | head
       - run: cd svm && python3 -B scripts/check_reach.py && python3 -B scripts/check_docs.py && python3 -B scripts/check_tactics.py
       - run: cd svm && lake build || LEAN_NUM_THREADS=2 lake build
       - run: tar -I 'zstd -T0 -3' -cf svm.tar.zst svm && ls -la svm.tar.zst
@@ -28,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [new]
+        arm: [new, log]
         name: [build-and-test, kernel-proof, certify-examples, vm-tests]
     name: ${{ matrix.name }} ${{ matrix.arm }}
     steps:
