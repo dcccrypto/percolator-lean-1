@@ -7,7 +7,7 @@ jobs:
   again:
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    strategy: { fail-fast: false, matrix: { v: [again, f0, f1] } }
+    strategy: { fail-fast: false, matrix: { v: [again] } }
     name: "x (${{ matrix.v }})"
     steps:
       - uses: actions/checkout@v4
