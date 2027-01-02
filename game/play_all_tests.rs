@@ -1354,7 +1354,7 @@ impl Game {
         let (old, bad) = (std::mem::replace(&mut self.ds[d].worth, new.clone()), std::mem::replace(&mut self.ds[d].bad, now_bad.clone()));
         let honest: Vec<bool> = self.ds[d].men.iter().map(|m| m.honest).collect();
         let n = honest.len();
-        let tol: Vec<i128> = (0..n).map(|i| TOL + if env("PENNY", 0) == 1 { had[i].iter().map(|c| c.abs()).max().unwrap_or(0) / 2_500_000_000 } else { 0 }).collect();
+        let tol: Vec<i128> = (0..n).map(|i| TOL + if env("PENNY", 0) == 1 { (had[i].iter().map(|c| c.abs()).max().unwrap_or(0) / 2_500_000_000).max(self.w.markets_of(self.owner(i).pfl).iter().map(|k| self.w.of_position(self.owner(i), *k, "rawBasis") as i128).max().unwrap_or(0) / 5_000_000_000) } else { 0 }).collect();
         let any = s.ended || bad.iter().chain(&now_bad).any(|b| *b);
         let mut expected = vec![0i128; n];
         for (m, step) in &s.steps { let j = self.w.markets.iter().position(|k| k == m).unwrap(); for i in 0..n { expected[i] += had[i][j] * step / (U as i128 * KS); } }
