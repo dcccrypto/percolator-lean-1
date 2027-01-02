@@ -383,6 +383,7 @@ impl Game {
 
     /// Strangers send this. Sometimes one account of the last instruction is another one of the same shape.
     fn sly(&mut self, r: &mut Rng, mut ixs: Vec<Instruction>, who: &[Keypair]) -> Sent {
+        self.other = None;
         if env("SWAP", 1) == 1 && r.below(8) == 0 {
             let ix = ixs.last_mut().unwrap();
             let at = r.below(ix.accounts.len() as u64) as usize;
@@ -1139,7 +1140,7 @@ impl Game {
                 let may: Vec<(Address, Option<bool>)> = (0..n as usize).map(|i| (self.owner(i).pfl, self.can_be_taken(i, m))).collect();
                 s.done = self.act(r, honest[b], ixs, &who);
                 if s.done.is_ok() {
-                    let victim = if self.swapped.is_some() { self.other } else { Some(self.owner(a).pfl) };
+                    let victim = self.other.or(Some(self.owner(a).pfl));
                     if let Some((_, Some(x))) = may.iter().find(|x| Some(x.0) == victim) {
                         self.tally.entry("takeovers looked at".into()).or_default().0 += 1;
                         if !x { self.note("TAKEN THOUGH COVERED", format!("{victim:?} by {b} in {m}")); }
