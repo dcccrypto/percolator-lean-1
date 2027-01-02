@@ -1,5 +1,5 @@
 name: combo
-on: { push: { branches: ["ci/steps-tail-0102"] } }
+on: { push: { branches: ["ci/steps-diag-0102"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
       - run: bash kit/prep.sh
-      - run: bash kit/combo.sh
+      - run: bash kit/diag.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "out-combo", path: svm/out, retention-days: 14 }

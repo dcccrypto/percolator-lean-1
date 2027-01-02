@@ -1,6 +1,7 @@
+import LeanSVM.Verify.StepHandler
 import LeanSVM.Compiler.CertifyDriver
 namespace Combo
-open LeanSVM
+open LeanSVM LeanSVM.Verify
 
 @[noinline] def put (base x : UInt64) : SolanaM Unit := do
   storeU64 base 40 x
@@ -67,4 +68,17 @@ def c_directThenStore (input : Ptr) : SolanaM Unit := do
   let n ← loadU64 input
   put input n
   storeU64 input 8 n
+
+def loops (input : Ptr) : SolanaM Unit :=
+  StepLoop.steps (fun j => put input (j + 1)) 0 4
+
+def c_loopThenStore (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  loops input
+  storeU64 input 8 n
+
+def c_loopLast (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  storeU64 input 8 n
+  loops input
 end Combo
