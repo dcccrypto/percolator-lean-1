@@ -17,3 +17,7 @@ jobs:
           cp -r kit/over/. svm/ && cd svm
           for m in $(cat ../kit/mods.txt); do echo "=== $m"; lake build --wfail $m 2>&1 | grep -A30 "JoinOrderTest\|error" | grep -v "Hygiene & Axiom" | head -c 20000; done; true
       - run: cd svm && lake build $(cat ../kit/mods.txt) > /dev/null
+      - name: old names
+        run: |
+          cd svm; sed -i 's/(ps.mergeSort (· ≤ ·)) ns/ps ns/' LeanSVM/Compiler/ReplayExplain.lean; git diff LeanSVM/Compiler/ReplayExplain.lean | tail -12
+          if lake build LeanSVM.Compiler.JoinOrderTest > ../o.txt 2>&1; then echo "NO FAILURE"; exit 1; fi; grep -A60 '^error' ../o.txt | head -c 5000

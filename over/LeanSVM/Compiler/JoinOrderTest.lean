@@ -1,6 +1,6 @@
 /-
   Tests for `JoinOrder` (`lean-svm#228`): one definition, compiled four times in one file, each time after more internal
-  ids have been used. Lean gives the join point another parameter order each time. The program is the same.
+  ids have been used. Lean does not give all four copies the same order of join point parameters. The ELF is the same.
 -/
 import LeanSVM.Compiler.CertifyDriver
 import LeanSVM.Runtime
@@ -30,13 +30,15 @@ macro "the_program " name:ident : command => `(
     let e := q ^^^ r
     let f := r ^^^ p
     let mut x := 0
+    let mut y := 0
     if q == 0 then
       x := a + 1
+      y := b + 2
       if r == 0 then storeU64 input 32 1 else storeU64 input 32 2
       storeU64 input 40 (a + b * c + d * e + f)
     else
       storeU64 input 40 3
-    storeU64 input 48 (x + f)
+    storeU64 input 48 (y + f)
     storeU64 input 56 (e * d)
     log64 f e d c x
     storeU64 input 64 (c + b * a))
@@ -73,9 +75,17 @@ def texts (env : Environment) : List (List String) :=
     let msg := ReplayExplain.explain env n s!"refused @@jp {j}"
     if (msg.splitOn "takes").length > 1 then some (msg.replace (toString n) "copy") else none
 
+/-- The join point after the second `if` takes `x` and `y`, in this order in Lean, and its code uses `y` first. -/
+def takesYFirst (text : String) : Bool :=
+  let takes := ((text.splitOn " takes:").drop 1).headD ""
+  match takes.splitOn "`y" with
+  | front :: _ :: _ => (front.splitOn "`x").length == 1 && (takes.splitOn "`x").length == 2
+  | _ => false
+
 #eval show CoreM Unit from do
   let all := texts (← getEnv)
   unless all.all (!·.isEmpty) do throwError "no join point is explained: this tests nothing"
+  unless all.all (·.any takesYFirst) do throwError "a parameter has the name of another:\n{all.take 1}"
   unless all.eraseDups.length == 1 do throwError "the explanation depends on the copy:\n{all.eraseDups.take 2}"
 
 end LeanSVM.Compiler.JoinOrderTest
