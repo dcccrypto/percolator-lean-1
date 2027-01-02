@@ -1,17 +1,16 @@
-name: prop
-on: { push: { branches: ["ci/prop-0102b"] } }
-permissions: { contents: read }
+name: mono
+on: { push: { branches: ["ci/mono-0102b"] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  one:
-    strategy: { fail-fast: false, matrix: { order: ["main new", "new main", "old"] } }
+  mono:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: kit }
-      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"; (command -v /usr/bin/time || sudo apt-get install -y time) >/dev/null
-      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
-      - run: bash kit/one.sh ${{ matrix.order }}
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: bash kit/mono.sh
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "prop-${{ strategy.job-index }}", path: out, if-no-files-found: ignore }
+        with: { name: mono, path: out }
