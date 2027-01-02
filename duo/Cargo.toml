@@ -18,6 +18,8 @@ solana-rent = "4"
 solana-sdk-ids = "3"
 solana-signer = "4"
 solana-transaction = "6"
+[patch.crates-io]
+solana-runtime = { path = "../rt" }
 [profile.release]
 debug = false
 opt-level = 1

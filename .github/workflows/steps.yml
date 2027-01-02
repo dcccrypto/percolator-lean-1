@@ -12,6 +12,7 @@ jobs:
       - run: |
           sudo apt-get install -y -q protobuf-compiler libudev-dev libclang-dev > /dev/null
           git clone -q https://github.com/LiteSVM/litesvm && git -C litesvm checkout -q d50aa58
+          mkdir rt && curl -sSfL https://static.crates.io/crates/solana-runtime/solana-runtime-4.5.2.crate | tar xz --strip-components=1 -C rt && python3 duo/patch.py rt
           gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O duo/elf/tok.so
       - uses: Swatinem/rust-cache@v2
         with: {workspaces: duo, shared-key: d, cache-on-failure: true}
