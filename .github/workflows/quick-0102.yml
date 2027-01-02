@@ -1,0 +1,27 @@
+name: quick-0102
+on: { push: { branches: ["ci/set-0102"] } }
+permissions: { contents: read }
+env:
+  MAIN: f524ca1a38ddc75acaf686cef63162faadbc57e8
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { q: [0, 1] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: rustup toolchain install 1.97.1 --profile minimal >/dev/null 2>&1; bash game/prepare.sh light
+      - uses: actions/cache/restore@v4
+        with: { path: w/build, key: "so-${{ env.MAIN }}-v1", fail-on-cache-miss: true }
+      - working-directory: w
+        run: bash ../game/quick.sh ${{ matrix.q }}
+      - if: always()
+        run: |
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out.cms seal-cert.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "q${{ matrix.q }}", path: out.cms }
