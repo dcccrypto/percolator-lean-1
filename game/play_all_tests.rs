@@ -859,7 +859,7 @@ impl Game {
     fn keep(&mut self, step: u64) -> Vec<Address> {
         let mut closed = vec![];
         // A close can first have to pay out what others have paid in; then it closes nothing, and the next one does.
-        let ops: &[u8] = if step >= env("KEEPFROM", 0) { &[10, 10, 12, 12, 10] } else { &[10, 12, 10] };
+        let ops: &[u8] = if step >= env("KEEPFROM", 0) { &[10, 10, 12, 12, 10, 12, 10, 12, 10] } else { &[10, 12, 10] };
         for &op in ops { for i in 0..self.ds[self.cur].men.len() {
             let pfl = self.owner(i).pfl;
             let ix = self.w.whole_portfolio_ix(vec![op], pfl);
@@ -1690,7 +1690,9 @@ impl Game {
                         continue;
                     }
                     // shares that were worth nothing when the others asked, and are worth a unit now
-                    if delay > 0 && word(&self.w, k, 88) < held { let ix = self.pool_ix(d, p, i, 4, &[held]); let _ = self.w.send(ix, &[&me]); self.wait(delay + 1); }
+                    if delay > 0 && word(&self.w, k, 88) < held {
+                        if word(&self.w, k, 88) > 0 { let ix = self.pool_ix(d, p, i, 5, &[]); let _ = self.w.send(ix, &[&me]); }
+                        let ix = self.pool_ix(d, p, i, 4, &[held]); let _ = self.w.send(ix, &[&me]); self.wait(delay + 1); }
                     let (had, ix) = (coins(&self.w, self.men[i].tok), self.pool_ix(d, p, i, if bk { 8 } else { 2 }, &[held, 1]));
                     match self.w.send(ix, &[&me]) { Err(e) => self.note("END", format!("pool{d}.{p}: {i} cannot leave {e}")),
                         Ok(_) => { let got = coins(&self.w, self.men[i].tok) - had; let v = mul(held, cash, total); if got + if delay > 0 { TOL as u64 } else { 2 } < v { self.note("END", format!("pool{d}.{p}: {i} gets {got} of {v}")); } } }
