@@ -1,0 +1,26 @@
+name: t
+on: { push: { branches: ["ci/rp-0102"] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { b: shrink-call-grow, t: shrink_call_grow, p: a }
+          - { b: section-ends, t: loader_diff, p: b }
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q -b repro/${{ matrix.b }} https://github.com/dcccrypto/lean-svm-jit repo && git -C repo log --oneline -2
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: repo/crates/lean-svm-jit, key: "${{ matrix.b }}" }
+      - shell: bash {0}
+        run: |
+          r=$PWD; cd repo/crates/lean-svm-jit
+          cargo test --release --no-fail-fast --test ${{ matrix.t }} 2>&1 | tail -80; x=${PIPESTATUS[0]}
+          git -C $r/repo apply $r/${{ matrix.p }}.patch || exit 9
+          cargo test --release --no-fail-fast --test ${{ matrix.t }} --test memory_regions 2>&1 | tail -60; y=${PIPESTATUS[0]}
+          echo "AS IS rc $x, WITH FIX rc $y"; [ $x != 0 ] && [ $y = 0 ]

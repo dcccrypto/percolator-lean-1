@@ -1,0 +1,18 @@
+diff --git a/crates/lean-svm-jit/src/memory.rs b/crates/lean-svm-jit/src/memory.rs
+index 9e951c3..e64cb34 100644
+--- a/crates/lean-svm-jit/src/memory.rs
++++ b/crates/lean-svm-jit/src/memory.rs
+@@ -714,7 +714,12 @@ impl SerializedInput {
+                 continue;
+             }
+             if let Some(i) = map.find(MM_INPUT_START + meta.data_off as u64) {
+-                map.regions[i].len = acc.account.data.len() as u64;
++                let len = acc.account.data.len() as u64;
++                // The runtime has cut the account to `len`: what was behind it is gone.
++                if let Some(cut) = map.regions[i].len.checked_sub(len) {
++                    self.buffer[meta.data_off + len as usize..][..cut as usize].fill(0);
++                }
++                map.regions[i].len = len;
+                 map.regions[i].writable = may_change_data(program_id, meta, &acc.account.owner);
+             }
+         }

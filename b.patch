@@ -1,0 +1,44 @@
+diff --git a/crates/lean-svm-jit/src/sbpf.rs b/crates/lean-svm-jit/src/sbpf.rs
+index 712aaf2..c041c8e 100644
+--- a/crates/lean-svm-jit/src/sbpf.rs
++++ b/crates/lean-svm-jit/src/sbpf.rs
+@@ -794,17 +794,12 @@ pub fn parse_elf_shared_text(elf: &[u8]) -> Result<LoadedElfShared, VerifyError>
+         // Pass 46B: Zero-heap-alloc section header scan — read `.shstrtab` directly first,
+         // then scan `e_shnum` headers in a single pass with inline `ro_sections` buffer.
+         let shstr_hdr_off = e_shoff + e_shstrndx * e_shentsize;
+-        let shstr_type = read_u32_le(elf, shstr_hdr_off + 4);
+         let shstr_off = read_u64_le(elf, shstr_hdr_off + 24) as usize;
+         let shstr_size = read_u64_le(elf, shstr_hdr_off + 32) as usize;
+-        if shstr_type != 8 && shstr_off.saturating_add(shstr_size) > elf.len() {
++        if shstr_off.saturating_add(shstr_size) > elf.len() {
+             return Err(VerifyError::InvalidElf("section out of file bounds".into()));
+         }
+-        let shstr_bytes = if shstr_type != 8 {
+-            &elf[shstr_off..shstr_off + shstr_size]
+-        } else {
+-            &[]
+-        };
++        let shstr_bytes = &elf[shstr_off..shstr_off + shstr_size];
+ 
+         let mut text_sh: Option<Shdr> = None;
+         let mut dynsym_sh: Option<Shdr> = None;
+@@ -819,7 +814,7 @@ pub fn parse_elf_shared_text(elf: &[u8]) -> Result<LoadedElfShared, VerifyError>
+             let sh_type = read_u32_le(elf, off + 4);
+             let sh_offset = read_u64_le(elf, off + 24) as usize;
+             let sh_size = read_u64_le(elf, off + 32) as usize;
+-            if sh_type != 8 && sh_offset.saturating_add(sh_size) > elf.len() {
++            if sh_offset.saturating_add(sh_size) > elf.len() {
+                 return Err(VerifyError::InvalidElf("section out of file bounds".into()));
+             }
+             let sh = Shdr {
+@@ -883,6 +878,10 @@ pub fn parse_elf_shared_text(elf: &[u8]) -> Result<LoadedElfShared, VerifyError>
+             lowest_addr = lowest_addr.min(a);
+             highest_addr = highest_addr.max(a.saturating_add(sh.sh_size));
+         }
++        // As in `parse_ro_sections` of solana-sbpf: the image, from address 0, is no longer than the file.
++        if highest_addr > elf.len() {
++            return Err(VerifyError::InvalidElf("read-only sections end past the length of the file".into()));
++        }
+         let ro_len = highest_addr.saturating_sub(lowest_addr);
+         let text_off = text_sh.sh_offset;
+         let text_end = text_off + text_sh.sh_size;
