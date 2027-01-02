@@ -1,14 +1,14 @@
-// Random transactions through two engines, same accounts, same features. duo seconds seed elfdir
+// Random transactions through two engines, same accounts, same features. mol seconds seed elfdir
 use litesvm::LiteSVM;
-use solana_account::{Account, AccountSharedData, ReadableAccount};
+use solana_account::Account;
 use solana_address::{address, Address};
 use solana_instruction::{AccountMeta, Instruction};
 use solana_keypair::Keypair;
-use solana_message::{v0, Message, VersionedMessage};
-use solana_runtime::{bank::Bank, genesis_utils::activate_feature};
+use solana_message::{Message, VersionedMessage};
 use solana_signer::Signer;
 use solana_transaction::versioned::VersionedTransaction;
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
+use mollusk_svm::Mollusk;
 struct Rng(u64);
 impl Rng {
     fn n(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0.wrapping_mul(0x2545F4914F6CDD1D) >> 11 }
@@ -114,43 +114,36 @@ fn ixs(w: &W, r: &mut Rng, uniq: u64) -> Vec<Instruction> {
 type St = Vec<Option<(u64, Vec<u8>, Address, bool)>>;
 fn main() {
     let a: Vec<String> = std::env::args().collect(); let secs: u64 = a[1].parse().unwrap(); let mut r = Rng(a[2].parse::<u64>().unwrap().wrapping_mul(0x9E3779B97F4A7C15) | 1);
+    std::panic::set_hook(Box::new(|_| {}));
     let w = world(); let script_elf = std::fs::read(format!("{}/acctscript.so", a[3])).unwrap(); let tok = std::fs::read(format!("{}/tok.so", a[3])).unwrap();
-    // the Bank
-    let mut g = solana_genesis_config::GenesisConfig { rent: solana_rent::Rent::with_lamports_per_byte(PB), ..Default::default() };
-    g.fee_rate_governor = solana_fee_calculator::FeeRateGovernor { lamports_per_signature: 5000, target_lamports_per_signature: 5000, target_signatures_per_slot: 0, min_lamports_per_signature: 5000, max_lamports_per_signature: 5000, burn_percent: 50 };
-    g.accounts.insert(k(0xEE), acc(1_000_000_000_000_000, vec![], SYS));
-    let fs = LiteSVM::mainnet_feature_set(); for id in fs.active().keys() { activate_feature(&mut g, *id); }
-    for (id, ac) in [program(w.keys[14], &script_elf), program(w.keys[15], &script_elf), program(TOK, &tok)].into_iter().flatten() { g.accounts.insert(id, ac); }
-    let (b0, forks) = Bank::new_with_bank_forks_for_tests(&g); let mut bank = b0;
-    for s in 1..5 { bank.fill_bank_with_ticks_for_tests(); bank = Bank::new_from_parent_with_bank_forks(&forks, bank, solana_leader_schedule::SlotLeader::new_unique(), s); }
-    let miss: Vec<_> = fs.active().keys().filter(|i| !bank.feature_set.is_active(i)).collect(); println!("features missing in the bank: {miss:?}; extra: {:?}", bank.feature_set.active().keys().filter(|i| !fs.is_active(i)).collect::<Vec<_>>());
-    // LiteSVM with the Bank's sysvars and programs
-    let mut base = LiteSVM::new().with_transaction_history(0).with_sigverify(false).with_blockhash_check(false).with_log_bytes_limit(Some(1_000_000));
-    for (id, ac) in [program(w.keys[14], &script_elf), program(w.keys[15], &script_elf), program(TOK, &tok)].into_iter().flatten() { base.set_account(id, ac).unwrap(); }
-    for s in ["SysvarC1ock11111111111111111111111111111111", "SysvarRent111111111111111111111111111111111", "SysvarRecentB1ockHashes11111111111111111111", "SysvarS1otHashes111111111111111111111111111", "SysvarEpochSchedu1e111111111111111111111111", "SysvarStakeHistory1111111111111111111111111", "SysvarLastRestartS1ot1111111111111111111111", "SysvarEpochRewards1111111111111111111111111"] {
-        let id: Address = s.parse().unwrap(); match bank.get_account(&id) { Some(x) => { let l = base.get_account(&id); let x: Account = x.into(); if l.as_ref().map(|l| (&l.data, l.lamports)) != Some((&x.data, x.lamports)) { println!("sysvar {s}: bank {} bytes {} lamports, LiteSVM {:?}", x.data.len(), x.lamports, l.map(|l| (l.data.len(), l.lamports))); } base.set_account(id, x).unwrap() }, None => println!("bank has no {s}") }
-    }
-    for i in 14..N { if let (Some(x), y) = (bank.get_account(&w.keys[i]), base.get_account(&w.keys[i])) { let x: Account = x.into(); if y.as_ref().map(|y| (&y.data, y.lamports, y.owner, y.executable)) != Some((&x.data, x.lamports, x.owner, x.executable)) { println!("{}: bank {} bytes {} lamports {} {}, LiteSVM {:?}", NAMES[i], x.data.len(), x.lamports, x.owner, x.executable, y.map(|y| (y.data.len(), y.lamports, y.owner, y.executable))); base.set_account(w.keys[i], x).unwrap_or_else(|e| println!("   not set: {e:?}")); } } }
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs); let (mut n, mut ok, mut uniq) = (0u64, 0u64, 0u64); let mut errs: BTreeMap<String, u64> = BTreeMap::new(); let mut diff: BTreeMap<String, (u64, usize, String)> = BTreeMap::new();
+    let progs = [(w.keys[14], &script_elf), (w.keys[15], &script_elf), (TOK, &tok)]; let payer = k(0xEE);
+    let cb = solana_compute_budget::compute_budget::ComputeBudget { compute_unit_limit: 1_400_000, ..solana_compute_budget::compute_budget::ComputeBudget::new_with_defaults(false) };
+    let mut base = LiteSVM::new().with_transaction_history(0).with_sigverify(false).with_blockhash_check(false).with_log_bytes_limit(Some(1_000_000)).with_compute_budget(cb);
+    for (id, elf) in &progs { for (i, ac) in program(*id, elf) { base.set_account(i, ac).unwrap(); } }
+    base.set_account(payer, acc(1_000_000_000_000, vec![], SYS)).unwrap();
+    let mut mo = Mollusk::default(); mo.logger = None; for (id, elf) in &progs { mo.add_program_with_loader_and_elf(id, &V3, elf); } mo.set_compute_unit_limit(1_400_000);
+    for id in ["SysvarC1ock11111111111111111111111111111111", "SysvarRent111111111111111111111111111111111", "SysvarRecentB1ockHashes11111111111111111111"] { let id: Address = id.parse().unwrap(); let (x, y) = (base.get_account(&id), mo.sysvars().get_all_keyed_sysvar_accounts().into_iter().find(|(i, _)| *i == id).map(|x| x.1)); if x.as_ref().map(|a| (a.lamports, &a.data)) != y.as_ref().map(|a| (a.lamports, &a.data)) { println!("sysvar {id}: LiteSVM {:?}, Mollusk {:?}", x.map(|a| (a.lamports, a.data.len())), y.map(|a| (a.lamports, a.data.len()))); } }
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs); let (mut n, mut ok) = (0u64, 0u64); let mut errs: BTreeMap<String, u64> = BTreeMap::new(); let mut diff: BTreeMap<String, (u64, usize, String)> = BTreeMap::new();
     while std::time::Instant::now() < end {
-        let mut l = base.clone(); for (id, ac) in start(&w, &mut r) { let ac = ac.unwrap_or_default(); bank.store_account(&id, &AccountSharedData::from(ac.clone())); l.set_account(id, ac).unwrap(); }
-        let mut story: Vec<String> = vec![];
-        for _ in 0..1 + r.to(5) {
-            uniq += 1; let is = ixs(&w, &mut r, uniq); let payer = w.keys[r.of(&[0usize, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7])]; let bh = bank.last_blockhash();
-            let msg = if r.p(70) { let mut m = Message::new(&is, Some(&payer)); m.recent_blockhash = bh; VersionedMessage::Legacy(m) } else { match v0::Message::try_compile(&payer, &is, &[], bh) { Ok(m) => VersionedMessage::V0(m), Err(_) => continue } };
-            let nsig = msg.header().num_required_signatures as usize; let tx = VersionedTransaction { signatures: (0..nsig).map(|i| { let mut s = [0u8; 64]; s[..8].copy_from_slice(&uniq.to_le_bytes()); s[9] = i as u8; s.into() }).collect(), message: msg };
-            let show = format!("payer {} {}", NAMES[w.keys.iter().position(|x| *x == payer).unwrap()], is.iter().map(|i| format!("[{} {:?} {}]", w.keys.iter().position(|x| *x == i.program_id).map_or("?", |p| NAMES[p]), i.accounts.iter().map(|a| format!("{}{}{}", w.keys.iter().position(|x| *x == a.pubkey).map_or("u", |p| NAMES[p]), if a.is_signer { "+s" } else { "" }, if a.is_writable { "+w" } else { "" })).collect::<Vec<_>>(), i.data.iter().take(160).map(|b| format!("{b:02x}")).collect::<String>())).collect::<Vec<_>>().join(" "));
-            let x = l.send_transaction(tx.clone()); let y = bank.process_transaction_with_metadata(tx); n += 1;
-            let (xe, xm) = match &x { Ok(m) => (None, m.clone()), Err(f) => (Some(f.err.clone()), f.meta.clone()) };
-            let (ye, yu, yl, yr, yf, ys) = match &y { Ok(c) => (c.status.clone().err(), c.executed_units, c.log_messages.clone().unwrap_or_default(), c.return_data.clone().map(|d| (d.program_id, d.data)), c.fee_details.total_fee(), c.loaded_account_stats.loaded_accounts_data_size), Err(e) => (Some(e.clone()), 0, vec![], None, 0, 0) };
-            if xe.is_none() { ok += 1; } *errs.entry(ye.as_ref().map_or("ok".into(), |e| format!("{e:?}").split(|c: char| c == '{' || c.is_ascii_digit()).collect::<String>())).or_default() += 1;
-            let sl: St = w.keys.iter().map(|i| l.get_account(i).filter(|a| a.lamports > 0).map(|a| (a.lamports, a.data, a.owner, a.executable))).collect(); let sb: St = w.keys.iter().map(|i| bank.get_account(i).filter(|a| a.lamports() > 0).map(|a| (a.lamports(), a.data().to_vec(), *a.owner(), a.executable()))).collect();
-            story.push(show); let bad = |i: &usize| sl[*i] != sb[*i]; let norm = |e: &Option<_>| e.as_ref().map_or("ok".to_string(), |e: &solana_transaction::TransactionError| format!("{e:?}"));
-            let kind = if xe.is_none() != ye.is_none() { Some(format!("1 status: LiteSVM {} / Bank {}", norm(&xe), norm(&ye))) } else if (0..N).any(|i| bad(&i)) { Some(format!("2 accounts after {}: {:?}", norm(&ye), (0..N).filter(bad).map(|i| (NAMES[i], sl[i].as_ref().map(|v| (v.0, v.1.len())), sb[i].as_ref().map(|v| (v.0, v.1.len())))).collect::<Vec<_>>())) }
-                else if xe != ye { Some(format!("3 error: LiteSVM {} / Bank {}", norm(&xe), norm(&ye))) } else if y.is_ok() && xm.compute_units_consumed != yu { Some(format!("4 units after {}", norm(&ye))) } else if y.is_ok() && xm.fee != yf { Some(format!("5 fee {} / {}", xm.fee, yf)) } else if y.is_ok() && xm.loaded_accounts_data_size != ys { Some(format!("6 loaded size after {}: {} / {}", norm(&ye), xm.loaded_accounts_data_size, ys)) }
-                else if xe.is_none() && Some((xm.return_data.program_id, xm.return_data.data.clone())).filter(|d| !d.1.is_empty()) != yr.clone().filter(|d| !d.1.is_empty()) { Some("7 return data".into()) } else if y.is_ok() && xm.logs != yl { Some(format!("8 logs: {:?} / {:?}", xm.logs.iter().zip(&yl).find(|(a, b)| a != b), (xm.logs.len(), yl.len()))) } else { None };
-            if let Some(kd) = kind { let key: String = kd.split(|c: char| c.is_ascii_digit()).collect::<Vec<_>>().join("#").chars().take(170).collect(); let len = story.iter().map(|s| s.len()).sum(); let e = diff.entry(format!("{}{key}", &kd[..1])).or_insert((0, usize::MAX, String::new())); e.0 += 1; if len < e.1 { e.1 = len; e.2 = format!("{kd}\n      units {} / {yu}\n      {}", xm.compute_units_consumed, story.join("\n      ")); } if kd.as_bytes()[0] < b'3' { break; } }
+        let mut l = base.clone(); for (id, ac) in start(&w, &mut r) { l.set_account(id, ac.unwrap_or_default()).unwrap(); }
+        for _ in 0..1 + r.to(4) {
+            let is: Vec<_> = ixs(&w, &mut r, n).into_iter().filter(|i| i.program_id != CB).collect(); if is.is_empty() { continue; }
+            let mut accs: Vec<(Address, Account)> = w.keys.iter().filter(|i| **i != w.keys[21]).map(|i| (*i, l.get_account(i).unwrap_or_default())).collect(); accs.push((payer, l.get_account(&payer).unwrap()));
+            let mut m = Message::new(&is, Some(&payer)); m.recent_blockhash = l.latest_blockhash(); let ns = m.header.num_required_signatures as usize;
+            let tx = VersionedTransaction { signatures: (0..ns).map(|i| { let mut s = [0u8; 64]; s[..8].copy_from_slice(&n.to_le_bytes()); s[9] = i as u8 + 1; s.into() }).collect(), message: VersionedMessage::Legacy(m) }; n += 1;
+            let show = is.iter().map(|i| format!("[{} {:?} {}]", w.keys.iter().position(|x| *x == i.program_id).map_or("?", |p| NAMES[p]), i.accounts.iter().map(|a| format!("{}{}{}", w.keys.iter().position(|x| *x == a.pubkey).map_or("u", |p| NAMES[p]), if a.is_signer { "+s" } else { "" }, if a.is_writable { "+w" } else { "" })).collect::<Vec<_>>(), i.data.iter().take(200).map(|b| format!("{b:02x}")).collect::<String>())).collect::<Vec<_>>().join(" ");
+            let before: St = w.keys.iter().map(|i| l.get_account(i).filter(|a| a.lamports > 0).map(|a| (a.lamports, a.data, a.owner, a.executable))).collect();
+            let y = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| mo.process_transaction_instructions(&is, &accs, Some(&payer))));
+            let x = l.send_transaction(tx); let (xe, xm) = match &x { Ok(m) => (None, m.clone()), Err(f) => (Some(f.err.clone()), f.meta.clone()) }; if xe.is_none() { ok += 1; }
+            *errs.entry(xe.as_ref().map_or("ok".into(), |e| format!("{e:?}").split(|c: char| c == '{' || c.is_ascii_digit()).collect::<String>())).or_default() += 1;
+            let sl: St = w.keys.iter().map(|i| l.get_account(i).filter(|a| a.lamports > 0).map(|a| (a.lamports, a.data, a.owner, a.executable))).collect();
+            let kind = match &y { Err(_) => Some(format!("0 Mollusk panics, LiteSVM {xe:?}")), Ok(y) => {
+                let pr = format!("{:?}", y.program_result); let yok = pr == "Success"; let ye = y.raw_result.clone().err();
+                let sm: St = w.keys.iter().zip(&before).map(|(i, b)| if !yok { return b.clone() } else { match y.resulting_accounts.iter().find(|(k, _)| k == i) { Some((_, a)) if *i != w.keys[21] => Some(a).filter(|a| a.lamports > 0).map(|a| (a.lamports, a.data.clone(), a.owner, a.executable)), _ => b.clone() } }).collect();
+                if xe.is_none() != yok { Some(format!("1 status: LiteSVM {xe:?} / Mollusk {pr}")) } else if sl != sm { Some(format!("2 accounts: {:?}", (0..N).filter(|i| sl[*i] != sm[*i]).map(|i| (NAMES[i], sl[i].as_ref().map(|v| (v.0, v.1.len())), sm[i].as_ref().map(|v| (v.0, v.1.len())))).collect::<Vec<_>>())) }
+                else if !yok && ye.is_some() && format!("{xe:?}") != format!("{ye:?}") { Some(format!("3 error: LiteSVM {xe:?} / Mollusk {ye:?}")) } else if xe.is_none() && xm.compute_units_consumed != y.compute_units_consumed { Some("4 units".into()) } else if xe.is_none() && xm.return_data.data != y.return_data { Some("5 return data".into()) } else { None } } };
+            if let Some(kd) = kind { let key: String = kd.split(|c: char| c.is_ascii_digit()).collect::<Vec<_>>().join("#").chars().take(170).collect(); let e = diff.entry(format!("{}{key}", &kd[..1])).or_insert((0, usize::MAX, String::new())); e.0 += 1; if show.len() < e.1 { e.1 = show.len(); e.2 = format!("{kd}\n      units {} / {:?}\n      {show}", xm.compute_units_consumed, y.as_ref().ok().map(|y| y.compute_units_consumed)); } }
         }
     }
-    println!("{n} transactions, {ok} accepted by LiteSVM; the Bank says: {errs:?}"); for (d, (c, _, s)) in &diff { println!("{c:>6} x {}\n      {}", d, s.chars().take(2600).collect::<String>()); }
+    println!("{n} transactions, {ok} accepted by LiteSVM; LiteSVM says: {errs:?}"); for (d, (c, _, s)) in &diff { println!("{c:>6} x {}\n      {}", d, s.chars().take(2200).collect::<String>()); }
 }

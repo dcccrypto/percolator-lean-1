@@ -1,26 +1,26 @@
 name: steps
-on: {push: {branches: ['ci/steps-sims-0102-d*']}}
+on: {push: {branches: ['ci/steps-sims-0102-m*']}}
 permissions: {contents: read}
 env: {CARGO_TERM_COLOR: never, GH_TOKEN: '${{ github.token }}'}
 jobs:
-  d:
+  m:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: |
-          sudo apt-get install -y -q protobuf-compiler libudev-dev libclang-dev > /dev/null
+          sudo apt-get install -y -q protobuf-compiler > /dev/null
           git clone -q https://github.com/LiteSVM/litesvm && git -C litesvm checkout -q d50aa58
-          mkdir rt && curl -sSfL https://static.crates.io/crates/solana-runtime/solana-runtime-4.5.2.crate | tar xz --strip-components=1 -C rt && python3 duo/patch.py rt
-          gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O duo/elf/tok.so
+          git clone -q https://github.com/anza-xyz/mollusk && git -C mollusk checkout -q 01995b1 && git -C mollusk apply ../mol/b.patch
+          gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O mol/elf/tok.so
       - uses: Swatinem/rust-cache@v2
-        with: {workspaces: duo, shared-key: d, cache-on-failure: true}
+        with: {workspaces: mol, shared-key: m, cache-on-failure: true}
       - run: |
-          cd duo; set -o pipefail; [ -f Cargo.lock ] || cp ../litesvm/Cargo.lock Cargo.lock
+          cd mol; set -o pipefail; cp ../litesvm/Cargo.lock Cargo.lock
           cargo build --release 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking)" | tail -150
       - run: |
-          cd duo; for s in 1 2 3 4; do ./target/release/duo 50 $s elf > o-$s.txt 2> e-$s.txt & done; wait; for s in 1 2 3 4; do tail -3 e-$s.txt; done; head -c 200000 o-1.txt
+          cd mol; for s in 1 2 3 4; do ./target/release/mol 50 $s elf > o-$s.txt 2> e-$s.txt & done; wait; for s in 1 2 3 4; do tail -3 e-$s.txt; done; head -c 200000 o-1.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: out, path: 'duo/o-*.txt'}
+        with: {name: out, path: 'mol/o-*.txt'}

@@ -1,25 +1,19 @@
 [package]
-name = "duo"
+name = "mol"
 version = "0.1.0"
 edition = "2021"
 [workspace]
 [dependencies]
 litesvm = { path = "../litesvm/crates/litesvm", features = ["precompiles"] }
-solana-runtime = { version = "=4.5.2", features = ["agave-unstable-api", "dev-context-only-utils"] }
-solana-leader-schedule = { version = "=4.5.2", features = ["agave-unstable-api"] }
+mollusk-svm = { path = "../mollusk/harness", features = ["precompiles"] }
+solana-compute-budget = "~4.5.2"
 solana-account = "5"
 solana-address = { version = "*", features = ["curve25519"] }
-solana-fee-calculator = "3"
-solana-genesis-config = "5"
 solana-instruction = "4"
 solana-keypair = "4"
 solana-message = "6"
-solana-rent = "4"
-solana-sdk-ids = "3"
 solana-signer = "4"
 solana-transaction = "6"
-[patch.crates-io]
-solana-runtime = { path = "../rt" }
 [profile.release]
 debug = false
 opt-level = 1
