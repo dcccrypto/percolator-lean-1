@@ -12,9 +12,9 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { n: 1, v: "n3 n1" }
+          - { n: 1, v: "n3 n1 a18" }
           - { n: 2, v: "n4 n2 n6" }
-          - { n: 3, v: "n5" }
+          - { n: 3, v: "n5 a19 a20s" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
