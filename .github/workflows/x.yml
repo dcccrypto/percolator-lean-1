@@ -1,7 +1,7 @@
 name: x-0102
-on: { push: { branches: ["ci/x-0102c"] } }
+on: { push: { branches: ["ci/x-0102d"] } }
 permissions: { contents: read, actions: read }
-concurrency: { group: x-0102c, cancel-in-progress: false }
+concurrency: { group: x-0102d, cancel-in-progress: false }
 env: { MAIN: 2c18d442 }
 jobs:
   x:
@@ -12,9 +12,7 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { n: 1, v: "n3 n1 a18" }
-          - { n: 2, v: "n4 n2 n6" }
-          - { n: 3, v: "n5 a19 a20s" }
+          - { n: 9, v: "a18" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
