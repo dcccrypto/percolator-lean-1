@@ -1,0 +1,75 @@
+name: fast
+on: { push: { branches: ["ci/fast-0102b"] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  kernel:
+    strategy: { fail-fast: false, matrix: { shard: [0, 1, 2, 3, 4, 5] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - &kit
+        uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - &elan
+        run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - &swap
+        run: sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; free -g
+      - &prep
+        run: bash kit/prep.sh
+      - run: SHARD=${{ matrix.shard }} SHARDS=6 bash kit/kernel.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "kernel-${{ matrix.shard }}", path: "svm/.lake/build/check-certify-kernel/*.log", include-hidden-files: true, if-no-files-found: ignore }
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - *kit
+      - *elan
+      - *swap
+      - *prep
+      - run: cd svm && python3 -B scripts/check_reach.py && python3 -B scripts/check_docs.py && python3 -B scripts/check_tactics.py
+      - run: cd svm && (LEAN_NUM_THREADS=3 bash ../kit/cap.sh lake build || LEAN_NUM_THREADS=2 bash ../kit/cap.sh lake build)
+      - run: tar -I 'zstd -T0 -3' -cf svm.tar.zst svm && ls -la svm.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: "svm-new", path: svm.tar.zst, compression-level: 0, retention-days: 4 }
+  checks:
+    needs: full
+    strategy: { fail-fast: false, matrix: { name: [build-and-test, certify-examples, vm-tests] } }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - *kit
+      - *elan
+      - *swap
+      - uses: actions/download-artifact@v4
+        with: { name: "svm-new" }
+      - run: tar -I zstd -xf svm.tar.zst && rm svm.tar.zst
+      - if: matrix.name == 'build-and-test'
+        run: |
+          mkdir -p $HOME/.cache/solana/v1.58/platform-tools
+          curl -sSfL https://github.com/anza-xyz/platform-tools/releases/download/v1.58/platform-tools-linux-x86_64.tar.bz2 | tar -xj -C $HOME/.cache/solana/v1.58/platform-tools
+      - run: |
+          cd svm
+          case ${{ matrix.name }} in
+            build-and-test) ./scripts/build-and-test.sh ;;
+            certify-examples) ./scripts/check-certify-examples.sh ;;
+            vm-tests) cargo test --manifest-path svm-runner/Cargo.toml --release --no-fail-fast ;;
+          esac
+  ahead:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - *kit
+      - *elan
+      - *swap
+      - *prep
+      - run: |
+          . kit/sha.sh; cd svm; git config user.name ci; git config user.email ci@localhost
+          git fetch -q https://github.com/aeyakovenko/lean-svm.git $ahead; git merge -q --no-edit $ahead; git log --oneline -3
+          mods="LeanSVM.Svm.CertSyscallProg Examples.CertifySyscalls LeanSVM.Compiler.SpillAllocTest"
+          LEAN_NUM_THREADS=3 bash ../kit/cap.sh lake build lean-svm $mods || LEAN_NUM_THREADS=2 bash ../kit/cap.sh lake build lean-svm $mods
+          for e in LeanSVM.Svm.CertSyscallProg:memBufferEntry LeanSVM.Svm.CertSyscallProg:memBranchEntry LeanSVM.Svm.CertSyscallProg:logUnitsEntry Examples.CertifySyscalls:compare; do
+            lake env .lake/build/bin/lean-svm certify ${e%:*} ${e%:*}.${e#*:} --kernel-proof | grep -a "axioms:\|kernel-proof"; done
