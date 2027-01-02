@@ -1,0 +1,36 @@
+diff --git a/LeanSVM/Compiler/LowerABIInline.lean b/LeanSVM/Compiler/LowerABIInline.lean
+index 65f658f0..5c08803e 100644
+--- a/LeanSVM/Compiler/LowerABIInline.lean
++++ b/LeanSVM/Compiler/LowerABIInline.lean
+@@ -2554,7 +2554,8 @@ theorem checkBoolJoinedStepReturnFacts_sound (ctx : LowerCtx) (n : LowerNode)
+ def checkBase (ctx : LowerCtx) (n : LowerNode) : Bool :=
+   checkScalarizedOkReturn ctx n ||
+     (checkJoinedStepReturn ctx n || LowerPairJoinReturn.checkPairJoinReturn ctx n ||
+-      LowerStructJoinReturn.checkStructJoinReturn ctx n || checkDirect ctx n) ||
++      LowerStructJoinReturn.checkStructJoinReturn ctx n || checkDirect ctx n ||
++      checkBoolJoinedStepReturn ctx n) ||
+     (n.anyNode && (checkScalarReturnLift ctx {n with rule := .helperRet} ||
+       checkFallibleReturnLift ctx {n with rule := .fallibleRet})) ||
+     (checkBaseABI ctx n &&
+@@ -2569,7 +2570,10 @@ theorem checkBase_sound (ctx : LowerCtx) (n : LowerNode)
+   · obtain hnew | hsl := Bool.or_eq_true_iff.mp h0
+     · obtain hok | hd := Bool.or_eq_true_iff.mp hnew
+       · exact checkScalarizedOkReturn_sound ctx n hok
+-      · obtain hjp | hd := Bool.or_eq_true_iff.mp hd
++      · obtain hd | hbool := Bool.or_eq_true_iff.mp hd
++        rotate_left
++        · exact checkBoolJoinedStepReturn_sound ctx n hbool
++        obtain hjp | hd := Bool.or_eq_true_iff.mp hd
+         · obtain hjp0 | hsj := Bool.or_eq_true_iff.mp hjp
+           · obtain hj | hp := Bool.or_eq_true_iff.mp hjp0
+             · exact checkJoinedStepReturn_sound ctx n hj
+@@ -2604,7 +2608,8 @@ def checkInlineRet (ctx : LowerCtx) (n : LowerNode) : Bool :=
+ def checkBaseWith (tbl : ABITables) (ctx : LowerCtx) (n : LowerNode) : Bool :=
+   checkScalarizedOkReturnWith tbl ctx n ||
+     (checkJoinedStepReturn ctx n || LowerPairJoinReturn.checkPairJoinReturn ctx n ||
+-      LowerStructJoinReturn.checkStructJoinReturn ctx n || checkDirect ctx n) ||
++      LowerStructJoinReturn.checkStructJoinReturn ctx n || checkDirect ctx n ||
++      checkBoolJoinedStepReturn ctx n) ||
+     (n.anyNode && (checkScalarReturnLiftWith tbl ctx {n with rule := .helperRet} ||
+       checkFallibleReturnLiftWith tbl ctx {n with rule := .fallibleRet})) ||
+     (checkBaseABIWith tbl ctx n &&

@@ -1,10 +1,10 @@
 name: combo
-on: { push: { branches: ["ci/steps-tell-0102"] } }
+on: { push: { branches: ["ci/steps-own-0102"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
   more:
-    strategy: { fail-fast: false, matrix: { side: [base, "274"] } }
+    strategy: { fail-fast: false, matrix: { side: [own] } }
     name: tell ${{ matrix.side }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
