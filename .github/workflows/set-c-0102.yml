@@ -1,0 +1,34 @@
+name: set-c-0102
+on: { push: { branches: ["ci/set-c-0102"] } }
+permissions: { contents: read }
+env:
+  MAIN: f524ca1a38ddc75acaf686cef63162faadbc57e8
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: { v: [as, ed] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: set
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          sudo fallocate -l 12G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+          git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q "$MAIN"
+          mkdir -p out; cd w
+          [ ${{ matrix.v }} = as ] || python3 ../game/vary.py 499 > ../out/edit.txt
+          git diff > ../out/diff.txt
+          mods=$(ls Percolator/Reward/Proofs/*.lean Percolator/Reward/Audit/*.lean | sed 's/\.lean$//; s#/#.#g')
+          date -u > ../out/t.txt; timeout 13000 lake build $mods > ../out/build.txt 2>&1; echo "exit $?" >> ../out/t.txt; date -u >> ../out/t.txt
+      - name: seal
+        if: always()
+        run: |
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out.cms seal-cert.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.v }}", path: out.cms }
