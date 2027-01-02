@@ -24,4 +24,5 @@ def v8():
 V["v8"] = v8
 V["v10"] = lambda: sub("Percolator/Incentives/Impl/Submit.lean", "Scalar.mulDiv shares (since from_ cut) v.len", "Scalar.mulDiv (since v.queued shares) (since from_ cut) v.len")
 V["v11"] = lambda: sub(C + "Takeover.lean", "all + least gains (most - all) < p.allMm", "all < p.allMm")  # not an issue: a test of the judge
+V["v12"] = lambda: sub(C + "Takeover.lean", "return x.lock < x.mm && (all + least gains (most - all) < p.allMm || own < limit)", "return x.lock ≤ x.mm || all + least gains (most - all) < p.allMm || own < limit")  # not an issue: a test of the judge
 V[sys.argv[1]]()
