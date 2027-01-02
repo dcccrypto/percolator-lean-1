@@ -3,7 +3,7 @@ import Percolator.Core.Proofs.TakeoverTable
 import Percolator.Core.Proofs.TakeoverTaker
 
 /-!
-# `LentCrossMarginBufferComesBack` for a takeover, from `TakeoverDone.Done`
+# A takeover keeps the books, from `TakeoverDone.Done`
 
 The fill inside books for each of the two at most what had accrued, the market's room changes by exactly what is
 booked, and both are settled in this market afterwards. Positions in other markets stay.
@@ -50,10 +50,11 @@ private theorem settled {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
   unfold open_
   rw [now, Int.sub_self, Int.mul_zero]
 
-/-- **4b for a takeover.** -/
-theorem lentCrossMarginBufferComesBack {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {dex k : Pubkey}
-    (fits : LossesFit h.before h.pid dex k) (owes : Owes h.before h.pid dex k) : Owes h.after h.pid dex k := by
-  intro is active
+/-- **A takeover keeps the books.** -/
+theorem keepsBooks {X : Nat} {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex) {dex k : Pubkey}
+    (fits : LossesFit h.before h.pid dex k) (owes : Books X h.before h.pid dex k) : Books X h.after h.pid dex k := by
+  refine owes.of_same (Nat.le_refl X) ?_
+  intro is
   have was := was_market done sane is
   have apart : Rec.Portfolio.accountSize.toNat ≠ Rec.Market.size.toNat := by decide
   have notPortfolio : ∀ p, PortfolioOf h.before h.pid h.dex p → k ≠ p := fun p before e =>
@@ -83,11 +84,13 @@ theorem lentCrossMarginBufferComesBack {h : Hit} (done : Done h) (sane : Sane h.
   · have market : marketAt h.after k = marketAt h.before k := by
       unfold marketAt
       rw [stranger done (notPortfolio _ done.records.1) (notPortfolio _ done.records.2.1) traded]
-    refine (owes was (market ▸ active)).booked [] List.nodup_nil (fun _ m => absurd m List.not_mem_nil)
+    refine ⟨was, by rw [market], by rw [market], by rw [market],
+      fun _ => by rw [market]; exact Nat.le_refl _, fun live => (owes.live was live).booked [] List.nodup_nil
+      (fun _ m => absurd m List.not_mem_nil)
       (fun _ m => absurd m List.not_mem_nil) (fun _ m => absurd m List.not_mem_nil) ?_
-      fun q _ => ⟨portfolio q, fun isQ => due_legs ?_ (fun s => by rw [market])⟩
+      fun q _ => ⟨portfolio q, fun isQ => due_legs ?_ (fun s => by rw [market])⟩⟩
     · rw [market]
-      exact Int.le_of_eq (Int.sub_zero _)
+      exact Int.le_of_eq (by simp [dues])
     by_cases party_ : q = h.loser ∨ q = h.taker
     · exact (party done party_).2.2.1 k traded
     · unfold legsIn
@@ -100,19 +103,20 @@ theorem lentCrossMarginBufferComesBack {h : Hit} (done : Done h) (sane : Sane h.
   have index_ : ∀ s, index (marketAt h.after h.market) s = index (marketAt h.before h.market) s := fun s => by
     rw [market]
     rfl
-  have activeBefore : (marketAt h.before h.market).status = STATUS_ACTIVE := by
-    rw [market] at active
-    exact active
   have both : ∀ p ∈ [h.loser, h.taker], PortfolioOf h.before h.pid h.dex p := fun p m => by
     rcases List.mem_cons.mp m with rfl | m
     · exact done.records.1
     · rw [List.mem_singleton.mp m]
       exact done.records.2.1
   have pair : [h.loser, h.taker].Nodup := by simp [done.two]
-  refine (owes was activeBefore).booked [h.loser, h.taker] pair both (fun p m => (portfolio p).mp (both p m))
-    (fun p m => settled done sane ((List.mem_cons.mp m).imp id List.mem_singleton.mp)) ?_ fun q out => ?_
-  rotate_left
-  · have out : q ≠ h.loser ∧ q ≠ h.taker := by simpa using out
+  suffices money : room (marketAt h.before h.market) - dues h.before [h.loser, h.taker] h.market ≤
+      room (marketAt h.after h.market) by
+    have active : (marketAt h.before h.market).status = STATUS_ACTIVE := done.active.1
+    refine ⟨was, by rw [market]; rfl, by rw [market]; rfl, by rw [market]; rfl,
+      fun e => absurd (active.symm.trans e) (by decide), fun live => (owes.live was live).booked
+      [h.loser, h.taker] pair both (fun p m => (portfolio p).mp (both p m))
+      (fun p m => settled done sane ((List.mem_cons.mp m).imp id List.mem_singleton.mp)) (by omega) fun q out => ?_⟩
+    have out : q ≠ h.loser ∧ q ≠ h.taker := by simpa using out
     refine ⟨portfolio q, fun isQ => due_legs ?_ index_⟩
     unfold legsIn
     rw [third q out.1 out.2 isQ]

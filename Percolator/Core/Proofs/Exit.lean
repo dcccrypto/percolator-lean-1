@@ -358,7 +358,7 @@ theorem resolve {c : Chain} {pid dex vault mkt : Pubkey} (r : Ready c pid dex va
     exact none l side ((((r.sane.2.1 p (are p mem)).2.2.2 l has).2.2.2.2.1).mp side)
   have old := counted mkt is
   unfold Counted at old
-  obtain ⟨long, short, count⟩ := old
+  obtain ⟨long, short, count, -⟩ := old
   have longZ : (marketAt c mkt).rawBasisLong = 0 := by
     refine UInt64.toNat_inj.mp (long.symm.trans (zero _ fun l _ raw => ?_))
     simp [units, raw]
@@ -547,7 +547,7 @@ theorem claim {c : Chain} {pid dex vault mkt p : Pubkey} (r : Ready c pid dex va
       · exact b (List.mem_singleton.mp h)
   have ready : Ready d.after pid dex vault := by
     refine r.step (mine := [mkt, p]) (by simpa using apart) (fun k m => ?_) (fun k out' => ?_) (fun k m => ?_)
-      (Proofs.EndSane.claim_sane d ok dex r.sane) (Exact.claim_keeps d ok dex r.sane r.exact)
+      (Proofs.EndSane.claim_sane d ok dex r.sane) (Exact.claim_keeps d ok dex r.exact)
       (by
         have booked := Audit.Resolve.claim_money d ok vault
         rwa [show d.mkt.before.dex = dex from is.2.2.2] at booked)

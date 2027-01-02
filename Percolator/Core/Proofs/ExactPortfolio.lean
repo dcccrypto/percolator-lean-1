@@ -11,70 +11,6 @@ open Percolator.Core.Audit.Exact
 open Percolator.Core.Audit.Resolve (Covered)
 open Percolator.Core.Proofs.SaneStep (own)
 
-/-- **One portfolio changes.** The records of the DEX stay the same ones, and every market's three numbers move by
-    what that portfolio holds more or less. It gets no first position. -/
-theorem of_moved {c c' : Chain} {pid dex : Pubkey} (was : ExactCounts c pid dex) (p : Pubkey)
-    (portfolio : ∀ q, PortfolioOf c' pid dex q ↔ PortfolioOf c pid dex q)
-    (market : ∀ k, MarketOf c' pid dex k ↔ MarketOf c pid dex k)
-    (isP : PortfolioOf c pid dex p)
-    (others : ∀ q, PortfolioOf c pid dex q → q ≠ p → positions c' q = positions c q)
-    (noNew : positions c' p ≠ [] → positions c p ≠ [])
-    (moved : ∀ k, MarketOf c pid dex k →
-      let m := marketAt c k
-      let m' := marketAt c' k
-      own c' p k (units SIDE_LONG) + m.rawBasisLong.toNat =
-        own c p k (units SIDE_LONG) + m'.rawBasisLong.toNat ∧
-      own c' p k (units SIDE_SHORT) + m.rawBasisShort.toNat =
-        own c p k (units SIDE_SHORT) + m'.rawBasisShort.toNat ∧
-      own c' p k (fun l => if l.side = SIDE_FLAT then 0 else 1) + m.activeLegs.toNat =
-        own c p k (fun l => if l.side = SIDE_FLAT then 0 else 1) + m'.activeLegs.toNat)
-    (covered : ∀ k, MarketOf c pid dex k → (marketAt c' k).status = STATUS_RESOLVED → Covered (marketAt c' k)) :
-    ExactCounts c' pid dex := by
-  obtain ⟨⟨ps, once, are, all, counted⟩, -⟩ := was
-  refine ⟨⟨ps.filter fun q => !(positions c q).isEmpty, once.filter _, fun q m => ?_, fun q is full => ?_,
-    fun k is => ?_⟩, fun k is resolved => covered k ((market k).mp is) resolved⟩
-  · exact (portfolio q).mpr (are q (List.mem_filter.mp m).1)
-  · have before := (portfolio q).mp is
-    have had : positions c q ≠ [] := by
-      by_cases e : q = p
-      · exact e ▸ noNew (e ▸ full)
-      · exact others q before e ▸ full
-    exact List.mem_filter.mpr ⟨all q before had, by simpa using had⟩
-  have old := (market k).mp is
-  have each (f : Rec.Leg → Nat) (n n' : Nat) (held : heldIn c ps k f = n)
-      (eq : share c' p k f + n = share c p k f + n') :
-      heldIn c' (ps.filter fun q => !(positions c q).isEmpty) k f = n' := by
-    have rest : ∀ q ∈ ps.filter (fun q => !(positions c q).isEmpty), q ≠ p → share c' q k f = share c q k f := by
-      intro q m ne
-      unfold share
-      rw [others q (are q (List.mem_filter.mp m).1) ne]
-    rw [← heldIn_filter] at held
-    by_cases none : positions c p = []
-    · have none' : positions c' p = [] := Decidable.byContradiction fun h => noNew h none
-      have zero : share c p k f = 0 := by
-        unfold share
-        rw [none]
-        rfl
-      have zero' : share c' p k f = 0 := by
-        unfold share
-        rw [none']
-        rfl
-      have same : heldIn c' (ps.filter fun q => !(positions c q).isEmpty) k f =
-          heldIn c (ps.filter fun q => !(positions c q).isEmpty) k f :=
-        congrArg List.sum (List.map_congr_left fun q m => rest q m fun e => by
-          have full := (List.mem_filter.mp m).2
-          rw [e, none] at full
-          exact absurd full (by decide))
-      omega
-    · have member : p ∈ ps.filter fun q => !(positions c q).isEmpty :=
-        List.mem_filter.mpr ⟨all p isP none, by simpa using none⟩
-      have sum := heldIn_moved (c := c) (c' := c') (q := k) (g := f) (once.filter _) member rest
-      omega
-  obtain ⟨long, short, count⟩ := counted k old
-  obtain ⟨movedLong, movedShort, movedCount⟩ := moved k old
-  change share _ _ _ _ + _ = share _ _ _ _ + _ at movedLong movedShort movedCount
-  exact ⟨each _ _ _ long movedLong, each _ _ _ short movedShort, each _ _ _ count movedCount⟩
-
 open Percolator.Core.Audit.PortfolioText Percolator.Core.Proofs.PortfolioSane
 open Percolator.Core.Proofs.PortfolioThen Percolator.Core.Proofs.PortfolioMoney Percolator.Core.Proofs.PortfolioAfter
 open Percolator.Core.Proofs.PortfolioAgain
@@ -89,7 +25,9 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
     own r.after r.portfolio.key k (units SIDE_SHORT) + m.rawBasisShort.toNat =
       own r.c r.portfolio.key k (units SIDE_SHORT) + m'.rawBasisShort.toNat ∧
     own r.after r.portfolio.key k (fun l => if l.side = SIDE_FLAT then 0 else 1) + m.activeLegs.toNat =
-      own r.c r.portfolio.key k (fun l => if l.side = SIDE_FLAT then 0 else 1) + m'.activeLegs.toNat := by
+      own r.c r.portfolio.key k (fun l => if l.side = SIDE_FLAT then 0 else 1) + m'.activeLegs.toNat ∧
+    own r.after r.portfolio.key k (·.posPnl.toNat) + m.totalPosPnl.toNat =
+      own r.c r.portfolio.key k (·.posPnl.toNat) + m'.totalPosPnl.toNat := by
   have isP := is_portfolio which h
   obtain ⟨L, A, t⟩ := table which h
   dsimp only
@@ -97,8 +35,17 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
   · obtain ⟨l, m, rfl⟩ := mineIs
     have sides := ((h.2.2.1 _ isP).2.2.2 l m).2.2.2.1
     simp only [own_before which h m]
+    have owed := (marketMoney r which h l m).2.2.2.2.2
+    change (marketAt r.after l.market).totalPosPnl.toNat + l.posPnl.toNat =
+      (marketAt r.c l.market).totalPosPnl.toNat + (r.gain l - r.paid l) at owed
     by_cases goes : r.Goes l
     · simp only [own_gone which h t m (.inl goes)]
+      have zero : r.gain l - r.paid l = 0 := by
+        rcases goes with ⟨-, broke⟩ | spent
+        · have := (broke_empty broke).1
+          omega
+        · have := spent.2.1.2.2.1
+          omega
       have isC : r.isClose := goes.elim (·.1) (·.1)
       obtain ⟨-, legs, -, -, -, long, short, -⟩ := othersInTheMarket r isC h l m goes
       change _ + 1 = (marketAt r.c l.market).activeLegs.toNat at legs
@@ -137,13 +84,15 @@ private theorem portfolio_moves {op : UInt8} (r : PortfolioText.Call op) (which 
       · simp only [own_gone which h t m (.inr done)]
         have flat := done.1
         have differ : SIDE_FLAT ≠ SIDE_LONG ∧ SIDE_FLAT ≠ SIDE_SHORT := by decide
-        simp [units, flat, differ.1, differ.2]
+        have all := done.2
+        simp only [units, flat, differ.1, differ.2, ↓reduceIte]
+        exact ⟨trivial, trivial, trivial, by omega⟩
       · obtain ⟨l', m', n⟩ := t.forth m goes done
         simp only [own_stays which h t m m' n]
         obtain ⟨-, -, side, raw⟩ := n.id
         unfold units
-        rw [← side, ← raw]
-        exact ⟨rfl, rfl, rfl⟩
+        rw [← side, ← raw, n.unpaid]
+        exact ⟨rfl, rfl, rfl, by omega⟩
   · have no : ∀ l ∈ r.mine, l.market ≠ k := fun l m e => mineIs ⟨l, m, e⟩
     have same : marketAt r.after k = marketAt r.c k := by
       rcases kinds which h k with rfl | some | same

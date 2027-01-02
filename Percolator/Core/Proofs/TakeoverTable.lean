@@ -632,17 +632,19 @@ theorem exactCounts {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex)
     have old := counted_ k isBefore
     unfold Counted at old ⊢
     dsimp only at old ⊢
-    rw [(split _).1, (split _).1, (split _).1] at old
-    rw [(split _).2, (split _).2, (split _).2]
+    rw [(split _).1, (split _).1, (split _).1, (split _).1] at old
+    rw [(split _).2, (split _).2, (split _).2, (split _).2]
     by_cases traded : k = h.market
     · subst traded
-      obtain ⟨c1, c2, -, c4⟩ := counted done sane
+      obtain ⟨c1, c2, c3, c4⟩ := counted done sane
+      have g := c3.eq
       have l := c1.eq
       have s := c2.eq
       have n := c4.eq
       have e (p : Pubkey) (c : Chain) (g : Rec.Leg → Nat) :
           own c p h.market g = Proofs.Exact.share c p h.market g := rfl
-      simp only [e] at l s n
+      simp only [e] at g l s n
+      change _ = (marketAt h.before h.market).totalPosPnl.toNat + _ + _ at g
       change _ = (marketAt h.before h.market).rawBasisLong.toNat + _ + _ at l
       change _ = (marketAt h.before h.market).rawBasisShort.toNat + _ + _ at s
       change _ = (marketAt h.before h.market).activeLegs.toNat + _ + _ at n
@@ -659,8 +661,8 @@ theorem exactCounts {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.dex)
         fun p one f => by
           show ((legsIn h.after p k).map f).sum = ((legsIn h.before p k).map f).sum
           rw [(both p one).2.2 k traded]
-      rw [market, mine h.loser (.inl rfl), mine h.loser (.inl rfl), mine h.loser (.inl rfl), mine h.taker (.inr rfl),
-        mine h.taker (.inr rfl), mine h.taker (.inr rfl)]
+      rw [market, mine h.loser (.inl rfl), mine h.loser (.inl rfl), mine h.loser (.inl rfl), mine h.loser (.inl rfl),
+        mine h.taker (.inr rfl), mine h.taker (.inr rfl), mine h.taker (.inr rfl), mine h.taker (.inr rfl)]
       exact old
   · have old := was_market done sane is
     by_cases traded : k = h.market

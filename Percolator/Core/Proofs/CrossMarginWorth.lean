@@ -671,17 +671,7 @@ theorem refresh_one_cap {c : Chain} {pid dex vault p : Pubkey} {rest : List Pubk
   have owes :
     ∀ k,
       LossesFit c pid dex k → Lent.Owes c pid dex k → Lent.Owes (refreshCall h).after pid dex k :=
-    by
-    intro k
-    intro _
-    intro _
-    have h_use := h.ready.sane
-    have fwd : (refreshCall h).c = c := refreshCall_c h
-    have fwd_1 : (refreshCall h).pid = pid := refreshCall_pid h
-    simp_all only [refreshCall_c, refreshCall_pid]
-    obtain ⟨left, right⟩ := mv
-    obtain ⟨left_1, right⟩ := right
-    (grind [Call.isRefresh, Lent.portfolio_owes, refreshCall_c, refreshCall_pid, refreshCall_step])
+    fun k fits owes => Lent.refresh_owes (refreshCall h) happ k fits owes
   have idx :
     ∀ k,
       MarketOf c pid dex k →

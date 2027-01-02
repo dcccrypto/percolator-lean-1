@@ -2,7 +2,7 @@ import Percolator.Core.Proofs.CoveredRows
 import Percolator.Core.Proofs.BankruptcyBufferRows
 import Percolator.Core.Proofs.InTime
 import Percolator.Core.Proofs.CrossMarginTotalRows
-import Percolator.Core.Proofs.LentSteps
+import Percolator.Core.Proofs.BooksClose
 import Percolator.Core.Proofs.Margin
 import Percolator.Core.Proofs.OwnerOnlyRows
 import Percolator.Core.Proofs.ApartRows

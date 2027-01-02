@@ -1,5 +1,5 @@
 import Percolator.Core.Proofs.ExitRelease
-import Percolator.Core.Proofs.LentSteps
+import Percolator.Core.Proofs.BooksClose
 
 /-!
 # Cross margin in full (1): one refresh of a portfolio that pays its own losses
@@ -63,230 +63,11 @@ theorem nobody_broke (r : Call IxOp.refreshLeg) (_happens : Sane r.c r.pid r.dex
   intro a_1
   (grind [Call.Broke, Call.missing, Call.sum])
 
-theorem path_snoc {R : Chain → TxEntry → Chain → Prop} {c₀ a b : Chain} {es : List TxEntry} {e : TxEntry}
-    (h : HistoryPath R c₀ es a) (step : R a e b) : ∃ es', HistoryPath R c₀ es' b := by
-  have h_use := Never.path_append h (HistoryPath.entry step (HistoryPath.nil b))
-  (grind [])
-
-theorem path_reap {R : Chain → TxEntry → Chain → Prop} {c₀ a : Chain} {es : List TxEntry}
-    (h : HistoryPath R c₀ es a) : ∃ es', HistoryPath R c₀ es' (reapZeroLamportAccounts a) := by
-  have h_use := Never.path_append h (HistoryPath.reap (HistoryPath.nil (reapZeroLamportAccounts a)))
-  simp_all only [List.append_nil]
-  (grind [])
-
-theorem path_time {R : Chain → TxEntry → Chain → Prop} {c₀ a b : Chain} {es : List TxEntry}
-    (h : HistoryPath R c₀ es a) (slot : a.slot.toNat ≤ b.slot.toNat) (accts : b.accts = a.accts) :
-    ∃ es', HistoryPath R c₀ es' b := by
-  have h_use := Never.path_append h (HistoryPath.time slot accts (HistoryPath.nil b))
-  simp_all only [List.append_nil]
-  (grind [])
-
-theorem opcodes_eq : Percolator.Core.Audit.Program.opcodes = Percolator.Core.rows.map Prod.fst := by
-  simp_all only [Program.opcodes]
-  rfl
-
-theorem entry_ours_listed {dep : Deployment} {a b : Chain} {metas sg data calls}
-    (entry : dep.entrypoint = Percolator.Core.program)
-    (step : EntryStep dep a (.ours metas sg data calls) b) :
-    byteArrayRead data 0 ∈ Percolator.Core.rows.map Prod.fst := by
-  have r :
-    AgaveTxBounds a metas sg data ∧ Ran Percolator.Core.program a metas sg data dep.progId b :=
-    by
-    have h_use := EntryStep.ran step
-    simp_all only [and_self]
-  have h : byteArrayRead data 0 ∈ Percolator.Core.Audit.Program.opcodes :=
-    by
-    have h_use := (Percolator.Core.onlyListed a b metas sg data dep.progId r.1 r.2).2
-    simp_all only [opcodes_eq, List.mem_map, Prod.exists, exists_and_right, exists_eq_right]
-  simp_all only [opcodes_eq, List.mem_map, Prod.exists, exists_and_right, exists_eq_right]
-
-theorem reached_prog_ne_zero {dep : Deployment} {c : Chain}
-    (r : Reached Percolator.Core.program dep c) : dep.progId ≠ Pubkey.zero := by
-  simp_all only [Reached, systemProgId, ne_eq, exists_and_left, not_false_eq_true]
-
-theorem reached_nil {dep : Deployment} {c₀ : Chain}
-    (e : dep.entrypoint = Percolator.Core.program) (ne : dep.progId ≠ systemProgId)
-    (fresh : StartsNew dep.progId c₀) : Reached Percolator.Core.program dep c₀ :=
-  ⟨e, ne, c₀, [], fresh, .nil _⟩
-
-theorem owes_fresh (pid dex k : Pubkey) {c₀ : Chain}
-    (fresh : ∀ a, (c₀.acctOrEmpty a).owner ≠ pid) : Lent.Owes c₀ pid dex k := by
-  intro _
-  intro _
-  have fwd : (c₀.acctOrEmpty pid).owner ≠ pid := fresh pid
-  have fwd_1 : (c₀.acctOrEmpty k).owner ≠ pid := fresh k
-  have fwd_2 : (c₀.acctOrEmpty dex).owner ≠ pid := fresh dex
-  simp_all only [ne_eq, MarketOf, false_and]
-
 theorem due_settled_zero (c : Chain) (k p : Pubkey)
     (settled : ∀ l ∈ sided c p, l.market = k → l.entryK = index (marketAt c k) l.side) :
     Lent.due c p k = 0 := by
   simp_all only [Lent.due, Lent.held, List.mem_filter, decide_eq_true_eq, Lent.open_, Int.sub_self,
     Int.mul_zero, implies_true, Lent.sum_zero]
-
-theorem reached_of_path {dep : Deployment} {c₀ b : Chain} {es : List TxEntry}
-    (e : dep.entrypoint = Percolator.Core.program) (ne : dep.progId ≠ systemProgId)
-    (fresh : StartsNew dep.progId c₀)
-    (h : HistoryPath (EntryStep dep) c₀ es b) : Reached Percolator.Core.program dep b :=
-  ⟨e, ne, c₀, es, fresh, h⟩
-
-theorem reached_step_entry {dep : Deployment} {a b : Chain} {e : TxEntry}
-    (ra : Reached Percolator.Core.program dep a) (step : EntryStep dep a e b) :
-    Reached Percolator.Core.program dep b := by
-  obtain ⟨entry, ne, c₀, history, fresh, path⟩ := ra
-  exact ⟨entry, ne, c₀, _, fresh, Percolator.Core.Proofs.Never.path_append path (.entry step (.nil _))⟩
-
-theorem reached_step_reap {dep : Deployment} {a : Chain}
-    (ra : Reached Percolator.Core.program dep a) :
-    Reached Percolator.Core.program dep (reapZeroLamportAccounts a) := by
-  simp_all only [Reached, ne_eq, exists_and_left, not_false_eq_true, true_and]
-  obtain ⟨left, right⟩ := ra
-  obtain ⟨left_1, right⟩ := right
-  obtain ⟨w, h⟩ := right
-  obtain ⟨left_2, right⟩ := h
-  obtain ⟨w_1, h⟩ := right
-  (grind [Reached, path_reap])
-
-theorem reached_step_time {dep : Deployment} {a b : Chain}
-    (ra : Reached Percolator.Core.program dep a) (slot : a.slot.toNat ≤ b.slot.toNat) (accts : b.accts = a.accts) :
-    Reached Percolator.Core.program dep b := by
-  simp_all only [Reached, ne_eq, exists_and_left, not_false_eq_true, true_and]
-  obtain ⟨left, right⟩ := ra
-  obtain ⟨left_1, right⟩ := right
-  obtain ⟨w, h⟩ := right
-  obtain ⟨left_2, right⟩ := h
-  obtain ⟨w_1, h⟩ := right
-  (grind [Reached, path_time])
-
-theorem owes_step_ours {dep : Deployment} {dex k : Pubkey} {a b : Chain} {metas sg data calls}
-    (ra : Reached Percolator.Core.program dep a) (rb : Reached Percolator.Core.program dep b)
-    (fits : LossesFit a dep.progId dex k) (step : EntryStep dep a (.ours metas sg data calls) b)
-    (owes : Lent.Owes a dep.progId dex k) : Lent.Owes b dep.progId dex k := by
-  have listed : byteArrayRead data 0 ∈ Percolator.Core.rows.map Prod.fst :=
-    by
-    have h_use := entry_ours_listed ra.1 step
-    simp_all only [List.mem_map, Prod.exists, exists_and_right, exists_eq_right]
-  have h_use :=
-    Lent.lentOpSteps _ listed dep dex k a b metas sg data calls ra.1
-      (Never.reached_sane Never.opsStep ra).2 (Never.reached_sane Never.opsStep rb).2
-      (Exact.reached_exact_of Never.opsStep ra dex) fits rfl step owes
-  simp_all only [List.mem_map, Prod.exists, exists_and_right, exists_eq_right]
-
-theorem owes_step_other {dep : Deployment} {dex k : Pubkey} {a b : Chain} {p : Pubkey}
-    (ra : Reached Percolator.Core.program dep a) (step : EntryStep dep a (.other p) b)
-    (owes : Lent.Owes a dep.progId dex k) : Lent.Owes b dep.progId dex k := by
-  have fwd : dep.progId ≠ Pubkey.zero := reached_prog_ne_zero ra
-  have fwd_1 : Never.OpsStep := Never.opsStep
-  have fwd_2 : Never.Quiet dep.progId a b := Never.quiet_other fwd step
-  have fwd_3 : Never.Numbered a dep.progId ∧ ∀ (dex : Pubkey), Sane a dep.progId dex :=
-    Never.reached_sane fwd_1 ra
-  simp_all only [ne_eq]
-  obtain ⟨left, right⟩ := fwd_3
-  (grind [Lent.owes_quiet, Never.quiet_other, reached_prog_ne_zero, Never.reached_sane,
-      Never.opsStep])
-
-theorem owes_step_entry {dep : Deployment} {dex k : Pubkey} {a b : Chain} {e : TxEntry}
-    (ra : Reached Percolator.Core.program dep a) (rb : Reached Percolator.Core.program dep b)
-    (fits : LossesFit a dep.progId dex k) (step : EntryStep dep a e b)
-    (owes : Lent.Owes a dep.progId dex k) : Lent.Owes b dep.progId dex k := by
-  set_option tactic.hygienic false in cases h_case_14 : e
-  · subst h_case_14
-    (grind [owes_step_ours, owes_step_other])
-  · subst h_case_14
-    (grind [owes_step_ours, owes_step_other])
-
-theorem reached_owes (dep : Deployment) (dex k : Pubkey) :
-    ∀ a es b (_path : HistoryPath (fun a e b => LossesFit a dep.progId dex k ∧ EntryStep dep a e b) a es b),
-      Reached Percolator.Core.program dep a → Lent.Owes a dep.progId dex k →
-      Reached Percolator.Core.program dep b ∧ Lent.Owes b dep.progId dex k := by
-  intro a
-  intro es
-  intro b
-  intro path
-  intro _
-  intro _
-  set_option tactic.hygienic false in induction path
-  · rename_i a_1 a_2
-    have fwd : dep.progId ≠ Pubkey.zero := reached_prog_ne_zero a_1
-    have fwd_1 : Never.OpsStep := Never.opsStep
-    have fwd_2 : Never.Quiet dep.progId a (reapZeroLamportAccounts a) := Never.quiet_reap fwd
-    have fwd_3 : Never.Quiet dep.progId b (reapZeroLamportAccounts b) := Never.quiet_reap fwd
-    have fwd_4 : Never.Quiet dep.progId c (reapZeroLamportAccounts c) := Never.quiet_reap fwd
-    have fwd_5 : Never.Numbered c dep.progId ∧ ∀ (dex : Pubkey), Sane c dep.progId dex :=
-      Never.reached_sane fwd_1 a_1
-    simp_all only [ne_eq, and_self]
-  · rename_i a_1 a_2
-    have fwd : dep.progId ≠ Pubkey.zero := reached_prog_ne_zero a_1
-    have fwd_1 : Never.OpsStep := Never.opsStep
-    have fwd_2 : Never.Quiet dep.progId c' (reapZeroLamportAccounts c') := Never.quiet_reap fwd
-    have fwd_3 : Never.Quiet dep.progId a (reapZeroLamportAccounts a) := Never.quiet_reap fwd
-    have fwd_4 : Never.Quiet dep.progId b (reapZeroLamportAccounts b) := Never.quiet_reap fwd
-    have fwd_5 : Never.Quiet dep.progId c'' (reapZeroLamportAccounts c'') := Never.quiet_reap fwd
-    have fwd_6 : Never.Quiet dep.progId c (reapZeroLamportAccounts c) := Never.quiet_reap fwd
-    have fwd_7 : Never.Numbered c dep.progId ∧ ∀ (dex : Pubkey), Sane c dep.progId dex :=
-      Never.reached_sane fwd_1 a_1
-    simp_all only [ne_eq]
-    obtain ⟨left, right⟩ := step
-    obtain ⟨left_1, right_1⟩ := fwd_7
-    (grind [reached_prog_ne_zero, reached_step_entry, reached_step_reap, reached_step_time,
-        owes_step_entry, Lent.owes_quiet, Never.quiet_reap, Never.quiet_time, Never.reached_sane,
-        Never.opsStep])
-  · rename_i a_1 a_2
-    have fwd : dep.progId ≠ Pubkey.zero := reached_prog_ne_zero a_1
-    have fwd_1 : Never.OpsStep := Never.opsStep
-    have fwd_2 : Never.Quiet dep.progId a (reapZeroLamportAccounts a) := Never.quiet_reap fwd
-    have fwd_3 : Never.Quiet dep.progId b (reapZeroLamportAccounts b) := Never.quiet_reap fwd
-    have fwd_4 : Never.Quiet dep.progId c (reapZeroLamportAccounts c) := Never.quiet_reap fwd
-    have fwd_5 : Never.Quiet dep.progId c'' (reapZeroLamportAccounts c'') := Never.quiet_reap fwd
-    have fwd_6 : Never.Numbered c dep.progId ∧ ∀ (dex : Pubkey), Sane c dep.progId dex :=
-      Never.reached_sane fwd_1 a_1
-    simp_all only [ne_eq]
-    obtain ⟨left, right⟩ := fwd_6
-    (grind [reached_prog_ne_zero, reached_step_entry, reached_step_reap, reached_step_time,
-        owes_step_entry, Lent.owes_quiet, Never.quiet_reap, Never.quiet_time, Never.reached_sane,
-        Never.opsStep])
-  · rename_i a_1 a_2; have fwd : dep.progId ≠ Pubkey.zero := reached_prog_ne_zero a_1;
-    have fwd_1 : Never.OpsStep := Never.opsStep;
-    have fwd_2 : Never.Quiet dep.progId c' (reapZeroLamportAccounts c') := Never.quiet_reap fwd;
-    have fwd_3 : Never.Quiet dep.progId a (reapZeroLamportAccounts a) := Never.quiet_reap fwd;
-    have fwd_4 : Never.Quiet dep.progId c'' (reapZeroLamportAccounts c'') := Never.quiet_reap fwd;
-    have fwd_5 : Never.Quiet dep.progId b (reapZeroLamportAccounts b) := Never.quiet_reap fwd;
-    have fwd_6 : Never.Quiet dep.progId c (reapZeroLamportAccounts c) := Never.quiet_reap fwd;
-    have fwd_7 : Never.Quiet dex c c' := Never.quiet_time accts;
-    have fwd_8 : Never.Quiet k c c' := Never.quiet_time accts;
-    have fwd_9 : Never.Numbered c dep.progId ∧ ∀ (dex : Pubkey), Sane c dep.progId dex :=
-      Never.reached_sane fwd_1 a_1;
-    simp_all only [ne_eq]; obtain ⟨left, right⟩ := fwd_9; apply rest_ih;
-    ·
-      (grind [reached_prog_ne_zero, reached_step_entry, reached_step_reap, reached_step_time,
-          owes_step_entry, Lent.owes_quiet, Never.quiet_reap, Never.quiet_time, Never.reached_sane,
-          Never.opsStep]);
-    · apply Percolator.Core.Proofs.Lent.owes_quiet;
-      (rotate_left 2;
-        (focus { exact a_2
-          });
-        rotate_right 2);
-      ·
-        (grind [reached_prog_ne_zero, reached_step_entry, reached_step_reap, reached_step_time,
-            owes_step_entry, Lent.owes_quiet, Never.quiet_reap, Never.quiet_time,
-            Never.reached_sane, Never.opsStep]);
-      · simp_all only
-
-theorem reachedWithLosses_owes {dep : Deployment} {dex k : Pubkey} {c : Chain}
-    (reached : ReachedWithLossesInFull dep dex k c) :
-    Reached Percolator.Core.program dep c ∧ Lent.Owes c dep.progId dex k := by
-  simp_all only [ReachedWithLossesInFull, ne_eq, exists_and_left]
-  obtain ⟨left, right⟩ := reached
-  obtain ⟨left_1, right⟩ := right
-  obtain ⟨w, h⟩ := right
-  obtain ⟨left_2, right⟩ := h
-  obtain ⟨w_1, h⟩ := right
-  have fwd : Lent.Owes w dep.progId k dex := owes_fresh dep.progId k dex left_2.unowned
-  have fwd_1 : Lent.Owes w dep.progId dex dex := owes_fresh dep.progId dex dex left_2.unowned
-  have fwd_2 : Lent.Owes w dep.progId k k := owes_fresh dep.progId k k left_2.unowned
-  have fwd_3 : Lent.Owes w dep.progId dex k := owes_fresh dep.progId dex k left_2.unowned
-  have fwd_4 : Reached program dep w := reached_nil left left_1 left_2
-  (grind [ReachedWithLossesInFull, reached_nil, owes_fresh, reached_owes])
 
 theorem dues_settled_zero (c : Chain) (pid dex k : Pubkey) (ps : List Pubkey)
     (are : ∀ p ∈ ps, PortfolioOf c pid dex p)
@@ -296,7 +77,7 @@ theorem dues_settled_zero (c : Chain) (pid dex k : Pubkey) (ps : List Pubkey)
   (grind [Lent.dues, Lent.sum_zero, due_settled_zero])
 
 theorem balanced_settled_can_pay {c : Chain} {pid dex k : Pubkey}
-    (bal : Lent.Balanced c pid dex k) (active : (marketAt c k).status = STATUS_ACTIVE)
+    (bal : Lent.Balanced 0 c pid dex k) (active : (marketAt c k).status = STATUS_ACTIVE)
     (settled : ∀ p, PortfolioOf c pid dex p → ∀ l ∈ sided c p, l.market = k →
       l.entryK = index (marketAt c k) l.side) : CanPay (marketAt c k) := by
   have z : ∀ ps : List Pubkey, (∀ p ∈ ps, PortfolioOf c pid dex p) → Lent.dues c ps k = 0 :=
@@ -323,7 +104,7 @@ theorem settled_market_can_pay (dep : Deployment) (dex k : Pubkey) (c : Chain)
     (active : (marketAt c k).status = STATUS_ACTIVE)
     (settled : ∀ p, PortfolioOf c dep.progId dex p → ∀ l ∈ sided c p, l.market = k →
       l.entryK = index (marketAt c k) l.side) : CanPay (marketAt c k) := by
-  have fwd : Reached program dep c ∧ Lent.Owes c dep.progId dex k := reachedWithLosses_owes reached
+  have fwd : Reached program dep c ∧ Lent.Owes c dep.progId dex k := Lent.owes_reached reached
   obtain ⟨left, right⟩ := fwd
   apply Percolator.Core.Proofs.CrossMarginFull.balanced_settled_can_pay
   · apply right
@@ -333,10 +114,10 @@ theorem settled_market_can_pay (dep : Deployment) (dex k : Pubkey) (c : Chain)
   · intro p a l a_1 a_2
     subst a_2
     have fwd : Reached program dep c ∧ Lent.Owes c dep.progId dex l.market :=
-      reachedWithLosses_owes reached
+      Lent.owes_reached reached
     simp_all only
     obtain ⟨left, right⟩ := fwd
-    (grind [reachedWithLosses_owes, balanced_settled_can_pay])
+    (grind [Lent.owes_reached, balanced_settled_can_pay])
 
 /-! ### Step 3: One refresh of a portfolio with `PaysOwnLosses` -/
 
@@ -1606,17 +1387,7 @@ theorem refresh_one {c : Chain} {pid dex vault p : Pubkey} (h : Exit.Holder c pi
   have owes :
     ∀ k,
       LossesFit c pid dex k → Lent.Owes c pid dex k → Lent.Owes (refreshCall h).after pid dex k :=
-    by
-    intro k
-    intro _
-    intro _
-    have h_use := h.ready.sane
-    have fwd : (refreshCall h).c = c := refreshCall_c h
-    have fwd_1 : (refreshCall h).pid = pid := refreshCall_pid h
-    simp_all only [refreshCall_c, refreshCall_pid]
-    obtain ⟨left, right⟩ := mv
-    obtain ⟨left_1, right⟩ := right
-    (grind [Call.isRefresh, Lent.portfolio_owes, refreshCall_c, refreshCall_pid, refreshCall_step])
+    fun k fits owes => Lent.refresh_owes (refreshCall h) happ k fits owes
   have idx :
     ∀ k,
       MarketOf c pid dex k →

@@ -5,7 +5,7 @@ import Percolator.Core.Proofs.TradeKeeps
 import Percolator.Core.Proofs.TradeSentences
 
 /-!
-# `LentCrossMarginBufferComesBack` for the trades, from `TradeDone.Done`
+# The trades keep the books, from `TradeDone.Done`
 
 A fill books for each trader at most what had accrued, and the market's room changes by exactly what is booked. Both
 traders are settled everywhere afterwards.
@@ -167,11 +167,12 @@ theorem read_due {c : Chain} {pid dex p k : Pubkey} (sane : Sane c pid dex) (is 
   · rw [value]
     exact fit
 
-/-- **4b for a trade.** -/
-theorem lentCrossMarginBufferComesBack {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
+/-- **A trade keeps the books.** -/
+theorem keepsBooks {X : Nat} {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
     (sane : Sane d.before d.pid d.dex) {dex k : Pubkey} (fits : LossesFit d.before d.pid dex k)
-    (owes : Owes d.before d.pid dex k) : Owes d.after d.pid dex k := by
-  intro is active
+    (owes : Books X d.before d.pid dex k) : Books X d.after d.pid dex k := by
+  refine owes.of_same (Nat.le_refl X) ?_
+  intro is
   have was := was_market done is
   have apart : Rec.Portfolio.accountSize.toNat ≠ Rec.Market.size.toNat := by decide
   obtain ⟨_, _, _, _, _, -, -, -, written⟩ := done.calculation
@@ -225,11 +226,13 @@ theorem lentCrossMarginBufferComesBack {d : Deal} {matcher : List Pubkey} (done 
       obtain ⟨f, mem, rfl⟩ := List.mem_map.mp traded
       exact here (OtherDexes.one_dex (.inl was) (.inl (done.markets f mem).1))
     have market := untraded no
-    refine (owes was (market ▸ active)).booked [] List.nodup_nil (fun _ m => absurd m List.not_mem_nil)
+    refine ⟨was, by rw [market], by rw [market], by rw [market],
+      fun _ => by rw [market]; exact Nat.le_refl _, fun live => (owes.live was live).booked [] List.nodup_nil
+      (fun _ m => absurd m List.not_mem_nil)
       (fun _ m => absurd m List.not_mem_nil) (fun _ m => absurd m List.not_mem_nil) ?_
-      fun q _ => others (fun s => by rw [market]) q (.inl here)
+      fun q _ => others (fun s => by rw [market]) q (.inl here)⟩
     rw [market]
-    exact Int.le_of_eq (Int.sub_zero _)
+    exact Int.le_of_eq (by simp [dues])
   subst here
   have traders : ∀ p ∈ [d.a, d.b], PortfolioOf d.before d.pid d.dex p ∧ PortfolioOf d.after d.pid d.dex p ∧
       due d.after p k = 0 := by
@@ -250,10 +253,16 @@ theorem lentCrossMarginBufferComesBack {d : Deal} {matcher : List Pubkey} (done 
   have both : dues d.before [d.a, d.b] k = due d.before d.a k + due d.before d.b k := by simp [dues]
   have outside : ∀ q, q ∉ [d.a, d.b] → q ≠ d.a ∧ q ≠ d.b := fun q out => by simpa using out
   suffices index_ : (∀ s, index (marketAt d.after k) s = index (marketAt d.before k) s) ∧
-      (marketAt d.before k).status = STATUS_ACTIVE ∧
+      ((marketAt d.after k).status = (marketAt d.before k).status ∧
+        (marketAt d.after k).resolvedNum = (marketAt d.before k).resolvedNum ∧
+        (marketAt d.after k).resolvedDen = (marketAt d.before k).resolvedDen ∧
+        ((marketAt d.before k).status = STATUS_RESOLVED →
+          (marketAt d.after k).totalPosPnl.toNat ≤ (marketAt d.before k).totalPosPnl.toNat)) ∧
       room (marketAt d.before k) - dues d.before [d.a, d.b] k ≤ room (marketAt d.after k) by
-    exact (owes was index_.2.1).booked [d.a, d.b] pair (fun p m => (traders p m).1) (fun p m => (traders p m).2.1)
-      (fun p m => (traders p m).2.2) index_.2.2 fun q out => others index_.1 q (.inr (outside q out))
+    exact ⟨was, index_.2.1.1, index_.2.1.2.1, index_.2.1.2.2.1, index_.2.1.2.2.2, fun live => (owes.live was live).booked [d.a, d.b] pair
+      (fun p m => (traders p m).1) (fun p m => (traders p m).2.1)
+      (fun p m => (traders p m).2.2) (by have := index_.2.2; omega)
+      fun q out => others index_.1 q (.inr (outside q out))⟩
   by_cases traded : k ∈ d.fills.map (·.market)
   rotate_left
   · have market := untraded traded
@@ -272,15 +281,16 @@ theorem lentCrossMarginBufferComesBack {d : Deal} {matcher : List Pubkey} (done 
         rw [swap, swap, legs, market]
       rw [← same]
       exact (traders p member).2.2
-    refine ⟨fun s => by rw [market], market ▸ active, ?_⟩
+    refine ⟨fun s => by rw [market], by rw [market]; exact ⟨rfl, rfl, rfl, fun _ => Nat.le_refl _⟩, ?_⟩
     rw [both, nothing _ List.mem_cons_self, nothing _ (List.mem_cons_of_mem _ List.mem_cons_self), market]
     omega
   obtain ⟨f, mem, rfl⟩ := List.mem_map.mp traded
   obtain ⟨m', a', b', ta, tb, lockB, lockS, fd⟩ := filled done mem
   have market : marketAt d.after f.market = marketWith (marketAt d.before f.market) m' := fd.market
   refine ⟨fun s => by rw [market]; rfl, ?_, ?_⟩
-  · rw [market] at active
-    exact active
+  · have open_' : (marketAt d.before f.market).status ≠ STATUS_RESOLVED := by
+      rcases (done.header f mem).market.2 with e | e <;> (rw [show (marketAt d.before f.market).status = _ from e]; decide)
+    exact ⟨by rw [market]; rfl, by rw [market]; rfl, by rw [market]; rfl, fun e => absurd e open_'⟩
   have buyer : PortfolioOf d.before d.pid d.dex f.buyer ∧ PortfolioOf d.before d.pid d.dex f.seller ∧
       dues d.before [d.a, d.b] f.market = due d.before f.buyer f.market + due d.before f.seller f.market := by
     rcases (done.markets f mem).2 with ⟨h1, h2⟩ | ⟨h1, h2⟩

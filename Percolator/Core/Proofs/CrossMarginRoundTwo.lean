@@ -1036,7 +1036,7 @@ theorem owes_of_active_good {dep : Deployment} {c : Chain} {dex : Pubkey}
         ReachedWithLossesInFull dep dex l.market c ∧ LossesFit c dep.progId dex l.market :=
       q_good q hq l hl
     simp_all only [and_self]
-  have h_use := reachedWithLosses_owes g.2.1
+  have h_use := Lent.owes_reached g.2.1
   simp_all only [and_self]
 
 theorem everyGainPaid_ready {dep : Deployment} {c : Chain} {dex : Pubkey} {traders : List Pubkey}

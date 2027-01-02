@@ -13,12 +13,14 @@ namespace Percolator.Core.Audit.Exact
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Percolator.Core.Audit.Positions
 open Percolator.Core.Audit.Resolve (Covered)
 
-/-- One market counts its positions, long units, short units and open positions, as these portfolios hold them. -/
+/-- One market counts its positions, long units, short units, open positions and unpaid gains, as these portfolios hold
+    them. -/
 def Counted (c : Chain) (ps : List Pubkey) (k : Pubkey) : Prop :=
   let m := marketAt c k
   heldIn c ps k (units SIDE_LONG) = m.rawBasisLong.toNat ∧
   heldIn c ps k (units SIDE_SHORT) = m.rawBasisShort.toNat ∧
-  heldIn c ps k (fun l => if l.side = SIDE_FLAT then 0 else 1) = m.activeLegs.toNat
+  heldIn c ps k (fun l => if l.side = SIDE_FLAT then 0 else 1) = m.activeLegs.toNat ∧
+  heldIn c ps k (·.posPnl.toNat) = m.totalPosPnl.toNat
 
 /-- `ps` names each portfolio of the DEX that has a position, once, and every market of the DEX counts exactly what
     they hold. A resolved market can pay every gain at its ratio. -/

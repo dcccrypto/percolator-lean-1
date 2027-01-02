@@ -39,7 +39,7 @@ theorem Keeps.money {c c' : Chain} {pid dex k : Pubkey} (was : ExactCounts c pid
     Keeps c c' pid dex k := by
   subst is
   refine .sameCounts old.2.1 old.2.2.1 old.2.2.2 new.2.2.1 (by rw [now]) (by rw [now]) (by rw [now])
-    (by rw [now]) fun isM resolved => ?_
+    (by rw [now]) (by rw [now]) fun isM resolved => ?_
   rw [now] at resolved ⊢
   exact was.2 _ isM resolved
 
@@ -156,7 +156,7 @@ theorem createMarket_keeps (d : Audit.CreateMarket.Call) (ok : d.ok) (dex : Pubk
       fun _ => .inr ?_⟩
     have market : marketAt d.after d.market.key = d.market.after := rfl
     rw [market, now]
-    refine ⟨fun is => ?_, rfl, rfl, rfl, by change STATUS_ACTIVE ≠ STATUS_RESOLVED; decide⟩
+    refine ⟨fun is => ?_, rfl, rfl, rfl, rfl, by change STATUS_ACTIVE ≠ STATUS_RESOLVED; decide⟩
     have zero : (0 : UInt32) = Rec.Market.marker := unused.2.2.2.symm.trans is.2.2.1
     exact absurd zero (by decide)
 

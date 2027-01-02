@@ -9,35 +9,6 @@ open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit Per
 open Percolator.Core.Audit.Exact
 open Percolator.Core.Proofs.Never (OpsStep Quiet Numbered of_handler along reached_sane)
 
-/-- The markets and portfolios of the DEX are the same, with the same data. -/
-theorem of_records {c c' : Chain} {pid dex : Pubkey} (was : ExactCounts c pid dex)
-    (market : ∀ k, MarketOf c' pid dex k ↔ MarketOf c pid dex k)
-    (portfolio : ∀ k, PortfolioOf c' pid dex k ↔ PortfolioOf c pid dex k)
-    (data : ∀ k, MarketOf c pid dex k ∨ PortfolioOf c pid dex k →
-      (c'.acctOrEmpty k).data = (c.acctOrEmpty k).data) : ExactCounts c' pid dex := by
-  obtain ⟨⟨ps, once, are, all, counted⟩, covered⟩ := was
-  have positionsSame : ∀ p, PortfolioOf c pid dex p → positions c' p = positions c p := fun p is => by
-    unfold positions
-    rw [data p (.inr is)]
-  have marketSame : ∀ k, MarketOf c pid dex k → marketAt c' k = marketAt c k := fun k is => by
-    unfold marketAt
-    rw [data k (.inl is)]
-  refine ⟨⟨ps, once, fun p m => (portfolio p).mpr (are p m), fun p is full => ?_, fun k is => ?_⟩,
-    fun k is resolved => ?_⟩
-  · have old := (portfolio p).mp is
-    exact all p old (positionsSame p old ▸ full)
-  · have old := (market k).mp is
-    have held (f : Rec.Leg → Nat) : heldIn c' ps k f = heldIn c ps k f := by
-      unfold heldIn
-      exact congrArg _ (List.map_congr_left fun p m => by rw [positionsSame p (are p m)])
-    have before := counted k old
-    unfold Counted at before ⊢
-    simp only [held, marketSame k old]
-    exact before
-  · have old := (market k).mp is
-    rw [marketSame k old] at resolved ⊢
-    exact covered k old resolved
-
 /-- A step without a call of this program. -/
 theorem exact_quiet {pid dex : Pubkey} {c c' : Chain} (quiet : Quiet pid c c') (sane : Sane c pid dex)
     (was : ExactCounts c pid dex) : ExactCounts c' pid dex := by

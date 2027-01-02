@@ -72,7 +72,7 @@ theorem nothing_asked {c : Chain} {pid dex k : Pubkey} (sane : Sane c pid dex)
     (exact_ : Percolator.Core.Audit.Exact.ExactCounts c pid dex) (is : MarketOf c pid dex k)
     (closed : (marketAt c k).activeLegs = 0) : bankruptcyBufferAsks (marketAt c k) = 0 := by
   obtain ⟨⟨ps, -, -, -, counted⟩, -⟩ := exact_
-  obtain ⟨long, short, legs⟩ := counted k is
+  obtain ⟨long, short, legs, -⟩ := counted k is
   have none (side : UInt8) (open_ : SIDE_FLAT ≠ side) : heldIn c ps k (units side) = 0 := by
     have z : heldIn c ps k (fun l => if l.side = SIDE_FLAT then 0 else 1) = 0 := by rw [legs, closed]; rfl
     unfold heldIn at z ⊢

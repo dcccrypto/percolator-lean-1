@@ -1231,7 +1231,7 @@ theorem round_one_canPay {c1 : Chain} {pid dex : Pubkey} (sane : Sane c1 pid dex
     have fwd_3 : MarketOf c1 pid dex l.market := sane_leg_market sane a_2 a_3
     simp_all only
   have bal :
-    ∀ q, PortfolioOf c1 pid dex q → ∀ l ∈ positions c1 q, Lent.Balanced c1 pid dex l.market :=
+    ∀ q, PortfolioOf c1 pid dex q → ∀ l ∈ positions c1 q, Lent.Balanced 0 c1 pid dex l.market :=
     by
     intro q
     intro _
@@ -1278,8 +1278,8 @@ theorem round_one_canPay {c1 : Chain} {pid dex : Pubkey} (sane : Sane c1 pid dex
       (marketAt c1 l_1.market).status = STATUS_ACTIVE ∧
         LossesFit c1 pid dex l_1.market ∧ Lent.Owes c1 pid dex l_1.market :=
       all q_1 a l_1 a_1
-    have fwd_2 : Lent.Balanced c1 pid dex l.market := bal q a_2 l a_3
-    have fwd_3 : Lent.Balanced c1 pid dex l_1.market := bal q_1 a l_1 a_1
+    have fwd_2 : Lent.Balanced 0 c1 pid dex l.market := bal q a_2 l a_3
+    have fwd_3 : Lent.Balanced 0 c1 pid dex l_1.market := bal q_1 a l_1 a_1
     have fwd_4 : MarketOf c1 pid dex l.market := mk q a_2 l a_3
     have fwd_5 : MarketOf c1 pid dex l_1.market := mk q_1 a l_1 a_1
     have fwd_6 : l'.entryK = index (marketAt c1 l'.market) l'.side := settled p a_4 l' a_5
@@ -1290,7 +1290,7 @@ theorem round_one_canPay {c1 : Chain} {pid dex : Pubkey} (sane : Sane c1 pid dex
     (marketAt c1 l.market).status = STATUS_ACTIVE ∧
       LossesFit c1 pid dex l.market ∧ Lent.Owes c1 pid dex l.market :=
     all q a l a_1
-  have fwd_1 : Lent.Balanced c1 pid dex l.market := bal q a l a_1
+  have fwd_1 : Lent.Balanced 0 c1 pid dex l.market := bal q a l a_1
   have fwd_2 : MarketOf c1 pid dex l.market := mk q a l a_1
   obtain ⟨left, right⟩ := fwd
   obtain ⟨left_1, right⟩ := right

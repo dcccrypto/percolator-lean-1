@@ -23,6 +23,21 @@ theorem path_append {R : Chain → TxEntry → Chain → Prop} {a b c : Chain} {
   | reap _ ih => exact .reap (ih second)
   | time slot accts _ ih => exact .time slot accts (ih second)
 
+theorem reached_entry {dep : Deployment} {a b : Chain} {e : TxEntry} (before : Reached Percolator.Core.program dep a)
+    (one : EntryStep dep a e b) : Reached Percolator.Core.program dep b :=
+  let ⟨entry, ne, c₀, _, fresh, path⟩ := before
+  ⟨entry, ne, c₀, _, fresh, path_append path (.entry one (.nil _))⟩
+
+theorem reached_reap {dep : Deployment} {a : Chain} (before : Reached Percolator.Core.program dep a) :
+    Reached Percolator.Core.program dep (reapZeroLamportAccounts a) :=
+  let ⟨entry, ne, c₀, _, fresh, path⟩ := before
+  ⟨entry, ne, c₀, _, fresh, path_append path (.reap (.nil _))⟩
+
+theorem reached_time {dep : Deployment} {a b : Chain} (before : Reached Percolator.Core.program dep a)
+    (slot : a.slot.toNat ≤ b.slot.toNat) (accts : b.accts = a.accts) : Reached Percolator.Core.program dep b :=
+  let ⟨entry, ne, c₀, _, fresh, path⟩ := before
+  ⟨entry, ne, c₀, _, fresh, path_append path (.time slot accts (.nil _))⟩
+
 private theorem along_sane (ops : OpsStep) {dep : Deployment} {Inv : Chain → Prop} {c c' : Chain} {es : List TxEntry}
     (path : HistoryPath (EntryStep dep) c es c') (reached : Reached Percolator.Core.program dep c)
     (numbered : Numbered c dep.progId) (sane : ∀ dex, Positions.Sane c dep.progId dex) (start : Inv c)

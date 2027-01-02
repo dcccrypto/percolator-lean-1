@@ -102,7 +102,7 @@ theorem claim_exact : ExactStep IxOp.claimResolved :=
   exactStep_of_handler Percolator.Core.itself fun d ok sane was dex => by
     obtain ⟨st, post, mem, _, _, _, _, _, _, _, _, _, _, ran, _, _⟩ := d.ran_routed routes_claim ok
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
-    exact claim_keeps { d with enough := Nat.le_of_eq count.symm } ok dex (sane dex) (was dex)
+    exact claim_keeps { d with enough := Nat.le_of_eq count.symm } ok dex (was dex)
 
 /-- Records of one DEX are untouched by a call that writes only records of another. -/
 theorem of_elsewhere {c c' : Chain} {pid dex other : Pubkey} {keys : List Pubkey} (was : ExactCounts c pid dex)

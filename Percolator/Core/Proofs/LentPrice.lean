@@ -3,7 +3,7 @@ import Percolator.Core.Proofs.LentArith
 import Percolator.Core.Proofs.Price
 
 /-!
-# A price step keeps the balance of `LentCrossMarginBufferComesBack`
+# A price step keeps the books
 
 The long side holds exactly `rawBasisLong` units and the short side `rawBasisShort`, both sides have the same number
 of open contracts, so the step raises what the positions have not booked, with the two remainders, by at most 0.
@@ -126,8 +126,8 @@ private theorem side_money (d : Price) (wins : Bool) (oi raw k rem : UInt64) (wi
   rw [Int.mul_sub, Int.mul_assoc]
   omega
 
-theorem price_owes (d : Price) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.pid dex)
-    (exact_ : ExactCounts d.c d.pid dex) (owes : Owes d.c d.pid dex k) : Owes d.after d.pid dex k := by
+theorem price_books {X : Nat} (d : Price) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.pid dex)
+    (exact_ : ExactCounts d.c d.pid dex) (owes : Books X d.c d.pid dex k) : Books X d.after d.pid dex k := by
   have checks := price_checks d ok
   have old : Audit.MarketAt d.mkt.old d.pid := checks.2.2.2.2.2.1
   have live : d.mkt.before.status = STATUS_ACTIVE := checks.2.2.2.2.2.2.1
@@ -140,7 +140,7 @@ theorem price_owes (d : Price) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.p
     obtain rfl := List.mem_singleton.mp m
     exact .market old.2.2.1 is.2.2.1
   subst here
-  intro after _
+  intro after
   have eq : marketAt d.after d.mkt.key = d.mkt.after := rfl
   have before : marketAt d.c d.mkt.key = d.mkt.before := rfl
   have was : MarketOf d.c d.pid dex d.mkt.key := by
@@ -153,7 +153,12 @@ theorem price_owes (d : Price) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.p
   unfold Price.Allowed at fits
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, nonneg, nonnegS, fitsL, fitsS⟩ := fits
   have now := (price_effect d lim ok).1
-  obtain ⟨ps, nodup, all, complete, le⟩ := owes was (before ▸ live)
+  have notEnded : (marketAt d.c d.mkt.key).status ≠ STATUS_RESOLVED := by
+    rw [before, live]
+    decide
+  refine ⟨fun _ => ?_, fun ended => absurd (((show (marketAt d.after d.mkt.key).status = (marketAt d.c d.mkt.key).status from
+    by rw [eq, before, written]; rfl)).symm.trans ended) notEnded⟩
+  obtain ⟨ps, nodup, all, complete, le⟩ := owes.live was notEnded
   obtain ⟨⟨qs, once, are, has, counted⟩, -⟩ := exact_
   have pos : ∀ p, PortfolioOf d.c d.pid dex p → positions d.after p = positions d.c p := fun p is_ => by
     have ne : p ≠ d.mkt.key := fun e => by

@@ -161,7 +161,7 @@ structure Whole (d : Attempt run op 0) : Prop where
   lend : ∀ dex k, MarketOf d.c d.pid dex k → Lend.Within d.c d.committed k
   market : Statuses d.c d.pid → ∀ k, MarketEach.Last d.c d.committed d.pid k
   apart : Apart.OneDex d.pid d.c d.committed ∧ Apart.TokensStay d.c d.committed
-  lent : ∀ dex k, LossesFit d.c d.pid dex k → Lent.Owes d.c d.pid dex k → Lent.Owes d.committed d.pid dex k
+  lent : ∀ dex k X, LossesFit d.c d.pid dex k → Lent.Books X d.c d.pid dex k → Lent.Books X d.committed d.pid dex k
   growth : GrowthAllowed d.pid d.c d.committed (entryOf d)
 
 theorem Trades.whole {d : Attempt run op 0} (shows : Trades d) (ok : d.ok) (sane : ∀ x, Sane d.c d.pid x) :
@@ -170,7 +170,7 @@ theorem Trades.whole {d : Attempt run op 0} (shows : Trades d) (ok : d.ok) (sane
   obtain ⟨t, matcher, -, is⟩ := there (sane dex)
   obtain ⟨still, done, signed⟩ := is.over ok
   exact ⟨still.1, fun x k is => Lend.trade done (sane _) is, fun statuses k => MarketEach.trade done statuses k,
-    Apart.trade done, fun x k fits owes => TradeDone.lentCrossMarginBufferComesBack done (sane _) fits owes,
+    Apart.trade done, fun x k X fits books => TradeDone.keepsBooks done (sane _) fits books,
     TradeDone.growth done signed.consent.1 signed.consent.2⟩
 
 theorem Takes.whole {d : Attempt run op 0} (shows : Takes d) (ok : d.ok) (sane : ∀ x, Sane d.c d.pid x) :
@@ -179,7 +179,7 @@ theorem Takes.whole {d : Attempt run op 0} (shows : Takes d) (ok : d.ok) (sane :
   obtain ⟨h, -, is⟩ := there (sane dex)
   obtain ⟨still, done, signed⟩ := is.over ok
   exact ⟨still.1, fun x k is => Lend.takeover done is, fun statuses k => MarketEach.takeover done statuses k,
-    Apart.takeover done, fun x k fits owes => TakeoverDone.lentCrossMarginBufferComesBack done (sane _) fits owes,
+    Apart.takeover done, fun x k X fits books => TakeoverDone.keepsBooks done (sane _) fits books,
     TakeoverDone.growth done (sane _) (TakeoverDone.consented signed)⟩
 
 /-! ### Headline 1a: nobody takes what is covered -/
@@ -259,8 +259,8 @@ private theorem later (routed : Attempt.Routes Percolator.Core.program op run)
   crossMarginTotal := CrossMarginTotal.of_handler routed fun d ok dex k sane is => (inside d ok dex
       sane).crossMarginTotal k is
   lend := fun d ok sane dex k is => .inl ((whole d ok sane).still ▸ (whole d ok sane).lend dex k is)
-  lent := Lent.of_handler routed fun d ok dex k sane _ fits owes =>
-    (whole d ok sane).still ▸ (whole d ok sane).lent dex k fits owes
+  lent := Lent.of_handler routed fun d ok dex k X sane _ fits books =>
+    (whole d ok sane).still ▸ (whole d ok sane).lent dex k X fits books
   lock := Lock.of_handler routed fun d ok dex p sane is => (inside d ok dex sane).lock p is
   market := MarketEach.of_each routed fun d ok sane statuses k =>
     (whole d ok sane).still ▸ (whole d ok sane).market statuses k

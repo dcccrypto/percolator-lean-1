@@ -6,10 +6,10 @@ import Percolator.Core.Proofs.PortfolioTotals
 import Percolator.Core.Proofs.PortfolioMoney
 
 /-!
-# A refresh and a mode 0 liquidation keep the balance of `LentCrossMarginBufferComesBack`
+# A refresh and a mode 0 liquidation keep the books
 
-Each market of the portfolio gets at least what the position booked. A part of a loss that nobody pays, neither the
-trader nor the bankruptcy buffer, leaves the bankruptcy buffer empty, and then the market winds down.
+Each market of the portfolio gets at least what the position booked, less the part of a loss that nobody pays, neither
+the trader nor the bankruptcy buffer: the unpaid debt.
 -/
 set_option autoImplicit false
 
@@ -17,7 +17,7 @@ namespace Percolator.Core.Proofs.Lent
 
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Positions Percolator.Core.Audit.Headline
-open Percolator.Core.Audit.PortfolioText
+open Percolator.Core.Audit.Books Percolator.Core.Audit.PortfolioText
 
 /-- A list without repeats whose entries are all `x` is empty or `[x]`. -/
 private theorem only_one {α : Type} {x : α} : ∀ {L : List α}, L.Nodup → (∀ y ∈ L, y = x) → x ∈ L → L = [x]
@@ -92,25 +92,24 @@ theorem due_none {c : Chain} {p k : Pubkey} (none : ∀ l ∈ positions c p, l.m
   rw [empty]
   rfl
 
-/-- The money of one market, from `MarketMoney`. -/
-private theorem room_grows (pool lent owed pool' lent' owed' paidIn paid posPnl gain loss missing fromBankruptcyBuffer :
-    Nat)
-    (result due S : Int) (cash : pool' = pool + (paidIn - min paidIn lent) - paid)
+/-- The money of one market, with the part `x` of the loss that nobody pays. -/
+theorem room_with_debt (pool lent owed pool' lent' owed' paidIn paid posPnl gain loss x u : Nat) (result due S : Int)
+    (pos : 0 ≤ S) (cash : pool' = pool + (paidIn - min paidIn lent) - paid)
     (front : lent' + min paidIn lent = lent + (paid - (pool + (paidIn - min paidIn lent))))
     (books : owed' + posPnl = owed + (gain - paid)) (some : paid ≤ gain)
-    (split : (gain : Int) - loss = posPnl + result)
-    (came : paidIn = loss - missing + fromBankruptcyBuffer) (within : missing ≤ loss) (covered : missing =
-        fromBankruptcyBuffer)
-    (rounded : S * result ≤ due) :
-    S * ((pool : Int) - lent - owed) - due ≤ S * ((pool' : Int) - lent' - owed') := by
-  have change : (pool' : Int) - lent' - owed' = (pool : Int) - lent - owed - result := by omega
+    (split : (gain : Int) - loss = posPnl + result) (short : paidIn + x = loss) (known : x ≤ u) (rounded : S * result ≤ due) :
+    S * ((pool : Int) - lent - owed) - due ≤ S * ((pool' : Int) - lent' - owed') + S * u := by
+  have change : (pool' : Int) - lent' - owed' + x = (pool : Int) - lent - owed - result := by omega
   have spread := Int.mul_sub S ((pool : Int) - lent - owed) result
-  rw [change, spread]
+  have joined := Int.mul_add S ((pool' : Int) - lent' - owed') x
+  have more : S * (x : Int) ≤ S * (u : Int) := Int.mul_le_mul_of_nonneg_left (by omega) pos
+  rw [← change] at spread
   omega
 
-theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
+/-- **A refresh or Op 12**: `X` grows by what the portfolio leaves unpaid in market `k`. -/
+theorem portfolio_books {X : Nat} {op : UInt8} (r : PortfolioText.Call op) (which : r.isRefresh ∨ r.isClose) (h : r.Happened)
     (dex k : Pubkey) (sane : Sane r.c r.pid dex) (fits : LossesFit r.c r.pid dex k)
-    (owes : Owes r.c r.pid dex k) : Owes r.after r.pid dex k := by
+    (owes : Books X r.c r.pid dex k) : Books (X + debt r.c r.portfolio.key k) r.after r.pid dex k := by
   have only := PortfolioRan.onlyTheseAccounts r which h.1
   have rest : ∀ a ∉ r.portfolio.key :: r.markets.map (·.key), r.after.acctOrEmpty a = r.c.acctOrEmpty a :=
     fun a out => r.after_of_onlyChanges h.1 only.1 out
@@ -124,6 +123,7 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
       obtain ⟨before, after⟩ := records a mine
       exact ⟨fun is => here (OtherDexes.one_dex (.inl is) after), fun is => here (OtherDexes.one_dex (.inr is) after),
         fun is => here (OtherDexes.one_dex (.inr is) before)⟩
+    refine Books.more (Nat.le_add_right X _) ?_
     refine of_accounts owes _ rest ?_ fun _ a mine => ?_
     · by_cases mine : k ∈ r.portfolio.key :: r.markets.map (·.key)
       · exact fun is => absurd is (other k mine).1
@@ -151,7 +151,7 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
       unfold open_
       rw [now, Int.sub_self, Int.mul_zero]
     exact sum_zero _ _ terms
-  intro is active
+  intro is
   have others : (∀ s, index (marketAt r.after k) s = index (marketAt r.c k) s) → ∀ a, a ≠ r.portfolio.key →
       (PortfolioOf r.c r.pid r.dex.key a ↔ PortfolioOf r.after r.pid r.dex.key a) ∧
       (PortfolioOf r.c r.pid r.dex.key a → due r.after a k = due r.c a k) := by
@@ -193,52 +193,71 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
       rwa [eq, market] at is
     have nothing : due r.c r.portfolio.key k = 0 :=
       due_none fun l inside at_ => mine ((keys k).mpr ⟨l, inside, at_⟩)
-    refine (owes was (market ▸ active)).booked [r.portfolio.key] (by simp) (by simpa using isP)
-      (by simpa using isP') (by simpa using gone) ?_ fun a out => others (fun s => by rw [market]) a
-      (by simpa using out)
+    refine owes.of_same (Nat.le_add_right X (debt r.c r.portfolio.key k)) (fun _ => ⟨was, by rw [market], by rw [market], by rw [market],
+      fun _ => by rw [market]; exact Nat.le_refl _,
+      fun live => (owes.live was live).booked [r.portfolio.key] (by simp) (by simpa using isP)
+        (by simpa using isP') (by simpa using gone) ?_ fun a out => others (fun s => by rw [market]) a
+        (by simpa using out)⟩) is
+    have more := S_mul_le (Nat.le_add_right X (debt r.c r.portfolio.key k))
     rw [market, show dues r.c [r.portfolio.key] k = 0 by simp [dues, nothing]]
     omega
   obtain ⟨l, inside, rfl⟩ := (keys k).mp mine
   have clause := (sane.2.1 _ isP).2.2.2 l inside
   have was : MarketOf r.c r.pid r.dex.key l.market := clause.1
   obtain ⟨cash, ins, front, bankruptcyBuffer, -, books⟩ := PortfolioMoney.marketMoney r which h l inside
-  have stays : ((marketAt r.after l.market).status = (r.m l).status ∨
-        (marketAt r.after l.market).status = STATUS_WINDDOWN) ∧
+  have stays : ((r.m l).status = STATUS_RESOLVED → (marketAt r.after l.market).status = STATUS_RESOLVED) ∧
+      ((marketAt r.after l.market).status = STATUS_RESOLVED → (r.m l).status = STATUS_RESOLVED) ∧
       (marketAt r.after l.market).kLong = (r.m l).kLong ∧ (marketAt r.after l.market).kShort = (r.m l).kShort ∧
-      r.missing l ≤ (r.m l).bankruptcyBuffer.toNat ∧ (marketAt r.after l.market).remLong = (r.m l).remLong ∧
-      (marketAt r.after l.market).remShort = (r.m l).remShort := by
+      (marketAt r.after l.market).remLong = (r.m l).remLong ∧
+      (marketAt r.after l.market).remShort = (r.m l).remShort ∧
+      (marketAt r.after l.market).resolvedNum = (r.m l).resolvedNum ∧
+      (marketAt r.after l.market).resolvedDen = (r.m l).resolvedDen := by
     by_cases goes : r.Goes l
     rotate_left
     · have broke : ¬ r.Broke l := fun broke => goes (.inl ⟨which.resolve_left fun refresh =>
         PortfolioMoney.brokeIsRefused r refresh h l inside broke, broke⟩)
       have kept := ((PortfolioThen.positionsStay r which h).1 l inside broke fun s => goes (.inr s)).1
       unfold OnlyMoneyMoved at kept
-      refine ⟨.inl (by rw [kept]), by rw [kept], by rw [kept], ?_, by rw [kept], by rw [kept]⟩
-      have none : r.missing l = 0 := Nat.eq_zero_of_not_pos broke
-      omega
+      rw [kept]
+      exact ⟨id, id, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have close : r.isClose := goes.elim And.left And.left
     have others_ := PortfolioMoney.othersInTheMarket r close h l inside goes
     dsimp only at others_
-    obtain ⟨moved, -, status, -, down, -⟩ := others_
+    obtain ⟨moved, -, status, -, -, -⟩ := others_
     unfold OnlyMoneyAndSides at moved
-    refine ⟨status, by rw [moved], by rw [moved], ?_, by rw [moved], by rw [moved]⟩
-    by_cases spent : r.Spent l
-    · have := spent.2.1.2.1
-      omega
-    have bankruptcyBuffer := bankruptcyBuffer spent
-    refine Nat.le_of_not_lt fun short => ?_
-    have empty : (marketAt r.after l.market).bankruptcyBuffer = 0 := UInt64.toNat_inj.mp (by
-      change _ = 0
-      omega)
-    have wound := down.mpr (.inr empty)
-    rw [wound] at active
-    exact absurd active (by decide)
-  obtain ⟨status, long, short, covered, leftLong, leftShort⟩ := stays
-  have live : (marketAt r.c l.market).status = STATUS_ACTIVE := by
+    -- a position that goes has units, and nobody has units in a resolved market
+    have units_ : l.side ≠ SIDE_FLAT := by
+      rcases goes with ⟨-, broke⟩ | spent
+      · intro flat
+        have none : r.loss l = 0 := by
+          unfold Call.loss Call.result resultOf
+          rw [ite_eq_left flat]
+          omega
+        unfold Call.Broke Call.missing Call.debt at broke
+        omega
+      · exact spent.2.1.1
+    have open_' : (r.m l).status ≠ STATUS_RESOLVED := clause.2.2.2.2.2.1 units_
+    refine ⟨fun e => absurd e open_', fun e => ?_, by rw [moved], by rw [moved], by rw [moved], by rw [moved],
+      by rw [moved], by rw [moved]⟩
     rcases status with same | wound
-    · exact same ▸ active
-    · rw [wound] at active
-      exact absurd active (by decide)
+    · exact same ▸ e
+    · rw [wound] at e
+      exact absurd e (by decide)
+  obtain ⟨statusUp, statusDown, long, short, leftLong, leftShort, num, den⟩ := stays
+  refine ⟨fun active => ?_, fun ended => ?_⟩
+  rotate_left
+  · have := (owes was).2 (statusDown ended)
+    have flat : l.side = SIDE_FLAT := Decidable.byContradiction fun units_ =>
+      clause.2.2.2.2.2.1 units_ (statusDown ended)
+    have same : r.gain l = l.posPnl.toNat := by
+      unfold Call.gain Call.result resultOf
+      rw [ite_eq_left flat]
+      omega
+    rw [num, den]
+    change (r.m l).totalPosPnl.toNat ≤ (r.m l).resolvedDen.toNat ∧
+      (r.m l).resolvedDen.toNat ≤ (r.m l).resolvedNum.toNat + X at this
+    omega
+  have live : (marketAt r.c l.market).status ≠ STATUS_RESOLVED := fun e => active (statusUp e)
   have index_ : ∀ s, index (marketAt r.after l.market) s = index (marketAt r.c l.market) s := fun s => by
     unfold index
     rw [long, short]
@@ -259,7 +278,7 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
     refine Int.le_trans (Int.mul_le_mul_of_nonneg_right ?_ (Int.le_of_lt positive)) down
     change max _ (min _ _) ≤ _
     exact Int.max_le.mpr ⟨fit, Int.min_le_left _ _⟩
-  refine (owes was live).booked [r.portfolio.key] (by simp) (by simpa using isP) (by simpa using isP')
+  refine (owes.live was live).booked [r.portfolio.key] (by simp) (by simpa using isP) (by simpa using isP')
     (by simpa using gone) ?_ fun a out => others index_ a (by simpa using out)
   rw [show dues r.c [r.portfolio.key] l.market = due r.c r.portfolio.key l.market by simp [dues]]
   have paidAll : r.paid l ≤ r.gain l := by
@@ -274,21 +293,25 @@ theorem portfolio_owes {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
   have within : r.missing l ≤ r.loss l := by
     unfold Call.missing Call.debt
     omega
-  have covered_ : r.missing l = min (r.missing l) (r.m l).bankruptcyBuffer.toNat := by omega
-  change room (r.m l) - due r.c r.portfolio.key l.market ≤ room (marketAt r.after l.market)
-  unfold room
+  have mine_ : r.missing l - (r.m l).bankruptcyBuffer.toNat ≤ debt r.c r.portfolio.key l.market :=
+    le_sum (List.mem_map.mpr ⟨l, List.mem_filter.mpr ⟨inside, decide_eq_true rfl⟩, rfl⟩)
+  change room (r.m l) + S * X - due r.c r.portfolio.key l.market ≤
+    room (marketAt r.after l.market) + S * ((X + debt r.c r.portfolio.key l.market : Nat) : Int)
+  unfold room S
   rw [leftLong, leftShort]
-  generalize r.m l = m at cash front books covered_ ⊢
+  generalize r.m l = m at cash front books mine_ ⊢
   generalize marketAt r.after l.market = m' at cash front books ⊢
   generalize due r.c r.portfolio.key l.market = d at rounded ⊢
+  generalize debt r.c r.portfolio.key l.market = u at mine_ ⊢
   generalize r.paid l = paid at cash front books paidAll
   generalize r.gain l = gain at books paidAll split_
   generalize r.loss l = loss at cash front within split_
-  generalize r.missing l = missing at cash front within covered_
+  generalize r.missing l = missing at cash front within mine_
   generalize r.result l = result at split_ rounded
-  have grown := room_grows m.realizedPool.toNat m.crossMarginLent.toNat m.totalPosPnl.toNat m'.realizedPool.toNat
-    m'.crossMarginLent.toNat m'.totalPosPnl.toNat _ paid l.posPnl.toNat gain loss missing
-    (min missing m.bankruptcyBuffer.toNat) result d _ cash front books paidAll split_ rfl within covered_ rounded
+  have grown := room_with_debt m.realizedPool.toNat m.crossMarginLent.toNat m.totalPosPnl.toNat m'.realizedPool.toNat
+    m'.crossMarginLent.toNat m'.totalPosPnl.toNat _ paid l.posPnl.toNat gain loss (missing - m.bankruptcyBuffer.toNat) u
+    result d _ (Int.natCast_nonneg _) cash front books paidAll split_ (by omega) mine_ rounded
+  rw [Int.natCast_add, Int.mul_add]
   omega
 
 end Percolator.Core.Proofs.Lent

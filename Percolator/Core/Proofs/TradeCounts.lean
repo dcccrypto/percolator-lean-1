@@ -1,6 +1,7 @@
 import Percolator.Core.Audit.ExactCounts
 import Percolator.Core.Proofs.ExactCounts
 import Percolator.Core.Proofs.GrowthStep
+import Percolator.Core.Proofs.TradeSentence11
 import Percolator.Core.Proofs.TradeSentences
 
 /-!
@@ -139,92 +140,6 @@ theorem growth {d : Deal} {matcher : List Pubkey} (done : Done d matcher) {e : T
 
 /-! ### The markets count what the portfolios hold -/
 
-/-- 1 for a position with a side. -/
-private abbrev one (l : Rec.Leg) : Nat := if l.side = SIDE_FLAT then 0 else 1
-
-private theorem share_legs (c : Chain) (p k : Pubkey) (f : Rec.Leg → Nat) :
-    Proofs.Exact.share c p k f = ((legsIn c p k).map f).sum := rfl
-
-/-- A position, as the three counts read it. -/
-private structure Counts (c : Chain) (p k : Pubkey) (y : Position) : Prop where
-  long : Proofs.Exact.share c p k (units SIDE_LONG) = y.long.toNat
-  short : Proofs.Exact.share c p k (units SIDE_SHORT) = y.short.toNat
-  count : Proofs.Exact.share c p k one = Proofs.TradeEffects.hasUnits y
-
-private theorem no_leg {c : Chain} {p k : Pubkey} {y : Position} (none : legsIn c p k = []) (long : y.long = 0)
-    (short : y.short = 0) : Counts c p k y := by
-  refine ⟨?_, ?_, ?_⟩ <;> simp [share_legs, none, long, short, Proofs.TradeEffects.hasUnits]
-
-private theorem counts_before {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex)
-    (is : PortfolioOf c pid dex p) (k : Pubkey) : Counts c p k (read c p k) := by
-  rcases one_record (k := k) sane is with e | ⟨l, e, mem, -⟩
-  · have nothing : read c p k = ⟨0, 0, 0, 0, 0, 0, 0⟩ := by
-      unfold read
-      rw [e]
-    exact no_leg e (by rw [nothing]) (by rw [nothing])
-  have rules := (sane.2.1 p is).2.2.2 l mem
-  have flat := rules.2.2.2.1
-  have empty := rules.2.2.2.2.1
-  have eq : read c p k = positionOf l := by
-    unfold read
-    rw [e]
-  have d : SIDE_FLAT ≠ SIDE_LONG ∧ SIDE_FLAT ≠ SIDE_SHORT ∧ SIDE_SHORT ≠ SIDE_LONG ∧ SIDE_LONG ≠ SIDE_SHORT := by
-    decide
-  rw [eq]
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [share_legs, e, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, units,
-      positionOf]
-    split <;> rfl
-  · simp only [share_legs, e, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, units,
-      positionOf]
-    split <;> rfl
-  · simp only [share_legs, e, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, one,
-      positionOf, Proofs.TradeEffects.hasUnits]
-    rcases flat with h | h | h
-    · simp [h, d.1, d.2.1]
-    · have some : l.rawBasis ≠ 0 := fun z => d.1 ((empty.mpr z).symm.trans h)
-      simp [h, d.1.symm, d.2.2.2, some]
-    · have some : l.rawBasis ≠ 0 := fun z => d.2.1 ((empty.mpr z).symm.trans h)
-      simp [h, d.2.1.symm, d.2.2.1, some]
-
-private theorem counts_after {c : Chain} {p k : Pubkey} {id : UInt64} {y : Position} (stored : Stored c p k id y)
-    (oneSide : y.long = 0 ∨ y.short = 0) : Counts c p k y := by
-  have d : SIDE_FLAT ≠ SIDE_LONG ∧ SIDE_FLAT ≠ SIDE_SHORT ∧ SIDE_SHORT ≠ SIDE_LONG ∧ SIDE_LONG ≠ SIDE_SHORT := by
-    decide
-  unfold Stored at stored
-  split at stored
-  · rename_i gone
-    exact no_leg stored gone.1 gone.2.1
-  obtain ⟨l, e, holds⟩ := stored
-  have side := holds.side
-  have raw := holds.numbers.1
-  have sides : (l.side = SIDE_LONG ∧ l.rawBasis = y.long ∧ y.long ≠ 0 ∧ y.short = 0) ∨
-      (l.side = SIDE_SHORT ∧ l.rawBasis = y.short ∧ y.long = 0 ∧ y.short ≠ 0) ∨
-      (l.side = SIDE_FLAT ∧ y.long = 0 ∧ y.short = 0) := by
-    by_cases long : y.long = 0
-    · by_cases short : y.short = 0
-      · exact .inr (.inr ⟨by rw [side]; simp [long, short], long, short⟩)
-      · refine .inr (.inl ⟨by rw [side]; simp [long, short], ?_, long, short⟩)
-        rw [raw, long, UInt64.zero_add]
-    · have short : y.short = 0 := oneSide.resolve_left long
-      refine .inl ⟨by rw [side]; simp [long], ?_, long, short⟩
-      rw [raw, short, UInt64.add_zero]
-  have total : ∀ f : Rec.Leg → Nat, Proofs.Exact.share c p k f = f l := fun f => by
-    simp only [share_legs, e, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-  rcases sides with ⟨h, r, long, short⟩ | ⟨h, r, long, short⟩ | ⟨h, long, short⟩
-  · have sum : y.long + y.short ≠ 0 := by rw [short, UInt64.add_zero]; exact long
-    refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [total, one, units, show Proofs.TradeEffects.hasUnits y = 1 from ite_eq_right sum, h, r, short, d.1.symm,
-        d.2.2.2, ite_true, ite_false] <;> rfl
-  · have sum : y.long + y.short ≠ 0 := by rw [long, UInt64.zero_add]; exact short
-    refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [total, one, units, show Proofs.TradeEffects.hasUnits y = 1 from ite_eq_right sum, h, r, long, d.2.1.symm,
-        d.2.2.1, ite_true, ite_false] <;> rfl
-  · have sum : y.long + y.short = 0 := by rw [long, short, UInt64.add_zero]
-    refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [total, one, units, show Proofs.TradeEffects.hasUnits y = 0 from ite_eq_left sum, h, long, short, d.1,
-        d.2.1, ite_true, ite_false] <;> rfl
-
 /-- Taking one portfolio out of a list with no double. -/
 private theorem sum_without (g : Pubkey → Nat) (p : Pubkey) : ∀ ps : List Pubkey, ps.Nodup → (p ∉ ps → g p = 0) →
     (ps.map g).sum = g p + ((ps.filter (· ≠ p)).map g).sum := by
@@ -339,50 +254,56 @@ theorem exactCounts {d : Deal} {matcher : List Pubkey} (done : Done d matcher)
     have old := counted k isBefore
     unfold Counted at old ⊢
     dsimp only at old ⊢
-    rw [(split _).1, (split _).1, (split _).1] at old
-    rw [(split _).2, (split _).2, (split _).2]
+    rw [(split _).1, (split _).1, (split _).1, (split _).1] at old
+    rw [(split _).2, (split _).2, (split _).2, (split _).2]
+    change own _ _ _ _ + own _ _ _ _ + _ = _ ∧ own _ _ _ _ + own _ _ _ _ + _ = _ ∧
+      own _ _ _ open1 + own _ _ _ open1 + _ = _ ∧ own _ _ _ _ + own _ _ _ _ + _ = _ at old ⊢
     by_cases traded : k ∈ d.fills.map (·.market)
     · obtain ⟨f, mem, rfl⟩ := List.mem_map.mp traded
       obtain ⟨m', a', b', ta, tb, lockB, lockS, fd⟩ := filled done mem
       have so := sound done sane mem
       have sides := Proofs.TradeEffects.one_side_after fd.run so
       obtain ⟨legs, long, short⟩ := Proofs.TradeEffects.fill_counts fd.run so
+      have owed := Proofs.TradeEffects.fill_owed fd.run
       have who := (done.markets f mem).2
       have are' : PortfolioOf d.before d.pid d.dex f.buyer ∧ PortfolioOf d.before d.pid d.dex f.seller := by
         rcases who with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [h1, h2]
         · exact done.records
         · exact done.records.symm
-      have x := counts_before sane are'.1 f.market
-      have y := counts_before sane are'.2 f.market
+      have x := counts_before (k := f.market) sane are'.1
+      have y := counts_before (k := f.market) sane are'.2
       have x' := counts_after (y := { a' with lock := lockB }) fd.buyer sides.1
       have y' := counts_after (y := { b' with lock := lockS }) fd.seller sides.2
       have now : marketAt d.after f.market = marketWith (f.m d.before) m' := fd.market
       have l : (marketAt d.after f.market).rawBasisLong = m'.long.units := by rw [now]; rfl
       have s : (marketAt d.after f.market).rawBasisShort = m'.short.units := by rw [now]; rfl
       have n : (marketAt d.after f.market).activeLegs = m'.openLegs := by rw [now]; rfl
+      have g : (marketAt d.after f.market).totalPosPnl = m'.pool.owed := by rw [now]; rfl
       have l0 : (bookOf (f.m d.before)).long.units = (marketAt d.before f.market).rawBasisLong := rfl
       have s0 : (bookOf (f.m d.before)).short.units = (marketAt d.before f.market).rawBasisShort := rfl
       have n0 : (bookOf (f.m d.before)).openLegs = (marketAt d.before f.market).activeLegs := rfl
+      have g0 : (bookOf (f.m d.before)).pool.owed = (marketAt d.before f.market).totalPosPnl := rfl
       have lock : Proofs.TradeEffects.hasUnits { a' with lock := lockB } = Proofs.TradeEffects.hasUnits a' := rfl
       have lock' : Proofs.TradeEffects.hasUnits { b' with lock := lockS } = Proofs.TradeEffects.hasUnits b' := rfl
       rw [l0] at long
       rw [s0] at short
       rw [n0] at legs
-      rw [l, s, n]
+      rw [g0] at owed
+      rw [l, s, n, g]
       rcases who with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [h1] at x x' <;> rw [h2] at y y' <;>
-        rw [x.long, y.long, x.short, y.short, x.count, y.count] at old <;>
-        rw [x'.long, y'.long, x'.short, y'.short, x'.count, y'.count, lock, lock'] <;>
-        rw [h1, h2] at long short legs <;> dsimp only <;> omega
+        rw [x.long, y.long, x.short, y.short, x.openLegs, y.openLegs, x.unpaid, y.unpaid] at old <;>
+        rw [x'.long, y'.long, x'.short, y'.short, x'.openLegs, y'.openLegs, lock, lock', x'.unpaid, y'.unpaid] <;>
+        rw [h1, h2] at long short legs owed <;> dsimp only <;> omega
     · have view : d.after.acctOrEmpty k = d.before.acctOrEmpty k :=
         (traded_or_kept done (.inl isBefore.2.1) (.inl isBefore.1)).resolve_left traded
       have market : marketAt d.after k = marketAt d.before k := by
         unfold marketAt
         rw [view]
       have mine : ∀ (p : Pubkey), p = d.a ∨ p = d.b → ∀ f : Rec.Leg → Nat,
-          Proofs.Exact.share d.after p k f = Proofs.Exact.share d.before p k f :=
-        fun p one f => by rw [share_legs, share_legs, (both p one).2.2 k traded]
-      rw [market, mine d.a (.inl rfl), mine d.a (.inl rfl), mine d.a (.inl rfl), mine d.b (.inr rfl),
-        mine d.b (.inr rfl), mine d.b (.inr rfl)]
+          own d.after p k f = own d.before p k f :=
+        fun p one f => congrArg (fun ls => (List.map f ls).sum) ((both p one).2.2 k traded)
+      rw [market, mine d.a (.inl rfl), mine d.a (.inl rfl), mine d.a (.inl rfl), mine d.a (.inl rfl),
+        mine d.b (.inr rfl), mine d.b (.inr rfl), mine d.b (.inr rfl), mine d.b (.inr rfl)]
       exact old
   · have old := was_market done is
     by_cases traded : k ∈ d.fills.map (·.market)

@@ -3,7 +3,7 @@ import Percolator.Core.Proofs.LentStep
 import Percolator.Core.Proofs.ClearPositionSane
 
 /-!
-# The rows of the table that leave what is not booked, for `LentCrossMarginBufferComesBack`
+# The rows of the table that leave what is not booked
 
 Each of them changes neither a price index of an active market, nor its pool, lent or owed money, nor a position that
 has something unbooked.
@@ -21,12 +21,6 @@ structure Same (c c' : Chain) (pid dex k a : Pubkey) : Prop where
   there : PortfolioOf c pid dex a → due c a k ≠ 0 → PortfolioOf c' pid dex a ∧ due c' a k = due c a k
   back : PortfolioOf c' pid dex a → due c' a k ≠ 0 → PortfolioOf c pid dex a ∧ due c' a k = due c a k
 
-/-- Market `k`: its indices, and at least its room, if it is still an active market. -/
-def Market (c c' : Chain) (pid dex k : Pubkey) : Prop :=
-  MarketOf c' pid dex k → (marketAt c' k).status = STATUS_ACTIVE →
-    MarketOf c pid dex k ∧ (marketAt c k).status = STATUS_ACTIVE ∧ room (marketAt c k) ≤ room (marketAt c' k) ∧
-    ∀ s, index (marketAt c' k) s = index (marketAt c k) s
-
 theorem due_of {c c' : Chain} {a k : Pubkey} (positions_ : positions c' a = positions c a)
     (index_ : ∀ s, index (marketAt c' k) s = index (marketAt c k) s) : due c' a k = due c a k := by
   unfold due held sided
@@ -35,12 +29,22 @@ theorem due_of {c c' : Chain} {a k : Pubkey} (positions_ : positions c' a = posi
   unfold open_
   rw [index_]
 
-/-- Each account keeps what is not booked, or is not touched. -/
-theorem of_each {c c' : Chain} {pid dex k : Pubkey} (owes : Owes c pid dex k) (market : Market c c' pid dex k)
+/-- Market `k`: until it is resolved, its indices and at least its room stay. Resolved, `X` covers the cut. -/
+def Market (X : Nat) (c c' : Chain) (pid dex k : Pubkey) : Prop := MarketOf c' pid dex k →
+  ((marketAt c' k).status ≠ STATUS_RESOLVED →
+    MarketOf c pid dex k ∧ (marketAt c k).status ≠ STATUS_RESOLVED ∧ room (marketAt c k) ≤ room (marketAt c' k) ∧
+    ∀ s, index (marketAt c' k) s = index (marketAt c k) s) ∧
+  ((marketAt c' k).status = STATUS_RESOLVED → Books X c pid dex k →
+    (marketAt c' k).totalPosPnl.toNat ≤ (marketAt c' k).resolvedDen.toNat ∧
+    (marketAt c' k).resolvedDen.toNat ≤ (marketAt c' k).resolvedNum.toNat + X)
+
+theorem of_each {X : Nat} {c c' : Chain} {pid dex k : Pubkey} (owes : Books X c pid dex k)
+    (market : Market X c c' pid dex k)
     (each : (∀ s, index (marketAt c' k) s = index (marketAt c k) s) →
-      ∀ a, Same c c' pid dex k a ∨ c'.acctOrEmpty a = c.acctOrEmpty a) : Owes c' pid dex k := by
-  intro is active
-  obtain ⟨was, live, money, index_⟩ := market is active
+      ∀ a, Same c c' pid dex k a ∨ c'.acctOrEmpty a = c.acctOrEmpty a) : Books X c' pid dex k := by
+  intro is
+  refine ⟨fun active => ?_, fun ended => (market is).2 ended owes⟩
+  obtain ⟨was, live, money, index_⟩ := (market is).1 active
   have all : ∀ a, Same c c' pid dex k a := by
     intro a
     rcases each index_ a with same | eq
@@ -52,36 +56,83 @@ theorem of_each {c c' : Chain} {pid dex k : Pubkey} (owes : Owes c pid dex k) (m
       unfold positions
       rw [eq]
     exact ⟨fun is _ => ⟨pfl.mpr is, due_of pos index_⟩, fun is _ => ⟨pfl.mp is, due_of pos index_⟩⟩
-  exact (owes was live).frame money (fun a => (all a).there) (fun a => (all a).back)
+  exact (owes.live was live).frame money (fun a => (all a).there) (fun a => (all a).back)
 
-/-- Only the accounts in `keys` change, and none of them changes what is not booked. -/
-theorem of_accounts {c c' : Chain} {pid dex k : Pubkey} (owes : Owes c pid dex k) (keys : List Pubkey)
-    (rest : ∀ a ∉ keys, c'.acctOrEmpty a = c.acctOrEmpty a) (market : Market c c' pid dex k)
+theorem of_accounts {X : Nat} {c c' : Chain} {pid dex k : Pubkey} (owes : Books X c pid dex k) (keys : List Pubkey)
+    (rest : ∀ a ∉ keys, c'.acctOrEmpty a = c.acctOrEmpty a) (market : Market X c c' pid dex k)
     (each : (∀ s, index (marketAt c' k) s = index (marketAt c k) s) → ∀ a ∈ keys, Same c c' pid dex k a) :
-    Owes c' pid dex k :=
+    Books X c' pid dex k :=
   of_each owes market fun index_ a => by
     by_cases mine : a ∈ keys
     · exact .inl (each index_ a mine)
     exact .inr (rest a mine)
 
-/-- Market `k` is not among the accounts that change. -/
-theorem Market.out {c c' : Chain} {pid dex k : Pubkey} (eq : c'.acctOrEmpty k = c.acctOrEmpty k) :
-    Market c c' pid dex k := by
+/-- The same record. -/
+theorem Market.record {X : Nat} {c c' : Chain} {pid dex k : Pubkey} (was : MarketOf c' pid dex k → MarketOf c pid dex k)
+    (market : marketAt c' k = marketAt c k) : Market X c c' pid dex k := fun is =>
+  ⟨fun live => ⟨was is, market ▸ live, Int.le_of_eq (by rw [market]), fun s => by rw [market]⟩,
+    fun ended books => by
+      rw [market] at ended ⊢
+      exact (books (was is)).2 ended⟩
+
+theorem Market.out {X : Nat} {c c' : Chain} {pid dex k : Pubkey} (eq : c'.acctOrEmpty k = c.acctOrEmpty k) :
+    Market X c c' pid dex k := by
   have market : marketAt c' k = marketAt c k := by
     unfold marketAt
     rw [eq]
-  intro is active
-  refine ⟨?_, market ▸ active, Int.le_of_eq (by rw [market]), fun s => by rw [market]⟩
+  refine .record (fun is => ?_) market
   unfold MarketOf at is ⊢
   rwa [eq, market] at is
 
-/-- `k` holds no market afterwards. -/
-theorem Market.gone {c c' : Chain} {pid dex k : Pubkey}
-    (size : (c'.acctOrEmpty k).data.size ≠ Rec.Market.size.toNat) : Market c c' pid dex k :=
+theorem Market.gone {X : Nat} {c c' : Chain} {pid dex k : Pubkey}
+    (size : (c'.acctOrEmpty k).data.size ≠ Rec.Market.size.toNat) : Market X c c' pid dex k :=
   fun is => absurd is.2.1 size
 
-/-- A market that keeps its pool, what is lent and owed, its status and its indices. -/
-theorem Market.kept {c c' : Chain} {pid dex k : Pubkey}
+theorem Market.lamports {X : Nat} {c c' : Chain} {pid dex k : Pubkey} {n : UInt64}
+    (eq : c'.acctOrEmpty k = { c.acctOrEmpty k with lamports := n }) : Market X c c' pid dex k := by
+  have data : (c'.acctOrEmpty k).data = (c.acctOrEmpty k).data := by rw [eq]
+  have owner : (c'.acctOrEmpty k).owner = (c.acctOrEmpty k).owner := by rw [eq]
+  have market : marketAt c' k = marketAt c k := by
+    unfold marketAt
+    rw [data]
+  refine .record (fun is => ?_) market
+  unfold MarketOf at is ⊢
+  rwa [data, owner, market] at is
+
+/-- A market that is not resolved afterwards, with the same pool, loan, debts and indices. Its status may change. -/
+theorem Market.alive {X : Nat} {c c' : Chain} {pid dex k : Pubkey}
+    (owner : (c.acctOrEmpty k).owner = pid) (size : (c.acctOrEmpty k).data.size = Rec.Market.size.toNat)
+    (marker : byteArrayReadU32 (c.acctOrEmpty k).data 0 = Rec.Market.marker)
+    (dex' : (marketAt c' k).dex = (marketAt c k).dex)
+    (before : (marketAt c k).status ≠ STATUS_RESOLVED) (after : (marketAt c' k).status ≠ STATUS_RESOLVED)
+    (pool : (marketAt c' k).realizedPool = (marketAt c k).realizedPool)
+    (lent : (marketAt c' k).crossMarginLent = (marketAt c k).crossMarginLent)
+    (owed : (marketAt c' k).totalPosPnl = (marketAt c k).totalPosPnl)
+    (long : (marketAt c' k).kLong = (marketAt c k).kLong)
+    (short : (marketAt c' k).kShort = (marketAt c k).kShort)
+    (leftLong : (marketAt c' k).remLong = (marketAt c k).remLong)
+    (leftShort : (marketAt c' k).remShort = (marketAt c k).remShort) : Market X c c' pid dex k := fun is =>
+  ⟨fun _ => ⟨⟨owner, size, marker, dex' ▸ is.2.2.2⟩, before, Int.le_of_eq (by
+      unfold room
+      rw [pool, lent, owed, leftLong, leftShort]), fun s => by
+      unfold index
+      rw [long, short]⟩, fun ended => absurd ended after⟩
+
+/-- A resolved market keeps its ratio. -/
+theorem Market.resolved {X : Nat} {c c' : Chain} {pid dex k : Pubkey}
+    (owner : (c.acctOrEmpty k).owner = pid) (size : (c.acctOrEmpty k).data.size = Rec.Market.size.toNat)
+    (marker : byteArrayReadU32 (c.acctOrEmpty k).data 0 = Rec.Market.marker)
+    (dex' : (marketAt c' k).dex = (marketAt c k).dex)
+    (before : (marketAt c k).status = STATUS_RESOLVED) (after : (marketAt c' k).status = STATUS_RESOLVED)
+    (num : (marketAt c' k).resolvedNum = (marketAt c k).resolvedNum)
+    (den : (marketAt c' k).resolvedDen = (marketAt c k).resolvedDen)
+    (owed : (marketAt c' k).totalPosPnl.toNat ≤ (marketAt c k).totalPosPnl.toNat) : Market X c c' pid dex k := fun is =>
+  ⟨fun live => absurd after live, fun _ books => by
+    rw [num, den]
+    have := (books ⟨owner, size, marker, dex' ▸ is.2.2.2⟩).2 before
+    omega⟩
+
+theorem Market.kept {X : Nat} {c c' : Chain} {pid dex k : Pubkey}
     (owner : (c.acctOrEmpty k).owner = pid) (size : (c.acctOrEmpty k).data.size = Rec.Market.size.toNat)
     (marker : byteArrayReadU32 (c.acctOrEmpty k).data 0 = Rec.Market.marker)
     (dex' : (marketAt c' k).dex = (marketAt c k).dex)
@@ -92,30 +143,13 @@ theorem Market.kept {c c' : Chain} {pid dex k : Pubkey}
     (long : (marketAt c' k).kLong = (marketAt c k).kLong)
     (short : (marketAt c' k).kShort = (marketAt c k).kShort)
     (leftLong : (marketAt c' k).remLong = (marketAt c k).remLong)
-    (leftShort : (marketAt c' k).remShort = (marketAt c k).remShort) : Market c c' pid dex k := by
-  intro is active
-  refine ⟨⟨owner, size, marker, dex' ▸ is.2.2.2⟩, status ▸ active, Int.le_of_eq ?_, fun s => ?_⟩
-  · unfold room
-    rw [pool, lent, owed, leftLong, leftShort]
-  · unfold index
-    rw [long, short]
+    (leftShort : (marketAt c' k).remShort = (marketAt c k).remShort)
+    (num : (marketAt c' k).resolvedNum = (marketAt c k).resolvedNum)
+    (den : (marketAt c' k).resolvedDen = (marketAt c k).resolvedDen) : Market X c c' pid dex k := by
+  by_cases ended : (marketAt c k).status = STATUS_RESOLVED
+  · exact .resolved owner size marker dex' ended (status.trans ended) num den (Nat.le_of_eq (by rw [owed]))
+  · exact .alive owner size marker dex' ended (status ▸ ended) pool lent owed long short leftLong leftShort
 
-/-- A market that is not active afterwards. -/
-theorem Market.stopped {c c' : Chain} {pid dex k : Pubkey} (status : (marketAt c' k).status ≠ STATUS_ACTIVE) :
-    Market c c' pid dex k := fun _ active => absurd active status
-
-/-- Only lamports moved in `k`. -/
-theorem Market.lamports {c c' : Chain} {pid dex k : Pubkey} {n : UInt64}
-    (eq : c'.acctOrEmpty k = { c.acctOrEmpty k with lamports := n }) : Market c c' pid dex k := by
-  have data : (c'.acctOrEmpty k).data = (c.acctOrEmpty k).data := by rw [eq]
-  have owner : (c'.acctOrEmpty k).owner = (c.acctOrEmpty k).owner := by rw [eq]
-  have market : marketAt c' k = marketAt c k := by
-    unfold marketAt
-    rw [data]
-  intro is active
-  refine ⟨?_, market ▸ active, Int.le_of_eq (by rw [market]), fun s => by rw [market]⟩
-  unfold MarketOf at is ⊢
-  rwa [data, owner, market] at is
 
 /-- What one place adds to `due`. -/
 def worth (m : Rec.Market) (k : Pubkey) (l : Rec.Leg) : Int :=
@@ -226,19 +260,19 @@ theorem due_free {c : Chain} {a k : Pubkey} (free : ∀ j < 8, (positionIn (c.ac
 /-! ## The payments -/
 
 /-- Cross-margin buffer, bankruptcy buffer and reward are none of the three amounts of the balance. -/
-theorem Market.money {c c' : Chain} {pid dex k : Pubkey} {size : UInt64}
+theorem Market.money {X : Nat} {c c' : Chain} {pid dex k : Pubkey} {size : UInt64}
     (old : IsRecord (c.acctOrEmpty k) pid size Rec.Market.marker) (is : size = Rec.Market.size)
     {crossMarginBuffer bankruptcyBuffer reward : UInt64}
     (now : marketAt c' k = { marketAt c k with crossMarginBuffer := crossMarginBuffer,
                                                bankruptcyBuffer := bankruptcyBuffer, rewardAccrued := reward }) :
-    Market c c' pid dex k := by
+    Market X c c' pid dex k := by
   subst is
   exact .kept old.2.1 old.2.2.1 old.2.2.2 (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now])
-    (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now])
+    (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now])
 
 open Percolator.Core.Audit.PayIn in
-theorem payIn_owes {kind : Goal} (d : Audit.PayIn.Call kind) (ok : d.ok) (dex k : Pubkey)
-    (owes : Owes d.c d.pid dex k) : Owes d.after d.pid dex k := by
+theorem payIn_books {X : Nat} {kind : Goal} (d : Audit.PayIn.Call kind) (ok : d.ok) (dex k : Pubkey)
+    (owes : Books X d.c d.pid dex k) : Books X d.after d.pid dex k := by
   have allowed := Audit.PayIn.onlyIf.1 kind d ok
   obtain ⟨-, -, -, -, -, -, -, takes, -⟩ := allowed
   obtain ⟨got, data, after, legs⟩ := Audit.PayIn.goalGetsIt kind d ok
@@ -296,8 +330,8 @@ theorem payIn_owes {kind : Goal} (d : Audit.PayIn.Call kind) (ok : d.ok) (dex k 
   · exact .token ok moves.destination.2.1 (moves.destinationBytes.2.1.trans moves.destination.2.1)
 
 /-- A market whose money moves out, and two token accounts. -/
-theorem payOut_owes {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : Attempt entry op n} (ok : d.ok)
-    {dex k : Pubkey} {mkt dest vault : Pubkey} (owes : Owes d.c d.pid dex k)
+theorem payOut_books {X : Nat} {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : Attempt entry op n} (ok : d.ok)
+    {dex k : Pubkey} {mkt dest vault : Pubkey} (owes : Books X d.c d.pid dex k)
     (rest : ∀ a ∉ [mkt, dest, vault], d.after.acctOrEmpty a = d.c.acctOrEmpty a)
     (old : IsRecord (d.c.acctOrEmpty mkt) d.pid Rec.Market.size Rec.Market.marker)
     (new : (d.after.acctOrEmpty mkt).data.size =
@@ -307,9 +341,9 @@ theorem payOut_owes {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : A
                               bankruptcyBuffer := bankruptcyBuffer, rewardAccrued := reward })
     (first : (d.c.acctOrEmpty dest).data.size = 165 ∧ (d.committed.acctOrEmpty dest).data.size = 165)
     (second : (d.c.acctOrEmpty vault).data.size = 165 ∧ (d.committed.acctOrEmpty vault).data.size = 165) :
-    Owes d.after d.pid dex k := by
+    Books X d.after d.pid dex k := by
   have token : ∀ a, (d.c.acctOrEmpty a).data.size = 165 ∧ (d.committed.acctOrEmpty a).data.size = 165 →
-      Market d.c d.after d.pid dex a := fun a t is => by
+      Market X d.c d.after d.pid dex a := fun a t is => by
     refine absurd is.2.1 ?_
     rcases (InitDex.emptied d.c d.committed a) with eq | eq <;> rw [d.after_eq ok, eq]
     · rw [t.2]
@@ -331,8 +365,8 @@ theorem payOut_owes {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} {d : A
   · exact .token ok second.1 second.2
 
 open Percolator.Core.Audit.PotPayout in
-theorem potPayout_owes {pot : Pot} (d : Audit.PotPayout.Call pot) (ok : d.ok) (dex k : Pubkey)
-    (owes : Owes d.c d.pid dex k) : Owes d.after d.pid dex k := by
+theorem potPayout_books {X : Nat} {pot : Pot} (d : Audit.PotPayout.Call pot) (ok : d.ok) (dex k : Pubkey)
+    (owes : Books X d.c d.pid dex k) : Books X d.after d.pid dex k := by
   obtain ⟨-, -, -, -, -, -, -, isMkt, -⟩ := Audit.PotPayout.onlyIf.1 pot d ok
   obtain ⟨now, -, after⟩ := Audit.PotPayout.onlyThisPotPays pot d ok
   obtain ⟨only, -⟩ := Audit.PotPayout.nothingElseChanges pot d ok
@@ -345,11 +379,11 @@ theorem potPayout_owes {pot : Pot} (d : Audit.PotPayout.Call pot) (ok : d.ok) (d
     ⟨moves.source.2.1, moves.sourceBytes.2.1.trans moves.source.2.1⟩
   cases pot
   all_goals
-    exact payOut_owes ok owes (fun a not => d.after_of_onlyChanges ok only not) isMkt after.2.2.1 moved first second
+    exact payOut_books ok owes (fun a not => d.after_of_onlyChanges ok only not) isMkt after.2.2.1 moved first second
 
 open Percolator.Core.Audit.Withdraw in
-theorem withdraw_owes (d : Audit.Withdraw.Call) (ok : d.ok) (dex k : Pubkey)
-    (owes : Owes d.c d.pid dex k) : Owes d.after d.pid dex k := by
+theorem withdraw_books {X : Nat} (d : Audit.Withdraw.Call) (ok : d.ok) (dex k : Pubkey)
+    (owes : Books X d.c d.pid dex k) : Books X d.after d.pid dex k := by
   have p := Withdraw.did ok
   have old := p.isPortfolio
   have new := p.pflAfter ok
@@ -396,8 +430,8 @@ theorem withdraw_owes (d : Audit.Withdraw.Call) (ok : d.ok) (dex k : Pubkey)
 /-! ## New and closed records -/
 
 open Percolator.Core.Audit.InitDex in
-theorem initDex_owes (d : Audit.InitDex.Call) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem initDex_books {X : Nat} (d : Audit.InitDex.Call) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   refine of_each owes ?_ fun _ a => ?_
   · rcases InitDex.untouched d ok k with same | ⟨-, now⟩
     · exact .out same
@@ -407,8 +441,8 @@ theorem initDex_owes (d : Audit.InitDex.Call) (ok : d.ok) (dex k : Pubkey) (owes
   · exact .inl (.notPortfolio before.not_record.2 now.not_record.2)
 
 open Percolator.Core.Audit.CreateMarket in
-theorem createMarket_owes (d : Audit.CreateMarket.Call) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.pid dex)
-    (owes : Owes d.c d.pid dex k) : Owes d.after d.pid dex k := by
+theorem createMarket_books {X : Nat} (d : Audit.CreateMarket.Call) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.pid dex)
+    (owes : Books X d.c d.pid dex k) : Books X d.after d.pid dex k := by
   have allowed := (Proofs.CreateMarket.works d).mp ok
   obtain ⟨-, -, -, -, -, -, isDex, -, unused, -⟩ := allowed
   obtain ⟨-, record, now⟩ := Proofs.CreateMarket.exactlyAsAsked d ok
@@ -440,8 +474,7 @@ theorem createMarket_owes (d : Audit.CreateMarket.Call) (ok : d.ok) (dex k : Pub
       exact .gone (by rw [dexSize]; decide)
     exact .out (rest k (by simp [mine, new]))
   subst new
-  intro _ _
-  refine .fresh (fun a is => ?_) ?_
+  refine .new (fun a is => ?_) ?_ ?_
   · have old : PortfolioOf d.c d.pid dex a ∧ positions d.after a = positions d.c a := by
       rcases same a with kept | eq
       · by_cases mine : a ∈ [d.dex.key, d.market.key]
@@ -484,10 +517,14 @@ theorem createMarket_owes (d : Audit.CreateMarket.Call) (ok : d.ok) (dex k : Pub
     unfold room
     rw [market, none.1, none.2.1, none.2.2.1, none.2.2.2.1, none.2.2.2.2]
     exact Int.le_of_eq (by decide)
+  · change d.market.after.status ≠ STATUS_RESOLVED
+    rw [now]
+    change STATUS_ACTIVE ≠ STATUS_RESOLVED
+    decide
 
 open Percolator.Core.Audit.Cranks in
-theorem newPfl_owes (d : NewPfl) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem newPfl_books {X : Nat} (d : NewPfl) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, unused⟩ := (init_works d).mp ok
   obtain ⟨-, empty, record, -, only⟩ := init_effect d ok
   have rest : ∀ a ∉ [d.pfl.key], d.after.acctOrEmpty a = d.c.acctOrEmpty a :=
@@ -507,8 +544,8 @@ theorem newPfl_owes (d : NewPfl) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d
   decide
 
 open Percolator.Core.Audit.Cranks in
-theorem windDown_owes (d : WindDown) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem windDown_books {X : Nat} (d : WindDown) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   have old := ((windDown_works d).mp ok).2.2.2.1
   obtain ⟨now, -, is, only⟩ := windDown_effect d ok
   have eq : marketAt d.after d.mkt.key = d.mkt.after := rfl
@@ -517,17 +554,53 @@ theorem windDown_owes (d : WindDown) (ok : d.ok) (dex k : Pubkey) (owes : Owes d
   refine of_accounts owes [d.mkt.key] rest ?_ fun _ a m => ?_
   · by_cases mine : k = d.mkt.key
     · subst mine
-      refine .stopped ?_
-      rw [eq, now]
-      change STATUS_WINDDOWN ≠ STATUS_ACTIVE
-      decide
+      have live : (marketAt d.c d.mkt.key).status = STATUS_ACTIVE := ((windDown_works d).mp ok).2.2.2.2.1
+      refine .alive old.2.1 old.2.2.1 old.2.2.2 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      · rw [eq, now]; rfl
+      · rw [live]; decide
+      · rw [eq, now]
+        change STATUS_WINDDOWN ≠ STATUS_RESOLVED
+        decide
+      all_goals rw [eq, now]; rfl
     exact .out (rest k (by simp [mine]))
   obtain rfl := List.mem_singleton.mp m
   exact .market old.2.2.1 is.2.2.1
 
+theorem le_sum : ∀ {L : List Nat} {x : Nat}, x ∈ L → x ≤ L.sum
+  | [], _, inside => absurd inside List.not_mem_nil
+  | a :: L, x, inside => by
+    rw [List.sum_cons]
+    rcases List.mem_cons.mp inside with rfl | inside
+    · omega
+    · have := le_sum inside
+      omega
+
+theorem min_nat (a b : UInt64) : (min a b).toNat = min a.toNat b.toNat := by
+  rw [show min a b = if a ≤ b then a else b from rfl]
+  split
+  · next le => have := UInt64.le_iff_toNat_le.mp le; omega
+  · next le => have : ¬ a.toNat ≤ b.toNat := fun h => le (UInt64.le_iff_toNat_le.mpr h); omega
+
+/-- Nobody has a position with units in the market: nothing is left to book. -/
+theorem nothing_open {X : Nat} {c : Chain} {pid dex k : Pubkey} (sane : Sane c pid dex) (is : MarketOf c pid dex k)
+    (none : (marketAt c k).activeLegs = 0) (bal : Balanced X c pid dex k) :
+    (marketAt c k).crossMarginLent.toNat + (marketAt c k).totalPosPnl.toNat ≤ (marketAt c k).realizedPool.toNat + X :=
+  bal.covers fun p isP => due_settled fun l inside here => by
+    let one (l : Rec.Leg) : Nat := if l.side = SIDE_FLAT then 0 else 1
+    have count : heldIn c [p] k one ≤ (marketAt c k).activeLegs.toNat :=
+      (sane.1 [p] (by simp) (fun q m => List.mem_singleton.mp m ▸ isP) k is).2.2.2
+    obtain ⟨there, units_⟩ := List.mem_filter.mp inside
+    have mine : one l ≤ (((positions c p).filter (·.market = k)).map one).sum :=
+      le_sum (List.mem_map_of_mem (List.mem_filter.mpr ⟨there, decide_eq_true here⟩))
+    have same : heldIn c [p] k one = (((positions c p).filter (·.market = k)).map one).sum + 0 := rfl
+    have some : one l = 1 := ite_eq_right (of_decide_eq_true units_)
+    rw [same, none] at count
+    have zero : (0 : UInt64).toNat = 0 := rfl
+    omega
+
 open Percolator.Core.Audit.Resolve in
-theorem resolve_owes (d : ResolveCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem resolve_books {X : Nat} (d : ResolveCall) (ok : d.ok) (dex k : Pubkey) (sane : Sane d.c d.pid dex)
+    (owes : Books X d.c d.pid dex k) : Books X d.after d.pid dex k := by
   have allowed := resolve_onlyIf d ok
   have old := allowed.2.2.2.1
   obtain ⟨now, -, is, only⟩ := resolve_effect d ok
@@ -537,20 +610,31 @@ theorem resolve_owes (d : ResolveCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes
   refine of_accounts owes [d.mkt.key] rest ?_ fun _ a m => ?_
   · by_cases mine : k = d.mkt.key
     · subst mine
-      refine .stopped ?_
-      have status : d.mkt.after.status = STATUS_RESOLVED := by
+      have all : d.mkt.after.status = STATUS_RESOLVED ∧ d.mkt.after.dex = d.mkt.before.dex ∧
+          d.mkt.after.resolvedNum = min d.mkt.before.realizedPool d.mkt.before.totalPosPnl ∧
+          d.mkt.after.resolvedDen = d.mkt.before.totalPosPnl ∧
+          d.mkt.after.totalPosPnl = d.mkt.before.totalPosPnl := by
         rw [now]
         unfold settled handOn ResolveCall.resolved
-        split <;> (try split) <;> rfl
-      rw [eq, status]
-      decide
+        split <;> (try split) <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      intro is'
+      refine ⟨fun live => absurd all.1 live, fun _ books => ?_⟩
+      have was : MarketOf d.c d.pid dex d.mkt.key := ⟨old.2.1, old.2.2.1, old.2.2.2, all.2.1.symm.trans is'.2.2.2⟩
+      have live : (marketAt d.c d.mkt.key).status ≠ STATUS_RESOLVED := by
+        rw [show (marketAt d.c d.mkt.key).status = STATUS_WINDDOWN from allowed.2.2.2.2.1]
+        decide
+      have lacks : d.mkt.before.crossMarginLent.toNat + d.mkt.before.totalPosPnl.toNat ≤
+          d.mkt.before.realizedPool.toNat + X :=
+        nothing_open sane was allowed.2.2.2.2.2.2.2.2.2.1 (books.live was live)
+      rw [eq, all.2.2.1, all.2.2.2.1, all.2.2.2.2, min_nat]
+      omega
     exact .out (rest k (by simp [mine]))
   obtain rfl := List.mem_singleton.mp m
   exact .market old.2.2.1 is.2.2.1
 
 open Percolator.Core.Audit.Resolve in
-theorem claim_owes (d : ClaimCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem claim_books {X : Nat} (d : ClaimCall) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   have allowed := claim_onlyIf d ok
   obtain ⟨-, -, -, -, -, oldM, oldP, -, -, -, -, -, flat, -⟩ := allowed
   obtain ⟨pflNow, mktNow, taken, others, -, -, mktRec, pflRec, only⟩ := claim_effect d ok
@@ -560,13 +644,18 @@ theorem claim_owes (d : ClaimCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c
   refine of_accounts owes [d.mkt.key, d.pfl.key] rest ?_ fun index_ a m => ?_
   · by_cases here : k = d.mkt.key
     · subst here
-      refine .stopped ?_
-      have status : d.mkt.after.status = STATUS_RESOLVED := by
+      have was : d.mkt.before.status = STATUS_RESOLVED := (claim_onlyIf d ok).2.2.2.2.2.2.2.2.1
+      have all : d.mkt.after.status = d.mkt.before.status ∧ d.mkt.after.dex = d.mkt.before.dex ∧
+          d.mkt.after.resolvedNum = d.mkt.before.resolvedNum ∧
+          d.mkt.after.resolvedDen = d.mkt.before.resolvedDen ∧
+          d.mkt.after.totalPosPnl = d.mkt.before.totalPosPnl - d.leg.posPnl := by
         rw [mktNow]
         unfold settled handOn ClaimCall.paid
-        split <;> (try split) <;> exact (claim_onlyIf d ok).2.2.2.2.2.2.2.2.1
-      rw [eq, status]
-      decide
+        split <;> (try split) <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      have less : d.leg.posPnl ≤ d.mkt.before.totalPosPnl := (claim_onlyIf d ok).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      refine .resolved oldM.2.1 oldM.2.2.1 oldM.2.2.2 all.2.1 was (all.1.trans was) all.2.2.1 all.2.2.2.1 ?_
+      rw [eq, all.2.2.2.2, UInt64.toNat_sub_of_le _ _ less]
+      exact Nat.sub_le _ _
     by_cases mine : k = d.pfl.key
     · subst mine
       refine .gone ?_
@@ -591,8 +680,8 @@ theorem claim_owes (d : ClaimCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c
     rw [same]
 
 open Percolator.Core.Audit.OwnerOps in
-theorem matcher_owes (d : Matcher) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem matcher_books {X : Nat} (d : Matcher) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   have old := (matcher_onlyIf d ok).2.2.2.2.2.1
   obtain ⟨now, places, -, is, only⟩ := matcher_effect d ok
   have rest : ∀ a ∉ [d.pfl.key], d.after.acctOrEmpty a = d.c.acctOrEmpty a :=
@@ -613,8 +702,8 @@ theorem matcher_owes (d : Matcher) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c
   exact .positions_ old.2.1 old.2.2.1 old.2.2.2 is.2.1 is.2.2.1 is.2.2.2 dex' (due_of same index_)
 
 open Percolator.Core.Audit.OwnerOps in
-theorem closePortfolio_owes (d : ClosePfl) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem closePortfolio_books {X : Nat} (d : ClosePfl) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, free, -⟩ := portfolio_onlyIf d ok
   obtain ⟨closed, paid, -, only⟩ := portfolio_closed d ok
   have size := (gone d ok _ closed.2.1 closed.2.2).1
@@ -634,8 +723,8 @@ theorem closePortfolio_owes (d : ClosePfl) (ok : d.ok) (dex k : Pubkey) (owes : 
   exact .lamports paid index_
 
 open Percolator.Core.Audit Percolator.Core.Audit.OwnerOps in
-theorem closeEmptied_owes (d : CloseEmptiedText.Call) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem closeEmptied_books {X : Nat} (d : CloseEmptiedText.Call) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, free, -⟩ := CloseEmptiedText.onlyIf d ok
   obtain ⟨closed, paid, -, only⟩ := CloseEmptiedText.closed d ok
   have size := (gone d ok _ closed.2.1 closed.2.2).1
@@ -655,8 +744,8 @@ theorem closeEmptied_owes (d : CloseEmptiedText.Call) (ok : d.ok) (dex k : Pubke
   exact .lamports paid index_
 
 open Percolator.Core.Audit.OwnerOps in
-theorem closeMarket_owes (d : CloseMkt) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
-    Owes d.after d.pid dex k := by
+theorem closeMarket_books {X : Nat} (d : CloseMkt) (ok : d.ok) (dex k : Pubkey) (owes : Books X d.c d.pid dex k) :
+    Books X d.after d.pid dex k := by
   have old := (market_onlyIf d ok).2.2.2.2.2.1
   obtain ⟨closed, paid, -, only⟩ := market_closed d ok
   have size := (gone d ok _ closed.2.1 closed.2.2).1
@@ -679,8 +768,8 @@ theorem closeMarket_owes (d : CloseMkt) (ok : d.ok) (dex k : Pubkey) (owes : Owe
 
 open Percolator.Core.Audit.ClearPosition Percolator.Core.Proofs.ClearPosition in
 /-- The closed position was settled, so it had nothing unbooked. -/
-theorem clear_owes (r : Call) (h : r.Happened) (dex k : Pubkey) (owes : Owes r.c r.pid dex k) :
-    Owes r.after r.pid dex k := by
+theorem clear_books {X : Nat} (r : Call) (h : r.Happened) (dex k : Pubkey) (owes : Books X r.c r.pid dex k) :
+    Books X r.after r.pid dex k := by
   obtain ⟨i, l, n', f⟩ := facts r h
   refine of_accounts owes [r.mkt.key, r.pfl.key] f.others ?_ fun index_ a m => ?_
   · by_cases mine : k ∈ [r.mkt.key, r.pfl.key]
@@ -691,12 +780,13 @@ theorem clear_owes (r : Call) (h : r.Happened) (dex k : Pubkey) (owes : Owes r.c
     · obtain ⟨data, size, marker, eq⟩ := f.marketData
       have all : r.m'.dex = r.m.dex ∧ r.m'.status = r.m.status ∧ r.m'.realizedPool = r.m.realizedPool ∧
           r.m'.crossMarginLent = r.m.crossMarginLent ∧ r.m'.totalPosPnl = r.m.totalPosPnl ∧ r.m'.kLong = r.m.kLong ∧
-          r.m'.kShort = r.m.kShort ∧ r.m'.remLong = r.m.remLong ∧ r.m'.remShort = r.m.remShort := by
+          r.m'.kShort = r.m.kShort ∧ r.m'.remLong = r.m.remLong ∧ r.m'.remShort = r.m.remShort ∧
+          r.m'.resolvedNum = r.m.resolvedNum ∧ r.m'.resolvedDen = r.m.resolvedDen := by
         rw [f.newMarket]
-        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact .kept f.marketOwner (by rw [f.marketSize]) f.marketMarker all.1 all.2.1 all.2.2.1 all.2.2.2.1
         all.2.2.2.2.1 all.2.2.2.2.2.1 all.2.2.2.2.2.2.1 all.2.2.2.2.2.2.2.1
-        all.2.2.2.2.2.2.2.2
+        all.2.2.2.2.2.2.2.2.1 all.2.2.2.2.2.2.2.2.2.1 all.2.2.2.2.2.2.2.2.2.2
     · obtain ⟨data, size, marker, eq⟩ := f.portfolioData
       refine .gone ?_
       rw [eq]
