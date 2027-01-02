@@ -20,6 +20,7 @@ mod core_money_tests;
 mod core_reward_tests;
 mod core_runtime_tests;
 mod core_takeover_more_tests;
+mod core_one_dollar_tests;
 mod core_takeover_tests;
 mod core_trade_tests;
 mod core_units_tests;

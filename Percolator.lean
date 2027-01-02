@@ -471,6 +471,9 @@ import Percolator.Core.Proofs.TradePage
 import Percolator.Core.Proofs.TradeSignedWorks
 import Percolator.Core.Proofs.TradeWithMatcherPromises
 import Percolator.Core.Proofs.TakeoverAllowed
+import Percolator.Core.Audit.TakeoverNumbers
+import Percolator.Core.Proofs.TakeoverInNumbers
+import Percolator.Core.Proofs.TakeoverExampleOneDollar
 import Percolator.Core.Proofs.TakeoverAlways
 import Percolator.Core.Proofs.TakeoverHand
 import Percolator.Core.Proofs.TakeoverMoney
