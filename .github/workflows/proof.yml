@@ -1,0 +1,19 @@
+name: proof
+on: { push: { branches: ["ci/proof-0102"] } }
+permissions: { contents: read }
+concurrency: { group: proof-0102, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: git clone -q https://github.com/aeyakovenko/lean-svm.git svm && cd svm && git checkout -q 57f3584a
+      - uses: actions/cache@v4
+        with: { path: svm/.lake, key: "proof-0102-${{ github.run_id }}", restore-keys: "proof-0102-" }
+      - run: |
+          cp -r kit/over/. svm/ && cd svm
+          for m in $(cat ../kit/mods.txt); do echo "=== $m"; lake build --wfail $m 2>&1 | grep -v '^✔\|^ℹ.*Built\|Replayed' | head -c 60000; done; true
+      - run: cd svm && lake build $(cat ../kit/mods.txt) > /dev/null
