@@ -1,7 +1,7 @@
-name: table-0102
-on: { push: { branches: ["ci/table-0102"] } }
+name: whale-0102
+on: { push: { branches: ["ci/whale-0102"] } }
 permissions: { contents: read }
-concurrency: { group: table-0102, cancel-in-progress: true }
+concurrency: { group: whale-0102, cancel-in-progress: true }
 env:
   MAIN: f524ca1a38ddc75acaf686cef63162faadbc57e8
 jobs:
@@ -10,14 +10,14 @@ jobs:
     timeout-minutes: 100
     strategy:
       fail-fast: false
-      matrix: { v: [v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10] }
+      matrix: { v: [f0, v6, v7] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: rustup toolchain install 1.97.1 --profile minimal >/dev/null 2>&1; bash game/prepare.sh light
       - name: play
         working-directory: w
-        run: bash ../game/one.sh ${{ matrix.v }}
+        run: if [ ${{ matrix.v }} = f0 ]; then bash ../game/fresh.sh 0; else bash ../game/one.sh ${{ matrix.v }}; fi
       - name: seal
         if: always()
         run: |
