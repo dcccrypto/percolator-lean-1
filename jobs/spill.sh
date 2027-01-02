@@ -1,0 +1,1 @@
+cd svm; . ../kit/lb.sh LeanSVM.Compiler.SpillCell LeanSVM.Compiler.SpillReachability LeanSVM.Compiler.SpillAllocTest LeanSVM.Compiler.SpillSafeRegionTest LeanSVM.Compiler.MemHostSafe LeanSVM.Compiler.AllocHostSafe LeanSVM.Compiler.CellCheck; exit $rc
