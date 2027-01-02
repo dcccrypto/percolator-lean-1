@@ -88,7 +88,7 @@ struct Gov { gov: Address, inc: Address, realm: Address, coin: Address, vault: A
 
 struct Game { w: World, ds: Vec<Dx>, cur: usize, bp: Address, rw: Address, men: Vec<Staker>, g: Gov, all: Vec<Address>,
     /// Shares times slots of each receipt in each epoch, counted from outside.
-    held: BTreeMap<(Address, u64), u128>, keeper: bool, seed: u64, swapped: Option<String>, swaps: u64, spare: BTreeMap<String, u64>, next: Option<(usize, usize)>,
+    held: BTreeMap<(Address, u64), u128>, keeper: bool, seed: u64, swapped: Option<String>, swaps: u64, spare: BTreeMap<String, u64>, next: Option<(usize, usize)>, raws: BTreeMap<(usize, usize), i128>,
     tally: BTreeMap<String, (u64, u64)>, notes: Vec<(String, String)>, log: Vec<String>, earned: i128, quote: [i128; 2], buffers: BTreeMap<Address, u64>, other: Option<Address>, debts: [i128; 2], claimed: i128, ids: BTreeMap<Address, u64>, burns: bool, coin_rewards: bool }
 
 fn word(w: &World, k: Address, at: usize) -> u64 {
@@ -229,7 +229,7 @@ impl Game {
         let g = Gov { gov, inc, realm: realm.pubkey(), coin, vault, auth, cfg: cfg.pubkey(), targets, props: vec![], epochs: vec![],
             supply, len, genesis };
         let mut game = Game { w, ds, cur: 1, bp, rw, men, g, all: vec![], held: BTreeMap::new(), keeper: r.below(2) == 0, seed,
-            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, ids: BTreeMap::new(), burns: false, coin_rewards };
+            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, raws: BTreeMap::new(), tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, ids: BTreeMap::new(), burns: false, coin_rewards };
         if let Ok(k) = std::env::var("KEEPER") { game.keeper = k == "1"; }
         for i in 0..5 { let x = coins(&game.w, game.men[i].coin); let ix = game.lock_ix(i, x - x / 50); let s = [game.men[i].kp.insecure_clone(), game.men[i].escrow.insecure_clone()]; game.send(vec![ix], &s).unwrap(); }
         for d in 0..2 { for m in game.ds[d].markets.clone() { let id = game.w.of_market(m, "marketId"); game.ids.insert(m, id); } }
@@ -651,6 +651,9 @@ impl Game {
         if done.is_ok() {
             self.claimed = mul(pot, amount, bids) as i128;
             if self.swapped.is_none() || !alive(&self.w, key, b"BIDR") { self.ds[d].rew.bids[at].open = false; }
+            // an altered call can have paid another bid of the same bidder
+            let gone: Vec<usize> = (0..self.ds[d].rew.bids.len()).filter(|i| !alive(&self.w, self.ds[d].rew.bids[*i].key.pubkey(), b"BIDR")).collect();
+            for i in gone { self.ds[d].rew.bids[i].open = false; }
             let (got, should) = (coins(&self.w, to) - had, mul(pot, amount, bids));
             if self.swapped.is_none() && got != should { self.note("QUOTE", format!("{got} for a bid of {amount}, not {should}")); }
         }
@@ -864,6 +867,25 @@ impl Game {
         closed
     }
 
+    /// The condition of the Takeover page for the position of `i` in `m`, after a refresh. None: no refresh, no position.
+    fn can_be_taken(&mut self, i: usize, m: Address) -> Option<bool> {
+        let pfl = self.owner(i).pfl;
+        self.w.position(pfl, m)?;
+        let keys: Vec<Address> = self.w.markets.iter().copied().chain([pfl]).collect();
+        let saved: Vec<_> = keys.iter().map(|k| (*k, self.w.svm.get_account(k))).collect();
+        let done = self.send(vec![self.w.whole_portfolio_ix(vec![10], pfl)], &[]);
+        let (w, o) = (&self.w, self.owner(i));
+        let now = get_slot(&w.svm);
+        let all: u64 = w.of_portfolio(pfl, "capital") + w.of_portfolio(pfl, "totalLockedMm") + w.markets_of(pfl).iter()
+            .filter(|k| w.of_market(**k, "status") == ACTIVE && now.saturating_sub(w.of_market(**k, "lastOracleSlot")) <= w.of_market(**k, "maxStaleness"))
+            .map(|k| w.of_position(o, *k, "posPnl")).sum::<u64>();
+        let may = w.position(pfl, m).is_some().then(|| {
+            let (lock, mm) = (w.of_position(o, m, "lockedMm"), w.of_position(o, m, "cachedMm"));
+            lock < mm && (all < w.of_portfolio(pfl, "totalMm") || w.of_portfolio(pfl, "capital") + lock + w.of_position(o, m, "posPnl") < mm * 3 / 5) });
+        for (k, x) in saved { if let Some(x) = x { self.w.svm.set_account(k, x).unwrap(); } }
+        done.ok().and(may)
+    }
+
     /// What closing the broken trader `a` would take out of the bankruptcy buffer of `m`, had it enough. Nothing is kept.
     fn loss_of(&mut self, m: Address, a: usize) -> Option<u64> {
         let pfl = self.owner(a).pfl;
@@ -1026,7 +1048,7 @@ impl Game {
                 let placed = self.ds[d].orders;
                 let book = (kind == Kind::Book).then(|| self.w.data(context));
                 s.done = self.act(r, honest[a], ixs, &who);
-                if s.done.is_ok() && self.swapped.is_none() { if let Some(was) = book { let had: Vec<i128> = had.iter().map(|h| h[1]).collect(); self.check_book(d, b, &was, &asks, &had); } }
+                if s.done.is_ok() && self.swapped.is_none() { if let Some(was) = &book { let had: Vec<i128> = had.iter().map(|h| h[1]).collect(); self.check_book(d, b, was, &asks, &had); } } else if let (true, Some(was)) = (s.done.is_ok(), &book) { self.follow_book(d, b, was); }
                 let t = self.tally.entry(format!("  {kind:?} {says} x{}{}", asks.len(), if self.swapped.is_some() { " (call changed)" } else { "" })).or_default();
                 if s.done.is_ok() { t.0 += 1 } else { t.1 += 1 }
                 for (q, had) in asks.iter().zip(had) {
@@ -1114,7 +1136,15 @@ impl Game {
                 let m = if held.is_empty() { m } else { r.one(&held) };
                 let ix = self.w.takeover_ix(m, self.owner(a).pfl, self.owner(b), if r.below(2) == 0 { u64::MAX } else { r.size() });
                 let (ixs, who) = (vec![self.fresh(a), self.fresh(b), ix], [self.kp(b)]);
+                let may: Vec<(Address, Option<bool>)> = (0..n as usize).map(|i| (self.owner(i).pfl, self.can_be_taken(i, m))).collect();
                 s.done = self.act(r, honest[b], ixs, &who);
+                if s.done.is_ok() {
+                    let victim = if self.swapped.is_some() { self.other } else { Some(self.owner(a).pfl) };
+                    if let Some((_, Some(x))) = may.iter().find(|x| Some(x.0) == victim) {
+                        self.tally.entry("takeovers looked at".into()).or_default().0 += 1;
+                        if !x { self.note("TAKEN THOUGH COVERED", format!("{victim:?} by {b} in {m}")); }
+                    }
+                }
                 (s.kind, s.what) = ("takeover", format!("takeover {a} by {b}")); s.touched = vec![self.owner(a).pfl];
             }
             75..=80 => {
@@ -1406,11 +1436,13 @@ impl Game {
         let (old, bad) = (std::mem::replace(&mut self.ds[d].worth, new.clone()), std::mem::replace(&mut self.ds[d].bad, now_bad.clone()));
         let honest: Vec<bool> = self.ds[d].men.iter().map(|m| m.honest).collect();
         let n = honest.len();
-        let tol: Vec<i128> = (0..n).map(|i| TOL + if env("PENNY", 0) == 1 { (had[i].iter().map(|c| c.abs()).max().unwrap_or(0) / 2_500_000_000).max(self.w.markets_of(self.owner(i).pfl).iter().map(|k| self.w.of_position(self.owner(i), *k, "rawBasis") as i128).max().unwrap_or(0) / 5_000_000_000) } else { 0 }).collect();
+        let raws: Vec<i128> = (0..n).map(|i| { let x = self.w.markets_of(self.owner(i).pfl).iter().map(|k| self.w.of_position(self.owner(i), *k, "rawBasis") as i128).max().unwrap_or(0);
+            x.max(self.raws.insert((d, i), x).unwrap_or(0)) }).collect();
+        let tol: Vec<i128> = (0..n).map(|i| TOL + if env("PENNY", 0) == 1 { (had[i].iter().map(|c| c.abs()).max().unwrap_or(0) / 2_500_000_000).max(raws[i] / 5_000_000_000) } else { 0 }).collect();
         let any = s.ended || bad.iter().chain(&now_bad).any(|b| *b);
         let mut expected = vec![0i128; n];
         for (m, step) in &s.steps { let j = self.w.markets.iter().position(|k| k == m).unwrap(); for i in 0..n { expected[i] += had[i][j] * step / (U as i128 * KS); } }
-        let hit: Vec<bool> = (0..n).map(|i| s.touched.contains(&self.owner(i).pfl) || s.kind == "close12" && self.swapped.is_some() && self.other == Some(self.owner(i).pfl)).collect();
+        let hit: Vec<bool> = (0..n).map(|i| s.touched.contains(&self.owner(i).pfl) || matches!(s.kind, "close12" | "takeover") && self.swapped.is_some() && self.other == Some(self.owner(i).pfl)).collect();
         let mut fee = 0;
         if s.kind == "takeover" { for (j, m) in self.w.markets.clone().iter().enumerate() { for i in (0..n).filter(|i| hit[*i]) {
             fee += (had[i][j] - contracts(&self.w, self.owner(i), *m)).abs() * self.w.of_market(*m, "markPrice") as i128 / U as i128 * self.w.of_market(*m, "liqFeeBps") as i128 / 10_000 + 2;
@@ -1660,6 +1692,8 @@ impl Game {
                             let ix = self.pool_ix(d, p, i, 4, &[held]); if let Err(e) = self.w.send(ix, &[&me]) { self.note("END", format!("pool{d}.{p}: {i} cannot ask {e}")); } }
                         continue;
                     }
+                    // shares that were worth nothing when the others asked, and are worth a unit now
+                    if delay > 0 && word(&self.w, k, 88) < held { let ix = self.pool_ix(d, p, i, 4, &[held]); let _ = self.w.send(ix, &[&me]); self.wait(delay + 1); }
                     let (had, ix) = (coins(&self.w, self.men[i].tok), self.pool_ix(d, p, i, if bk { 8 } else { 2 }, &[held, 1]));
                     match self.w.send(ix, &[&me]) { Err(e) => self.note("END", format!("pool{d}.{p}: {i} cannot leave {e}")),
                         Ok(_) => { let got = coins(&self.w, self.men[i].tok) - had; let v = mul(held, cash, total); if got + if delay > 0 { TOL as u64 } else { 2 } < v { self.note("END", format!("pool{d}.{p}: {i} gets {got} of {v}")); } } }
@@ -2058,6 +2092,16 @@ thread_local! {
 
 impl Game {
     /// After a fill of the limit book: each order gave no more, no worse and no later than its owner asked for.
+    /// What is left of each order, and which order is gone.
+    fn follow_book(&mut self, d: usize, maker: usize, was: &[u8]) {
+        let now = get_slot(&self.w.svm);
+        let book = self.w.data(self.ds[d].men[maker].a.context);
+        let get = |b: &[u8], at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
+        let hit: Vec<(usize, u64, bool)> = (0..8).filter_map(|i| { let at = 256 + 80 * i; let q = get(was, at + 32).saturating_sub(get(&book, at + 32)); (q > 0).then_some((i, q, false)) }).collect();
+        for (i, q, _) in hit { if let Some(o) = &mut self.ds[d].orders[i] { o.filled += q; if o.kind != 4 || get(&book, 256 + 80 * i + 56) == now { o.last = now; } }
+            if book[256 + 80 * i] == 0 { if let Some(j) = self.ds[d].orders[i].and_then(|o| o.link) { if let Some(x) = &mut self.ds[d].orders[j] { x.link = None; } } self.ds[d].orders[i] = None; } }
+    }
+
     fn check_book(&mut self, d: usize, maker: usize, was: &[u8], asks: &[Ask], had: &[i128]) {
         let now = get_slot(&self.w.svm);
         let unix = self.w.svm.get_sysvar::<Clock>().unix_timestamp as u64;
@@ -2105,8 +2149,7 @@ impl Game {
             let (c, before) = (contracts(&self.w, self.owner(maker), m), had[asks.iter().position(|a| a.mkt == m).unwrap()]);
             if (c - before - q).abs() > 2 { wrong.push(format!("orders gave {q}, the position moved {}", c - before)); }
         }
-        for (i, q, _) in hit { if let Some(o) = &mut self.ds[d].orders[i] { o.filled += q; if o.kind != 4 || get(&book, 256 + 80 * i + 56) == now { o.last = now; } }
-            if book[256 + 80 * i] == 0 { if let Some(j) = self.ds[d].orders[i].and_then(|o| o.link) { if let Some(x) = &mut self.ds[d].orders[j] { x.link = None; } } self.ds[d].orders[i] = None; } }
+        self.follow_book(d, maker, was);
         for t in wrong { self.note("ORDER", t); }
     }
 }
