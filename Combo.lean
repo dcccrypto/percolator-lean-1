@@ -3,82 +3,133 @@ import LeanSVM.Compiler.CertifyDriver
 namespace Combo
 open LeanSVM LeanSVM.Verify
 
-@[noinline] def put (base x : UInt64) : SolanaM Unit := do
-  storeU64 base 40 x
-  storeU64 base 48 x
-
-@[noinline] def get (base : UInt64) : SolanaM UInt64 := do
-  let x ← loadU64 base 40
-  loadU64 base (x &&& 8)
-
-/-- Ends in the call of another function. -/
-@[noinline] def viaPut (base x : UInt64) : SolanaM Unit := do
-  storeU64 base 56 x
-  put base (x + 1)
-
-/-- The same and then `return ()`. -/
-@[noinline] def viaPutReturn (base x : UInt64) : SolanaM Unit := do
-  storeU64 base 56 x
-  put base (x + 1)
+@[noinline] def stamp (base j off : UInt64) : SolanaM Unit := do
+  storeU64 base 40 (j + off)
+  storeU64 base 48 j
   return ()
 
-@[noinline] def viaPutStore (base x : UInt64) : SolanaM Unit := do
-  put base (x + 1)
-  storeU64 base 56 x
+def plusOne (input : Ptr) : SolanaM Unit :=
+  StepLoop.steps (fun j => stamp input (j + 1) j) 0 4
 
-@[noinline] def viaGet (base x : UInt64) : SolanaM UInt64 := do
-  storeU64 base 56 x
-  get base
-
-/-- Ends in a call on one side only. -/
-@[noinline] def maybePut (base x : UInt64) : SolanaM Unit := do
-  if x == 7 then storeU64 base 56 x else put base x
-
-def c_tailThenStore (input : Ptr) : SolanaM Unit := do
+def minusOne (input : Ptr) : SolanaM Unit := do
   let n ← loadU64 input
-  viaPut input n
-  storeU64 input 8 n
+  StepLoop.steps (fun j => stamp input (n - 1) j) 0 4
 
-def c_returnThenStore (input : Ptr) : SolanaM Unit := do
-  let n ← loadU64 input
-  viaPutReturn input n
-  storeU64 input 8 n
-
-def c_storeLastThenStore (input : Ptr) : SolanaM Unit := do
-  let n ← loadU64 input
-  viaPutStore input n
-  storeU64 input 8 n
-
-def c_tailLast (input : Ptr) : SolanaM Unit := do
+def c_P (input : Ptr) : SolanaM Unit := do
   let n ← loadU64 input
   storeU64 input 8 n
-  viaPut input n
+  plusOne input
 
-def c_valueThenStore (input : Ptr) : SolanaM Unit := do
-  let n ← loadU64 input
-  let r ← viaGet input n
-  storeU64 input 8 r
-
-def c_oneSideThenStore (input : Ptr) : SolanaM Unit := do
-  let n ← loadU64 input
-  maybePut input n
-  storeU64 input 8 n
-
-def c_directThenStore (input : Ptr) : SolanaM Unit := do
-  let n ← loadU64 input
-  put input n
-  storeU64 input 8 n
-
-def loops (input : Ptr) : SolanaM Unit :=
-  StepLoop.steps (fun j => put input (j + 1)) 0 4
-
-def c_loopThenStore (input : Ptr) : SolanaM Unit := do
-  let n ← loadU64 input
-  loops input
-  storeU64 input 8 n
-
-def c_loopLast (input : Ptr) : SolanaM Unit := do
+def c_M (input : Ptr) : SolanaM Unit := do
   let n ← loadU64 input
   storeU64 input 8 n
-  loops input
+  minusOne input
+
+def c_PM (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  storeU64 input 8 n
+  plusOne input
+  minusOne input
+
+def c_Ps (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  plusOne input
+  storeU64 input 8 n
+
+def c_Ms (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  minusOne input
+  storeU64 input 8 n
+
+def c_sP (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  storeU64 input 8 n
+  plusOne input
+
+def c_Pa (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  plusOne input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+
+def c_Ma (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  minusOne input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+
+def c_PMa (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  plusOne input
+  minusOne input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+
+def c_PMat (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  plusOne input
+  minusOne input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+
+def c_PMatw (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  plusOne input
+  minusOne input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+  StepLoop.steps (fun j => stamp (input + 1) (j + 1) (n - 1)) 0 n
+
+def c_at (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+
+def c_atw (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+  StepLoop.steps (fun j => stamp (input + 1) (j + 1) (n - 1)) 0 n
+
+def c_tw (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+  StepLoop.steps (fun j => stamp (input + 1) (j + 1) (n - 1)) 0 n
+
+def c_aw (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp (input + 1) (j + 1) (n - 1)) 0 n
+
+def c_w (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp (input + 1) (j + 1) (n - 1)) 0 n
+
+def c_pa (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input (j + 1) j) 0 4
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+
+def c_pat (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input (j + 1) j) 0 4
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+
+def c_patw (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  StepLoop.steps (fun j => stamp input (j + 1) j) 0 4
+  StepLoop.steps (fun j => stamp input 1 j) 0 n
+  StepLoop.steps (fun j => stamp input (j + 1) (j + 1)) 0 n
+  StepLoop.steps (fun j => stamp (input + 1) (j + 1) (n - 1)) 0 n
+
+def c_PP (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  storeU64 input 8 n
+  plusOne input
+  plusOne input
+
+def c_MM (input : Ptr) : SolanaM Unit := do
+  let n ← loadU64 input
+  storeU64 input 8 n
+  minusOne input
+  minusOne input
+
 end Combo

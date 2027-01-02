@@ -1,6 +1,5 @@
 import LeanSVM.Compiler.LowerTrace
-import LeanSVM.Verify.Combo
-import LeanSVM.Verify.Ceil
+import LeanSVM.Compiler.CertifyDriver
 open Lean LeanSVM LeanSVM.Compiler LeanSVM.Compiler.LowerSource LeanSVM.Compiler.LowerCertificate LeanSVM.Compiler.LowerTrace
 open LeanSVM.Compiler.LowerProofs LeanSVM.Compiler.LowerEndToEnd LeanSVM.Compiler.LowerHelperABI LeanSVM.Compiler.LowerStackCell LeanSVM.Compiler.LowerSemantics LeanSVM.Compiler.LowerABIEndToEnd
 
@@ -18,8 +17,7 @@ def showNode (n : LowerNode) : String :=
   s!"node {n.id} rule {repr n.rule} at {n.irLoc.helperLabel?} block {n.irLoc.blockId} stmt {n.irLoc.stmtIdx} succs {n.succs} kont {kont}\n" ++
   s!"     vars {", ".intercalate (n.varMap.map fun (v, r) => s!"{v}:{showRep r}")} jps {n.jpMap}\n     code {(showCode n.srcCode).take 330}"
 
-def diag (entry : Name) : CoreM Unit := do
-  let env ← getEnv
+def diag (env : Environment) (entry : Name) : IO Unit := do
   let .ok p := lowerEntrypoint env entry | IO.println s!"## {entry}: lowering fails"
   let .ok (m, ro) := LowerExtract.extractForLower env entry | IO.println "extract"
   match emitRaw entry p m ro with
@@ -40,17 +38,8 @@ def diag (entry : Name) : CoreM Unit := do
       IO.println (formatFunc p.entry)
       for h in p.helpers do IO.println (formatFunc h)
 
-#eval diag `Combo.c_tailThenStore
-#eval diag `Combo.c_returnThenStore
-#eval diag `Combo.c_storeLastThenStore
-#eval diag `Combo.c_tailLast
-#eval diag `Combo.c_valueThenStore
-#eval diag `Combo.c_oneSideThenStore
-#eval diag `Combo.c_directThenStore
-#eval diag `Combo.c_loopThenStore
-#eval diag `Combo.c_loopLast
-#eval diag `CeilProbe.out
-#eval diag `CeilProbe.floor
-#eval diag `CeilProbe.tailValue
-#eval diag `CeilProbe.nested
-#eval diag `CeilProbe.flatOut
+def main (args : List String) : IO Unit := do
+  initSearchPath (← findSysroot)
+  searchPathRef.modify ((".lake" : System.FilePath) / "build" / "lib" / "lean" :: ·)
+  let env ← importModules #[{ module := `LeanSVM.Verify.Combo }, { module := `LeanSVM.Verify.Ceil }] {}
+  for a in args do diag env a.toName
