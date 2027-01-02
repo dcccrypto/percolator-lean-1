@@ -1,62 +1,8 @@
 name: steps
-on: {push: {branches: ['ci/steps-sims-0102*']}}
+on: {push: {branches: ['ci/steps-sims-0102-e*']}}
 permissions: {contents: read}
 env: {CARGO_TERM_COLOR: never, GH_TOKEN: '${{ github.token }}'}
 jobs:
-  a:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy: {fail-fast: false, matrix: {v: [before, after]}}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: |
-          git clone -q https://github.com/LiteSVM/litesvm a && cd a && git checkout -q d50aa58
-          git apply ../p/a-tests.patch
-          E=crates/litesvm/src/programs/elf
-          if [ ${{ matrix.v }} = after ]; then
-            git apply ../p/a-src.patch
-            gh release download program@v11.1.0 -R solana-program/token-2022 -p spl_token_2022.so -O $E/spl_token_2022-11.1.0.so
-            gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O $E/spl_p_token-1.0.0.so
-            gh release download program@v3.0.0 -R solana-program/memo -p spl_memo.so -O $E/spl_memo-3.0.0.so
-            gh release download program@v5.1.0 -R solana-program/stake -p solana_stake_program.so -O $E/core_bpf_stake-5.1.0.so
-            sha256sum $E/*.so
-          fi
-      - uses: Swatinem/rust-cache@v2
-        with: {workspaces: a, shared-key: a}
-      - run: cd a && cargo test --locked -p litesvm --features precompiles --test spl 2>&1 | tail -40
-      - if: always()
-        run: |
-          cargo install cargo-build-sbf@4.5.0 --locked 2>&1 | tail -1
-          cd a/crates/litesvm/test_programs && cargo build-sbf -- --locked 2>&1 | tail -2
-      - if: always()
-        run: cd a && cargo test --locked --no-fail-fast --features precompiles 2>&1 | grep -E "^test |test result|panicked|error" | tee ../all.txt | grep -vE "^test .* ok$"; cd a && cargo test --locked --no-fail-fast -p litesvm-token --features token-2022 2>&1 | grep -E "^test .*FAILED|test result|error"
-  b:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy: {fail-fast: false, matrix: {v: [before, after]}}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - run: |
-          sudo apt-get install -y -q protobuf-compiler > /dev/null
-          git clone -q https://github.com/anza-xyz/mollusk b && cd b && git checkout -q 01995b1
-          git apply ../p/b-tests.patch ../p/c-tests.patch
-          if [ ${{ matrix.v }} = after ]; then
-            git apply ../p/b-src.patch
-            gh release download program@v11.1.0 -R solana-program/token-2022 -p spl_token_2022.so -O programs/token-2022/src/elf/token_2022.so --clobber
-          fi
-      - uses: Swatinem/rust-cache@v2
-        with: {workspaces: b, shared-key: b}
-      - run: |
-          cargo install cargo-build-sbf@4.4.0 --locked 2>&1 | tail -1
-          cd b && make build-test-programs build-test-elfs 2>&1 | tail -3
-      - run: cd b && cargo test --no-fail-fast -p mollusk-svm --test cpi_depth 2>&1 | tail -40
-      - if: always()
-        run: cd b && cargo test --no-fail-fast -p mollusk-svm-programs-token-2022 --test multisig 2>&1 | tail -30
-      - if: always()
-        run: |
-          cd b; cargo test --no-fail-fast --all-features 2>&1 | grep -E "^test .*FAILED|^test result|panicked|^error"; git diff --stat
   p:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -72,10 +18,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: {workspaces: probe, shared-key: p}
       - run: cd probe && cargo build --release 2>&1 | tail -5
-      - run: |
-          E=litesvm/crates/litesvm/src/programs/elf; B=probe/target/release; $B/probe c > o-memo.txt
-          $B/play $E/pinocchio_token_program.so c/tok.so token 55 1 > o-tok.txt & $B/play $E/spl_token_2022-11.0.0.so c/t22.so token2022 55 2 > o-t22.txt &
-          $B/play mollusk/programs/token-2022/src/elf/token_2022.so c/t22.so token2022 55 3 > o-t22m.txt & $B/play c/tok.so c/tok.so token 55 4 > o-same.txt & wait
-          head -c 60000 o-*.txt
-      - uses: actions/upload-artifact@v4
-        with: {name: out, path: 'o-*.txt'}
+      - run: probe/target/release/guard probe/elf/acctscript.so litesvm/crates/litesvm/src/programs/elf/spl_token_2022-11.0.0.so c/t22.so
