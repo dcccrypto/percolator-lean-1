@@ -1,1 +1,1 @@
-cd svm; . ../kit/lb.sh LeanSVM.Compiler.SpillReachability LeanSVM.Compiler.SpillAllocTest LeanSVM.Compiler.SpillSafeRegionTest LeanSVM.Compiler.MemHostSafe LeanSVM.Compiler.AllocHostSafe LeanSVM.Compiler.CellCheck LeanSVM.Compiler.StrictElfDischarge; exit $rc
+cd svm; . ../kit/lb.sh LeanSVM.Compiler.AllocHostSafe LeanSVM.Compiler.CellCheck LeanSVM.Compiler.MeaningSame LeanSVM.Compiler.CertKernel; exit $rc

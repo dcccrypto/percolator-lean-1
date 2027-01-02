@@ -1,0 +1,1 @@
+cd svm; mkdir -p ../out; bash ../kit/ke.sh LeanSVM.Svm.CertSyscallProg memsetInputPointerEntry memcpyInputPointerEntry memcpyInputLengthEntry memcmpInputPointerEntry memcmpResultPointerEntry clockSlotAndTsEntry
