@@ -30,7 +30,7 @@ def handlerEntry (input : Ptr) : SolanaM Unit :=
 
 /-- Only the walk and the loop. -/
 def prefixEntry (input : Ptr) : SolanaM Unit :=
-  unroll_entry (withPrefixFlat 1 input 7 fun p => do
+  unroll_entry (LeanSVM.Verify.DslGenericEntry.withPrefixFlat 1 input 7 fun p => do
     SolanaM.require (p.ix.len == 8) 1
     StepLoop.steps (marks.body 0 (AccountView.dataPtr (p.slot 0)) p.ix.ptr) 0 4)
 

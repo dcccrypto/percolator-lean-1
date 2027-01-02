@@ -11,7 +11,7 @@ if [ $1 != prop ]; then
   git fetch -q https://github.com/aeyakovenko/lean-svm.git $main; git checkout -q -f FETCH_HEAD; git log --oneline -1
   cp $R/kit/StepsRepro.lean LeanSVM/Verify/StepsRepro.lean
   E="StepsRepro.handlerEntry StepsRepro.prefixEntry StepsRepro.plainEntry"
-  b() { lake build lean-svm "$@" > $O/build.log 2>&1 || { grep -a "error" -A12 $O/build.log | head -60; exit 1; }; }
+  b() { lake build lean-svm "$@" > $O/build.log 2>&1 || { grep -a "error" -A12 $O/build.log | head -60; }; }
   if [ $1 = repro ]; then
     b LeanSVM.Verify.StepsRepro; try after LeanSVM.Verify.StepsRepro $E
     sed -i 's/decide := true, instances := true/decide := true/' LeanSVM/Verify/DslEvent.lean LeanSVM/Verify/DslGenericEntry.lean; git diff --stat

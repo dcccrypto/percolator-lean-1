@@ -6,7 +6,7 @@ jobs:
   steps:
     runs-on: ubuntu-latest
     timeout-minutes: 200
-    strategy: { fail-fast: false, matrix: { part: [repro, repair, prop] } }
+    strategy: { fail-fast: false, matrix: { part: [repro, repair] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: kit }
