@@ -89,7 +89,7 @@ struct Gov { gov: Address, inc: Address, realm: Address, coin: Address, vault: A
 struct Game { w: World, ds: Vec<Dx>, cur: usize, bp: Address, rw: Address, men: Vec<Staker>, g: Gov, all: Vec<Address>,
     /// Shares times slots of each receipt in each epoch, counted from outside.
     held: BTreeMap<(Address, u64), u128>, keeper: bool, seed: u64, swapped: Option<String>, swaps: u64, spare: BTreeMap<String, u64>, next: Option<(usize, usize)>, raws: BTreeMap<(usize, usize), i128>,
-    tally: BTreeMap<String, (u64, u64)>, notes: Vec<(String, String)>, log: Vec<String>, earned: i128, quote: [i128; 2], buffers: BTreeMap<Address, u64>, other: Option<Address>, debts: [i128; 2], claimed: i128, ids: BTreeMap<Address, u64>, burns: bool, coin_rewards: bool }
+    tally: BTreeMap<String, (u64, u64)>, notes: Vec<(String, String)>, log: Vec<String>, earned: i128, quote: [i128; 2], buffers: BTreeMap<Address, u64>, other: Option<Address>, debts: [i128; 2], claimed: i128, freed: BTreeMap<Address, u64>, ids: BTreeMap<Address, u64>, burns: bool, coin_rewards: bool }
 
 fn word(w: &World, k: Address, at: usize) -> u64 {
     w.svm.get_account(&k).filter(|a| a.data.len() >= at + 8).map_or(0, |a| u64::from_le_bytes(a.data[at..at + 8].try_into().unwrap()))
@@ -229,7 +229,7 @@ impl Game {
         let g = Gov { gov, inc, realm: realm.pubkey(), coin, vault, auth, cfg: cfg.pubkey(), targets, props: vec![], epochs: vec![],
             supply, len, genesis };
         let mut game = Game { w, ds, cur: 1, bp, rw, men, g, all: vec![], held: BTreeMap::new(), keeper: r.below(2) == 0, seed,
-            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, raws: BTreeMap::new(), tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, ids: BTreeMap::new(), burns: false, coin_rewards };
+            swapped: None, swaps: 0, spare: BTreeMap::new(), next: None, raws: BTreeMap::new(), tally: BTreeMap::new(), notes: vec![], log: vec![], earned: 0, quote: [0; 2], buffers: BTreeMap::new(), other: None, debts: [0; 2], claimed: 0, freed: BTreeMap::new(), ids: BTreeMap::new(), burns: false, coin_rewards };
         if let Ok(k) = std::env::var("KEEPER") { game.keeper = k == "1"; }
         for i in 0..5 { let x = coins(&game.w, game.men[i].coin); let ix = game.lock_ix(i, x - x / 50); let s = [game.men[i].kp.insecure_clone(), game.men[i].escrow.insecure_clone()]; game.send(vec![ix], &s).unwrap(); }
         for d in 0..2 { for m in game.ds[d].markets.clone() { let id = game.w.of_market(m, "marketId"); game.ids.insert(m, id); } }
@@ -858,12 +858,15 @@ impl Game {
     /// The keeper settles everybody and closes what is broke or thin. Says whose portfolio was closed.
     fn keep(&mut self, step: u64) -> Vec<Address> {
         let mut closed = vec![];
+        self.freed.clear();
         // A close can first have to pay out what others have paid in; then it closes nothing, and the next one does.
         let ops: &[u8] = if step >= env("KEEPFROM", 0) { &[10, 10, 12, 12, 10, 12, 10, 12, 10] } else { &[10, 12, 10] };
         for &op in ops { for i in 0..self.ds[self.cur].men.len() {
             let pfl = self.owner(i).pfl;
             let ix = self.w.whole_portfolio_ix(vec![op], pfl);
-            if self.w.send(ix, &[]).is_ok() && op == 12 { if !closed.contains(&pfl) { closed.push(pfl); } }
+            if self.w.send(ix, &[]).is_ok() && op == 12 {
+                let free = self.w.of_portfolio(pfl, "capital"); let x = self.freed.entry(pfl).or_default(); *x = free.max(*x);
+                if !closed.contains(&pfl) { closed.push(pfl); } }
         } }
         closed
     }
@@ -1492,7 +1495,9 @@ impl Game {
         let closing = matches!(s.kind, "close12" | "price");
         for i in (0..n).filter(|i| closing && hit[*i]) {
             let x = new[i] - old[i] - expected[i];
-            if x > TOL && self.w.of_portfolio(self.owner(i).pfl, "capital") as i128 > TOL { self.note("DEBT PAID, MONEY LEFT", format!("{i} is spared {x}")); }
+            let pfl = self.owner(i).pfl;
+            let free = if s.kind == "price" { self.freed.get(&pfl).copied().unwrap_or(0) } else { self.w.of_portfolio(pfl, "capital") };
+            if x > TOL && free as i128 > TOL { self.note("DEBT PAID, MONEY LEFT", format!("{i} is spared {x}")); }
         }
         let x = (0..n).filter(|i| !honest[*i]).map(|i| new[i] - old[i] - expected[i]).zip((0..n).filter(|i| !honest[*i])).map(|(x, i)| if closing && hit[i] { x.min(0) } else { x }).sum::<i128>();
         let wide = tol.iter().sum::<i128>() - TOL * n as i128;

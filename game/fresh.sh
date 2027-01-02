@@ -6,5 +6,5 @@ B=$PWD/$(ls -t target/release/deps/svm_runner-* | grep -v '\.d$' | head -1)
 export CARGO_MANIFEST_DIR=$PWD MINUTES=${MINUTES:-8} RUNS=100000000 SHOW=40
 [ "$1" = 1 ] && export PENNY=1 HALF=0
 i=0; for steps in 600 900 1500 3000; do i=$((i+1))
-  STEPS=$steps SEED=$((710000000000 + $1 * 50000000000 + i * 100000000)) "$B" play_all_tests::play_all --exact --test-threads 1 --nocapture > "$OUT/play$i.txt" 2>&1 & done
+  STEPS=$steps SEED=$((720000000000 + $1 * 50000000000 + i * 100000000)) "$B" play_all_tests::play_all --exact --test-threads 1 --nocapture > "$OUT/play$i.txt" 2>&1 & done
 wait
