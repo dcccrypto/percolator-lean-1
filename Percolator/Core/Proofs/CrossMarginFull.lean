@@ -33,7 +33,7 @@ theorem everyGainBecomesCash : EveryGainBecomesCash := by
     intro q is l inside
     obtain ⟨active, ⟨_, history⟩, fit⟩ := (good q (trader q is l inside)).2 l inside
     have market : MarketOf c dep.progId dex l.market := ((ready.sane.2.1 q is).2.2.2 l inside).1
-    exact ⟨active, fit, (Proofs.Lent.owes_history history).2⟩
+    exact ⟨active, fit, (Proofs.Lent.owes_history history).2 active⟩
   have room : NoGainCap c dep.progId dex traders :=
     balanced_noGainCap ready.sane ready.backed once are allTraders (fun q m => (good q m).1)
       (fun q m l inside => start q (are q m) l inside) cap
@@ -52,7 +52,7 @@ theorem everyGainBecomesCash : EveryGainBecomesCash := by
   refine ⟨upToDate p member, by rw [worth2 p isP1]; exact worth1 p member, fun l inside => ?_, kept.stayFwd p isP⟩
   obtain ⟨active, -, owes⟩ := kept.good p isP2 l inside
   have market : MarketOf c2 dep.progId dex l.market := ((kept.ready.sane.2.1 p isP2).2.2.2 l inside).1
-  obtain ⟨ps, -, portfolios, -, sum⟩ := owes market active
+  obtain ⟨ps, -, portfolios, -, sum⟩ := owes.active market active
   have nothing : Proofs.Lent.dues c2 ps l.market = 0 := Proofs.Lent.sum_zero _ _ fun q m =>
     Proofs.Lent.due_settled fun x mem here => here ▸ settled2 q (portfolios q m) x mem
   rw [nothing] at sum

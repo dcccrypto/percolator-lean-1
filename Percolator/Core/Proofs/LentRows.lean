@@ -30,10 +30,10 @@ structure Same (c c' : Chain) (pid dex k a : Pubkey) : Prop where
   there : PortfolioOf c pid dex a → due c a k ≠ 0 → PortfolioOf c' pid dex a ∧ due c' a k = due c a k
   back : PortfolioOf c' pid dex a → due c' a k ≠ 0 → PortfolioOf c pid dex a ∧ due c' a k = due c a k
 
-/-- Market `k`: its indices, and at least its room, if it is still an active market. -/
+/-- Market `k`: its indices, and at least its room, if it is still a market and not resolved. -/
 def Market (c c' : Chain) (pid dex k : Pubkey) : Prop :=
-  MarketOf c' pid dex k → (marketAt c' k).status = STATUS_ACTIVE →
-    MarketOf c pid dex k ∧ (marketAt c k).status = STATUS_ACTIVE ∧ room (marketAt c k) ≤ room (marketAt c' k) ∧
+  MarketOf c' pid dex k → (marketAt c' k).status ≠ STATUS_RESOLVED →
+    MarketOf c pid dex k ∧ (marketAt c k).status ≠ STATUS_RESOLVED ∧ room (marketAt c k) ≤ room (marketAt c' k) ∧
     ∀ s, index (marketAt c' k) s = index (marketAt c k) s
 
 theorem due_of {c c' : Chain} {a k : Pubkey} (positions_ : positions c' a = positions c a)
@@ -89,19 +89,19 @@ theorem Market.gone {c c' : Chain} {pid dex k : Pubkey}
     (size : (c'.acctOrEmpty k).data.size ≠ Rec.Market.size.toNat) : Market c c' pid dex k :=
   fun is => absurd is.2.1 size
 
-/-- A market that keeps its pool, what is lent and owed, its status and its indices. -/
+/-- A market that keeps its pool, what is lent and owed and its indices, and was not resolved. -/
 theorem Market.kept {c c' : Chain} {pid dex k : Pubkey}
     (owner : (c.acctOrEmpty k).owner = pid) (size : (c.acctOrEmpty k).data.size = Rec.Market.size.toNat)
     (marker : byteArrayReadU32 (c.acctOrEmpty k).data 0 = Rec.Market.marker)
     (dex' : (marketAt c' k).dex = (marketAt c k).dex)
-    (status : (marketAt c' k).status = (marketAt c k).status)
+    (status : (marketAt c k).status = STATUS_RESOLVED → (marketAt c' k).status = STATUS_RESOLVED)
     (pool : (marketAt c' k).realizedPool = (marketAt c k).realizedPool)
     (lent : (marketAt c' k).crossMarginLent = (marketAt c k).crossMarginLent)
     (owed : (marketAt c' k).totalPosPnl = (marketAt c k).totalPosPnl)
     (long : (marketAt c' k).kLong = (marketAt c k).kLong)
     (short : (marketAt c' k).kShort = (marketAt c k).kShort) : Market c c' pid dex k := by
   intro is active
-  refine ⟨⟨owner, size, marker, dex' ▸ is.2.2.2⟩, status ▸ active, ?_, fun s => ?_⟩
+  refine ⟨⟨owner, size, marker, dex' ▸ is.2.2.2⟩, mt status active, ?_, fun s => ?_⟩
   · have same : room (marketAt c' k) = room (marketAt c k) := by
       unfold room
       rw [pool, lent, owed]
@@ -110,9 +110,9 @@ theorem Market.kept {c c' : Chain} {pid dex k : Pubkey}
   · unfold index
     rw [long, short]
 
-/-- A market that is not active afterwards. -/
-theorem Market.stopped {c c' : Chain} {pid dex k : Pubkey} (status : (marketAt c' k).status ≠ STATUS_ACTIVE) :
-    Market c c' pid dex k := fun _ active => absurd active status
+/-- A market that is resolved afterwards. -/
+theorem Market.stopped {c c' : Chain} {pid dex k : Pubkey} (status : (marketAt c' k).status = STATUS_RESOLVED) :
+    Market c c' pid dex k := fun _ live => absurd status live
 
 /-- Only lamports moved in `k`. -/
 theorem Market.lamports {c c' : Chain} {pid dex k : Pubkey} {n : UInt64}
@@ -245,8 +245,8 @@ theorem Market.money {c c' : Chain} {pid dex k : Pubkey} {size : UInt64}
         newMoney := newMoney, newNow := newNow, newWindow := newWindow }) :
     Market c c' pid dex k := by
   subst is
-  exact .kept old.2.1 old.2.2.1 old.2.2.2 (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now]) (by rw [now])
-    (by rw [now]) (by rw [now])
+  exact .kept old.2.1 old.2.2.1 old.2.2.2 (by rw [now]) (by rw [now]; exact id) (by rw [now]) (by rw [now])
+    (by rw [now]) (by rw [now]) (by rw [now])
 
 open Percolator.Core.Audit.PayIn in
 theorem payIn_owes {kind : Goal} (d : Audit.PayIn.Call kind) (ok : d.ok) (dex k : Pubkey)
@@ -536,10 +536,13 @@ theorem windDown_owes (d : WindDown) (ok : d.ok) (dex k : Pubkey) (owes : Owes d
   refine of_accounts owes [d.mkt.key] rest ?_ fun _ a m => ?_
   · by_cases mine : k = d.mkt.key
     · subst mine
-      refine .stopped ?_
-      rw [eq, now]
-      change STATUS_WINDDOWN ≠ STATUS_ACTIVE
-      decide
+      have active : d.mkt.before.status = STATUS_ACTIVE := ((windDown_works d).mp ok).2.2.2.2.1
+      have before : marketAt d.c d.mkt.key = d.mkt.before := rfl
+      refine .kept old.2.1 old.2.2.1 old.2.2.2 ?_ (fun ended => ?_) ?_ ?_ ?_ ?_ ?_
+      rotate_left 1
+      · rw [before, active] at ended
+        exact absurd ended (by decide)
+      all_goals rw [eq, before, now]
     exact .out (rest k (by simp [mine]))
   obtain rfl := List.mem_singleton.mp m
   exact .market old.2.2.1 is.2.2.1
@@ -562,7 +565,6 @@ theorem resolve_owes (d : ResolveCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes
         unfold settled handOn ResolveCall.resolved
         split <;> (try split) <;> rfl
       rw [eq, status]
-      decide
     exact .out (rest k (by simp [mine]))
   obtain rfl := List.mem_singleton.mp m
   exact .market old.2.2.1 is.2.2.1
@@ -585,7 +587,6 @@ theorem claim_owes (d : ClaimCall) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c
         unfold settled handOn ClaimCall.paid
         split <;> (try split) <;> exact (claim_onlyIf d ok).2.2.2.2.2.2.2.2.1
       rw [eq, status]
-      decide
     by_cases mine : k = d.pfl.key
     · subst mine
       refine .gone ?_
@@ -713,7 +714,7 @@ theorem clear_owes (r : Call) (h : r.Happened) (dex k : Pubkey) (owes : Owes r.c
           r.m'.kShort = r.m.kShort := by
         rw [f.newMarket]
         split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact .kept f.marketOwner (by rw [f.marketSize]) f.marketMarker all.1 all.2.1 all.2.2.1 all.2.2.2.1
+      exact .kept f.marketOwner (by rw [f.marketSize]) f.marketMarker all.1 all.2.1.trans all.2.2.1 all.2.2.2.1
         all.2.2.2.2.1 all.2.2.2.2.2.1 all.2.2.2.2.2.2
     · obtain ⟨data, size, marker, eq⟩ := f.portfolioData
       refine .gone ?_

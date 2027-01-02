@@ -204,7 +204,7 @@ theorem lentCrossMarginBufferComesBack {d : Deal} {matcher : List Pubkey} (done 
   have both : dues d.before [d.a, d.b] k = due d.before d.a k + due d.before d.b k := by simp [dues, Rat.add_zero]
   have outside : ∀ q, q ∉ [d.a, d.b] → q ≠ d.a ∧ q ≠ d.b := fun q out => by simpa using out
   suffices index_ : (∀ s, index (marketAt d.after k) s = index (marketAt d.before k) s) ∧
-      (marketAt d.before k).status = STATUS_ACTIVE ∧
+      (marketAt d.before k).status ≠ STATUS_RESOLVED ∧
       Lent.room (marketAt d.before k) - dues d.before [d.a, d.b] k ≤ Lent.room (marketAt d.after k) by
     exact (owes was index_.2.1).booked [d.a, d.b] pair (fun p m => (traders p m).1) (fun p m => (traders p m).2.1)
       (fun p m => (traders p m).2.2) index_.2.2 fun q out => others index_.1 q (.inr (outside q out))

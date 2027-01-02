@@ -1126,7 +1126,7 @@ theorem refresh_settled {c : Chain} {pid dex vault p : Pubkey} (h : Exit.Holder 
         rw [unchanged, refreshCall_c]
       rw [sameMarket]
       exact nothing
-  · have := Lent.portfolio_owes (refreshCall h) (.inl rfl) happ dex k (w := w)
+  · have := Lent.refresh_owes (refreshCall h) happ dex k (w := w)
       (by rw [refreshCall_c, refreshCall_pid]; exact h.ready.sane)
       (by rw [refreshCall_c, refreshCall_pid]; exact fits)
       (by rw [refreshCall_c, refreshCall_pid]; exact owes)

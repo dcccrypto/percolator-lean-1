@@ -7,7 +7,8 @@ import Percolator.Core.Proofs.PaysStep
 /-!
 # What each operation owes for `LentCrossMarginBufferComesBack`, and how a handler gives it
 
-`LentOpStep` for every operation but the price update, which adds to the ROUNDING WON (`price_owes`).
+`LentOpStep` for every operation but the price update, which adds to the ROUNDING WON (`price_owes`), and Op 12, which
+can leave a debt (`portfolio_owes`).
 -/
 set_option autoImplicit false
 
@@ -19,7 +20,7 @@ open Percolator.Core.Audit.Exact Percolator.Core.Proofs.Never
 
 /-! ## The obligation -/
 
-/-- One for each `IxOp` but the price update. -/
+/-- One for each `IxOp` but the price update and Op 12. -/
 def LentOpStep (op : UInt8) : Prop := ∀ (dep : Deployment) (dex k : Pubkey) (c c' : Chain) metas sg data calls
     (w : Rat), (¬ MarketOf c dep.progId dex k → 0 ≤ w) → dep.entrypoint = Percolator.Core.program → (∀ x, Sane c dep.progId x) → (∀ x, Sane c' dep.progId x) →
   ExactCounts c dep.progId dex →

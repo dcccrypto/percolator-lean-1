@@ -289,7 +289,7 @@ theorem balanced_noGainCap {c : Chain} {pid dex vault : Pubkey} {traders : List 
   have limit := cap p trader l member
   rw [here] at active limit
   obtain ⟨on, -, owes⟩ := active
-  obtain ⟨ps, nodup, portfolios, unbooked, balance⟩ := owes mk on
+  obtain ⟨ps, nodup, portfolios, unbooked, balance⟩ := owes.active mk on
   have same : Lent.dues c traders k = Lent.dues c ps k := by
     refine Lent.sums_agree once nodup (fun a m due_ => unbooked a (are a m) due_) (fun a m due_ => ?_)
     exact allTraders a (portfolios a m) fun none_ => due_ (Lent.due_none fun x mem => by
