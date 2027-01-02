@@ -1,45 +1,16 @@
 name: steps
-on: {push: {branches: ['ci/steps-sims-0102-g*']}}
+on: {push: {branches: ['ci/steps-sims-0102-g3*']}}
 permissions: {contents: read}
-env: {CARGO_TERM_COLOR: never, GH_TOKEN: '${{ github.token }}'}
+env: {CARGO_TERM_COLOR: never}
 jobs:
   b:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy: {fail-fast: false, matrix: {k: [test-b, test-c, lint-b, lint-c, test-rent-before]}}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.98.1
       - run: |
           sudo apt-get install -y -q protobuf-compiler > /dev/null
-          git clone -q https://github.com/anza-xyz/mollusk b && cd b && git checkout -q 01995b1
-          case ${{ matrix.k }} in
-            *-b) git apply ../p/b.patch;;
-            *-c) git apply ../p/c.patch; gh release download program@v11.1.0 -R solana-program/token-2022 -p spl_token_2022.so -O programs/token-2022/src/elf/token_2022.so --clobber;;
-            *) git apply --include='harness/tests/*' ../p/b.patch;;
-          esac
-      - if: startsWith(matrix.k, 'test')
-        run: |
-          curl -sSfL https://release.anza.xyz/v4.4.0/install | sh > /dev/null 2>&1 || true
-          export PATH=$HOME/.local/share/solana/install/active_release/bin:$PATH
-          which cargo-build-sbf || cargo install cargo-build-sbf@4.4.0 --locked 2>&1 | tail -1
-          cd b && make build-test-programs build-test-elfs 2>&1 | tail -3
-          cargo test --locked --no-fail-fast --all-features 2>&1 | grep -E "^test |^test result|panicked|^error|left|right"
-      - if: startsWith(matrix.k, 'lint')
-        run: |
-          rustup toolchain install nightly-2026-07-16 --profile minimal -c rustfmt,clippy > /dev/null 2>&1; cd b; make format && echo FORMAT-OK; make clippy 2>&1 | tail -25
-  a:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
-        with: {components: 'rustfmt,clippy'}
-      - run: |
-          git clone -q https://github.com/LiteSVM/litesvm a && cd a && git checkout -q d50aa58 && git apply ../p/a.patch
-          E=crates/litesvm/src/programs/elf
-          gh release download program@v11.1.0 -R solana-program/token-2022 -p spl_token_2022.so -O $E/spl_token_2022-11.1.0.so
-          gh release download p-token@v1.0.0 -R solana-program/token -p spl_p_token.so -O $E/spl_p_token-1.0.0.so
-          gh release download program@v3.0.0 -R solana-program/memo -p spl_memo.so -O $E/spl_memo-3.0.0.so
-          gh release download program@v5.1.0 -R solana-program/stake -p solana_stake_program.so -O $E/core_bpf_stake-5.1.0.so
-          cargo fmt --all -- --check && echo FORMAT-OK; rustup toolchain install stable --profile minimal -c clippy > /dev/null 2>&1; cargo +stable clippy --locked --workspace --all-targets -- -D warnings 2>&1 | tail -15
+          git clone -q https://github.com/anza-xyz/mollusk b && cd b && git checkout -q 01995b1 && git apply ../p/c.patch
+          sha256sum programs/token-2022/src/elf/token_2022.so
+          cargo test --locked -p mollusk-svm-programs-token-2022 -p mollusk-svm-programs-token 2>&1 | grep -E "^test |test result|^error|panicked"
