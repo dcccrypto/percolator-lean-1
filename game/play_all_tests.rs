@@ -1670,6 +1670,7 @@ fn play_all() {
     earned.sort();
     println!("time {:?}; funding won by the strangers per game: least {:?} middle {:?} most {:?}", start.elapsed(), earned.first(), earned.get(earned.len() / 2), earned.last());
     for (k, (ok, no)) in &tally { println!("{k:<34} worked {ok:>7} refused {no:>7}"); }
+    println!("TRANSACTIONS {}", SENT.load(std::sync::atomic::Ordering::Relaxed));
     println!("ALARMS {kinds:?}");
 }
 
