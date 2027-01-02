@@ -78,7 +78,7 @@ fn program(seed: u64, sys: bool) -> Vec<Op> {
 }
 fn main() {
     let v: Vec<u64> = std::env::args().skip(1).map(|x| x.parse().unwrap()).collect(); let (from, secs) = (v[0], v[1]);
-    let t = std::time::Instant::now(); let mut counts = std::collections::BTreeMap::<String, u64>::new(); let (mut n, mut bad) = (0u64, 0u64); let mut k = 0;
+    let t = std::time::Instant::now(); let mut counts = std::collections::BTreeMap::<String, u64>::new(); let (mut n, mut bad) = (0u64, 0u64); let mut k = 0; let mut kinds = std::collections::BTreeMap::<String, u64>::new();
     let all = [&lddw(1, STACK)[..], &lddw(2, STACK + SIZE), &[(0xb7, 0, 0, 0), (0x79, 0x13, 0, 0), (0x4f, 0x30, 0, 0), (0x07, 1, 0, 8), (0x5d, 0x21, -4, 0), (0x95, 0, 0, 0)]].concat();
     while t.elapsed().as_secs() < secs {
         let sys = k % 3 != 0; let make: fn(&[Op]) -> Vec<u8> = if sys { elf } else { elf_v0 }; let base = from + k * 100; k += 1;
@@ -86,14 +86,17 @@ fn main() {
         let want = run_all!(agave(), &programs, make);
         for mode in [JitMode::OnTheFly, JitMode::Eager] {
             let got = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_all!(Jit::new().with_jit_mode(mode), &programs, make))) { Ok(g) => g, Err(_) => { println!("PANIC {mode:?} batch {base}"); bad += 1; continue } };
-            for (i, (g, w)) in got.iter().zip(&want).enumerate() { if g != w { bad += 1; if bad < 40 {
+            for (i, (g, w)) in got.iter().zip(&want).enumerate() { if g != w {
+                bad += 1; let (gk, wk) = (g.0 .0 == "ok", w.0 .0 == "ok");
+                let kind = if gk != wk { format!("RESULT here {} agave {}", g.0 .0, w.0 .0) } else if g.1 != w.1 { format!("DATA ok {gk}") } else if gk { "CU of a success".to_string() } else { "both refuse".to_string() };
+                let e = kinds.entry(kind.clone()).or_default(); *e += 1; if kind == "both refuse" || *e > 4 { continue }
                 let at: Vec<String> = g.1.iter().zip(&w.1).enumerate().filter(|(_, (a, b))| a != b).map(|(k, (a, b))| format!("#{k} len {}/{} at {:?}", a.len(), b.len(), a.iter().zip(b).position(|(x, y)| x != y))).collect();
-                println!("DIFF {mode:?} seed {} v0 {} here {:?} agave {:?} {at:?}", base + i as u64, !sys, g.0, w.0);
-                if std::env::var("SHOW").is_ok() { for (j, op) in programs[i].iter().enumerate() { println!("  {j}: {op:x?}") } } } } }
+                println!("DIFF {kind}: {mode:?} seed {} v0 {} here {:?} agave {:?} {at:?}", base + i as u64, !sys, g.0, w.0);
+                println!("  {:x?}", programs[i]) } }
         }
         for ((res, _), _) in &want { *counts.entry(res.clone()).or_default() += 1 } n += 100;
     }
-    println!("RAN {n} same {} (in both modes) {counts:?}", 2 * n - bad);
+    println!("RAN {n} same {} (in both modes) {counts:?}\nKINDS {kinds:?}", 2 * n - bad);
 }
 '''
 open(sys.argv[1] + '/crates/lean-svm-jit/examples/stk.rs', 'w').write('#![allow(dead_code, unused_imports, clippy::all)]\n' + head + main)

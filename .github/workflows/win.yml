@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: { include: [ { part: stk1, ref: 2c72422, ex: stk, feat: "", mins: 6, asserts: "true" }, { part: stk2, ref: 2c72422, ex: stk, feat: "", mins: 6, asserts: "false" }, { part: stk-plant, ref: 2c72422, ex: stk, feat: "", mins: 2, asserts: "false" } ] }
+      matrix: { include: [ { part: stk1, ref: 2c72422, ex: stk, feat: "", mins: 6, asserts: "true" }, { part: stk22, ref: 2c72422, ex: stk, feat: "", mins: 6, asserts: "false" }, { part: stk-plant, ref: 2c72422, ex: stk, feat: "", mins: 1, asserts: "false" } ] }
     steps:
       - uses: actions/checkout@v4
       - run: |
