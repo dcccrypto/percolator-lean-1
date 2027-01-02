@@ -1,1 +1,1 @@
-cd svm; . ../kit/lb.sh LeanSVM.Compiler.DataLenBoundsSpan LeanSVM.Compiler.DataLenBoundsSound LeanSVM.Compiler.DataLenBoundsIxSound LeanSVM.Compiler.DataLenBoundsSliceTest; exit $rc
+cd svm; . ../kit/lb.sh LeanSVM.Compiler.DataLenBoundsSpan LeanSVM.Compiler.DataLenBoundsSound LeanSVM.Compiler.DataLenBoundsIxSound LeanSVM.Compiler.DataLenBoundsSliceTest; find .lake/build -type f -newer ../stamp -print0 | tar --null -T - -I zstd -cf ../out/built.tar.zst; exit $rc
