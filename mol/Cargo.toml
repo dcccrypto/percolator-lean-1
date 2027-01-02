@@ -5,7 +5,7 @@ edition = "2021"
 [workspace]
 [dependencies]
 litesvm = { path = "../litesvm/crates/litesvm", features = ["precompiles"] }
-mollusk-svm = { path = "../mollusk/harness", features = ["precompiles"] }
+mollusk-svm = { path = "../mollusk/harness" }
 solana-compute-budget = "~4.5.2"
 solana-account = "5"
 solana-address = { version = "*", features = ["curve25519"] }

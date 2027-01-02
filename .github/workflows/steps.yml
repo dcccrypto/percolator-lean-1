@@ -27,15 +27,15 @@ jobs:
   f:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: {fail-fast: false, matrix: {k: [one, two, three]}}
+    strategy: {fail-fast: false, matrix: {k: [plain, precompiles, fuzz, fuzz-fd, pinned]}}
     steps:
       - uses: dtolnay/rust-toolchain@stable
       - run: |
           cargo init -q --name f f && cd f
           case ${{ matrix.k }} in
-            one) cargo add -q mollusk-svm --dev;;
-            two) cargo add -q mollusk-svm litesvm --dev;;
-            three) cargo add -q litesvm --dev;;
+            plain) cargo add -q mollusk-svm --dev;;
+            pinned) cargo add -q mollusk-svm --dev --features precompiles,fuzz; cargo generate-lockfile -q; for c in $(grep -B1 -E '^version = "4\.5\.' Cargo.lock | grep '^name' | cut -d'"' -f2 | grep -E '^(agave|solana)-'); do echo $c; done > ../l; for i in 1 2 3 4 5 6; do while read c; do cargo update -q -p $c --precise 4.4.2 2>/dev/null; done < ../l; done; grep -B1 -E '^version = "4\.[45]\.' Cargo.lock | grep -v -- -- | paste - - ;;
+            *) cargo add -q mollusk-svm --dev --features ${{ matrix.k }};;
           esac
           cat Cargo.toml | tail -4; echo '#[test] fn t() {}' >> src/main.rs
           cargo test 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking|Downloading)" | tail -60
