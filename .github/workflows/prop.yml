@@ -1,16 +1,17 @@
-name: mono
-on: { push: { branches: ["ci/mono-0102b"] } }
+name: steps
+on: { push: { branches: ["ci/steps-0102b"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  mono:
+  steps:
     runs-on: ubuntu-latest
     timeout-minutes: 200
+    strategy: { fail-fast: false, matrix: { part: [repro, repair, prop] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: kit }
       - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash kit/mono.sh
+      - run: bash kit/loop.sh ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: mono, path: out }
+        with: { name: "steps-${{ matrix.part }}", path: out }

@@ -1,0 +1,101 @@
+diff --git a/LeanSVM/Compiler/MeaningGen.lean b/LeanSVM/Compiler/MeaningGen.lean
+index 0c66a02d..3f82e487 100644
+--- a/LeanSVM/Compiler/MeaningGen.lean
++++ b/LeanSVM/Compiler/MeaningGen.lean
+@@ -1457,24 +1457,47 @@ private partial def apps : MonoCode → List (Lean.Name × List MonoAtom)
+   | .cases _ alts d => alts.flatMap (fun (_, _, b) => apps b) ++ (d.map apps).getD []
+   | _ => []
+ 
+-/-- A copy of `StepLoop.steps` for one body, when that body is a single call: the signature of the copy
+-and its source, written with the variables `a0`, `a1`, ... of its parameters. -/
++/-- A copy of `StepLoop.steps` for one body, when that body is a single call whose arguments are parameters or
++sums and differences of them: the signature of the copy and its source, written with the variables `a0`, `a1`, ...
++of its parameters. -/
+ private def stepsCopy (own : List Own) (d : MonoDecl) : Option (Sig × String × String) := do
+   unless (toString d.name).startsWith "LeanSVM.Verify.StepLoop.steps._at_." do none
+   -- The captured variables, the index, the bound and the state.
+   let words := d.params.length - 1
+-  let [(t, _), (f, xs), (a, _), (self, _)] := apps d.body | none
++  let (t, _) :: inside := apps d.body | none
++  let [(f, _), (a, _), (self, _)] := inside.drop (inside.length - 3) | none
++  let sums := [`UInt64.add, `UInt64.sub]
+   unless t == `UInt64.decLt && a == `UInt64.add && self == d.name && 2 ≤ words do none
++  unless (inside.take (inside.length - 3)).all (sums.contains ·.1) && !sums.contains f do none
++  let [(above, xs)] := selfCallsAt f [] d.body | none
+   let o ← own.find? (·.name == f)
+   unless o.sig.monadic && o.sig.result.isNone && xs.length == o.sig.words + 1 do none
+-  let places ← (xs.take o.sig.words).mapM fun
+-    | .var v => d.params.idxOf? v
+-    | _ => none
+-  let params ← (List.range words).mapM fun i =>
+-    if i + 2 < words then (places.idxOf? i).bind (o.sig.params[·]?) else some (.word 64)
++  let args := xs.take o.sig.words
+   let j := words - 2
++  -- An argument as text, with this text for the index, and the parameters in it.
++  let rec word (index : String) : Nat → MonoAtom → Option (String × List Nat)
++    | n + 1, .var v => match d.params.idxOf? v with
++      | some i => some (if i == j then index else s!"a{i}", [i])
++      | none => match above.lookup v with
++        | some (.atom x) => word index n x
++        | some (.app g [x, y]) => do
++          unless sums.contains g do none
++          let (x, l) ← word index n x
++          let (y, r) ← word index n y
++          some (s!"(_root_.{g} {x} {y})", l ++ r)
++        | _ => none
++    | _, .lit (.uint64 n) => some (s!"({n} : _root_.UInt64)", [])
++    | _, _ => none
++  let read ← args.mapM (word "x" above.length.succ)
++  let params ← (List.range words).mapM fun i =>
++    if i + 2 < words then
++      match args.findIdx? (· == .var (d.params[i]?.getD 0)) with
++      | some k => o.sig.params[k]?
++      | none => if read.any (·.2.contains i) then some (.word 64) else none
++    else some (.word 64)
++  unless read.all (!·.2.contains (j + 1)) do none
+   let call (index : String) := " ".intercalate <|
+-    s!"_root_.{f}" :: places.map fun i => if i == j then index else s!"a{i}"
++    s!"_root_.{f}" :: args.filterMap fun x => (word index above.length.succ x).map (·.1)
+   let source := s!"_root_.LeanSVM.Verify.StepLoop.steps (fun x => {call "x"}) a{j} a{j + 1}"
+   let next := " ".intercalate <| (List.range words).map fun i =>
+     if i == j then s!"(a{j} + 1)" else s!"a{i}"
+diff --git a/LeanSVM/Verify/MeaningLoopTest.lean b/LeanSVM/Verify/MeaningLoopTest.lean
+index de940159..eff4907f 100644
+--- a/LeanSVM/Verify/MeaningLoopTest.lean
++++ b/LeanSVM/Verify/MeaningLoopTest.lean
+@@ -116,6 +116,10 @@ decreasing_by
+ @[noinline] def stampEach (base off n : UInt64) : SolanaM Unit :=
+   StepLoop.steps (fun j => stamp base j off) 0 n
+ 
++/-- The same with an argument that the body computes. -/
++@[noinline] def stampAfter (base off n : UInt64) : SolanaM Unit :=
++  StepLoop.steps (fun j => stamp (base + 8) j off) 0 n
++
+ /-- Two words, as a structure. -/
+ structure Pair where
+   (low high : UInt64)
+@@ -160,6 +164,12 @@ def loopsEntry (input : Ptr) : SolanaM Unit := do
+   clear input 8 2
+   stampEach input 40 n
+ 
++/-- The loop whose body computes an argument, called and written in place. -/
++def stampAfterEntry (input : Ptr) : SolanaM Unit := do
++  let n ← loadU64 input
++  stampAfter input 40 n
++  StepLoop.steps (fun j => stamp (input + 16 - 8) j n) 0 4
++
+ def searchEntry (input : Ptr) : SolanaM Unit := do
+   let n ← loadU64 input
+   let at_ ← search input n 5 0
+diff --git a/scripts/check-certify-kernel.sh b/scripts/check-certify-kernel.sh
+index 87003562..d325e96d 100755
+--- a/scripts/check-certify-kernel.sh
++++ b/scripts/check-certify-kernel.sh
+@@ -177,6 +177,7 @@ passes Examples.ClockReplay Examples.ClockReplay.slotEntrypoint certifiedElf_so
+ # Functions that call themselves, one shape of counter each.
+ loop=LeanSVM.Verify.MeaningLoopTest
+ passes "$loop" "$loop.loopsEntry" certifiedElf_so
++passes "$loop" "$loop.stampAfterEntry" certifiedElf_so
+ passes "$loop" "$loop.searchEntry" certifiedElf_so
+ passes "$loop" "$loop.pairsEntry" certifiedElf_so
+ passes "$loop" "$loop.seekEntry" certifiedElf_so
