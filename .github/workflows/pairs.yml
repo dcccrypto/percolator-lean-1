@@ -1,0 +1,25 @@
+name: pairs
+on: { push: { branches: ["ci/pairs-0102"] } }
+permissions: { contents: read }
+jobs:
+  pair:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1a, a: "de94c8cc be6884e", p: "Percolator.EwmaOracle:Percolator.EwmaOracle.entrypoint:ewma Percolator.OracleAdapter:Percolator.OracleAdapter.entrypoint:adapter" }
+          - { n: 1b, a: "de94c8cc 72f00a7", p: "Percolator.EwmaOracle:Percolator.EwmaOracle.entrypoint:ewma Percolator.OracleAdapter:Percolator.OracleAdapter.entrypoint:adapter" }
+          - { n: 2a, a: "aaead23d21 f855aa1", p: "Percolator.Core.Program:Percolator.Core.program:core" }
+          - { n: 2b, a: "aaead23d21 a9608d3", p: "Percolator.Core.Program:Percolator.Core.program:core" }
+          - { n: 3a, a: "51f9680f 1285f53c", p: "Percolator.Core.Program:Percolator.Core.program:core Percolator.EwmaOracle:Percolator.EwmaOracle.entrypoint:ewma Percolator.Oracle.Impl.Adapter:Percolator.Oracle.Adapter.entrypoint:adapter" }
+          - { n: 3b, a: "51f9680f 011898d3", p: "Percolator.Core.Program:Percolator.Core.program:core Percolator.EwmaOracle:Percolator.EwmaOracle.entrypoint:ewma Percolator.Oracle.Impl.Adapter:Percolator.Oracle.Adapter.entrypoint:adapter" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: bash kit/pairs.sh ${{ matrix.a }} ${{ matrix.p }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pair-${{ matrix.n }}", path: out }
