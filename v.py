@@ -47,6 +47,15 @@ V = {
  "w09": [("Percolator/Governance/Impl/Layout.lean", "yes > maxU64 snapshot live / 2\n\n", "yes ≥ maxU64 snapshot live / 2\n\n")],
  "w10": [(C+"TradeFill.lean", "excess p.allIm money ≤ credit", "excess p.allIm money / 2 ≤ credit")],
 }
+# round 2, only for 2c18d442
+V.update({
+ "n1": [(C+"Takeover.lean", "still ≤ need - qty)", "still ≤ "+M+")")],
+ "n2": [(C+"TradeFill.lean", "(m.long.factor != 0 && m.short.factor != 0))", "(m.long.factor >= 0 && m.short.factor >= 0))")],
+ "n3": [(C+"Settle.lean", "bpsFloor (excess all t.newMoney) t.lendBps", "bpsFloor (excess all 0) t.lendBps")],
+ "n4": [(C+"ClearPosition.lean", "s.windsDown || held == 0", "s.windsDown || held ≤ "+M)],
+ "n5": [(C+"CreateMarket.lean", "t.mmBps + t.maxMoveBps + bpsUp (t.mmBps * t.maxMoveBps) <= t.imBps", "t.mmBps + t.maxMoveBps + 0 * bpsUp (t.mmBps * t.maxMoveBps) <= t.imBps")],
+ "n6": [("Percolator/Oracle/Impl/Ewma.lean", "def MAX_STOOD : UInt64 := 1_000_000_000_000_000_000", "def MAX_STOOD : UInt64 := 1_000_000")],
+})
 if __name__ == "__main__":
     root = pathlib.Path(sys.argv[2])
     for f, old, new in V[sys.argv[1]]:
