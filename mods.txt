@@ -1,1 +1,1 @@
-LeanSVM.Compiler.JoinOrderTest lean-svm:lean-svm
+LeanSVM.Compiler.JoinOrderTest

@@ -15,26 +15,30 @@ open Lean LeanSVM
 elab "use_ids " n:num : command => do
   for _ in [0:n.getNat] do Elab.Command.liftCoreM (discard mkFreshId)
 
-/-- The first `if` makes the rest a join point, and the second one a join point inside it. -/
+/-- The first `if` makes the rest a join point. Lean extends the join points inside it by the values that are computed
+there and used later. -/
 macro "the_program " name:ident : command => `(
   def $name (input : Ptr) : SolanaM Unit := do
-    let a ← loadU64 input 0
-    let b ← loadU64 input 8
-    let c ← loadU64 input 16
-    let d ← loadU64 input 24
-    let e ← loadU64 input 32
-    let f ← loadU64 input 40
-    if a == 0 then storeU64 input 48 1 else storeU64 input 48 2
+    let p ← loadU64 input 0
+    let q ← loadU64 input 8
+    let r ← loadU64 input 16
+    if p == 0 then storeU64 input 24 1 else storeU64 input 24 2
+    let a := p * 3
+    let b := q * 5
+    let c := r * 7
+    let d := p ^^^ q
+    let e := q ^^^ r
+    let f := r ^^^ p
     let mut x := 0
-    if b == 0 then
-      x := c + 1
-      if d == 0 then storeU64 input 56 a else storeU64 input 56 b
-      storeU64 input 64 (c * d + e * f)
+    if q == 0 then
+      x := a + 1
+      if r == 0 then storeU64 input 32 1 else storeU64 input 32 2
+      storeU64 input 40 (a + b * c + d * e + f)
     else
-      storeU64 input 56 3
-    storeU64 input 72 (x + f)
-    storeU64 input 80 (e * d)
-    storeU64 input 88 (c + b * a))
+      storeU64 input 40 3
+    storeU64 input 48 (x + f)
+    storeU64 input 56 (e * d)
+    storeU64 input 64 (c + b * a))
 
 the_program first
 use_ids 1
@@ -60,5 +64,17 @@ def different (env : Environment) : Except String (Nat × Nat) := do
   | .ok (sources, files) =>
     unless sources > 1 do throwError "Lean gives the four copies one parameter order: this tests nothing"
     unless files == 1 do throwError "{files} different ELF files of one program"
+
+/-- What a refused certification says of each join point. The names of the parameters are those of the source, so the
+four copies have one text. -/
+def texts (env : Environment) : List (List String) :=
+  copies.map fun n => (List.range 300).filterMap fun j =>
+    let msg := ReplayExplain.explain env n s!"refused @@jp {j}"
+    if (msg.splitOn "takes").length > 1 then some (msg.replace (toString n) "copy") else none
+
+#eval show CoreM Unit from do
+  let all := texts (← getEnv)
+  unless all.all (!·.isEmpty) do throwError "no join point is explained: this tests nothing"
+  unless all.eraseDups.length == 1 do throwError "the explanation depends on the copy:\n{all}"
 
 end LeanSVM.Compiler.JoinOrderTest

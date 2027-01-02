@@ -15,5 +15,5 @@ jobs:
         with: { path: svm/.lake, key: "proof-0102-${{ github.run_id }}", restore-keys: "proof-0102-" }
       - run: |
           cp -r kit/over/. svm/ && cd svm
-          for m in $(cat ../kit/mods.txt); do echo "=== $m"; lake build --wfail $m 2>&1 | grep -v '^✔\|^ℹ.*Built\|Replayed' | head -c 60000; done; true
+          for m in $(cat ../kit/mods.txt); do echo "=== $m"; lake build --wfail $m 2>&1 | grep -A30 "JoinOrderTest\|error" | grep -v "Hygiene & Axiom" | head -c 20000; done; true
       - run: cd svm && lake build $(cat ../kit/mods.txt) > /dev/null

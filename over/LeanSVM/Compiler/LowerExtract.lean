@@ -1,6 +1,7 @@
 /-
   LeanSVM.Compiler.LowerExtract
-  Reify monomorphic LCNF (`monoExt`, then `baseExt`) as a checked `MonoProgram`.
+  Reify monomorphic LCNF (`monoExt`, then `baseExt`) as a checked `MonoProgram`, join point parameters in the order of
+  first use.
 -/
 import Lean
 import LeanSVM.Compiler.LowerJoinOrder
@@ -523,7 +524,7 @@ def extractWritten (env : Environment) (entry : Name) :
     | .error msg => .error msg
     | .ok ds => .ok (⟨entry, ds⟩, [])
 
-/-- `extractWritten` with join point parameters in the order of first use, as `Lower` has them (`lean-svm#228`). -/
+/-- `extractWritten` with join point parameters in the order of first use, as `Lower` orders them (`lean-svm#228`). -/
 def extractForLower (env : Environment) (entry : Name) :
     Except String (MonoProgram × LowerSemantics.MonoRodata) :=
   match extractWritten env entry with
@@ -533,8 +534,8 @@ def extractForLower (env : Environment) (entry : Name) :
     if checkMonoProgram m then .ok (m, ro)
     else .error "production source check failed"
 
-/-- The source is the program that Lean compiled, up to the order of join point parameters. Each declaration of that
-    program is bound to its LCNF, and none of them is the implementation of a modeled primitive. -/
+/-- The source is `extractWritten`, up to the order of join point parameters. Each declaration of the
+    latter is bound to its LCNF, and none of them is the implementation of a modeled primitive. -/
 theorem extractForLower_bound (env : Environment) (entry : Name)
     (m : MonoProgram) (ro : LowerSemantics.MonoRodata)
     (h : extractForLower env entry = .ok (m, ro)) :
@@ -563,8 +564,8 @@ theorem extractForLower_bound (env : Environment) (entry : Name)
             exact ⟨rfl, hcheck, rfl, _, hw', rfl, materializeForLower_bound env entry names ds hm⟩
     · cases h
 
-/-- What holds of the runs of the source holds of the program that Lean compiled: both halt on the same inputs with
-    the same output, and host calls are refused on the same inputs. -/
+/-- What holds of the runs of the source holds of the program as `extractWritten` read it: both halt on the same
+    inputs with the same output, and host calls are refused on the same inputs. -/
 theorem extractForLower_same {env : Environment} {entry : Name} {m : MonoProgram} {ro : LowerSemantics.MonoRodata}
     (h : extractForLower env entry = .ok (m, ro)) :
     ∃ written, extractWritten env entry = .ok (written, ro) ∧

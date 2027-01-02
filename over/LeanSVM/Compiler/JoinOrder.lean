@@ -1,12 +1,13 @@
 /-
-  LeanSVM.Compiler.JoinOrder (`lean-svm#228`): an order of join point parameters that depends on the code alone.
+  LeanSVM.Compiler.JoinOrder (`lean-svm#228`): join point parameters in the order of first use.
 
   Lean's pass `extendJoinPointContext` adds parameters to a join point in the order of a `HashMap` keyed by internal
   variable ids. One more id anywhere earlier in the file, for example by one more theorem, gives another order, and the
   registers and the bytes follow from it. Here the parameters are put in the order in which the code first uses them.
 
-  The compiler lowers this order (`orderDecl`), and `LowerJoinOrder` gives the same one to the source that `certify`
-  reads, with a proof that the meaning stays. If the two differ, `certify` refuses the program.
+  The compiler lowers this order (`orderDecl`), and `LowerJoinOrder` orders the source that `certify` reads, with a
+  proof that the meaning stays. If the two disagree about parameters that take registers, `certify` refuses the program.
+  Parameters that the code never uses come last, in the order in which Lean has them.
 -/
 import Lean.Compiler.LCNF.Basic
 import Std.Data.HashMap
@@ -40,7 +41,7 @@ private def useValue : LetValue .pure → StateM Uses Unit
   | .fvar v args => do use v; useArgs args
   | .lit _ | .erased => pure ()
 
-/-- The type of a join point with its parameter types in the new order. They do not depend on each other. -/
+/-- The type of a join point with its parameter types in the new order. In mono code none depends on another. -/
 private def permuteType (order : List Nat) (n : Nat) (type : Expr) : Expr :=
   let rec go : Nat → Expr → List (Name × Expr × BinderInfo) → Expr
     | n + 1, .forallE x t b i, acc => go n b ((x, t, i) :: acc)

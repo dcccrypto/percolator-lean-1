@@ -567,7 +567,7 @@ private def lookupDecl? (env : Environment) (name : Name) : Option (Decl .pure) 
   | some d => some d
   | none => getDeclCore? env baseExt name
 
-/-- `lookupDecl?` for code that is lowered: join point parameters in an order that the code alone gives (lean-svm#228). -/
+/-- `lookupDecl?` for code that is lowered: join point parameters in the order of first use (lean-svm#228). -/
 private def lookupOrdered? (env : Environment) (name : Name) : Option (Decl .pure) :=
   (lookupDecl? env name).map JoinOrder.orderDecl
 
