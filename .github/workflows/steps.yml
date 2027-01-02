@@ -24,3 +24,19 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: out, path: 'mol/o-*.txt'}
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {k: [one, two, three]}}
+    steps:
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          cargo init -q --name f f && cd f
+          case ${{ matrix.k }} in
+            one) cargo add -q mollusk-svm --dev;;
+            two) cargo add -q mollusk-svm litesvm --dev;;
+            three) cargo add -q litesvm --dev;;
+          esac
+          cat Cargo.toml | tail -4; echo '#[test] fn t() {}' >> src/main.rs
+          cargo test 2>&1 | grep -vE "^ +(Compiling|Downloaded|Adding|Locking|Downloading)" | tail -60
+          grep -A1 -E '^name = "(solana-account|solana-program-runtime|solana-epoch-schedule|mollusk-svm|litesvm)"' Cargo.lock
