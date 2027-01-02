@@ -4,8 +4,8 @@ permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
   pair:
-    strategy: { fail-fast: false, matrix: { side: [new, base, ours, main, tamper] } }
-    name: ${{ matrix.side }}
+    strategy: { fail-fast: false, matrix: { side: [new, base, ours, main], part: [0, 1, 2], include: [{ side: tamper, part: plusOne }, { side: tamper, part: minusOne }] } }
+    name: ${{ matrix.side }} ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -15,9 +15,9 @@ jobs:
       - run: sudo fallocate -l 14G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
       - run: bash kit/prep.sh
       - if: matrix.side != 'tamper'
-        run: bash kit/pair.sh ${{ matrix.side }}
+        run: bash kit/pair.sh ${{ matrix.side }} ${{ matrix.part }} 3
       - if: matrix.side == 'tamper'
-        run: bash kit/tamper.sh
+        run: bash kit/tamper.sh ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "out-${{ matrix.side }}", path: svm/out, retention-days: 14 }
+        with: { name: "out-${{ matrix.side }}-${{ matrix.part }}", path: svm/out, retention-days: 14 }
