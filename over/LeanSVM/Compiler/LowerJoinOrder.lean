@@ -83,7 +83,7 @@ def Fits (order : List Nat) (n : Nat) : Prop := order = [] ∨ order.Perm (List.
 
 theorem places_perm (keys : List Nat) : (places keys).Perm (List.range keys.length) := by
   unfold places
-  have h := (List.mergeSort_perm keys.zipIdx fun a b => a.1 ≤ b.1).map (·.2)
+  have h := (List.mergeSort_perm keys.zipIdx fun a b => decide (a.1 ≤ b.1)).map (·.2)
   rwa [List.zipIdx_map_snd, ← List.range_eq_range'] at h
 
 theorem orderOf_fits (u : Uses) (ps : List MonoVar) : Fits (orderOf u ps) ps.length := by
@@ -149,11 +149,11 @@ private theorem same_key {l : List (α × β)} (nodup : (l.map (·.1)).Nodup) {x
   | nil => cases hx
   | cons z l ih =>
     rw [List.map_cons, List.nodup_cons] at nodup
-    rcases List.mem_cons.mp hx with rfl | hx <;> rcases List.mem_cons.mp hy with rfl | hy
+    rcases List.mem_cons.mp hx with rfl | inX <;> rcases List.mem_cons.mp hy with rfl | inY
     · rfl
-    · exact absurd (key ▸ List.mem_map_of_mem hy) nodup.1
-    · exact absurd (key ▸ List.mem_map_of_mem hx) nodup.1
-    · exact ih nodup.2 hx hy
+    · exact absurd (key ▸ List.mem_map_of_mem inY) nodup.1
+    · exact absurd (key ▸ List.mem_map_of_mem inX) nodup.1
+    · exact ih nodup.2 inX inY
 
 end
 
@@ -493,7 +493,7 @@ theorem step_rel {m : MonoProgram} {ro : MonoRodata} {a a' b : MonoState} (h : S
         rw [hr] at out
         generalize hr' : evalRhs (orderProgram m) ro e' mc rhs = r at out
         cases out with
-        | call cb env' => exact ⟨_, .letCall hr', .running cb {} mc env' (.cons v body _ env kont)⟩
+        | call _ env' => exact ⟨_, .letCall hr', .running _ {} mc env' (.cons v body _ env kont)⟩
       | letTrap hr =>
         rw [hr] at out
         generalize hr' : evalRhs (orderProgram m) ro e' mc rhs = r at out
@@ -511,7 +511,7 @@ theorem step_rel {m : MonoProgram} {ro : MonoRodata} {a a' b : MonoState} (h : S
         rw [hj] at target
         generalize hj' : jmpTarget e' j (permute ((os.lookup j).getD []) args) = t at target
         cases target with
-        | some code v env' => exact ⟨_, .jmp hj', .running code v mc env' kont⟩
+        | some _ v env' => exact ⟨_, .jmp hj', .running _ v mc env' kont⟩
       | jmpTrap hj =>
         rw [hj] at target
         generalize hj' : jmpTarget e' j (permute ((os.lookup j).getD []) args) = t at target
@@ -524,7 +524,7 @@ theorem step_rel {m : MonoProgram} {ro : MonoRodata} {a a' b : MonoState} (h : S
         rw [hc] at target
         generalize hc' : casesTarget e' s _ _ = t at target
         cases target with
-        | some code v env' => exact ⟨_, .casesTake hc', .running code v mc env' kont⟩
+        | some _ v env' => exact ⟨_, .casesTake hc', .running _ v mc env' kont⟩
       | casesTrap hc =>
         rw [hc] at target
         generalize hc' : casesTarget e' s _ _ = t at target
@@ -540,10 +540,10 @@ theorem step_rel {m : MonoProgram} {ro : MonoRodata} {a a' b : MonoState} (h : S
         exact ⟨_, .retTopBad (env.vars ▸ hv), .trapped⟩
       | retFrame hv =>
         cases kont with
-        | cons dst body u' env₀ kont => exact ⟨_, .retFrame (env.vars ▸ hv), .running body u' mc (env₀.bind dst _) kont⟩
+        | cons _ _ u' env₀ kont => exact ⟨_, .retFrame (env.vars ▸ hv), .running _ u' mc (env₀.bind _ _) kont⟩
       | retFrameBad hv =>
         cases kont with
-        | cons dst body u' env₀ kont => exact ⟨_, .retFrameBad (env.vars ▸ hv), .trapped⟩
+        | cons => exact ⟨_, .retFrameBad (env.vars ▸ hv), .trapped⟩
     | unreach =>
       cases step
       exact ⟨_, .unreach, .trapped⟩

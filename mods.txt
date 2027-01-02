@@ -1,1 +1,1 @@
-LeanSVM.Compiler.JoinOrder LeanSVM.Compiler.LowerJoinOrder
+LeanSVM.Compiler.JoinOrder LeanSVM.Compiler.LowerJoinOrder LeanSVM.Compiler.LowerExtract LeanSVM.Compiler.Lower
