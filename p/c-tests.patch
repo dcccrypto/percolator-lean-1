@@ -1,0 +1,85 @@
+diff --git a/programs/token-2022/Cargo.toml b/programs/token-2022/Cargo.toml
+index c99d81b..cd23723 100644
+--- a/programs/token-2022/Cargo.toml
++++ b/programs/token-2022/Cargo.toml
+@@ -29,4 +29,6 @@ spl-token-group-interface = { workspace = true, optional = true }
+ spl-token-metadata-interface = { workspace = true, optional = true }
+ 
+ [dev-dependencies]
++solana-instruction = { workspace = true }
++solana-program-error = { workspace = true }
+ solana-program-option = { workspace = true }
+diff --git a/programs/token-2022/tests/multisig.rs b/programs/token-2022/tests/multisig.rs
+new file mode 100644
+index 0000000..a0aeb0c
+--- /dev/null
++++ b/programs/token-2022/tests/multisig.rs
+@@ -0,0 +1,68 @@
++use {
++    mollusk_svm::{result::Check, Mollusk},
++    solana_account::Account,
++    solana_instruction::{AccountMeta, Instruction},
++    solana_program_error::ProgramError,
++    solana_program_pack::Pack,
++    solana_pubkey::Pubkey,
++    spl_token_interface::state::{Account as TokenAccount, AccountState, Mint, Multisig},
++};
++
++/// A multisig account that was created but never initialized lists no signers,
++/// and can't authorize a transfer.
++#[test]
++fn test_uninitialized_multisig_is_no_authority() {
++    let mut mollusk = Mollusk::default();
++    mollusk_svm_programs_token_2022::add_program(&mut mollusk);
++
++    let [mint, multisig, source, destination] = [(); 4].map(|()| Pubkey::new_unique());
++    let token_account = |owner| {
++        mollusk_svm_programs_token_2022::create_account_for_token_account(TokenAccount {
++            mint,
++            owner,
++            amount: 1_000,
++            state: AccountState::Initialized,
++            ..TokenAccount::default()
++        })
++    };
++    let accounts = [
++        (source, token_account(multisig)),
++        (
++            mint,
++            mollusk_svm_programs_token_2022::create_account_for_mint(Mint {
++                supply: 2_000,
++                decimals: 6,
++                is_initialized: true,
++                ..Mint::default()
++            }),
++        ),
++        (destination, token_account(Pubkey::new_unique())),
++        (
++            multisig,
++            Account::new(
++                mollusk.rent().minimum_balance(Multisig::LEN),
++                Multisig::LEN,
++                &mollusk_svm_programs_token_2022::ID,
++            ),
++        ),
++    ];
++
++    // `TransferChecked` of 1,000 with 6 decimals, signed by nobody.
++    let mut data = vec![12];
++    data.extend_from_slice(&1_000u64.to_le_bytes());
++    data.push(6);
++    mollusk.process_and_validate_instruction(
++        &Instruction::new_with_bytes(
++            mollusk_svm_programs_token_2022::ID,
++            &data,
++            vec![
++                AccountMeta::new(source, false),
++                AccountMeta::new_readonly(mint, false),
++                AccountMeta::new(destination, false),
++                AccountMeta::new_readonly(multisig, false),
++            ],
++        ),
++        &accounts,
++        &[Check::err(ProgramError::UninitializedAccount)],
++    );
++}

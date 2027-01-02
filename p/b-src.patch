@@ -1,0 +1,70 @@
+diff --git a/harness/src/lib.rs b/harness/src/lib.rs
+index 654d8fb..5958356 100644
+--- a/harness/src/lib.rs
++++ b/harness/src/lib.rs
+@@ -566,18 +566,9 @@ impl Mollusk {
+              solana_runtime::message_processor=debug,\
+              solana_runtime::system_instruction_processor=trace",
+         );
+-        let compute_budget = ComputeBudget::new_with_defaults(true);
+-
+-        #[cfg(feature = "fuzz")]
+-        let feature_set = {
+-            // Omit "test features" (they have the same u64 ID).
+-            let mut fs = SVMFeatureSet::all_enabled();
+-            fs.disable_sbpf_v0_execution = false;
+-            fs.reenable_sbpf_v0_execution = false;
+-            fs
+-        };
+-        #[cfg(not(feature = "fuzz"))]
+-        let feature_set = SVMFeatureSet::all_enabled();
++        let feature_set = Self::mainnet_feature_set();
++        let compute_budget =
++            ComputeBudget::new_with_defaults(feature_set.raise_cpi_nesting_limit_to_8);
+ 
+         let program_cache =
+             ProgramCache::new(&feature_set, &compute_budget, enable_register_tracing);
+@@ -714,6 +705,25 @@ impl Mollusk {
+         self.compute_budget.compute_unit_limit = compute_unit_limit;
+     }
+ 
++    /// The features active on mainnet-beta, which is the default feature set.
++    ///
++    /// Last updated at mainnet-beta slot height: 488954730
++    pub fn mainnet_feature_set() -> SVMFeatureSet {
++        SVMFeatureSet {
++            blake3_syscall_enabled: false,
++            block_revenue_sharing: false,
++            deprecate_legacy_vote_ixs: false,
++            disable_sbpf_v0_execution: false,
++            enable_big_mod_exp_syscall: false,
++            raise_cpi_nesting_limit_to_8: false,
++            reenable_sbpf_v0_execution: false,
++            relax_fee_payer_constraint: false,
++            remaining_compute_units_syscall_enabled: false,
++            vote_account_initialize_v2: false,
++            ..SVMFeatureSet::all_enabled()
++        }
++    }
++
+     /// The feature set instructions are processed with.
+     pub fn feature_set(&self) -> &SVMFeatureSet {
+         &self.feature_set
+@@ -724,7 +734,17 @@ impl Mollusk {
+     /// The program runtime environment (e.g. which syscalls are available)
+     /// depends on the feature set, so this rebuilds it and reloads every added
+     /// program against it.
++    ///
++    /// The maximum CPI depth follows `raise_cpi_nesting_limit_to_8`, unless the
++    /// compute budget was set to a depth of its own.
+     pub fn set_feature_set(&mut self, feature_set: SVMFeatureSet) {
++        let max_stack_depth = |feature_set: &SVMFeatureSet| {
++            ComputeBudget::new_with_defaults(feature_set.raise_cpi_nesting_limit_to_8)
++                .max_instruction_stack_depth
++        };
++        if self.compute_budget.max_instruction_stack_depth == max_stack_depth(&self.feature_set) {
++            self.compute_budget.max_instruction_stack_depth = max_stack_depth(&feature_set);
++        }
+         self.feature_set = feature_set;
+         self.rebuild_program_runtime_environment();
+     }

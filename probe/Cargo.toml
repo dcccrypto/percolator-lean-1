@@ -1,0 +1,18 @@
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[dependencies]
+litesvm = { path = "../litesvm/crates/litesvm", features = ["precompiles"] }
+solana-account = "*"
+solana-address = { version = "*", features = ["curve25519"] }
+solana-instruction = "4"
+solana-keypair = "4"
+solana-message = "6"
+solana-signer = "4"
+solana-transaction = "6"
+solana-sdk-ids = "3"
+[profile.release]
+debug = false
+opt-level = 1
