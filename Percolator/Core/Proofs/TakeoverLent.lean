@@ -101,7 +101,7 @@ theorem lentCrossMarginBufferComesBack {h : Hit} (done : Done h) (sane : Sane h.
   have index_ : ∀ s, index (marketAt h.after h.market) s = index (marketAt h.before h.market) s := fun s => by
     rw [market]
     rfl
-  have activeBefore : (marketAt h.before h.market).status = STATUS_ACTIVE := by
+  have activeBefore : (marketAt h.before h.market).status ≠ STATUS_RESOLVED := by
     rw [market] at active
     exact active
   have both : ∀ p ∈ [h.loser, h.taker], PortfolioOf h.before h.pid h.dex p := fun p m => by

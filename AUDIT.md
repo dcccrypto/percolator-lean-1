@@ -1,6 +1,6 @@
 # Auditing Percolator
 
-Start with the three pages of part 2, then take one program or operation: its promises, then its code. Everything else
+Start with the four pages of part 2, then take one program or operation: its promises, then its code. Everything else
 is proofs, which a reader does not have to read.
 
 The code to read is in the folders `Impl`: which accounts an operation takes, what it reads, computes, writes and pays.
@@ -49,6 +49,7 @@ Each market has two buffers, and outside money can fund both:
 * [Headline](Percolator/Core/Audit/Headline.lean): what holds for capital, isolation, new markets and the pools.
 * [Never](Percolator/Core/Audit/Never.lean): what never happens.
 * [Exit](Percolator/Core/Audit/Exit.lean): nobody's money gets stuck, and everybody can take theirs out at the same time, also out of a dead market and out of a DEX whose markets are all over.
+* [BooksClose](Percolator/Core/Audit/BooksClose.lean): why a winner can get less when a market ends, and how much less at most.
 
 ## 3. Core, one operation at a time
 
@@ -81,13 +82,13 @@ failed transaction did, apart from the fee.
 | 26 close a market | [OwnerOps](Percolator/Core/Audit/OwnerOps.lean) 68 | [CloseMarket](Percolator/Core/Impl/CloseMarket.lean) 42 |
 | 27 close a portfolio that a bankruptcy emptied | [CloseThin](Percolator/Core/Audit/CloseThin.lean) 95 | [ClosePortfolio](Percolator/Core/Impl/ClosePortfolio.lean) 70 |
 
-The three pages of part 1: [Exit](Percolator/Core/Audit/Exit.lean) 355, [Headline](Percolator/Core/Audit/Headline.lean) 655, [Never](Percolator/Core/Audit/Never.lean) 221.
+The four pages of part 1: [BooksClose](Percolator/Core/Audit/BooksClose.lean) 147, [Exit](Percolator/Core/Audit/Exit.lean) 355, [Headline](Percolator/Core/Audit/Headline.lean) 655, [Never](Percolator/Core/Audit/Never.lean) 221.
 
 Shared code: [Places](Percolator/Core/Compiled/Places.lean) 64, [Portfolio](Percolator/Core/Compiled/Portfolio.lean) 31, [Takeover](Percolator/Core/Compiled/Takeover.lean) 100, [Trade](Percolator/Core/Compiled/Trade.lean) 317, [Funding](Percolator/Core/Impl/Funding.lean) 51, [HandOn](Percolator/Core/Impl/HandOn.lean) 40, [Keys](Percolator/Core/Impl/Keys.lean) 33, [NewMoney](Percolator/Core/Impl/NewMoney.lean) 40, [Portfolio](Percolator/Core/Impl/Portfolio.lean) 141, [Position](Percolator/Core/Impl/Position.lean) 80, [Settle](Percolator/Core/Impl/Settle.lean) 168, [Takeover](Percolator/Core/Impl/Takeover.lean) 118, [TradeBook](Percolator/Core/Impl/TradeBook.lean) 40, [TradeFill](Percolator/Core/Impl/TradeFill.lean) 195, [TradeMoney](Percolator/Core/Impl/TradeMoney.lean) 56, [TradeRecords](Percolator/Core/Impl/TradeRecords.lean) 290, [TradeSides](Percolator/Core/Impl/TradeSides.lean) 30, [TradeStep](Percolator/Core/Impl/TradeStep.lean) 34, [Program](Percolator/Core/Program.lean) 124, [Layout](Percolator/Layout.lean) 118, [MatcherRequest](Percolator/MatcherRequest.lean) 252, [Records](Percolator/Records.lean) 122.
 
 Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 120, [ExactCounts](Percolator/Core/Audit/ExactCounts.lean) 32, [Funding](Percolator/Core/Audit/Funding.lean) 83, [Payment](Percolator/Core/Audit/Payment.lean) 48, [Plain](Percolator/Core/Audit/Plain.lean) 35, [Positions](Percolator/Core/Audit/Positions.lean) 218, [TakeoverWords](Percolator/Core/Audit/TakeoverWords.lean) 82, [Trade](Percolator/Core/Audit/Trade.lean) 253, [TradeWords](Percolator/Core/Audit/TradeWords.lean) 194.
 
-**In all: promises 4,496 lines, code 4,412 lines, each file counted once.**
+**In all: promises 4,643 lines, code 4,412 lines, each file counted once.**
 <!-- end guide -->
 
 ## 4. What is assumed about Solana
@@ -207,7 +208,8 @@ takes 10 to 45 minutes a program on a 64-core machine, and up to 14 GB a process
 **A trader** should read:
 
 * [a stranger can choose the moment a refresh or a takeover happens](Percolator/Core/Audit/Portfolio.lean) (`OnlyTheStateDecides`)
-* [a market may not be able to pay its winners in full](Percolator/Core/Audit/Headline.lean) (point 4, SAFE POOLS)
+* [a market may not be able to pay its winners in full](Percolator/Core/Audit/Headline.lean) (point 4, SAFE POOLS), and
+  [how much they can miss, and why](Percolator/Core/Audit/BooksClose.lean)
 * [a refresh of somebody else can end it](Percolator/Core/Audit/Portfolio.lean) (`UpToDateMeansNothingToDo`)
 * [older markets are paid from your free money first, and a hedge can lose one side while your worth is positive](Percolator/Core/Audit/Portfolio.lean) (`ClosesExactlyWhatGoes`)
 * [a gain elsewhere protects a position only down to three fifths of its own margin](Percolator/Core/Audit/Takeover.lean) (`CanBeTaken`)

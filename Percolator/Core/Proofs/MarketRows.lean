@@ -49,7 +49,8 @@ private theorem counters {c c' : Chain} {pid dex k : Pubkey} (statuses : Statuse
         bankruptcyBuffer := p, crossMarginBuffer := i, rewardAccrued := r, newMoney := n1, newNow := n2,
         newWindow := n3 }) :
     Last c c' pid k :=
-  .market statuses was owner size marker (by rw [now]; rfl) (.inl (by rw [now]; exact ⟨rfl, rfl⟩))
+  .market statuses was owner size marker (by rw [now]; rfl)
+    (.inl (by rw [now]; exact ⟨rfl, rfl, rfl, rfl, fun _ => UInt64.le_refl _⟩))
 
 theorem initDex_market : MarketOpStep IxOp.initDex :=
   of_each Percolator.Core.itself fun d ok _ statuses k => by
@@ -100,9 +101,13 @@ theorem price_market : MarketOpStep IxOp.updateOracle :=
       rw [eq, before, now]
       rfl
     · change (marketAt call.after call.mkt.key).status = (marketAt call.c call.mkt.key).status ∧
-        (marketAt call.after call.mkt.key).windDownSlot = (marketAt call.c call.mkt.key).windDownSlot
+        (marketAt call.after call.mkt.key).windDownSlot = (marketAt call.c call.mkt.key).windDownSlot ∧
+        (marketAt call.after call.mkt.key).resolvedNum = (marketAt call.c call.mkt.key).resolvedNum ∧
+        (marketAt call.after call.mkt.key).resolvedDen = (marketAt call.c call.mkt.key).resolvedDen ∧
+        ((marketAt call.c call.mkt.key).status = STATUS_RESOLVED →
+          (marketAt call.after call.mkt.key).totalPosPnl ≤ (marketAt call.c call.mkt.key).totalPosPnl)
       rw [eq, before, now]
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, fun _ => UInt64.le_refl _⟩
 
 open Percolator.Core.Audit.Cranks in
 theorem newPfl_market : MarketOpStep IxOp.initPortfolio :=
@@ -232,7 +237,11 @@ theorem portfolio_last {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
     change Dated r.c.slot (r.m l) (marketAt r.after l.market)
     have apart : STATUS_ACTIVE ≠ STATUS_WINDDOWN := by decide
     by_cases kept : (marketAt r.after l.market).status = (r.m l).status
-    · refine .inl ⟨kept, date.trans (ite_eq_right fun ⟨was, is⟩ => apart ?_)⟩
+    · refine .inl ⟨kept, date.trans (ite_eq_right fun ⟨was, is⟩ => apart ?_), congrArg (·.resolvedNum) shape,
+        congrArg (·.resolvedDen) shape, fun ended => ?_⟩
+      · rcases young with w | ⟨a, -⟩
+        · exact absurd (w.symm.trans ended) (by decide)
+        · exact absurd (a.symm.trans ended) (by decide)
       exact was.symm.trans (kept.symm.trans is)
     · have down := status.resolve_left kept
       have active : (r.m l).status = STATUS_ACTIVE := by
@@ -243,8 +252,20 @@ theorem portfolio_last {op : UInt8} (r : PortfolioText.Call op) (which : r.isRef
   · have unbroke : ¬ r.Broke l := fun broke => goes (.inl ⟨which.resolve_left fun refresh =>
       Proofs.PortfolioMoney.brokeIsRefused r refresh happ l inside broke, broke⟩)
     have money := ((Proofs.PortfolioThen.positionsStay r which happ).1 l inside unbroke fun s => goes (.inr s)).1
-    exact .market statuses was now.1 now.2.1 now.2.2.1 (counters_of_money money)
-      (.inl ⟨congrArg (·.status) money, congrArg (·.windDownSlot) money⟩)
+    refine .market statuses was now.1 now.2.1 now.2.2.1 (counters_of_money money)
+      (.inl ⟨congrArg (·.status) money, congrArg (·.windDownSlot) money, congrArg (·.resolvedNum) money,
+        congrArg (·.resolvedDen) money, fun ended => UInt64.le_iff_toNat_le.mpr ?_⟩)
+    -- nobody has units in a resolved market, so its gains do not grow
+    have flat : l.side = SIDE_FLAT := Decidable.byContradiction fun units_ =>
+      ((happ.2.2.1 _ isP).2.2.2 l inside).2.2.2.2.2.2.1 units_ ended
+    have same : r.gain l = l.posPnl.toNat := by
+      unfold PortfolioText.Call.gain PortfolioText.Call.result PortfolioText.resultOf
+      rw [ite_eq_left flat]
+      omega
+    have books := (Proofs.PortfolioMoney.marketMoney r which happ l inside).2.2.2.2.2
+    rw [same] at books
+    change (marketAt r.after l.market).totalPosPnl.toNat ≤ (r.m l).totalPosPnl.toNat
+    omega
 
 theorem refresh_market : MarketOpStep IxOp.refreshLeg :=
   of_each Percolator.Core.itself fun d ok sane statuses => by
@@ -285,7 +306,7 @@ theorem clear_market : MarketOpStep IxOp.clearDeadLeg :=
         · unfold OnlyMarketCounters
           rw [shape', before, rules]
         · rw [shape', before, rules]
-          exact ⟨rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, fun _ => UInt64.le_refl _⟩
       · rw [List.mem_singleton.mp m]
         exact .none (not_market (.inr (.inr (.inl isPfl.2.1))))
           (not_market (.inr (.inr (.inl portfolio'.2.1))))
@@ -347,19 +368,23 @@ theorem resolve_market : MarketOpStep IxOp.resolveMarket :=
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     let call : ResolveCall := { d with enough := Nat.le_of_eq count.symm }
     have done : call.ok := ok
-    obtain ⟨-, -, -, old, winding, -, -, -, -, -, later, -⟩ := resolve_onlyIf call done
+    obtain ⟨-, -, -, old, winding, -, -, -, -, none, later, -⟩ := resolve_onlyIf call done
     obtain ⟨now, -, is, only⟩ := resolve_effect call done
     refine of_keys statuses [call.mkt.key] (fun k out => call.after_of_onlyChanges done only out) fun k m => ?_
     obtain rfl := List.mem_singleton.mp m
     have eq : marketAt call.after call.mkt.key = call.mkt.after := rfl
     have before : marketAt call.c call.mkt.key = call.mkt.before := rfl
-    have moved : OnlyMarketCounters call.mkt.before call.mkt.after ∧ call.mkt.after.status = STATUS_RESOLVED := by
+    have moved : OnlyMarketCounters call.mkt.before call.mkt.after ∧ call.mkt.after.status = STATUS_RESOLVED ∧
+        call.mkt.after.resolvedNum = min call.mkt.before.realizedPool call.mkt.before.totalPosPnl ∧
+        call.mkt.after.resolvedDen = call.mkt.before.totalPosPnl ∧
+        call.mkt.after.totalPosPnl = call.mkt.before.totalPosPnl := by
       rw [now]
       unfold settled handOn ResolveCall.resolved
-      split <;> (try split) <;> exact ⟨rfl, rfl⟩
+      split <;> (try split) <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     have was : MarketOf call.c call.pid call.mkt.before.dex call.mkt.key := ⟨old.2.1, old.2.2.1, old.2.2.2, rfl⟩
     exact .market statuses was is.2.1 is.2.2.1 is.2.2.2
-      (show OnlyMarketCounters call.mkt.before call.mkt.after from moved.1) (.inr (.inr ⟨winding, moved.2, later⟩))
+      (show OnlyMarketCounters call.mkt.before call.mkt.after from moved.1)
+      (.inr (.inr ⟨winding, moved.2.1, later, none, moved.2.2⟩))
 
 open Percolator.Core.Audit.Resolve in
 theorem claim_market : MarketOpStep IxOp.claimResolved :=
@@ -368,7 +393,7 @@ theorem claim_market : MarketOpStep IxOp.claimResolved :=
     have count := (CheckedDispatch.exactly_ok d.fits mem ran).1
     let call : ClaimCall := { d with enough := Nat.le_of_eq count.symm }
     have done : call.ok := ok
-    obtain ⟨-, -, -, -, -, oldM, oldP, -⟩ := claim_onlyIf call done
+    obtain ⟨-, -, -, -, -, oldM, oldP, -, -, -, -, -, -, -, -, -, owed, -⟩ := claim_onlyIf call done
     obtain ⟨-, mktNow, -, -, -, -, mktRec, pflRec, only⟩ := claim_effect call done
     refine of_keys statuses [call.mkt.key, call.pfl.key]
       (fun k out => call.after_of_onlyChanges done only out) fun k m => ?_
@@ -378,10 +403,19 @@ theorem claim_market : MarketOpStep IxOp.claimResolved :=
       have before : marketAt call.c call.mkt.key = call.mkt.before := rfl
       have moved : OnlyMarketCounters call.mkt.before call.mkt.after ∧
           call.mkt.after.status = call.mkt.before.status ∧
-          call.mkt.after.windDownSlot = call.mkt.before.windDownSlot := by
+          call.mkt.after.windDownSlot = call.mkt.before.windDownSlot ∧
+          call.mkt.after.resolvedNum = call.mkt.before.resolvedNum ∧
+          call.mkt.after.resolvedDen = call.mkt.before.resolvedDen ∧
+          (call.mkt.before.status = STATUS_RESOLVED → call.mkt.after.totalPosPnl ≤ call.mkt.before.totalPosPnl) := by
         rw [mktNow]
+        have less : call.paid.totalPosPnl ≤ call.mkt.before.totalPosPnl := by
+          have within := UInt64.le_iff_toNat_le.mp owed
+          refine UInt64.le_iff_toNat_le.mpr ?_
+          change (call.mkt.before.totalPosPnl - call.leg.posPnl).toNat ≤ _
+          rw [UInt64.toNat_sub_of_le _ _ owed]
+          omega
         unfold settled handOn ClaimCall.paid
-        split <;> (try split) <;> exact ⟨rfl, rfl, rfl⟩
+        split <;> (try split) <;> exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => less⟩
       have was : MarketOf call.c call.pid call.mkt.before.dex call.mkt.key := ⟨oldM.2.1, oldM.2.2.1, oldM.2.2.2, rfl⟩
       exact .market statuses was mktRec.2.1 mktRec.2.2.1 mktRec.2.2.2
         (show OnlyMarketCounters call.mkt.before call.mkt.after from moved.1)
@@ -485,7 +519,7 @@ theorem closeMarket_market : MarketOpStep IxOp.closeMarket :=
       have same : marketAt d.committed k = marketAt d.c k := by
         unfold marketAt
         rw [(other k mine).1]
-      exact .inl (same ▸ ⟨rfl, rfl⟩)
+      exact .inl (same ▸ ⟨rfl, rfl, rfl, rfl, fun _ => UInt64.le_refl _⟩)
     · by_cases mine : k = call.mkt.key
       · rw [mine]
         exact .inr ⟨⟨resolved, legs, gains, pool, ins, buf, reward⟩, size⟩

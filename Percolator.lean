@@ -458,6 +458,7 @@ import Percolator.Core.Proofs.LentRows
 import Percolator.Core.Proofs.LentPrice
 import Percolator.Core.Proofs.LentPortfolio
 import Percolator.Core.Proofs.LentSteps
+import Percolator.Core.Proofs.BooksClose
 import Percolator.Core.Proofs.LentTrade
 import Percolator.Core.Proofs.LentArith
 import Percolator.Core.Proofs.FundingUnderTheCap
@@ -544,6 +545,7 @@ import Percolator.Core.Proofs.StoryCut
 import Percolator.Core.Proofs.StoryEmptySide
 import Percolator.Core.Proofs.StoryEverybodyOut
 import Percolator.Core.Proofs.StoryMatcher
+import Percolator.Core.Proofs.StoryUnpaid
 import Percolator.Core.Proofs.StoryUse
 import Percolator.Proofs.ChecksInsideCore
 import Percolator.Proofs.ChecksInsidePropAmm

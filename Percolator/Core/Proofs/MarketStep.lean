@@ -14,12 +14,15 @@ namespace Percolator.Core.Proofs.Never
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core
 open Percolator.Core.Audit Percolator.Core.Audit.Never
 
-/-- What one step does with the date of the wind-down: the status and the date stay, or the wind-down starts and is
-dated with the slot of the step, or the market is resolved in a later slot than the date. -/
+/-- What one step does with the date of the wind-down and the payout ratio: the status, the date and the ratio stay, and
+a resolved market owes no more than before; or the wind-down starts and is dated with the slot of the step; or the
+market is resolved in a later slot than the date, with the ratio of Op 16. -/
 def Dated (now : UInt64) (a b : Rec.Market) : Prop :=
-  (b.status = a.status ∧ b.windDownSlot = a.windDownSlot) ∨
+  (b.status = a.status ∧ b.windDownSlot = a.windDownSlot ∧ b.resolvedNum = a.resolvedNum ∧
+    b.resolvedDen = a.resolvedDen ∧ (a.status = STATUS_RESOLVED → b.totalPosPnl ≤ a.totalPosPnl)) ∨
   (a.status = STATUS_ACTIVE ∧ b.status = STATUS_WINDDOWN ∧ b.windDownSlot = now) ∨
-  (a.status = STATUS_WINDDOWN ∧ b.status = STATUS_RESOLVED ∧ a.windDownSlot < now)
+  (a.status = STATUS_WINDDOWN ∧ b.status = STATUS_RESOLVED ∧ a.windDownSlot < now ∧ a.activeLegs = 0 ∧
+    b.resolvedNum = min a.realizedPool a.totalPosPnl ∧ b.resolvedDen = a.totalPosPnl ∧ b.totalPosPnl = a.totalPosPnl)
 
 structure MarketsLast (pid : Pubkey) (c c' : Chain) : Prop where
   stays : ∀ dex k, MarketOf c pid dex k →

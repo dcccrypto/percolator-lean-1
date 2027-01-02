@@ -182,7 +182,7 @@ theorem round_one_step {c : Chain} {pid dex vault p : Pubkey} {rest : List Pubke
     have market := same ▸ leg_market h.ready.sane was in0
     have kept := refreshCall_status h ok none l.market market
     refine ⟨kept.trans active, fits _ market fit, ?_⟩
-    have := Lent.portfolio_owes (refreshCall h) (.inl rfl) happ dex l.market (w := w l.market)
+    have := Lent.refresh_owes (refreshCall h) happ dex l.market (w := w l.market)
       (by rw [refreshCall_c, refreshCall_pid]; exact h.ready.sane)
       (by rw [refreshCall_c, refreshCall_pid]; exact fit)
       (by rw [refreshCall_c, refreshCall_pid]; exact owes)

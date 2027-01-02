@@ -16,7 +16,7 @@ theorem allUpToDateOwesNoGain : AllUpToDateOwesNoGain := by
   intro dep dex c reached ways fresh p isP l mine active w cut history
   have sane := (Proofs.Never.reached_sane Proofs.Never.opsStep reached).2 dex
   have market : MarketOf c dep.progId dex l.market := ((sane.2.1 p isP).2.2.2 l mine).1
-  obtain ⟨ps, -, are, -, sum⟩ := (Proofs.Lent.owes_history history).2 market active
+  obtain ⟨ps, -, are, -, sum⟩ := ((Proofs.Lent.owes_history history).2 active).active market active
   have nothing : Proofs.Lent.dues c ps l.market = 0 := Proofs.Lent.sum_zero _ _ fun q inside =>
     Proofs.Lent.due_settled fun x mem here => by
       obtain ⟨position, side⟩ := List.mem_filter.mp mem

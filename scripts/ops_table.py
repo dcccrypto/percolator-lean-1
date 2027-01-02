@@ -60,7 +60,7 @@ ROWS = [
     ((27,), 'close a portfolio that a bankruptcy emptied', 'CloseThin', 'ClosePortfolio'),
 ]
 # the pages of part 1 of the guide; every other promise file is found by import from these and from the rows
-PAGES = ['Headline', 'Never', 'Exit']
+PAGES = ['Headline', 'Never', 'Exit', 'BooksClose']
 
 
 def sources(module):
@@ -225,7 +225,7 @@ def guide():
     in_rows = {'Core.Audit.' + a for _, _, names, _ in ROWS for a in names.split()}
     in_rows |= {'Core.Impl.' + c for *_, names in ROWS for c in names.split()}
     pages = {'Core.Audit.' + a for a in PAGES}
-    out += ['', 'The three pages of part 1: ' + ', '.join(linked(m) for m in sorted(pages)) + '.']
+    out += ['', 'The four pages of part 1: ' + ', '.join(linked(m) for m in sorted(pages)) + '.']
     in_rows |= pages
     for label, files in [('Shared code', code), ('Shared words of the promises', promises)]:
         out += ['', f'{label}: ' + ', '.join(linked(m) for m in sorted(files - in_rows)) + '.']

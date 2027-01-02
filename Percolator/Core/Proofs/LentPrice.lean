@@ -134,7 +134,7 @@ theorem price_owes (d : Price) (ok : d.ok) (dex k : Pubkey) {w : Rat} (sane : Sa
     have dex' := after.2.2.2
     rw [show marketAt d.after d.mkt.key = d.mkt.after from rfl, written] at dex'
     exact dex'
-  obtain ⟨qs, qsOnce, all, complete, le⟩ := owes was live
+  obtain ⟨qs, qsOnce, all, complete, le⟩ := owes.active was live
   have lim := sane.limits _ was
   have now := (price_effect d lim ok).1
   have money : room (marketAt d.after d.mkt.key) = room (marketAt d.c d.mkt.key) := by

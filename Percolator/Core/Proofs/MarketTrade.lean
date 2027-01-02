@@ -21,7 +21,8 @@ private theorem size : Rec.Portfolio.accountSize.toNat ≠ Rec.Market.size.toNat
 
 /-- A market that takes the numbers of a fill. -/
 private theorem of_fill {c c' : Chain} {pid dex k : Pubkey} {b : Impl.TradeFill.Book} (statuses : Statuses c pid)
-    (was : MarketOf c pid dex k) (account : SameAccount c c' k) (now : marketAt c' k = marketWith (marketAt c k) b) :
+    (was : MarketOf c pid dex k) (account : SameAccount c c' k) (now : marketAt c' k = marketWith (marketAt c k) b)
+    (live : (marketAt c k).status ≠ STATUS_RESOLVED) :
     Last c c' pid k := by
   have view : marketAt c' k = marketWith (marketAt c k) b := now
   refine .market statuses was (account.1.trans was.1) (account.2.2.1.trans was.2.1) (account.2.2.2.trans was.2.2.1)
@@ -29,7 +30,7 @@ private theorem of_fill {c c' : Chain} {pid dex k : Pubkey} {b : Impl.TradeFill.
   · rw [view]
     rfl
   · rw [view]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, fun ended => absurd ended live⟩
 
 /-- **Op 11 and 23.** -/
 theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (statuses : Statuses d.before d.pid)
@@ -41,7 +42,9 @@ theorem trade {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (status
   by_cases traded : k ∈ d.fills.map (·.market)
   · obtain ⟨f, mem, rfl⟩ := List.mem_map.mp traded
     obtain ⟨account, m, now⟩ := market_after done mem
-    exact of_fill statuses (done.markets f mem).1 account now
+    refine of_fill statuses (done.markets f mem).1 account now fun ended => ?_
+    rcases (done.header f mem).market.2 with h | h
+    all_goals exact absurd (h.symm.trans ended) (by decide)
   by_cases theirs : k ∈ matcher
   · obtain ⟨before, after⟩ := written.stranger k theirs
     have mark : MAGIC_MRET ≠ Rec.Market.marker := by decide
@@ -57,7 +60,8 @@ theorem takeover {h : TakeoverText.Hit} (done : TakeoverDone.Done h) (statuses :
   refine of_keys statuses [h.market, h.loser, h.taker] rest fun k m => ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at m
   rcases m with rfl | rfl | rfl
-  · exact of_fill statuses isMarket account market
+  · exact of_fill statuses isMarket account market fun ended =>
+      absurd (done.active.1.symm.trans ended) (by decide)
   · exact .none (isLoser.2.1 ▸ size) ((loser.account.2.2.1.trans isLoser.2.1) ▸ size)
   · exact .none (isTaker.2.1 ▸ size) ((taker.account.2.2.1.trans isTaker.2.1) ▸ size)
 

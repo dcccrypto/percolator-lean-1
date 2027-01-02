@@ -1,3 +1,4 @@
+import Percolator.Core.Audit.BooksClose
 import Percolator.Core.Proofs.HistoryOps
 import Percolator.Core.Proofs.MarketStep
 
@@ -22,7 +23,7 @@ theorem marketsLast_other {dep : Deployment} {c c' : Chain} {p : Pubkey} (ours :
   · have same : marketAt c' k = marketAt c k := by
       unfold marketAt
       rw [(other_data ours step k is.1).2.1]
-    exact .inl (same ▸ ⟨rfl, rfl⟩)
+    exact .inl (same ▸ ⟨rfl, rfl, rfl, rfl, fun _ => UInt64.le_refl _⟩)
   · obtain ⟨owner, data, -⟩ := other_data ours step k is.1
     have same : marketAt c' k = marketAt c k := by
       unfold marketAt
@@ -167,7 +168,7 @@ theorem reached_notAhead (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, M
       exact ⟨entry, ne, c₀, _, fresh, path_append before (.entry one (.nil _))⟩
     rcases last.opens d k is with was | new
     · rw [one.slot_eq]
-      rcases last.dated d k was is with ⟨status, date⟩ | ⟨-, -, date⟩ | ⟨-, resolved, -⟩
+      rcases last.dated d k was is with ⟨status, date, -⟩ | ⟨-, -, date⟩ | ⟨-, resolved, -⟩
       · rw [date]
         exact dated d k was (status.symm.trans winding)
       · rw [date]
@@ -233,7 +234,7 @@ theorem aMarketDoesNotEndInAMoment (each : ∀ op ∈ Percolator.Core.rows.map P
       refine (market old).imp_right fun ⟨number, passed⟩ => ⟨number, ?_⟩
       unfold Passed
       rw [one.slot_eq]
-      rcases last.dated dex k old is with ⟨status, date⟩ | ⟨before, after, date⟩ | ⟨before, after, date⟩
+      rcases last.dated dex k old is with ⟨status, date, -⟩ | ⟨before, after, date⟩ | ⟨before, after, date, -⟩
       · rw [status, date]
         exact passed
       · refine .inr (.inl ⟨after, ?_⟩)
@@ -274,6 +275,40 @@ theorem aMarketDoesNotEndInAMoment (each : ∀ op ∈ Percolator.Core.rows.map P
   · exact absurd (resolved.symm.trans h) (by decide)
   · exact absurd (resolved.symm.trans h) (by decide)
   · exact UInt64.lt_iff_toNat_lt.mpr h
+
+/-- **Sentence 4 of the books page.** -/
+theorem theRatioStays (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, MarketOpStep op) : Books.TheRatioStays := by
+  intro dep dex k c c' reached was resolved ⟨es, path⟩ is same
+  have numbered := reached_numbered opsStep reached
+  obtain ⟨live, below, -⟩ := numbered.markets dex k was
+  let Kept (m : Rec.Market) : Prop := m.status = STATUS_RESOLVED ∧
+    m.resolvedNum = (marketAt c k).resolvedNum ∧ m.resolvedDen = (marketAt c k).resolvedDen
+  have end_ := along opsStep (Inv := fun x => LiveDex x dep.progId dex ∧
+      (marketAt c k).marketId < (dexAt x dex).nextMarketId ∧
+      (MarketOf x dep.progId dex k → Kept (marketAt x k) ∨ (marketAt c k).marketId < (marketAt x k).marketId))
+    path reached numbered ⟨live, below, fun _ => .inl ⟨resolved, rfl, rfl⟩⟩ (by
+      intro a b reached _ step what ⟨live, below, market⟩
+      obtain ⟨now, up⟩ := step.dexes dex live
+      refine ⟨now, UInt64.lt_of_lt_of_le below up, fun is => ?_⟩
+      rcases step.markets dex k is with ⟨old, rules⟩ | ⟨-, above, -⟩
+      rotate_left 1
+      · exact .inr (UInt64.lt_of_lt_of_le below above)
+      rw [counters_number rules]
+      refine (market old).imp_left fun kept => ?_
+      rcases what with quiet | ⟨metas, sg, data, calls, -, one⟩
+      · have same : marketAt b k = marketAt a k := by
+          unfold marketAt
+          rw [quiet.data k old.1 is.1]
+        exact same ▸ kept
+      have last := marketsLast_entry each reached (reached_statuses each reached) one
+      rcases last.dated dex k old is with ⟨status, -, num, den, -⟩ | ⟨active, -⟩ | ⟨winding, -⟩
+      · exact ⟨status.trans kept.1, num.trans kept.2.1, den.trans kept.2.2⟩
+      · exact absurd (active.symm.trans kept.1) (by decide)
+      · exact absurd (winding.symm.trans kept.1) (by decide))
+  rcases end_.2.2.2 is with kept | later
+  · exact kept
+  · rw [same] at later
+    exact absurd later (UInt64.lt_irrefl _)
 
 /-- **Sentence 2d of the never page.** -/
 theorem aMarketStaysUntilItHasEnded (each : ∀ op ∈ Percolator.Core.rows.map Prod.fst, MarketOpStep op) :

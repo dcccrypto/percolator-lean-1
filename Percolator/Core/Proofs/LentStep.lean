@@ -4,8 +4,8 @@ import Percolator.Core.Audit.Portfolio
 /-!
 # `LentCrossMarginBufferComesBack` (4b of the headline page) over the rows of the table
 
-In an active market `pool - lent - owed`, plus the ROUNDING WON `w`, is at least what the open positions have not
-booked, not rounded (`Headline.unrounded`), summed. Each operation owes that it keeps this for the same `w`
+Until a market is resolved, `pool - lent - owed`, plus the ROUNDING WON `w`, is at least what the open positions have
+not booked, not rounded (`Headline.unrounded`), summed. Each operation owes that it keeps this for the same `w`
 (`Balanced`); a price update keeps it for `w` plus what the positions won in it. With every position settled the sum
 is 0, so what is lent is at most `w`: lending only happens from an empty pool.
 -/
@@ -39,9 +39,18 @@ def Balanced (c : Chain) (pid dex k : Pubkey) (w : Rat) : Prop :=
   ∃ ps : List Pubkey, ps.Nodup ∧ (∀ p ∈ ps, PortfolioOf c pid dex p) ∧
     (∀ p, PortfolioOf c pid dex p → due c p k ≠ 0 → p ∈ ps) ∧ dues c ps k ≤ room (marketAt c k) + w
 
-/-- What is kept: an active market is balanced. -/
+/-- What is kept: a market is balanced until it is resolved. -/
 def Owes (c : Chain) (pid dex k : Pubkey) (w : Rat) : Prop :=
-  MarketOf c pid dex k → (marketAt c k).status = STATUS_ACTIVE → Balanced c pid dex k w
+  MarketOf c pid dex k → (marketAt c k).status ≠ STATUS_RESOLVED → Balanced c pid dex k w
+
+theorem Owes.active {c : Chain} {pid dex k : Pubkey} {w : Rat} (owes : Owes c pid dex k w)
+    (is : MarketOf c pid dex k) (active : (marketAt c k).status = STATUS_ACTIVE) : Balanced c pid dex k w :=
+  owes is (by rw [active]; decide)
+
+theorem Owes.more {c : Chain} {pid dex k : Pubkey} {w v : Rat} (owes : Owes c pid dex k w) (le : w ≤ v) :
+    Owes c pid dex k v := fun is live =>
+  have ⟨ps, once, all, complete, short⟩ := owes is live
+  ⟨ps, once, all, complete, Rat.le_trans short (Rat.add_le_add_left.mpr le)⟩
 
 /-! ## Booking rounds for the market -/
 
@@ -181,13 +190,13 @@ theorem Balanced.frame {c c' : Chain} {pid dex k : Pubkey} {w : Rat} (bal : Bala
     (fun p m _ => (List.mem_filter.mp m).1)).symm
   exact List.mem_filter.mpr ⟨m, decide_eq_true (there p (all p m) some).1⟩
 
-/-- Some portfolios book all they had: the market's room falls by no more than that. -/
-theorem Balanced.booked {c c' : Chain} {pid dex k : Pubkey} {w : Rat} (bal : Balanced c pid dex k w)
+/-- Some portfolios book all they had: the market's room falls by no more than that, and by what `v` has more. -/
+theorem Balanced.left {c c' : Chain} {pid dex k : Pubkey} {w v : Rat} (bal : Balanced c pid dex k w)
     (bs : List Pubkey)
     (bs_nodup : bs.Nodup) (was : ∀ p ∈ bs, PortfolioOf c pid dex p) (is : ∀ p ∈ bs, PortfolioOf c' pid dex p)
-    (gone : ∀ p ∈ bs, due c' p k = 0) (money : room (marketAt c k) - dues c bs k ≤ room (marketAt c' k))
+    (gone : ∀ p ∈ bs, due c' p k = 0) (money : room (marketAt c k) + w - dues c bs k ≤ room (marketAt c' k) + v)
     (others : ∀ p, p ∉ bs → (PortfolioOf c pid dex p ↔ PortfolioOf c' pid dex p) ∧
-      (PortfolioOf c pid dex p → due c' p k = due c p k)) : Balanced c' pid dex k w := by
+      (PortfolioOf c pid dex p → due c' p k = due c p k)) : Balanced c' pid dex k v := by
   obtain ⟨ps, nodup, all, complete, le⟩ := bal
   have rest : ∀ p ∈ ps.filter (· ∉ bs), p ∉ bs ∧ p ∈ ps := fun p m =>
     ⟨of_decide_eq_true (List.mem_filter.mp m).2, (List.mem_filter.mp m).1⟩
@@ -221,6 +230,14 @@ theorem Balanced.booked {c c' : Chain} {pid dex k : Pubkey} {w : Rat} (bal : Bal
   · rw [split_, zero, after]
     rw [split_] at same
     grind
+
+theorem Balanced.booked {c c' : Chain} {pid dex k : Pubkey} {w : Rat} (bal : Balanced c pid dex k w)
+    (bs : List Pubkey)
+    (bs_nodup : bs.Nodup) (was : ∀ p ∈ bs, PortfolioOf c pid dex p) (is : ∀ p ∈ bs, PortfolioOf c' pid dex p)
+    (gone : ∀ p ∈ bs, due c' p k = 0) (money : room (marketAt c k) - dues c bs k ≤ room (marketAt c' k))
+    (others : ∀ p, p ∉ bs → (PortfolioOf c pid dex p ↔ PortfolioOf c' pid dex p) ∧
+      (PortfolioOf c pid dex p → due c' p k = due c p k)) : Balanced c' pid dex k w :=
+  bal.left bs bs_nodup was is gone (by grind) others
 
 /-- A market in which nobody has anything unbooked and whose money is not short. -/
 theorem Balanced.fresh {c : Chain} {pid dex k : Pubkey} {w : Rat} (none : ∀ p, PortfolioOf c pid dex p → due c p k = 0)
