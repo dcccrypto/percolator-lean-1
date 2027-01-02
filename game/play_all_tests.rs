@@ -396,7 +396,7 @@ impl Game {
                 let what = format!("[account {at} of op {} is another one]", ix.data[0]);
                 let done = self.send(ixs, who);
                 let t = self.tally.entry("swapped account".into()).or_default();
-                if done.is_ok() { t.0 += 1; self.swaps += 1; self.swapped = Some(what); self.other = Some(new); } else { t.1 += 1; }
+                if done.is_ok() { t.0 += 1; if new != old { self.swaps += 1; self.swapped = Some(what); self.other = Some(new); } } else { t.1 += 1; }
                 return done;
             }
         }
@@ -1560,8 +1560,8 @@ impl Game {
         let (now, _, rest) = look(self);
         // Cross margin covers free money only (Headline page): a broke person keeps what is locked or unpaid in another market.
         // So the debt is what a closing took off their shoulders, not what they lack over all markets together.
-        let forgiven: i128 = (0..was.len()).filter(|i| broke[*i]).map(|i| (now[i] - was[i]).max(0)).sum();
-        let unpaid = (forgiven - (buffer - rest).max(0)).max(0);
+        let forgiven: i128 = (0..was.len()).map(|i| now[i] - was[i]).sum();
+        let unpaid = (forgiven + rest - buffer).max(0);
         if unpaid > 0 { self.debts[d] += unpaid; self.tally.entry("end: a debt that nobody pays".into()).or_default().0 += 1; }
     }
 
