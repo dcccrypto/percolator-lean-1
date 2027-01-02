@@ -1,4 +1,4 @@
 PERC=6caf145e
 PIN=7f545795dafe1424c436162726da5c09634775c0
-new=224c8ffe8bbd61483ac281ce9457e476e4bbf767 main=9883469eece614d82e59481d4530e40f4f11aff1
+new=7c2ea98d222ed1acb3222b58c2a4c018804951f3 main=9883469eece614d82e59481d4530e40f4f11aff1
 BIN=.lake/packages/lean-svm/.lake/build/bin/lean-svm
