@@ -919,8 +919,9 @@ impl Game {
                     let m = r.one(&held);
                     if let Some(loss) = self.loss_of(m, x) {
                         let has = self.w.of_market(m, "bankruptcyBuffer");
-                        self.next = Some((d, x));
-                        if loss >= has && loss > 0 {
+                        if loss < has { if r.below(2) == 0 { self.next = Some((d, x)); } else { k = 40; } }
+                        else if loss > 0 {
+                            self.next = Some((d, x));
                             let gift = loss - has + 1 + crumb(r);
                             self.w.donate(DEPOSIT_BANKRUPTCY_BUFFER, m, gift);
                             self.tally.entry("buffer filled up to the loss".into()).or_default().0 += 1;
