@@ -1,0 +1,30 @@
+name: page-0102
+on: { push: { branches: ["ci/page-0102"] } }
+permissions: { contents: read }
+env:
+  MAIN: f524ca1a38ddc75acaf686cef63162faadbc57e8
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: tools
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 12G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw >/dev/null && sudo swapon /mnt/sw
+          git clone -q https://github.com/aeyakovenko/percolator-lean w && git -C w checkout -q "$MAIN"
+          mkdir -p w/build out && cp prebuilt/*.so w/build/ && cp -R tool w/tool
+      - name: run
+        working-directory: w
+        run: bash ../game/page.sh
+      - name: seal
+        if: always()
+        run: |
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out.cms seal-cert.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: page, path: out.cms }
