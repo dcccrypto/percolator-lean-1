@@ -1,0 +1,26 @@
+name: suite
+on: { push: { branches: ["ci/suite-0102"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["core_t", "core_m", "core_w", "core_c core_f core_n core_r core_u", "ewma adapter chainlink prop_amm", "buffer_pools canonical close_checkpoint", "governance incentives sol_bid unfunded usdc"]
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: aeyakovenko/percolator-lean, ref: 2c18d442517a6e401fe457f9d11ee8ccf6726694, persist-credentials: false }
+      - run: |
+          rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+          cargo test --no-run --manifest-path svm-runner/Cargo.toml --release 2>&1 | tail -2
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          A="repos/${{ github.repository }}/actions/runs/53315110065/artifacts?per_page=50"
+          for i in $(seq 1 70); do [ "$(gh api "$A" --jq '.artifacts|length')" = 11 ] && break; sleep 30; done
+          gh run download 53315110065 -R ${{ github.repository }} -D dl && mkdir -p build && mv dl/*/*.so build/
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+      - run: |
+          set -o pipefail
+          cargo test --manifest-path svm-runner/Cargo.toml --release -- ${{ matrix.part }} 2>&1 | grep -E '^(test |error|failures|thread)' -A2 | tail -120
