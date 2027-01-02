@@ -1,9 +1,9 @@
 name: suite
-on: { push: { branches: ["ci/suite-0102"] } }
+on: { push: { branches: ["ci/suite2-0102"] } }
 permissions: { contents: read }
 jobs:
   build:
-    strategy: { fail-fast: false, matrix: { arm: [new, main] } }
+    strategy: { fail-fast: false, matrix: { arm: [new] } }
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -30,8 +30,6 @@ jobs:
       matrix:
         arm: [new]
         name: [build-and-test, kernel-proof, certify-examples, vm-tests]
-        include:
-          - { arm: main, name: vm-tests }
     name: ${{ matrix.name }} ${{ matrix.arm }}
     steps:
       - *kit
