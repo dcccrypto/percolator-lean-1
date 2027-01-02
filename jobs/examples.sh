@@ -1,1 +1,1 @@
-cd svm; . ../kit/lb.sh Examples.SyscallReadBounds Examples.TwoAccountReadBounds Examples.CounterReadBounds; exit $rc
+cd svm; . ../kit/lb.sh Examples.SliceReadBounds Examples.SyscallReadBounds Examples.TwoAccountReadBounds Examples.CounterReadBounds; exit $rc
