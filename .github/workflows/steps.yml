@@ -43,3 +43,4 @@ jobs:
           gh release download program@v3.0.0 -R solana-program/memo -p spl_memo.so -O $E/spl_memo-3.0.0.so
           gh release download program@v5.1.0 -R solana-program/stake -p solana_stake_program.so -O $E/core_bpf_stake-5.1.0.so
           cargo fmt --all -- --check && echo FORMAT-OK; rustup toolchain install stable --profile minimal -c clippy > /dev/null 2>&1; cargo +stable clippy --locked --workspace --all-targets -- -D warnings 2>&1 | tail -15
+          cargo +stable test --locked --no-fail-fast -p litesvm-token 2>&1 | grep -E '^test |test result|^error'; cargo +stable test --locked --no-fail-fast -p litesvm-token --features token-2022 2>&1 | grep -E '^test |test result|^error'
