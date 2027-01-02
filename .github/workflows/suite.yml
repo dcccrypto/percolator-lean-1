@@ -1,5 +1,5 @@
 name: suite
-on: { push: { branches: ["ci/suite-0102"] } }
+on: { push: { branches: ["ci/suite-nm-0102"] } }
 permissions: { contents: read, actions: read }
 jobs:
   test:
