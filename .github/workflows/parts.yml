@@ -1,0 +1,29 @@
+name: parts
+on: { push: { branches: ["ci/parts-0102b"] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.j.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: j
+        run: echo "jobs=$(ls jobs | sed 's/\.sh$//' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+  part:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" } }
+    name: ${{ matrix.job }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: kit }
+      - run: curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+      - run: bash kit/get.sh
+      - run: bash kit/jobs/${{ matrix.job }}.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.job }}", path: out, if-no-files-found: ignore, retention-days: 6 }
